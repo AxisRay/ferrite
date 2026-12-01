@@ -109,19 +109,14 @@ fn volts(b: &mut Buf<40>, mv: u16) {
     let _ = uwrite!(b, "{}.{} V", mv / 1000, Zero((mv % 1000 / 10) as u32, 2));
 }
 
-/// SELF-5.1 (decision 466): the version row's label, "Unofficial build" on any build but an official release's.
-const VERSION_LABEL: &str = if ferrite_core::OFFICIAL { "Version" } else { "Unofficial build" };
+/// SELF-5.1 (decisions 466, 518): the version row's label, "Unofficial" on any build but an official release's
+/// (short, so a dirty build's long version fits beside it: #309).
+const VERSION_LABEL: &str = if ferrite_core::OFFICIAL { "Version" } else { "Unofficial" };
 
 const ABOUT: [InfoRow; 9] = [
     // SELF-5: version and build (the git commit; "+" built from uncommitted changes); SELF-5.1: amber when unofficial.
     (VERSION_LABEL, |_, b| {
         let _ = uwrite!(b, "{} {}", VERSION, ferrite_core::build());
-        // "Unofficial build" leaves a long version too little room (#309: "v0.9.10 1234567+"): the "v" goes first,
-        // so the version and the build stay whole.
-        if text4_width(b.as_bytes(), &UI_12) > w::kv_right_room(VERSION_LABEL.as_bytes()) {
-            b.clear();
-            let _ = uwrite!(b, "{} {}", &VERSION[1..], ferrite_core::build());
-        }
         if ferrite_core::OFFICIAL { TEXT } else { AMBER }
     }),
     ("MCU", |Ctx { dev: d, .. }, b| {

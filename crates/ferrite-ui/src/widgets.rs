@@ -726,7 +726,7 @@ pub const KV_DETAIL: KvStyle = KvStyle { vx: 68, right: false, base: 13, line: t
 pub const KV_PAIR: KvStyle = KvStyle { vx: 90, right: false, base: 13, line: false, wrap: false };
 
 /// The space between a label and a value against the right edge ([`KvStyle::right`]).
-const KV_GAP: i32 = 6;
+const KV_GAP: i32 = 8;
 
 /// The room a value against the right edge has beside `label` (one wider is cut, #309).
 pub fn kv_right_room(label: &[u8]) -> i32 {
@@ -1195,8 +1195,8 @@ mod tests {
     }
 
     /// UI rule 8, #309: a right-aligned value starts after its label however long the label is, so the two never
-    /// overlap; a value that doesn't fit is cut (About's "Unofficial build" over a long version once came within a
-    /// few pixels, and a longer one ran over the label).
+    /// overlap; a value that doesn't fit is cut (About's old "Unofficial build" label over a long version once came
+    /// within a few pixels, and a longer one ran over the label).
     #[test]
     fn kv_value_never_overlaps_a_long_label() {
         let ink = |label: &[u8], value: &[u8]| {
@@ -1212,9 +1212,9 @@ mod tests {
             let value_start = (0..240).find(|&x| both[x] != alone[x]).unwrap();
             assert!(value_start > label_end, "value from x = {value_start} over the label to x = {label_end}");
         }
-        // About's version row (SELF-5.1) holds a clean build's version beside it, and a dirty one's without the "v"
-        let room = kv_right_room(label);
-        assert!(text4_width(b"v0.9.10 1234567", &UI_12) <= room && text4_width(b"0.9.10 1234567+", &UI_12) <= room);
+        // About's version row (SELF-5.1): "Unofficial" leaves room for a dirty build's whole version, two-digit parts
+        let room = kv_right_room(b"Unofficial");
+        assert!(text4_width(b"v0.9.10 1234567+", &UI_12) <= room);
     }
 
     #[test]
