@@ -1430,7 +1430,11 @@ impl App {
         match self.keys.release(key, now) {
             Some(e) if e.press == Press::Short => self.on_key(e, store),
             // The release after a long press: only the screen hears it (the shortcut map runs its shortcut).
-            Some(e) if !self.locked() || self.lock_sides() && matches!(e.key, Key::Side(_)) => self.screen.key(self, e, store),
+            Some(e) if !self.locked() || self.lock_sides() && matches!(e.key, Key::Side(_)) => {
+                if let keys::Mapped::Key(e) = keys::logical(e) {
+                    self.screen.key(self, e, store)
+                }
+            }
             _ => {}
         }
         self.reconcile_mode(); // MODE-2: PTT up, or what the key did
@@ -1629,6 +1633,12 @@ impl App {
 
     fn on_key(&mut self, e: KeyEvent, store: &impl ChannelStore) {
         use Press::*;
+        // The RM-08's front panel and mic keys: the key with that job (decided Dec 1, 2026)
+        let e = match keys::logical(e) {
+            keys::Mapped::Key(e) => e,
+            keys::Mapped::Open(d) => return self.open(d),
+            keys::Mapped::Nothing => return,
+        };
         if self.screen.modal() {
             return self.screen.key(self, e, store); // the PIN at power on, power off, a link write
         }

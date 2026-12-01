@@ -41,6 +41,16 @@ pub enum Key {
     /// The side keys: 1 = SIDE1 (PF1, PE5: monitor, squelch, clarifier), 2 = SIDE2 (PF2, PA12: scan, big steps,
     /// held alone the frequency counter).
     Side(u8),
+    /// The RM-08's front panel keys, whose holds are printed on the radio: MENU (hold V/M), EXIT (hold A/B), the
+    /// channel knob's push (hold: this screen's options), BAND (hold: radio mode) and "—" (hold: GPS).
+    /// `ferrite_app::keys::logical` turns each press into the key with that job; the RT-950 never sends them.
+    FrontMenu,
+    FrontExit,
+    Push,
+    Band,
+    Dash,
+    /// The RM-08 mic's APRS key (hold: beacon now).
+    Aprs,
 }
 
 /// `Key::Ptt` for PTT A (PE3): keys the active slot, as nicFW's PTT does (KEY-7).

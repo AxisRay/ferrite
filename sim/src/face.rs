@@ -133,21 +133,21 @@ impl Face {
 
     /// The RM-08 (a mobile, ferrite_core::model): the front panel's keys all left of the screen as on the radio
     /// (MENU top-left, EXIT top-right, the channel knob and its push in the middle, BAND bottom-left, "—"
-    /// bottom-right), and the hand mic's keys in a strip under it. Until the RM-08 has its own key layer, each
-    /// control sends the RT-950 key with the same job: MENU and Push send MENU/OK, BAND sends RIGHT (the next band
-    /// on home), "—" and P1 send SIDE1 (monitor), P2 sends SIDE2, A/B the slot key, V/M V/M.
+    /// bottom-right), and the hand mic's keys in a strip under it. The front panel sends its own keys
+    /// (`Key::FrontMenu` and the rest: ferrite-app's `keys::logical` gives each its job); the mic's keys are the
+    /// RT-950's (P1 = SIDE1, P2 = SIDE2, A/B = the slot key) plus its APRS key.
     fn new_mobile(scale: usize) -> Self {
         let u = |v: i32| v * scale as i32 / 2;
         let (w, h) = Self::size(scale);
         let (sx, sy) = (u(PANEL_W + 20), u(40));
         let k = |part, x, y, w, h, label, small| Hit { part, x: u(x), y: u(y), w: u(w), h: u(h), label, small };
         let mut hits = vec![
-            k(Part::Key(Key::Menu), 20, 56, 96, 44, "MENU", ""),
-            k(Part::Key(Key::Exit), 132, 56, 96, 44, "EXIT", ""),
+            k(Part::Key(Key::FrontMenu), 20, 56, 96, 44, "MENU", ""),
+            k(Part::Key(Key::FrontExit), 132, 56, 96, 44, "EXIT", ""),
             k(Part::Knob, 30, 200, 180, 56, "", ""),
-            k(Part::Key(Key::Menu), 80, 268, 80, 40, "PUSH", ""),
-            k(Part::Key(Key::Right), 20, 420, 96, 44, "BAND", ""),
-            k(Part::Key(Key::Side(1)), 132, 420, 96, 44, "\u{2014}", ""),
+            k(Part::Key(Key::Push), 80, 268, 80, 40, "PUSH", ""),
+            k(Part::Key(Key::Band), 20, 420, 96, 44, "BAND", ""),
+            k(Part::Key(Key::Dash), 132, 420, 96, 44, "\u{2014}", ""),
             k(Part::Power, PANEL_W + 20 + 640 + 20, 200, 44, 120, "", ""),
         ];
         // The hand mic: PTT and its own keys, then the 3 x 4 pad.
@@ -162,12 +162,12 @@ impl Face {
             (Part::Key(Key::Side(2)), "P2"),
             (Part::Key(Key::Menu), "MENU"),
             (Part::Key(Key::Exit), "EXIT"),
-            (Part::Key(Key::Star), "*"),
+            (Part::Key(Key::Aprs), "APRS"),
         ];
         for (i, (part, label)) in mic.into_iter().enumerate() {
             hits.push(k(part, 20 + i as i32 * 94, my, 86, 40, label, ""));
         }
-        let pad: [(Key, &'static str); 11] = [
+        let pad: [(Key, &'static str); 12] = [
             (Key::Digit(1), "1"),
             (Key::Digit(2), "2"),
             (Key::Digit(3), "3"),
@@ -177,11 +177,12 @@ impl Face {
             (Key::Digit(7), "7"),
             (Key::Digit(8), "8"),
             (Key::Digit(9), "9"),
+            (Key::Star, "*"),
             (Key::Digit(0), "0"),
             (Key::Hash, "#"),
         ];
         for (i, (key, label)) in pad.into_iter().enumerate() {
-            hits.push(k(Part::Key(key), 20 + i as i32 * 85, my + 50, 77, 40, label, ""));
+            hits.push(k(Part::Key(key), 20 + i as i32 * 78, my + 50, 72, 40, label, ""));
         }
         let mut f = Face { w, h, sx: sx as usize, sy: sy as usize, hits, led: (u(PANEL_W + 20 + 640 - 40), u(14)), base: vec![0; w * h] };
         let mut base = std::mem::take(&mut f.base);
@@ -189,7 +190,7 @@ impl Face {
         c.fill(0, 0, w as i32, h as i32, 0x0E0F12);
         // The radio's face, the screen's bezel, the mic's body.
         c.rrect(u(8), u(16), u(MOBILE_W - 16), u(528), u(20), BODY);
-        c.rrect(sx as i32 - u(10), sy as i32 - u(10), W * scale as i32 + u(20), H * scale as i32 + u(20), u(10), BEZEL);
+        c.rrect(sx - u(10), sy - u(10), W * scale as i32 + u(20), H * scale as i32 + u(20), u(10), BEZEL);
         c.rrect(u(8), u(my - 12), u(MOBILE_W - 16), u(MOBILE_H - my + 4), u(20), 0x16181C);
         c.text(u(PANEL_W + 20 + 640 + 42), u(330), "VOL", &UI_12, SMALL, Align::Center);
         let hs = f.hits.clone();

@@ -84,6 +84,8 @@ pub fn key_name(key: Key, b: &mut Buf<16>) {
         Key::Side(n) => {
             let _ = uwrite!(b, "SIDE{}", n);
         }
+        // the RM-08's front panel and its mic's APRS key, as printed
+        Key::FrontMenu | Key::FrontExit | Key::Push | Key::Band | Key::Dash | Key::Aprs => b.set(crate::keys::front_name(key)),
     }
 }
 

@@ -1596,7 +1596,8 @@ pub fn key_name(code: u8) -> &'static str {
         Some(Key::Hash) => "HASH",
         Some(Key::Side(1)) => "SIDE1",
         Some(Key::Side(_)) => "SIDE2",
-        Some(Key::Ptt(_)) | None => "",
+        // PTT, the RM-08's front panel and APRS keys: no stock RT-950 code (the RM-08's codes come with its board)
+        Some(Key::Ptt(_) | Key::FrontMenu | Key::FrontExit | Key::Push | Key::Band | Key::Dash | Key::Aprs) | None => "",
     }
 }
 

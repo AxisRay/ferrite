@@ -404,9 +404,10 @@ fn dma2_clock_one_owner() {
 #[test]
 fn radio_cfg_stays_in_its_places() {
     // The images' `mod board` lines pick the board's file (firmware, reader and restorer share it).
-    const PLACES: [&str; 6] = [
+    const PLACES: [&str; 7] = [
         "crates/ferrite-core/src/model.rs",
         "crates/ferrite-ui/src/panel.rs",
+        "crates/ferrite-app/src/keys.rs",
         BOARD,
         "firmware/src/main.rs",
         "reader/src/main.rs",
