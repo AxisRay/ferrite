@@ -70,6 +70,7 @@ impl Radio {
         #[cfg(feature = "tx")]
         self.ptt_seen_released();
         self.mcu_temp();
+        self.relay_retry().await; // SAFE-22.1: a receive change the relay guard refused, once there is room
         self.seek_poll(); // HF-31: a seek runs here, never inside a command (MODE-7)
         self.fm_poll();
         // SQL-1: the calibration's squelch tables, once the UI task has read them: every tuned chip again; with

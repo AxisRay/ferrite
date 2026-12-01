@@ -325,10 +325,20 @@ impl Path {
         Ok(())
     }
 
+    /// The relay switches in the guard's minute up to `now`.
+    fn used(&self, now: u32) -> usize {
+        self.times[..self.nt as usize].iter().filter(|&&t| now.wrapping_sub(t) < GUARD_WINDOW_MS).count()
+    }
+
+    /// SAFE-22.1: one more relay switch fits in the guard's minute now (nothing tripped by asking): a receive
+    /// change the guard refused is tried again from here (ferrite#94).
+    pub fn relay_room(&self, now: u32) -> bool {
+        self.used(now) < GUARD_SWITCHES
+    }
+
     /// Whether `n` more relay switches fit in the guard's minute; trips the alarm if not.
     fn room(&mut self, n: usize, now: u32) -> bool {
-        let used = self.times[..self.nt as usize].iter().filter(|&&t| now.wrapping_sub(t) < GUARD_WINDOW_MS).count();
-        if used + n > GUARD_SWITCHES {
+        if self.used(now) + n > GUARD_SWITCHES {
             self.flags |= F_ALARM;
             return false;
         }
@@ -850,6 +860,27 @@ mod tests {
         // A minute after the first switch there is room again.
         p.rx(Rx::Bk(Sel::HfRx), Cause::ActiveSlot, GUARD_WINDOW_MS + 1, &mut Steps::default()).unwrap();
         assert!(p.relay());
+    }
+
+    /// SAFE-22.1 (ferrite#94): HF mode's receiver refused by the guard has room again when the minute of its
+    /// oldest switch ends, and the retry then goes through; asking never trips the alarm.
+    #[test]
+    fn guard_room_for_the_retry() {
+        let mut p = Path::new();
+        for i in 0..GUARD_SWITCHES as u32 {
+            let rx = if i % 2 == 0 { Rx::Bk(Sel::HfRx) } else { Rx::Si };
+            p.rx(rx, Cause::HfReceiver, 100 + i * 1000, &mut Steps::default()).unwrap();
+        }
+        assert!(!p.relay() && p.rx_now() == Rx::Si, "the SI4732 last");
+        let t = 100 + GUARD_SWITCHES as u32 * 1000;
+        assert!(!p.relay_room(t));
+        assert_eq!(p.rx(Rx::Bk(Sel::HfRx), Cause::HfReceiver, t, &mut Steps::default()), Err(Blocked::TooOften));
+        assert!(p.take_alarm());
+        assert!(!p.relay_room(100 + GUARD_WINDOW_MS - 1) && !p.take_alarm(), "no room yet, and no new alarm");
+        assert!(p.relay_room(100 + GUARD_WINDOW_MS), "the first switch's minute is over");
+        let mut s = Steps::default();
+        p.rx(Rx::Bk(Sel::HfRx), Cause::HfReceiver, 100 + GUARD_WINDOW_MS, &mut s).unwrap();
+        assert!(p.relay() && p.rx_now() == Rx::Bk(Sel::HfRx) && s.as_slice().contains(&Act::Relay(true)));
     }
 
     /// TX-23.1, TX-26, TX-29 (`may_sleep`, TX audit F12): the key-up and unkey plans.

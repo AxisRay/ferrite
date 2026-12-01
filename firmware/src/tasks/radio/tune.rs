@@ -55,8 +55,32 @@ impl Radio {
             return;
         }
         let mut s = Steps::default();
-        let _ = self.path.rx(want, cause, now_ms() as u32, &mut s); // refused: stays as it is
+        let r = self.path.rx(want, cause, now_ms() as u32, &mut s); // refused: stays as it is
+        if cause == Cause::ActiveSlot {
+            self.relay_retry = r == Err(Blocked::TooOften); // SAFE-22.1: the tick tries again
+        }
         self.run(&s).await;
+    }
+
+    /// SAFE-22.1 (ferrite#94): a receive change the relay guard refused, again once its minute has room: HF mode
+    /// retuned as it is, else the active slot's receive path. Not while keyed (the unkey sets the path).
+    pub(super) async fn relay_retry(&mut self) {
+        if !self.relay_retry || self.path.keyed().is_some() || !self.path.relay_room(now_ms() as u32) {
+            return;
+        }
+        self.relay_retry = false;
+        log(b"relay guard: retry", 0);
+        match self.hf {
+            Some(h) => self.hf(h.freq, h.mode, true).await,
+            None => {
+                // the tone search's slot while it runs (it may move the relay too), else the active one
+                let f = match self.tsearch {
+                    Some((s, _)) => self.slots[s as usize].rx_freq(),
+                    None => self.slots[self.active as usize].freq,
+                };
+                self.select_rx(f, Cause::ActiveSlot).await;
+            }
+        }
     }
 
     /// Tune chip `n` to a slot (or sleep it): only when it changes. Waking and sleeping take PWR-21's settle
