@@ -15,7 +15,7 @@ use crate::{App, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row};
 use ufmt::uwrite;
@@ -168,8 +168,8 @@ impl View for Value {
             _ => b"VFO",
         });
         if app.dirty(R_NOTE, Mix::new().any(&item).h(&def).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 41, 240, BOX_H + 6, BG, |b| {
-                b.frame_r(6, BOX_Y, 228, BOX_H, 3, BLUE);
+            ferrite_ui::canvas::banded(lcd, 0, 41, W, BOX_H + 6, BG, |b| {
+                b.frame_r(6, BOX_Y, W - 12, BOX_H, 3, BLUE);
                 let mut h = Buf::<24>::new();
                 if let Some(i) = qi {
                     let _ = uwrite!(h, "{} ", (i + 1) % 10);
@@ -179,8 +179,8 @@ impl View for Value {
                 // "default " goes when the whole doesn't fit beside the name ("5 Offset" with "default Simplex ·
                 // channel" was 175 px in 148): the value and whose still read as the default there
                 let d = def.as_bytes();
-                let d = if text4_width(d, &UI_12) > 204 - hw { d.strip_prefix(b"default ".as_slice()).unwrap_or(d) } else { d };
-                w::field(b, 22 + hw, 204 - hw, BOX_Y + 6, BOX_Y + 24, BOX_Y + 19, d, const { &w::st(&UI_12, SUB, BG, Align::Right) });
+                let d = if text4_width(d, &UI_12) > W - 36 - hw { d.strip_prefix(b"default ".as_slice()).unwrap_or(d) } else { d };
+                w::field(b, 22 + hw, W - 36 - hw, BOX_Y + 6, BOX_Y + 24, BOX_Y + 19, d, const { &w::st(&UI_12, SUB, BG, Align::Right) });
             });
             for r in [R_FREQ, R_SUB, R_INFO] {
                 app.drawn.hash[r] = 0; // inside the box just cleared
@@ -195,23 +195,23 @@ impl View for Value {
             let (y0, y1) = (BOX_Y + 28, BOX_Y + 70);
             // Squelch's level bars start at BOX_Y + 68: the band stops above them, as they draw only when they change.
             let bot = if item == Item::Squelch { BOX_Y + 68 } else { y1 };
-            ferrite_ui::canvas::banded(lcd, 12, y0, 216, bot - y0, BG, |b| {
+            ferrite_ui::canvas::banded(lcd, 12, y0, W - 24, bot - y0, BG, |b| {
                 let col = if grey.is_some() { DIM } else { TEXT };
                 let numeric = vt.as_bytes().iter().all(|c| c.is_ascii_digit());
                 let tw = if numeric {
                     let tw = text4_width(vt.as_bytes(), &DIG_46);
-                    b.text4_rows(120 - tw / 2, y1 - 4, vt.as_bytes(), &DIG_46, col, BG, y0, y1);
+                    b.text4_rows(W / 2 - tw / 2, y1 - 4, vt.as_bytes(), &DIG_46, col, BG, y0, y1);
                     tw
                 } else {
-                    w::field(b, 40, 160, y0 + 10, y0 + 30, y0 + 25, vt.as_bytes(), &w::st(&UI_12B, col, BG, Align::Center));
+                    w::field(b, W / 2 - 80, 160, y0 + 10, y0 + 30, y0 + 25, vt.as_bytes(), &w::st(&UI_12B, col, BG, Align::Center));
                     text4_width(vt.as_bytes(), &UI_12B)
                 };
                 if !txl.is_empty() {
-                    w::field(b, 40, 160, y0 + 30, y0 + 42, y0 + 40, txl.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+                    w::field(b, W / 2 - 80, 160, y0 + 30, y0 + 42, y0 + 40, txl.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
                 }
                 let ax = (tw / 2 + 22).min(96);
-                b.tri(120 - ax - 10, y0 + 14, 12, 2, SUB);
-                b.tri(120 + ax, y0 + 14, 12, 3, SUB);
+                b.tri(W / 2 - ax - 10, y0 + 14, 12, 2, SUB);
+                b.tri(W / 2 + ax, y0 + 14, 12, 3, SUB);
             });
         }
         if item == Item::Squelch {
@@ -221,16 +221,16 @@ impl View for Value {
             let y = BOX_Y + 74;
             match grey {
                 Some(why) => {
-                    ferrite_ui::canvas::banded(lcd, 12, y, 216, 82, BG, |b| {
-                        w::field(b, 14, 212, y + 4, y + 21, y + 17, why.as_bytes(), const { &w::st(&UI_12, AMBER, BG, Align::Center) });
+                    ferrite_ui::canvas::banded(lcd, 12, y, W - 24, 82, BG, |b| {
+                        w::field(b, 14, W - 28, y + 4, y + 21, y + 17, why.as_bytes(), const { &w::st(&UI_12, AMBER, BG, Align::Center) });
                     });
                 }
-                None => picker(lcd, 40, y, 160, 5, 16, v, n, |i, b| text_of(app, item, i, b), BG),
+                None => picker(lcd, W / 2 - 80, y, 160, 5, 16, v, n, |i, b| text_of(app, item, i, b), BG),
             }
         }
         // The next quick rows, under the box (the mock-up's 2-5).
         let start = qi.map_or(0, |i| i + 1);
-        for k in 0..4 {
+        for k in 0..((w::HINT_Y - 210) / 22).clamp(0, 4) as usize {
             let i = (start + k) % 9;
             let it = QUICK[i];
             let mut val = Buf::<16>::new();
@@ -261,10 +261,12 @@ impl Value {
     /// Squelch: the ten levels, and the signal now against where audio opens (SQL-7: live).
     fn squelch(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, v: i32) {
         let y = BOX_Y + 68;
+        // the levels and the bar keep their size, centred in the box
+        const OX: i32 = (W - 240) / 2;
         if app.dirty(R_SUB, Mix::new().h(&v).get()) {
-            ferrite_ui::canvas::banded(lcd, 11, y, 220, 41, BG, |b| {
+            ferrite_ui::canvas::banded(lcd, 11, y, W - 20, 41, BG, |b| {
                 for i in 0..10 {
-                    let x = 15 + i * 22;
+                    let x = OX + 15 + i * 22;
                     b.fill_r(x, y, 14, 5, 1, if i <= v { BLUE } else { LINE });
                     w::field(b, x - 4, 22, y + 7, y + 22, y + 19, &[b'0' + i as u8], const { &w::st(&UI_12, SUB, BG, Align::Center) });
                 }
@@ -273,15 +275,15 @@ impl Value {
         }
         let rssi = cx.live.slots[app.active as usize].rssi_raw; // SQL-12.1, SQL-12.4: the level as read, open or closed
         // Where audio opens: the levels spread over the bar (the level table has no values yet: SQL-1).
-        let open = 15 + 10 + v * 19;
+        let open = OX + 15 + 10 + v * 19;
         let level = (w::meter_level(rssi) as i32 * 210 / w::METER_SEGS as i32).clamp(0, 210);
         let st = w::s_text(rssi);
         if app.dirty(R_INFO, Mix::new().h(&level).h(&open).h(&st).get()) {
             let by = y + 42;
-            ferrite_ui::canvas::banded(lcd, 12, by - 2, 216, 14, BG, |b| {
-                b.fill_r(15, by, 210, 10, 1, LINE);
+            ferrite_ui::canvas::banded(lcd, 12, by - 2, W - 24, 14, BG, |b| {
+                b.fill_r(OX + 15, by, 210, 10, 1, LINE);
                 if level > 3 {
-                    b.fill_r(15, by, level, 10, 1, SUB);
+                    b.fill_r(OX + 15, by, level, 10, 1, SUB);
                 }
                 b.fill(open, by - 2, 2, 14, BLUE);
             });
@@ -289,7 +291,7 @@ impl Value {
             t.set(b"Noise ");
             t.push(st.as_bytes());
             t.push(" \u{b7} audio opens past the blue line, live".as_bytes());
-            super::forms::para(lcd, 15, by + 13, 212, 2, 16, t.as_bytes(), &UI_12, SUB, BG);
+            super::forms::para(lcd, 15, by + 13, W - 28, 2, 16, t.as_bytes(), &UI_12, SUB, BG);
         }
     }
 }

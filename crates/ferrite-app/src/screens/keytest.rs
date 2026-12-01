@@ -11,7 +11,7 @@ use crate::{App, Screen};
 use ferrite_core::keys::{self as k, Key};
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -186,8 +186,8 @@ impl View for KeyTest {
             }
         }
         if app.dirty(R_TOP, Mix::new().h(&name).h(&line).get()) {
-            w::field(lcd, 10, 220, 28, 54, 48, name.as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Center) });
-            w::field(lcd, 10, 220, 58, 76, 72, line.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+            w::field(lcd, 10, W - 20, 28, 54, 48, name.as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Center) });
+            w::field(lcd, 10, W - 20, 58, 76, 72, line.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
         }
         let now = self.key.and_then(cell).or(matches!(self.got, Got::KnobUp | Got::KnobDown).then_some(KNOB));
         if app.dirty(R_ROW, Mix::new().h(&self.seen).h(&now).get()) {
@@ -196,11 +196,12 @@ impl View for KeyTest {
             }
         }
         let count: u32 = self.seen.iter().map(|b| b.count_ones()).sum();
-        if app.dirty(R_HELP, Mix::new().h(&count).get()) {
+        // a short screen: the key grid leaves no room for the count and the note above the hint bar
+        if w::HINT_Y >= 240 && app.dirty(R_HELP, Mix::new().h(&count).get()) {
             let mut t = Buf::<40>::new();
             let _ = uwrite!(t, "{} of {} keys seen", count, MAP.len());
-            w::field(lcd, 10, 220, 222, 240, 236, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
-            w::wrap(lcd, 16, 208, 248, 296, 262, 15, b"PTT is tested here, not transmitted. Codes without a name show as Unmapped.", &UI_12, DIM, BG);
+            w::field(lcd, 10, W - 20, 222, 240, 236, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+            w::wrap(lcd, 16, W - 32, 248, w::HINT_Y - 4, 262, 15, b"PTT is tested here, not transmitted. Codes without a name show as Unmapped.", &UI_12, DIM, BG);
         }
     }
 
@@ -212,7 +213,7 @@ impl View for KeyTest {
 /// One key's box: lit (the last key) blue, seen green-edged, else grey.
 fn draw_key(lcd: &mut impl Panel, i: usize, label: &str, seen: bool, lit: bool) {
     let (col, row) = ((i % 12) % 3, (i % 12) / 3);
-    let x = if i < 12 { 8 } else { 126 } + 36 * col as i32;
+    let x = if i < 12 { 8 } else { W - 114 } + 36 * col as i32;
     let y = 96 + 30 * row as i32;
     let (bg, edge, fg) = if lit { (BLUE, BLUE, BLUE_FG) } else if seen { (BG, GREEN, TEXT) } else { (BG, LINE, SUB) };
     // 25 px tall: the 9 px label and the arrows centre (DISP-19)

@@ -9,6 +9,8 @@
 pub struct Model {
     /// The name people know it by.
     pub name: &'static str,
+    /// A short lower-case name for paths: the simulator's output and golden folders.
+    pub slug: &'static str,
     /// The radio on the link (1 = RT-950 Pro, 2 = RM-08). Not on the wire yet.
     pub id: u8,
     /// The model tag the stock bootloader and updater check, at image offsets 0x3E0 and 0x7E0.
@@ -23,6 +25,7 @@ pub struct Model {
 #[cfg(not(feature = "radio-rm08"))]
 pub const MODEL: Model = Model {
     name: "RT-950 Pro",
+    slug: "rt950",
     id: 1,
     tag: *b"RT-950      \0\0\0\0",
     app_base: 0x0800_3000,
@@ -34,6 +37,7 @@ pub const MODEL: Model = Model {
 #[cfg(feature = "radio-rm08")]
 pub const MODEL: Model = Model {
     name: "RM-08",
+    slug: "rm08",
     id: 2,
     tag: *b"C8000       \0\0\0\0",
     app_base: 0x0800_4000,

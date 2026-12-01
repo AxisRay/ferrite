@@ -12,7 +12,7 @@ use crate::App;
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row};
 
@@ -74,8 +74,8 @@ impl View for Shortcut {
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, _: &Cx<impl ChannelStore>) {
         if app.dirty(R_TOP, 1) {
-            w::field(lcd, 8, 224, 22, 40, 36, b"Hold a digit on home", const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-            lcd.fill(0, 41, 240, 1, LINE);
+            w::field(lcd, 8, W - 16, 22, 40, 36, b"Hold a digit on home", const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+            lcd.fill(0, 41, W, 1, LINE);
         }
         for (d, name) in SHORTCUTS.iter().enumerate() {
             let mut v = Buf::<16>::new();

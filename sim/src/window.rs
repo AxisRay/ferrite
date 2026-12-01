@@ -109,7 +109,7 @@ fn load_mockup(path: &Path) -> Option<Vec<u32>> {
 pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Option<u16>, fresh: bool) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let shots = repo.join("../docs/img/screens");
-    let image_path = repo.join("target/sim/flash.bin");
+    let image_path = ferrite_sim::out_dir().join("flash.bin");
     let flash = match std::fs::read(&image_path) {
         _ if fresh => Stored::Blank,
         Ok(img) => Stored::Image(img),
@@ -160,7 +160,7 @@ pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Opti
                 K::F2 => show_flash = !show_flash,
                 K::F3 => overlay = !overlay,
                 K::F12 => {
-                    let p: PathBuf = repo.join(format!("target/sim/shot-{shot}.png"));
+                    let p: PathBuf = ferrite_sim::out_dir().join(format!("shot-{shot}.png"));
                     let (w, h) = sim.size();
                     ferrite_sim::save_rgb(sim.compose(show_flash, None), w, h, &p);
                     shot += 1;

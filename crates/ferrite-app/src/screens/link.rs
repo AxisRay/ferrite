@@ -11,7 +11,7 @@ use crate::keys::{KeyEvent, Press};
 use crate::App;
 use ferrite_core::keys::Key;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -128,8 +128,9 @@ impl View for Link {
                 if app.dirty(R_NOTE, Mix::new().h(&pct).get()) {
                     let mut t = Buf::<8>::new();
                     let _ = uwrite!(t, "{} %", pct);
-                    w::progress(lcd, 30, 210, 180, 6, pct, BLUE);
-                    w::field(lcd, 10, 220, 222, 240, 236, t.as_bytes(), &w::st(&ferrite_ui::assets::UI_12B, TEXT, BG, Align::Center));
+                    let y = (w::HINT_Y - 30).min(210); // a short screen: up, so the percentage clears the hint bar
+                    w::progress(lcd, W / 2 - 90, y, 180, 6, pct, BLUE);
+                    w::field(lcd, 10, W - 20, y + 12, y + 30, y + 26, t.as_bytes(), &w::st(&ferrite_ui::assets::UI_12B, TEXT, BG, Align::Center));
                 }
             }
         }

@@ -12,7 +12,7 @@ use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -164,19 +164,21 @@ impl View for QGrid {
         let page = self.page;
         app.page(lcd, page);
         if app.dirty(R_TOP, Mix::new().h(&(page as u8)).get()) {
-            w::field(lcd, 8, 224, 22, 50, 42, page.name().as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Left) });
-            w::field(lcd, 120, 112, 26, 46, 42, b"Quick settings", const { &w::st(&UI_12, SUB, BG, Align::Right) });
+            w::field(lcd, 8, W - 16, 22, 50, 42, page.name().as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Left) });
+            w::field(lcd, W - 120, 112, 26, 46, 42, b"Quick settings", const { &w::st(&UI_12, SUB, BG, Align::Right) });
         }
         for (i, (label, p)) in page.cells().iter().enumerate() {
             let (v, _, grey) = QGrid::value(app, cx.dev, p);
-            let (x, y) = (7 + (i as i32 % 3) * 77, 56 + (i as i32 / 3) * 46);
-            app.grid_cell(lcd, i, x, y, 72, 40, label.as_bytes(), short(v.as_bytes()).0, i as u8 == self.cell, grey);
+            let (x, y) = (7 + (i as i32 % 3) * (W - 9) / 3, 56 + (i as i32 / 3) * 46);
+            app.grid_cell(lcd, i, x, y, (W - 9) / 3 - 5, 40, label.as_bytes(), short(v.as_bytes()).0, i as u8 == self.cell, grey);
         }
         // The help box: why the focused cell is greyed, its whole value when the cell had to cut it, or its menu
         // help line; with its path.
         let (path, help) = self.help(app);
         let (v, _, _) = QGrid::value(app, cx.dev, self.at().1);
         match help {
+            // a short screen: no room for the box under the grid
+            _ if 202 + 44 > w::HINT_Y => {}
             groups::Help::Note(_) if short(v.as_bytes()).1 => app.help_box(lcd, 202, 44, v.as_bytes(), path.as_bytes()),
             _ => app.help_note(lcd, 202, 44, help, path.as_bytes()),
         }

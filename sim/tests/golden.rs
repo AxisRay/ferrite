@@ -18,15 +18,20 @@ use common::Radio;
 use ferrite_sim::simcore::{jump_names, Event};
 use std::path::{Path, PathBuf};
 
-const W: usize = 240;
-const H: usize = 320;
+const W: usize = ferrite_ui::panel::W as usize;
+const H: usize = ferrite_ui::panel::H as usize;
 
+/// `sim/golden/` for the RT-950 Pro; `sim/golden/<radio>/` for the others (`ferrite_core::model`).
 fn golden_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("golden")
+    let m = ferrite_core::model::MODEL;
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("golden");
+    if m.slug == "rt950" { base } else { base.join(m.slug) }
 }
 
 fn diff_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/golden-diff")
+    let m = ferrite_core::model::MODEL;
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/golden-diff");
+    if m.slug == "rt950" { base } else { base.join(m.slug) }
 }
 
 fn bless() -> bool {

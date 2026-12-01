@@ -12,7 +12,7 @@ use crate::App;
 use core::hash::Hash;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -27,14 +27,14 @@ pub(crate) const HEAD_Y: i32 = 20;
 pub(crate) const LIST_Y: i32 = 41;
 /// Two-line rows: 32 px, eight on a page (the AprsHeard mock-up).
 pub(crate) const ROW2_H: i32 = 32;
-pub(crate) const ROWS2: u16 = 8;
+pub(crate) const ROWS2: u16 = ((w::HINT_Y - LIST_Y) / ROW2_H) as u16;
 /// Compact two-line rows ([`Row2::compact`]): 25 px, the title in the 12 px bold font; ten on a page (APRS-59).
 pub(crate) const ROW2C_H: i32 = 25;
-pub(crate) const ROWS2C: u16 = 10;
+pub(crate) const ROWS2C: u16 = ((w::HINT_Y - LIST_Y) / ROW2C_H) as u16;
 /// One-line rows: 23 px; nine on a page above a help box, eleven without one.
 pub(crate) const ROW1_H: i32 = 23;
-pub(crate) const ROWS1: u16 = 9;
-pub(crate) const ROWS1_FULL: u16 = 11;
+pub(crate) const ROWS1: u16 = ROWS1_FULL - 2;
+pub(crate) const ROWS1_FULL: u16 = ((w::HINT_Y - LIST_Y) / ROW1_H) as u16;
 
 impl App {
     /// Opens a screen that has no [`super::nav::Dest`] of its own (a screen's options, a page reached only
@@ -281,7 +281,7 @@ pub(crate) const TAG_W: i32 = 46;
 
 /// A two-line row at y, off-screen in bands with its part of the scroll cue (DISP-25).
 pub(crate) fn row2(lcd: &mut impl Panel, y: i32, r: &Row2, cue: w::Cue) {
-    ferrite_ui::canvas::banded(lcd, 0, y, 240, r.h(), BG, |b| {
+    ferrite_ui::canvas::banded(lcd, 0, y, W, r.h(), BG, |b| {
         row2_now(b, y, r);
         cue.draw(b);
     });
@@ -292,8 +292,8 @@ fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
     let h = g.h;
     let bg = if r.selected { BLUE } else { BG };
     let (fg, sub) = if r.selected { (BLUE_FG, BLUE_FG) } else { (TEXT, SUB) };
-    lcd.fill(0, y, 240, h - 1, bg);
-    lcd.fill(0, y + h - 1, 240, 1, LINE);
+    lcd.fill(0, y, W, h - 1, bg);
+    lcd.fill(0, y + h - 1, W, 1, LINE);
     let (ty, th, tb, t0, t1) = g.tag;
     let mut x = 8; // the side margin (DISP-2)
     if !r.tag.is_empty() {
@@ -306,15 +306,15 @@ fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
         x += if r.tag_w > 0 { r.tag_w as i32 } else { TAG_W }.max(tw + 4);
     }
     // right side of line 1: arrow, value
-    let mut xr = 232;
+    let mut xr = W - 8;
     match r.arrow {
         Some(Some(deg)) => {
-            arrow(lcd, 224, y + g.arrow, 6, deg as i32, fg, bg);
-            xr = 214;
+            arrow(lcd, W - 16, y + g.arrow, 6, deg as i32, fg, bg);
+            xr = W - 26;
         }
         Some(None) => {
-            lcd.fill(219, y + g.arrow, 9, 2, fg);
-            xr = 214;
+            lcd.fill(W - 21, y + g.arrow, 9, 2, fg);
+            xr = W - 26;
         }
         None => {}
     }
@@ -334,10 +334,10 @@ fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
     // line 2
     let srw = text4_width(r.sub_right, &UI_12);
     if srw > 0 {
-        lcd.text4_rows(232 - srw, y + g.sub.0, r.sub_right, &UI_12, sub, bg, y + g.sub.1, y + h - 1);
+        lcd.text4_rows(W - 8 - srw, y + g.sub.0, r.sub_right, &UI_12, sub, bg, y + g.sub.1, y + h - 1);
     }
     let sc = if r.selected || r.sub_c == 0 { sub } else { r.sub_c };
-    lcd.text4_rows(x, y + g.sub.0, w::fit(r.sub, &UI_12, 232 - x - srw - 6), &UI_12, sc, bg, y + g.sub.1, y + h - 1);
+    lcd.text4_rows(x, y + g.sub.0, w::fit(r.sub, &UI_12, W - 8 - x - srw - 6), &UI_12, sc, bg, y + g.sub.1, y + h - 1);
 }
 
 impl App {
@@ -358,7 +358,7 @@ impl App {
     pub(crate) fn rows_end(&mut self, lcd: &mut impl Panel, from: usize, rows: u16, h: i32) {
         for i in from..rows as usize {
             if self.dirty(R_ROW + i, 1) {
-                lcd.fill(0, LIST_Y + i as i32 * h, 240, h, BG);
+                lcd.fill(0, LIST_Y + i as i32 * h, W, h, BG);
             }
         }
     }
@@ -386,8 +386,8 @@ impl App {
     }
 
     pub(crate) fn empty_now(lcd: &mut impl Panel, line1: &[u8], line2: &[u8]) {
-        w::field(lcd, 8, 224, 130, 147, 143, line1, const { &w::st(&UI_12B, SUB, BG, Align::Center) });
-        w::field(lcd, 8, 224, 152, 169, 165, line2, const { &w::st(&UI_12, DIM, BG, Align::Center) });
+        w::field(lcd, 8, W - 16, 130, 147, 143, line1, const { &w::st(&UI_12B, SUB, BG, Align::Center) });
+        w::field(lcd, 8, W - 16, 152, 169, 165, line2, const { &w::st(&UI_12, DIM, BG, Align::Center) });
     }
 
     /// The box asking before a destructive action (MENU-23): what goes, and the keys.
@@ -400,11 +400,11 @@ impl App {
 
     fn confirm_box_draw(&mut self, lcd: &mut impl Panel, what: &[u8], name: &[u8]) {
         let (y, h) = (104, 92);
-        lcd.fill_r(16, y, 208, h, 3, SURFACE);
-        lcd.frame_r(16, y, 208, h, 3, RED);
-        w::field(lcd, 24, 192, y + 12, y + 30, y + 26, what, const { &w::st(&UI_12B, TEXT, SURFACE, Align::Center) });
-        w::field(lcd, 24, 192, y + 34, y + 52, y + 48, name, const { &w::st(&UI_12, TEXT, SURFACE, Align::Center) });
-        w::field(lcd, 24, 192, y + 62, y + 80, y + 76, "OK confirms \u{b7} BACK keeps it".as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Center) });
+        lcd.fill_r(16, y, W - 32, h, 3, SURFACE);
+        lcd.frame_r(16, y, W - 32, h, 3, RED);
+        w::field(lcd, 24, W - 48, y + 12, y + 30, y + 26, what, const { &w::st(&UI_12B, TEXT, SURFACE, Align::Center) });
+        w::field(lcd, 24, W - 48, y + 34, y + 52, y + 48, name, const { &w::st(&UI_12, TEXT, SURFACE, Align::Center) });
+        w::field(lcd, 24, W - 48, y + 62, y + 80, y + 76, "OK confirms \u{b7} BACK keeps it".as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Center) });
     }
 }
 
@@ -416,10 +416,10 @@ pub(crate) fn head(lcd: &mut impl Panel, left: &[u8], right: &[u8]) {
 pub(crate) fn head_at(lcd: &mut impl Panel, y: i32, left: &[u8], right: &[u8]) {
     let rw = text4_width(right, &UI_12);
     // in bands: the old line goes straight to the new (DISP-25)
-    ferrite_ui::canvas::banded(lcd, 0, y, 240, 21, BG, |lcd| {
-        lcd.text4_rows(8, y + 14, w::fit(left, &UI_12, 224 - rw - 12), &UI_12, SUB, BG, y, y + 20);
-        w::field(lcd, 232 - rw, rw + 8, y, y + 20, y + 14, right, const { &w::st(&UI_12, SUB, BG, Align::Left) });
-        lcd.fill(0, y + 20, 240, 1, LINE);
+    ferrite_ui::canvas::banded(lcd, 0, y, W, 21, BG, |lcd| {
+        lcd.text4_rows(8, y + 14, w::fit(left, &UI_12, W - 16 - rw - 12), &UI_12, SUB, BG, y, y + 20);
+        w::field(lcd, W - 8 - rw, rw + 8, y, y + 20, y + 14, right, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        lcd.fill(0, y + 20, W, 1, LINE);
     });
 }
 

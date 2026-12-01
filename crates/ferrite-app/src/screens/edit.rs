@@ -12,7 +12,7 @@ use crate::{App, Screen, EDIT_IDLE_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -77,15 +77,17 @@ impl View for Edit {
         if app.dirty(R_TOP, Mix::new().h(&a).h(&head).get()) {
             w::badge(lcd, 7, 26, a, true, BG);
             w::field(lcd, 21, 6, 25, 42, 38, b"", const { &w::st(&UI_12, SUB, BG, Align::Left) });
-            w::field(lcd, 27, 160, 25, 42, 38, w::fit(head.as_bytes(), &UI_12, 160), const { &w::st(&UI_12, SUB, BG, Align::Left) }); // HOME-4.3
-            w::tag(lcd, 232, 25, b"EDIT", BLUE, BG); // EDIT-1
+            w::field(lcd, 27, W - 80, 25, 42, 38, w::fit(head.as_bytes(), &UI_12, W - 80), const { &w::st(&UI_12, SUB, BG, Align::Left) }); // HOME-4.3
+            w::tag(lcd, W - 8, 25, b"EDIT", BLUE, BG); // EDIT-1
         }
         let f = app.label(a, app.shown_freq(a, live)); // VFO-18.2: the 8.33 kHz channel name
         // R_FREQ is grid cell 6's region (R_ROW + 6): the frequency uses R_SUB.
         if app.dirty(R_SUB, Mix::new().h(&f).get()) {
-            w::freq(lcd, 7, 232, 76, f, &DIG_46, &DIG_28, TEXT, SUB, BG);
+            w::freq(lcd, 7, W - 8, 76, f, &DIG_46, &DIG_28, TEXT, SUB, BG);
         }
         let cfg = *app.slots[a as usize].cfg();
+        // three cells across the width from x 7, 5 px apart: 72 px cells on the 240 px screen
+        const CELL_PITCH: i32 = (W - 9) / 3;
         for (i, item) in GRID.into_iter().enumerate() {
             let mut v = Buf::<16>::new();
             item.text(&cfg, false, &mut v);
@@ -95,8 +97,8 @@ impl View for Edit {
             }
             let focused = i as u8 == cell;
             let grey = app.greyed(item).is_some();
-            let (x, y) = (7 + (i as i32 % 3) * 77, 85 + (i as i32 / 3) * 36);
-            app.grid_cell(lcd, i, x, y, 72, 31, item.label().as_bytes(), v.as_bytes(), focused, grey);
+            let (x, y) = (7 + (i as i32 % 3) * CELL_PITCH, 85 + (i as i32 / 3) * 36);
+            app.grid_cell(lcd, i, x, y, CELL_PITCH - 5, 31, item.label().as_bytes(), v.as_bytes(), focused, grey);
         }
         // The note under the grid: why the focused setting is greyed (EDIT-7), or what hold 9 does.
         let why = app.greyed(GRID[cell as usize]);
@@ -108,10 +110,10 @@ impl View for Edit {
                     b.push(GRID[cell as usize].label().as_bytes());
                     b.push(b": ");
                     b.push(t.as_bytes());
-                    w::field(lcd, 7, 226, 190, 207, 202, b.as_bytes(), const { &w::st(&UI_12, AMBER, BG, Align::Left) });
+                    w::field(lcd, 7, W - 14, 190, 207, 202, b.as_bytes(), const { &w::st(&UI_12, AMBER, BG, Align::Left) });
                 }
-                None if vfo => w::key_line(lcd, 7, 233, 202, "Hold 9", "save as a channel", BG),
-                None => w::key_line(lcd, 7, 233, 202, "Hold 0", "jumps to the home channel", BG),
+                None if vfo => w::key_line(lcd, 7, W - 7, 202, "Hold 9", "save as a channel", BG),
+                None => w::key_line(lcd, 7, W - 7, 202, "Hold 0", "jumps to the home channel", BG),
             }
         }
         other_slots(app, lcd, live);
@@ -156,7 +158,7 @@ pub(crate) fn other_slots(app: &mut App, lcd: &mut impl Panel, live: &ferrite_co
             let y1 = (y + 16).min(w::HINT_Y);
             w::field(lcd, 21, 4, y - 1, y1, y + 11, b"", const { &w::st(&UI_12, SUB, BG, Align::Left) });
             // a long channel name with its state ("443.475 · Club repeater · paused", 224 px) is cut on purpose, with "…"
-            w::field(lcd, 25, 211, y - 1, y1, y + 11, w::fit(t.as_bytes(), &UI_12, 211), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 25, W - 29, y - 1, y1, y + 11, w::fit(t.as_bytes(), &UI_12, W - 29), const { &w::st(&UI_12, SUB, BG, Align::Left) });
         }
     }
 }

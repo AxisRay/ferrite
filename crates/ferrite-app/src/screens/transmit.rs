@@ -21,7 +21,7 @@ use ferrite_core::msg::{LiveAll, RadioCmd, SLOTS};
 use ferrite_core::txplan::{self, Refusal};
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -485,9 +485,9 @@ impl View for Transmit {
         let (y, h) = place(s, s);
         let remote = app.remote_keyed();
         if app.dirty(1, 1 + remote as u32) {
-            parts::card(lcd, 6, y, 228, h, RED);
-            lcd.fill_r(7, y + 1, 226, 20, 2, RED);
-            lcd.fill(7, y + 12, 226, 9, RED);
+            parts::card(lcd, 6, y, W - 12, h, RED);
+            lcd.fill_r(7, y + 1, W - 14, 20, 2, RED);
+            lcd.fill(7, y + 12, W - 14, 9, RED);
             lcd.text4_rows(15, y + 15, b"TRANSMIT", &UI_12B, WHITE, RED, y + 2, y + 20);
             // LINK-20: keyed over the link, small beside the title.
             if remote {
@@ -498,7 +498,7 @@ impl View for Transmit {
         let mut t = Buf::<16>::new();
         mmss(secs, &mut t);
         if app.dirty(2, Mix::new().h(&t).get()) {
-            w::field(lcd, 160, 66, y + 2, y + 20, y + 15, t.as_bytes(), const { &w::st(&UI_12B, WHITE, RED, Align::Right) });
+            w::field(lcd, W - 80, 66, y + 2, y + 20, y + 15, t.as_bytes(), const { &w::st(&UI_12B, WHITE, RED, Align::Right) });
         }
         // Slot, VFO/channel and band; what it receives on.
         let f = tx_freq(app, s);
@@ -527,11 +527,11 @@ impl View for Transmit {
             } else {
                 w::badge(lcd, 15, y + 26, s, true, SURFACE);
             }
-            w::field(lcd, 35, 110, y + 24, y + 42, y + 38, w::fit(head.as_bytes(), &UI_12, 108), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
-            w::field(lcd, 145, 80, y + 24, y + 42, y + 38, r.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
+            w::field(lcd, 35, W - 130, y + 24, y + 42, y + 38, w::fit(head.as_bytes(), &UI_12, W - 132), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            w::field(lcd, W - 95, 80, y + 24, y + 42, y + 38, r.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
         }
         if app.dirty(4, Mix::new().h(&f).get()) {
-            w::freq(lcd, 15, 226, y + 77, f, &DIG_46, &DIG_28, TEXT, SUB, SURFACE);
+            w::freq(lcd, 15, W - 14, y + 77, f, &DIG_46, &DIG_28, TEXT, SUB, SURFACE);
         }
         // Mode, the tone sent (red), the power level name (TX-12).
         let (mut m, mut tone) = (Buf::<16>::new(), Buf::<16>::new());
@@ -549,10 +549,10 @@ impl View for Transmit {
             let cy = y + 89;
             w::chip_slot(lcd, w::SLOT_MODE, cy, m.as_bytes(), TEXT, LINE, SURFACE);
             w::chip_slot(lcd, w::SLOT_TONE, cy, tone.as_bytes(), RED, RED, SURFACE);
-            lcd.fill(w::SLOT_TONE.0 + w::SLOT_TONE.1, cy, 136 - w::SLOT_TONE.0 - w::SLOT_TONE.1, 17, SURFACE);
-            lcd.fill(136, cy, 90, 17, SURFACE);
+            lcd.fill(w::SLOT_TONE.0 + w::SLOT_TONE.1, cy, W - 104 - w::SLOT_TONE.0 - w::SLOT_TONE.1, 17, SURFACE);
+            lcd.fill(W - 104, cy, 90, 17, SURFACE);
             let pwd = text4_width(pw.as_bytes(), &UI_12) + 10;
-            w::chip_slot(lcd, (226 - pwd, pwd), cy, pw.as_bytes(), if pw.len() > 4 { AMBER } else { TEXT }, LINE, SURFACE);
+            w::chip_slot(lcd, (W - 14 - pwd, pwd), cy, pw.as_bytes(), if pw.len() > 4 { AMBER } else { TEXT }, LINE, SURFACE);
         }
         // Mic level (TX-12): how hard you are modulating; amber near full deviation. No power or drive
         // readout: the radio cannot measure output, and drive only ever reads ~100%.
@@ -569,18 +569,18 @@ impl View for Transmit {
                 ferrite_core::msg::MIC_SRC_RADIO => b"Radio mic",
                 _ => b"",
             };
-            w::field(lcd, 156, 70, y + 110, y + 127, y + 123, which, const { &w::st(&UI_12, TEXT, SURFACE, Align::Right) });
+            w::field(lcd, W - 84, 70, y + 110, y + 127, y + 123, which, const { &w::st(&UI_12, TEXT, SURFACE, Align::Right) });
         }
         // Timeout: the bar fills to the limit; amber from the pre-alert (TX-30).
         if app.dirty(7, Mix::new().h(&secs).get()) {
             w::field(lcd, 15, 40, y + 127, y + 144, y + 140, b"TOT", const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
             let limit = app.set.tx_timeout_s();
             let c = if secs + PREALERT_S >= limit { AMBER } else { SUB };
-            parts::bar(lcd, 56, y + 132, 110, 6, secs, limit, c, SURFACE);
+            parts::bar(lcd, 56, y + 132, W - 130, 6, secs, limit, c, SURFACE);
             let mut b = Buf::<16>::new();
             b.push(b"of ");
             mmss(limit, &mut b);
-            w::field(lcd, 168, 58, y + 127, y + 144, y + 140, b.as_bytes(), const { &w::st(&UI_12, TEXT, SURFACE, Align::Right) });
+            w::field(lcd, W - 72, 58, y + 127, y + 144, y + 140, b.as_bytes(), const { &w::st(&UI_12, TEXT, SURFACE, Align::Right) });
         }
         let mv = cx.dev.battery_mv as u32;
         // TX-48: with the PA drive held at 0 (Dry TX) the row says so first; the battery
@@ -592,10 +592,10 @@ impl View for Transmit {
             if dry {
                 let _ = uwrite!(b, "{}.{} V", mv / 1000, mv % 1000 / 100);
                 w::field(lcd, 15, 130, y + 144, y + 161, y + 157, DRY_NOTE, const { &w::st(&UI_12B, AMBER, SURFACE, Align::Left) });
-                w::field(lcd, 145, 81, y + 144, y + 161, y + 157, b.as_bytes(), &w::st(&UI_12, c, SURFACE, Align::Right));
+                w::field(lcd, W - 95, 81, y + 144, y + 161, y + 157, b.as_bytes(), &w::st(&UI_12, c, SURFACE, Align::Right));
             } else {
                 let _ = uwrite!(b, "Battery under load {}.{} V", mv / 1000, mv % 1000 / 100);
-                w::field(lcd, 15, 211, y + 144, y + 161, y + 157, b.as_bytes(), &w::st(&UI_12, c, SURFACE, Align::Left));
+                w::field(lcd, 15, W - 29, y + 144, y + 161, y + 157, b.as_bytes(), &w::st(&UI_12, c, SURFACE, Align::Left));
             }
         }
         // The other slots, one row each in their fixed places: watched ones pause while transmitting (TX-34).
@@ -625,16 +625,16 @@ impl View for Transmit {
         if app.dirty(9, key.get()) {
             for o in (0..SLOTS as u8).filter(|&o| o != s) {
                 let (by, bh) = place(s, o);
-                ferrite_ui::canvas::banded(lcd, 6, by, 228, bh, BG, |lcd| {
-                    lcd.frame_r(6, by, 228, bh, 3, LINE);
+                ferrite_ui::canvas::banded(lcd, 6, by, W - 12, bh, BG, |lcd| {
+                    lcd.frame_r(6, by, W - 12, bh, 3, LINE);
                     let ry = by + 3;
                     w::badge(lcd, 12, ry + 2, o, false, BG);
                     let t = row(app, o);
                     // a long channel name cut on purpose, to the room the state leaves
-                    w::field(lcd, 32, 152, ry, ry + 17, ry + 13, w::fit(t.as_bytes(), &UI_12, 152), const { &w::st(&UI_12, DIM, BG, Align::Left) });
+                    w::field(lcd, 32, W - 88, ry, ry + 17, ry + 13, w::fit(t.as_bytes(), &UI_12, W - 88), const { &w::st(&UI_12, DIM, BG, Align::Left) });
                     let watched = app.watch_mask() & 1 << o != 0;
                     let st: &[u8] = if watched { b"paused" } else { b"off" };
-                    w::field(lcd, 184, 44, ry, ry + 17, ry + 13, st, const { &w::st(&UI_12, DIM, BG, Align::Right) });
+                    w::field(lcd, W - 56, 44, ry, ry + 17, ry + 13, st, const { &w::st(&UI_12, DIM, BG, Align::Right) });
                 });
             }
         }
@@ -815,13 +815,13 @@ impl View for TxRefused {
         if !app.dirty(1, Mix::new().any(&self).b(a.as_bytes()).b(more).b(path.as_bytes()).b(name.as_bytes()).get()) {
             return;
         }
-        lcd.fill(0, w::SBAR_H, 240, w::HINT_Y - w::SBAR_H, BG);
+        lcd.fill(0, w::SBAR_H, W, w::HINT_Y - w::SBAR_H, BG);
         // The dialog sized to its text: title, the reason, what fixes it, the path.
         let n = parts::lines(a.as_bytes(), &UI_12, 204, 4);
         let m = parts::lines(more, &UI_12, 204, 2);
         let fixes = fx.is_some();
         let h = 38 + 17 * n + if m > 0 { 15 * m + 4 } else { 0 } + if fixes { 26 } else { 0 };
-        let y = 150 - h / 2;
+        let y = (w::SBAR_H + w::HINT_Y) / 2 - 10 - h / 2;
         parts::dialog(lcd, y, h, b"Can't transmit", RED);
         wrap(lcd, 19, 204, y + 45, 17, n, a.as_bytes(), &UI_12, TEXT, SURFACE);
         let mut ty = y + 45 + 17 * n + 4;

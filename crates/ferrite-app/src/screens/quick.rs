@@ -14,7 +14,7 @@ use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row};
 use ufmt::uwrite;
@@ -127,9 +127,9 @@ impl View for Quick {
             w::field(lcd, 26, hw, 21, 39, 35, head.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
             let mut fb = [0u8; 16];
             let n = ferrite_core::freq::format(f, &mut fb);
-            w::field(lcd, 26 + hw, 174 - hw, 21, 39, 35, &fb[..n], const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-            w::field(lcd, 200, 32, 21, 39, 35, m.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
-            lcd.fill(0, 40, 240, 1, LINE);
+            w::field(lcd, 26 + hw, W - 66 - hw, 21, 39, 35, &fb[..n], const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+            w::field(lcd, W - 40, 32, 21, 39, 35, m.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
+            lcd.fill(0, 40, W, 1, LINE);
         }
         for (i, item) in QUICK.into_iter().enumerate() {
             let v = row_value(app, item);
@@ -221,8 +221,8 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
         w::badge(lcd, 8, 23, a, true, BG);
         w::field(lcd, 22, 4, 21, 39, 35, b"", const { &w::st(&UI_12, SUB, BG, Align::Left) });
         w::field(lcd, 26, 66, 21, 39, 35, fb.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-        w::field(lcd, 92, 140, 21, 39, 35, "Broadcast FM".as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
-        lcd.fill(0, 40, 240, 1, LINE);
+        w::field(lcd, 92, W - 100, 21, 39, 35, "Broadcast FM".as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
+        lcd.fill(0, 40, W, 1, LINE);
     }
     for i in 0..=FM_ROWS + 1 {
         let mut v = Buf::<24>::new();
@@ -251,7 +251,7 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
 /// for the ten settings, 25 px for FM's six): blank the rows' area and redraw every row, or the old layout's rows
 /// stay where the new one draws none (the monkey's seed 1001: Quick, then an FM station retunes the slot).
 fn body_relayout(app: &mut App, lcd: &mut impl Panel) {
-    lcd.fill(0, 41, 240, 265 - 41, BG);
+    lcd.fill(0, 41, W, 265 - 41, BG);
     app.forget(R_ROW, QUICK.len());
 }
 

@@ -10,7 +10,7 @@ use crate::App;
 use core::hash::{Hash, Hasher};
 use ferrite_core::msg::{Device, LiveAll};
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row, StatusBar};
 
@@ -309,7 +309,7 @@ impl App {
         if !self.dirty(R_PAGE, Mix::new().any(&key).get() | 1) {
             return false;
         }
-        lcd.fill(0, w::SBAR_H, 240, w::HINT_Y - w::SBAR_H, BG);
+        lcd.fill(0, w::SBAR_H, W, w::HINT_Y - w::SBAR_H, BG);
         self.drawn.hash[R_HINT + 1..R_PAGE].fill(0);
         true
     }
@@ -441,9 +441,9 @@ impl App {
     pub(crate) fn message(&mut self, lcd: &mut impl Panel, head: &[u8], line: &[u8], text: &[u8], c: u16) {
         if self.dirty(R_TOP, Mix::new().h(&head).h(&line).h(&text).get()) {
             use ferrite_ui::assets::{UI_12, UI_15B};
-            w::field(lcd, 10, 220, 60, 86, 80, head, &w::st(&UI_15B, c, BG, Align::Center));
-            w::field(lcd, 10, 220, 92, 116, 110, line, const { &w::st(&UI_15B, TEXT, BG, Align::Center) });
-            w::wrap(lcd, 16, 208, 124, 290, 140, 15, text, &UI_12, SUB, BG);
+            w::field(lcd, 10, W - 20, 60, 86, 80, head, &w::st(&UI_15B, c, BG, Align::Center));
+            w::field(lcd, 10, W - 20, 92, 116, 110, line, const { &w::st(&UI_15B, TEXT, BG, Align::Center) });
+            w::wrap(lcd, 16, W - 32, 124, w::HINT_Y - 10, 140, 15, text, &UI_12, SUB, BG);
         }
     }
 

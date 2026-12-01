@@ -13,11 +13,11 @@
 use crate::assets::*;
 use crate::bootanim::{self, Logo, Name, WINDINGS};
 use crate::gfx::{blend, text4_ink, text4_width, Align, Gfx, BG, BLUE, LINE, RED, SUB, TEXT};
-use crate::panel::Panel;
+use crate::panel::{Panel, H, W};
 use crate::theme::{ink_on, map, map_bg};
 use crate::text::Buf;
 use crate::v;
-use crate::widgets::{fit, hint_bar};
+use crate::widgets::{fit, hint_bar, HINT_Y};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum State {
@@ -57,7 +57,9 @@ pub struct BootInfo<'a> {
 }
 
 /// The text column's width, 12 px margins.
-const COL: i32 = 216;
+const COL: i32 = W - 24;
+/// The logo's left edge: centred.
+const LOGO_X: i32 = W / 2 - bootanim::SIZE / 2;
 
 /// The callsign in capitals (SETUP-12), at most 16 characters.
 fn upper(call: &[u8], out: &mut [u8; 16]) -> usize {
@@ -195,7 +197,7 @@ fn anim(lcd: &mut dyn Panel, t: u32) {
     let peak = |k: u32| ((k * f + 127) / 255) as u8;
     if crate::logo::present() {
         // UPD-23: no logo part, the wordmark alone
-        bootanim::logo(lcd, 64, 28, &Logo { bg, ring, wind, halo, peak: peak(LOGO_HALO) });
+        bootanim::logo(lcd, LOGO_X, 28, &Logo { bg, ring, wind, halo, peak: peak(LOGO_HALO) });
     }
     if !flashed {
         return; // the wordmark's line stays as drawn: empty
@@ -204,7 +206,7 @@ fn anim(lcd: &mut dyn Panel, t: u32) {
     let s = b"FERRITE";
     let w = text4_width(s, &WORD_40);
     let (l, r) = text4_ink(s, &WORD_40).unwrap_or((0, w));
-    let x = 120 - (l + r) / 2;
+    let x = W / 2 - (l + r) / 2;
     let core = (x + l + NAME_IN, x + r - NAME_IN, NAME_CORE_Y.0, NAME_CORE_Y.1);
     let area = (x.min(x + l - NAME_REACH), (x + w).max(x + r + NAME_REACH), NAME_Y.0, NAME_Y.1);
     let name = Name { bg, fg: hi, alpha: level(ease(t - FLASH_AT, 90)), halo, peak: peak(NAME_HALO), core, reach: NAME_REACH };
@@ -218,7 +220,7 @@ fn still_logo(lcd: &mut dyn Panel) {
     if crate::logo::present() {
         let bg = map_bg(BG);
         let (ring, wind) = (ink_on(map(SUB), bg), ink_on(map(BLUE), bg));
-        bootanim::logo(lcd, 64, 28, &Logo { bg, ring, wind: [(wind, 15); WINDINGS], halo: [bg; 16], peak: 0 });
+        bootanim::logo(lcd, LOGO_X, 28, &Logo { bg, ring, wind: [(wind, 15); WINDINGS], halo: [bg; 16], peak: 0 });
     }
 }
 
@@ -234,16 +236,16 @@ fn paint_at(lcd: &mut impl Panel, b: &BootInfo, full: bool, t: Option<u32>) {
         return card(lcd, b, &o, done, n, full);
     }
     if full {
-        lcd.fill(0, 0, 240, 320, BG);
+        lcd.fill(0, 0, W, H, BG);
         if let Some(t) = t {
             anim(lcd, t);
         } else {
             still_logo(lcd);
-            lcd.text4_aligned(120, 188, Align::Center, b"FERRITE", &WORD_40, TEXT, BG);
+            lcd.text4_aligned(W / 2, 188, Align::Center, b"FERRITE", &WORD_40, TEXT, BG);
         }
-        lcd.text4_aligned(120, 209, Align::Center, b.version.as_bytes(), &UI_12, SUB, BG);
+        lcd.text4_aligned(W / 2, 209, Align::Center, b.version.as_bytes(), &UI_12, SUB, BG);
         if let Some(l) = b.line {
-            lcd.text4_aligned(120, 243, Align::Center, fit(l, &UI_15B, COL), &UI_15B, TEXT, BG);
+            lcd.text4_aligned(W / 2, 243, Align::Center, fit(l, &UI_15B, COL), &UI_15B, TEXT, BG);
         }
     }
     let _ = (done, n);
@@ -254,10 +256,10 @@ fn paint_at(lcd: &mut impl Panel, b: &BootInfo, full: bool, t: Option<u32>) {
         (b.note.unwrap_or(b""), SUB)
     };
     // Each line paints its own full width (no blank first).
-    crate::widgets::field(lcd, 0, 240, 276, 298, 290, text, &crate::widgets::st(&UI_12, col, BG, Align::Center));
+    crate::widgets::field(lcd, 0, W, 276, 298, 290, text, &crate::widgets::st(&UI_12, col, BG, Align::Center));
     // BOOT-9.1: the foot says # is help (HOME-10), unless a failed check needs its "any key"
     let more: &[u8] = if failed.is_some() { b"Any key: continue" } else { b"Press # for help" };
-    crate::widgets::field(lcd, 0, 240, 298, 320, 308, more, const { &crate::widgets::st(&UI_12, SUB, BG, Align::Center) });
+    crate::widgets::field(lcd, 0, W, H - 22, H, H - 12, more, const { &crate::widgets::st(&UI_12, SUB, BG, Align::Center) });
 }
 
 /// The owner card (D13, BootC mock-up): who owns the radio and how to reach them, with the logo, version and
@@ -271,14 +273,14 @@ fn card(lcd: &mut impl Panel, b: &BootInfo, o: &Owner, done: i32, n: i32, full: 
     // A slow step's note on the right (the version gives way); nothing while the start-up is quick (decision 215).
     let _ = (done, n);
     let status: &[u8] = b.note.unwrap_or(b"");
-    let right = 228 - crate::gfx::text4_width(status, &UI_12);
-    crate::widgets::field(lcd, x + 6, 222 - x, 265, 281, 277, fit(b.version.as_bytes(), &UI_12, right - x - 8), const { &crate::widgets::st(&UI_12, SUB, BG, Align::Left) });
-    crate::widgets::field(lcd, right, 228 - right, 265, 281, 277, status, const { &crate::widgets::st(&UI_12, SUB, BG, Align::Left) });
+    let right = W - 12 - crate::gfx::text4_width(status, &UI_12);
+    crate::widgets::field(lcd, x + 6, W - 18 - x, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, fit(b.version.as_bytes(), &UI_12, right - x - 8), const { &crate::widgets::st(&UI_12, SUB, BG, Align::Left) });
+    crate::widgets::field(lcd, right, W - 12 - right, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, status, const { &crate::widgets::st(&UI_12, SUB, BG, Align::Left) });
 }
 
 /// The card's fixed part: drawn once.
 fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
-    lcd.fill(0, 0, 240, 320, BG);
+    lcd.fill(0, 0, W, H, BG);
     lcd.text4(12, 32, b"THIS RADIO BELONGS TO", &UI_12, SUB, BG);
     if let Some(call) = b.callsign {
         let mut up = [0u8; 16];
@@ -295,7 +297,7 @@ fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
             y += 17;
         }
     }
-    lcd.text4(12, 277, b"FERRITE", &UI_12B, TEXT, BG);
+    lcd.text4(12, HINT_Y - 23, b"FERRITE", &UI_12B, TEXT, BG);
     hint_bar(lcd, &[("Any key", "skip"), ("", "Set in Console")]);
 }
 

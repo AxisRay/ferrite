@@ -15,7 +15,7 @@ use ferrite_core::msg::GpsState;
 use ferrite_core::VERSION;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row};
 use ufmt::uwrite;
@@ -122,11 +122,11 @@ impl View for Advanced {
             w::field(lcd, 8, 46, 21, 40, 35, b"Recent", &w::st(&UI_12, if sel.is_some() { BLUE } else { SUB }, BG, Align::Left));
             let names: [&[u8]; 3] = recent.map(|r| r.map_or(b"".as_slice(), |i| i.label().as_bytes()));
             if names[0].is_empty() {
-                w::field(lcd, 54, 178, 21, 40, 35, b"nothing yet", const { &w::st(&UI_12, DIM, BG, Align::Left) });
+                w::field(lcd, 54, W - 62, 21, 40, 35, b"nothing yet", const { &w::st(&UI_12, DIM, BG, Align::Left) });
             } else {
-                lcd.fill(54, 21, 178, 1, BG);
-                w::chips_sel(lcd, 54, 22, 178, &names, sel, BG);
-                lcd.fill(54, 39, 178, 1, BG);
+                lcd.fill(54, 21, W - 62, 1, BG);
+                w::chips_sel(lcd, 54, 22, W - 62, &names, sel, BG);
+                lcd.fill(54, 39, W - 62, 1, BG);
             }
         }
         for (i, (name, _)) in GROUPS.iter().enumerate() {

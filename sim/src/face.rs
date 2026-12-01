@@ -1,7 +1,7 @@
 //! The radio's front panel around the simulator's screen, after the drawing in Radtel's manual: the volume and
 //! channel knobs on top with the antenna and the indicator, the function keys and the 3 x 4 keypad below the
 //! screen, the four side buttons on the left. Drawn in window pixels into the window's buffer only; the
-//! screen itself stays the firmware's own 240 x 320 pixels, scaled.
+//! screen itself stays the firmware's own pixels (240 x 320 on the RT-950), scaled.
 //!
 //! Geometry is laid out for scale 2 (a 630 x 1012 window) and multiplied by scale / 2. The keys are drawn larger
 //! than the radio's, relative to the screen, so they are easy to click at 1x.
@@ -9,6 +9,7 @@
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::{UI_12, UI_12B, UI_15B};
 use ferrite_ui::font4::Font4;
+use ferrite_ui::panel::{H, W};
 
 const BODY: u32 = 0x1A1D22;
 const BEZEL: u32 = 0x0B0C0E;
@@ -64,15 +65,25 @@ pub struct Face {
 
 impl Face {
     /// The panel's size at a scale, without drawing it.
+    /// A landscape screen (the RM-08) gets a plain frame for now: the screen and a margin, keys from the
+    /// keyboard only. Its own face (front panel and mic) comes with the RM-08 screens.
     pub fn size(scale: usize) -> (usize, usize) {
+        if W > H {
+            return (W as usize * scale + 40 * scale / 2, H as usize * scale + 40 * scale / 2);
+        }
         (630 * scale / 2, 1012 * scale / 2)
     }
 
     pub fn new(scale: usize) -> Self {
         let u = |v: i32| v * scale as i32 / 2;
         let (w, h) = Self::size(scale);
+        let sw = W * scale as i32; // the screen: 480 x 640 at scale 2 on the RT-950
+        if W > H {
+            let mut f = Face { w, h, sx: u(20) as usize, sy: u(20) as usize, hits: vec![], led: (u(4), u(4)), base: vec![0; w * h] };
+            f.base.fill(0x0E0F12);
+            return f;
+        }
         let (sx, sy) = (u(112), u(56));
-        let sw = 240 * scale as i32; // the screen: 480 x 640 at scale 2
         let k = |part, x, y, w, h, label, small| Hit { part, x: u(x), y: u(y), w: u(w), h: u(h), label, small };
         let mut hits = vec![
             // Side buttons, top to bottom (stock's names small).
@@ -131,7 +142,7 @@ impl Face {
         c.text(u(134) - 4 - width("VOL", &UI_12), u(42) - UI_12.line_h as i32 - 2, "VOL", &UI_12, SMALL, Align::Left);
         // Body and the screen's bezel.
         c.rrect(u(90), u(42), u(530), h - u(46), u(28), BODY);
-        c.rrect(self.sx as i32 - u(10), self.sy as i32 - u(10), sw + u(20), 320 * scale as i32 + u(20), u(10), BEZEL);
+        c.rrect(self.sx as i32 - u(10), self.sy as i32 - u(10), sw + u(20), H * scale as i32 + u(20), u(10), BEZEL);
         // The d-pad's surround.
         c.rrect(u(264), u(708), u(176), u(94), u(12), 0x23272D);
         let hits = self.hits.clone();
@@ -170,8 +181,8 @@ impl Face {
 
     /// The screen into the panel at (sx, sy), scaled; `px(x, y)` gives each screen pixel as RGB.
     pub fn put_screen(&self, out: &mut [u32], scale: usize, px: impl Fn(i32, i32) -> u32) {
-        for y in 0..320 {
-            for x in 0..240 {
+        for y in 0..H {
+            for x in 0..W {
                 let c = px(x, y);
                 for dy in 0..scale {
                     let row = (self.sy + y as usize * scale + dy) * self.w + self.sx + x as usize * scale;
@@ -395,7 +406,7 @@ mod tests {
             let f = Face::new(scale);
             let mut out = vec![0u32; f.w * f.h];
             f.draw(&mut out, &[], 0, false, false, scale);
-            let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../target/sim/face-{scale}x.png"));
+            let p = crate::out_dir().join(format!("face-{scale}x.png"));
             crate::save_rgb(&out, f.w, f.h, &p);
         }
     }

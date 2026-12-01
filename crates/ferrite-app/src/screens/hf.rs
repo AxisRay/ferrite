@@ -28,7 +28,7 @@ use ferrite_core::msg::{LiveAll, ModeLive, RadioCmd};
 use ferrite_core::txplan::Refusal;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row};
 use ufmt::uwrite;
@@ -151,7 +151,7 @@ fn plan(name: &str) -> Option<(Freq10, Freq10)> {
 
 /// The band strip's span on the screen.
 const STRIP_X: i32 = 12;
-const STRIP_W: i32 = 216;
+const STRIP_W: i32 = W - 24;
 
 fn strip_x(f: Freq10, lo: Freq10, hi: Freq10) -> i32 {
     let f = f.clamp(lo, hi);
@@ -163,7 +163,7 @@ fn strip_x(f: Freq10, lo: Freq10, hi: Freq10) -> i32 {
 #[inline(never)]
 fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32) {
     // down to the meter (y 158), so nothing of the mode row (HF-12) is left between them
-    ferrite_ui::canvas::banded(lcd, 0, 118, 240, 40, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 118, W, 40, BG, |lcd| {
         let Some(b) = band else {
             lcd.text4(12, 136, b"Between bands", &UI_12, DIM, BG);
             return;
@@ -187,9 +187,9 @@ fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32) {
         let (l, r) = (crate::slot::mhz3(lo), crate::slot::mhz3(hi));
         lcd.text4(12, 148, l.as_bytes(), &UI_12, DIM, BG);
         let rw = text4_width(r.as_bytes(), &UI_12);
-        lcd.text4(228 - rw, 148, r.as_bytes(), &UI_12, DIM, BG);
+        lcd.text4(W - 12 - rw, 148, r.as_bytes(), &UI_12, DIM, BG);
         let mw = text4_width(mid, &UI_12);
-        lcd.text4(120 - mw / 2, 148, mid, &UI_12, DIM, BG);
+        lcd.text4(W / 2 - mw / 2, 148, mid, &UI_12, DIM, BG);
     });
 }
 
@@ -197,13 +197,13 @@ fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32) {
 #[inline(never)]
 fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
     // below the step and signal line (its field ends at y 120), so a new reading never cuts the box's top
-    ferrite_ui::canvas::banded(lcd, 0, 120, 240, 62, BG, |lcd| {
-        lcd.fill_r(8, 121, 224, 59, 4, BLUE);
-        lcd.fill_r(9, 122, 222, 57, 4, SURFACE);
+    ferrite_ui::canvas::banded(lcd, 0, 120, W, 62, BG, |lcd| {
+        lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
+        lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         lcd.text4(16, 136, b"MODE   SIDE2 next", &UI_12, SUB, SURFACE);
         let modes = MODE_ORDER.iter().copied().filter(|&m| h.allowed(m, patch));
         let n = modes.clone().count().max(1) as i32;
-        let bw = (208 - 4 * (n - 1)) / n;
+        let bw = (W - 32 - 4 * (n - 1)) / n;
         for (i, m) in modes.enumerate() {
             let x = 16 + i as i32 * (bw + 4);
             let on = m == h.mode;
@@ -223,11 +223,11 @@ fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
 /// rest of the screen stays as it is while it streams.
 #[inline(never)]
 fn patch_box(lcd: &mut impl Panel) {
-    ferrite_ui::canvas::banded(lcd, 0, 120, 240, 62, BG, |lcd| {
-        lcd.fill_r(8, 121, 224, 59, 4, BLUE);
-        lcd.fill_r(9, 122, 222, 57, 4, SURFACE);
+    ferrite_ui::canvas::banded(lcd, 0, 120, W, 62, BG, |lcd| {
+        lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
+        lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         lcd.text4(16, 140, b"Loading SSB patch", &UI_15B, TEXT, SURFACE);
-        lcd.fill_r(16, 154, 208, 8, 3, LINE);
+        lcd.fill_r(16, 154, W - 32, 8, 3, LINE);
         lcd.text4(16, 174, b"For USB, LSB and CW", &UI_12, SUB, SURFACE);
     });
 }
@@ -235,10 +235,10 @@ fn patch_box(lcd: &mut impl Panel) {
 /// [`patch_box`]'s bar and percent at `pct`.
 #[inline(never)]
 fn patch_progress(lcd: &mut impl Panel, pct: u8) {
-    lcd.fill_r(16, 154, (208 * pct.min(100) as i32 / 100).max(6), 8, 3, BLUE);
+    lcd.fill_r(16, 154, ((W - 32) * pct.min(100) as i32 / 100).max(6), 8, 3, BLUE);
     let mut t = Buf::<8>::new();
     let _ = uwrite!(t, "{} %", pct);
-    w::field(lcd, 170, 54, 128, 144, 140, t.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
+    w::field(lcd, W - 70, 54, 128, 144, 140, t.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
 }
 
 /// HF-12: the frequency's digit a step tunes, as x and width on the screen (the 5 and 9 kHz steps: the kHz digit).
@@ -963,23 +963,23 @@ impl View for Hf {
         agc_text(h.agc, &mut agc);
         // Row 1: the mode as a badge, the filter and AGC as chips, the band at the right.
         if app.dirty(R_HEAD, Mix::new().h(&h.mode).b(h.bw_text().as_bytes()).b(agc.as_bytes()).b(band.as_bytes()).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 22, 240, 20, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 22, W, 20, BG, |lcd| {
                 let name = mode_name(h.mode).as_bytes();
                 let c = mode_colour(h.mode);
                 let bw = text4_width(name, &UI_15B) + 12;
                 lcd.fill_r(10, 23, bw, 18, 3, c);
                 lcd.text4(16, 37, name, &UI_15B, BG, c);
-                let left = 230 - w::tag(lcd, 230, 25, band.as_bytes(), TEXT, BG);
+                let left = W - 10 - w::tag(lcd, W - 10, 25, band.as_bytes(), TEXT, BG);
                 w::chips(lcd, 16 + bw, 24, left - 22 - bw, &[h.bw_text().as_bytes(), agc.as_bytes()], BG);
             });
         }
         // The frequency, and its tuning digit underlined (HF-12).
         if app.dirty(R_FREQ, Mix::new().h(&h.freq).get()) {
-            w::freq(lcd, 12, 232, 92, h.freq, &DIG_46, &DIG_28, TEXT, SUB, BG);
+            w::freq(lcd, 12, W - 8, 92, h.freq, &DIG_46, &DIG_28, TEXT, SUB, BG);
         }
         let (ux, uw) = digit_under(h.freq, h.step());
         if app.dirty(R_LINE, Mix::new().h(&h.freq).h(&h.step).get()) {
-            ferrite_ui::canvas::banded(lcd, 12, 96, 220, 3, BG, |lcd| lcd.fill(ux, 96, uw, 3, BLUE)); // one pass: no flicker
+            ferrite_ui::canvas::banded(lcd, 12, 96, W - 20, 3, BG, |lcd| lcd.fill(ux, 96, uw, 3, BLUE)); // one pass: no flicker
         }
         // The step and receiver, and the signal in S units (with the SNR on the SI4732).
         let (rssi, snr) = match cx.live.mode {
@@ -998,7 +998,7 @@ impl View for Hf {
             // DISP-31: to y 119, above the band strip (from 118, its marker from 119): to 120 each signal change cut the
             // marker's top pixel row
             w::field(lcd, 12, 140, 104, 119, 116, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-            w::field(lcd, 152, 80, 104, 119, 116, su.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
+            w::field(lcd, W - 88, 80, 104, 119, 116, su.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
         }
         // SIDE2's mode row for a moment (HF-12), over the band strip and the meter; else those.
         // HF-3, HF-19: the patch's progress in a box of the same place while it streams.
@@ -1018,7 +1018,7 @@ impl View for Hf {
                 band_strip(lcd, band_i, marker);
                 // the meter's row beside its segments, where the mode row was
                 lcd.fill(0, 158, 12, 8, BG);
-                lcd.fill(12 + w::METER_W, 158, 228 - w::METER_W, 8, BG);
+                lcd.fill(12 + w::METER_W, 158, W - 12 - w::METER_W, 8, BG);
             }
         }
         let lit = w::meter_level(rssi);
@@ -1029,7 +1029,7 @@ impl View for Hf {
             w::meter(lcd, 12, 158, None, lit, GREEN, BG);
         }
         if !covered && app.dirty(R_SCROLL, 1) {
-            ferrite_ui::canvas::banded(lcd, 0, 166, 240, 16, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 166, W, 16, BG, |lcd| {
                 // S1, S3, S5, S7, S9 and +20 under their segments (meter_level's scale)
                 for (seg, t) in [(1, "1"), (5, "3"), (9, "5"), (13, "7"), (17, "9"), (18, "+20")] {
                     lcd.text4(12 + seg * 10, 178, t.as_bytes(), &UI_12, DIM, BG);
@@ -1054,7 +1054,7 @@ impl View for Hf {
             rec.push(mode_name(m).as_bytes());
         }
         if app.dirty(R_NOTE, Mix::new().b(ent.as_bytes()).b(rec.as_bytes()).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 184, 240, 16, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 184, W, 16, BG, |lcd| {
                 if !ent.is_empty() {
                     lcd.text4(12, 196, ent.as_bytes(), &UI_12B, AMBER, BG);
                 } else if !rec.is_empty() {
@@ -1065,11 +1065,13 @@ impl View for Hf {
         }
         // Every key, in a grid of eight (HF-15): none hidden.
         if app.dirty(R_HELP, 1) {
-            ferrite_ui::canvas::banded(lcd, 0, 204, 240, 92, BG, |lcd| {
+            // only when it fits whole above the hint bar (always on the RT-950)
+            const KW: i32 = (W - 8) / 4;
+            ferrite_ui::canvas::banded(lcd, 0, 204, W, if 204 + 92 <= w::HINT_Y - 4 { 92 } else { 0 }, BG, |lcd| {
                 for (i, (k, what)) in KEY_GRID.iter().enumerate() {
-                    let (x, y) = (5 + (i as i32 % 4) * 58, 206 + (i as i32 / 4) * 45);
-                    lcd.fill_r(x, y, 56, 42, 3, LINE);
-                    lcd.fill_r(x + 1, y + 1, 54, 40, 3, SURFACE);
+                    let (x, y) = (5 + (i as i32 % 4) * KW, 206 + (i as i32 / 4) * 45);
+                    lcd.fill_r(x, y, KW - 2, 42, 3, LINE);
+                    lcd.fill_r(x + 1, y + 1, KW - 4, 40, 3, SURFACE);
                     lcd.text4(x + 5, y + 15, k.as_bytes(), &UI_12, DIM, SURFACE);
                     lcd.text4(x + 5, y + 33, what.as_bytes(), &UI_12B, TEXT, SURFACE);
                 }

@@ -131,7 +131,11 @@ impl View for SameCodes {
         } else {
             txt!("A warning shows when one of its areas is here.")
         };
-        app.help_txt(lcd, 300 - 38, 34, help, b"MENU 0 4 5 2");
+        // a short screen: the eight rows leave no room for the box
+        use super::lists::{LIST_Y, ROW1_H};
+        if LIST_Y + SAME_CODES as i32 * ROW1_H <= ferrite_ui::widgets::HINT_Y - 38 {
+            app.help_txt(lcd, ferrite_ui::widgets::HINT_Y - 38, 34, help, b"MENU 0 4 5 2");
+        }
     }
 
     fn hints(self, _: &App) -> Hints {

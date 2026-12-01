@@ -28,7 +28,7 @@ use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::{ICON_GPS, UI_12, UI_12B};
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -59,9 +59,12 @@ impl Zones {
 
 // ---- the page's layout (240 x 320) ----
 
-/// The list: one-line rows of 21 px from [`LIST_Y`], seven above the preview (six zones under the Nearby row).
+/// The list: one-line rows of 21 px from [`LIST_Y`], as many as fit above the preview: seven on the RT-950 (six
+/// zones under the Nearby row).
 pub(crate) const ZROW_H: i32 = 21;
-pub(crate) const ZROWS: u16 = 7;
+pub(crate) const ZROWS: u16 = ((w::HINT_Y - PV_FOOT_H - PV_ROWS as i32 * PV_ROW_H - PV_HEAD_H - LIST_Y) / ZROW_H) as u16;
+/// The preview's footer line, down to the hint bar.
+const PV_FOOT_H: i32 = 20;
 /// The preview panel: from under the list (y 188) to the hint bar.
 const PV_Y: i32 = LIST_Y + ZROWS as i32 * ZROW_H;
 pub(crate) const PV_ROWS: usize = 4;
@@ -294,19 +297,19 @@ fn chip(lcd: &mut impl Panel, x: i32, y: i32, c: Chip, selected: bool, bg: u16) 
 /// One zone's line (CHAN-27): name, chips after it, the count at the right; an empty zone dimmed. In bands, with its
 /// part of the scroll cue (DISP-25). The channel browser's zone list draws its zones with it too, `h` tall.
 pub(crate) fn zone_row(lcd: &mut impl Panel, y: i32, h: i32, r: &ZoneRow, selected: bool, cue: w::Cue) {
-    ferrite_ui::canvas::banded(lcd, 0, y, 240, h, BG, |b| {
+    ferrite_ui::canvas::banded(lcd, 0, y, W, h, BG, |b| {
         let bg = if selected { BLUE } else { BG };
         let grey = r.count == 0;
         let (fg, sub) = if selected { (BLUE_FG, BLUE_FG) } else if grey { (DIM, DIM) } else { (TEXT, SUB) };
-        b.fill(0, y, 240, h, bg);
+        b.fill(0, y, W, h, bg);
         let base = y + h / 2 + 5;
         let mut cnt = Buf::<8>::new();
         let _ = uwrite!(cnt, "{}", r.count);
         let cw = text4_width(cnt.as_bytes(), &UI_12);
-        b.text4_rows(232 - cw, base, cnt.as_bytes(), &UI_12, sub, bg, y, y + h);
+        b.text4_rows(W - 8 - cw, base, cnt.as_bytes(), &UI_12, sub, bg, y, y + h);
         // the chips keep their room; the name is clipped to what is left
         let chips: i32 = r.chips.iter().flatten().map(|&c| chip_w(c) + 4).sum();
-        let room = 232 - cw - 8 - 8 - chips;
+        let room = W - 8 - cw - 8 - 8 - chips;
         let name = w::fit(r.name.as_bytes(), &UI_12, room);
         let mut x = 8 + b.text4_rows(8, base, name, &UI_12, fg, bg, y, y + h) + 6;
         for &c in r.chips.iter().flatten() {
@@ -318,15 +321,15 @@ pub(crate) fn zone_row(lcd: &mut impl Panel, y: i32, h: i32, r: &ZoneRow, select
 
 /// The Nearby row (CHAN-29): the GPS mark in green, "Nearby", and only the nearest channel's place at the right.
 fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, cue: w::Cue) {
-    ferrite_ui::canvas::banded(lcd, 0, y, 240, ZROW_H, BG, |b| {
+    ferrite_ui::canvas::banded(lcd, 0, y, W, ZROW_H, BG, |b| {
         let bg = if selected { BLUE } else { BG };
         let (fg, sub, mark) = if selected { (BLUE_FG, BLUE_FG, BLUE_FG) } else { (TEXT, SUB, GREEN) };
-        b.fill(0, y, 240, ZROW_H, bg);
+        b.fill(0, y, W, ZROW_H, bg);
         let base = y + ZROW_H / 2 + 5;
         b.mask4(8, y + 4, &ICON_GPS, mark, None, bg);
         b.text4_rows(24, base, b"Nearby", &UI_12, fg, bg, y, y + ZROW_H);
         let pw = text4_width(place, &UI_12);
-        b.text4_rows(232 - pw, base, place, &UI_12, sub, bg, y, y + ZROW_H);
+        b.text4_rows(W - 8 - pw, base, place, &UI_12, sub, bg, y, y + ZROW_H);
         cue.draw(b);
     });
 }
@@ -528,14 +531,14 @@ pub(crate) fn preview_nearby(app: &App, store: &impl ChannelStore) -> Preview {
 /// 232; none overlaps, whatever the name's length (it is clipped) or the frequency's.
 pub(crate) fn pv_columns(r: &PvRow, dist_col: bool) -> (&[u8], i32, i32) {
     let fw = text4_width(r.freq.as_bytes(), &UI_12);
-    let fx = 232 - fw.max(FREQ_W);
+    let fx = W - 8 - fw.max(FREQ_W);
     let dx = if dist_col { fx - GAP - DIST_W } else { fx };
-    (w::fit(r.name.as_bytes(), &UI_12, dx - GAP - 8), dx, 232 - fw)
+    (w::fit(r.name.as_bytes(), &UI_12, dx - GAP - 8), dx, W - 8 - fw)
 }
 
 fn pv_row_draw(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>, dist_col: bool) {
-    ferrite_ui::canvas::banded(lcd, 0, y, 240, PV_ROW_H, SURFACE, |b| {
-        b.fill(0, y, 240, PV_ROW_H, SURFACE);
+    ferrite_ui::canvas::banded(lcd, 0, y, W, PV_ROW_H, SURFACE, |b| {
+        b.fill(0, y, W, PV_ROW_H, SURFACE);
         let Some(r) = r else { return };
         let base = y + 13;
         let (name, dx, fx) = pv_columns(r, dist_col);
@@ -554,12 +557,12 @@ impl App {
         if self.dirty(R_PV, Mix::new().h(&p.head).h(&p.state).get()) {
             // A filled band (decision 178): the list (BG) above it and the channels (SURFACE) under it can't be
             // mistaken for each other; a DIM rule on its top edge ends the list.
-            ferrite_ui::canvas::banded(lcd, 0, PV_Y, 240, PV_HEAD_H, PV_BAND, |b| {
-                b.fill(0, PV_Y, 240, PV_HEAD_H, PV_BAND);
-                b.fill(0, PV_Y, 240, 2, DIM);
+            ferrite_ui::canvas::banded(lcd, 0, PV_Y, W, PV_HEAD_H, PV_BAND, |b| {
+                b.fill(0, PV_Y, W, PV_HEAD_H, PV_BAND);
+                b.fill(0, PV_Y, W, 2, DIM);
                 let sw = text4_width(p.state.as_bytes(), &UI_12);
-                b.text4_rows(232 - sw, PV_Y + 16, p.state.as_bytes(), &UI_12, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
-                let name = w::fit(p.head.as_bytes(), &UI_12B, 232 - sw - 8 - 8);
+                b.text4_rows(W - 8 - sw, PV_Y + 16, p.state.as_bytes(), &UI_12, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+                let name = w::fit(p.head.as_bytes(), &UI_12B, W - 8 - sw - 8 - 8);
                 b.text4_rows(8, PV_Y + 16, name, &UI_12B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
             });
         }
@@ -571,9 +574,9 @@ impl App {
         }
         let fy = PV_Y + PV_HEAD_H + PV_ROWS as i32 * PV_ROW_H;
         if self.dirty(R_PV + 1 + PV_ROWS, Mix::new().h(&p.foot).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, fy, 240, w::HINT_Y - fy, SURFACE, |b| {
-                b.fill(0, fy, 240, w::HINT_Y - fy, SURFACE);
-                b.text4_rows(8, fy + 14, w::fit(p.foot.as_bytes(), &UI_12, 224), &UI_12, DIM, SURFACE, fy, w::HINT_Y);
+            ferrite_ui::canvas::banded(lcd, 0, fy, W, w::HINT_Y - fy, SURFACE, |b| {
+                b.fill(0, fy, W, w::HINT_Y - fy, SURFACE);
+                b.text4_rows(8, fy + 14, w::fit(p.foot.as_bytes(), &UI_12, W - 16), &UI_12, DIM, SURFACE, fy, w::HINT_Y);
             });
         }
     }
@@ -866,7 +869,7 @@ impl View for Zones {
             }
             let mut p = Buf::<16>::new();
             let _ = uwrite!(p, "MENU 0 2 3");
-            app.help_txt(lcd, 300 - 38, 34, ROWS[row as usize].1, p.as_bytes());
+            app.help_txt(lcd, w::HINT_Y - 38, 34, ROWS[row as usize].1, p.as_bytes());
             return;
         }
         let near = nearby(app, store);
@@ -895,7 +898,7 @@ impl View for Zones {
         });
         for i in first + rows..ZROWS as usize {
             if app.dirty(R_ROW + i, 1) {
-                lcd.fill(0, LIST_Y + i as i32 * ZROW_H, 240, ZROW_H, BG);
+                lcd.fill(0, LIST_Y + i as i32 * ZROW_H, W, ZROW_H, BG);
             }
         }
         let more = cur.more(n, vis, rows, &k);

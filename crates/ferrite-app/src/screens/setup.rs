@@ -20,7 +20,7 @@ use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -334,26 +334,26 @@ impl View for Setup {
         app.new_page(lcd, Mix::new().h(&page).get());
         // Top bar: "Setup 2 of 8" and eight dashes, the pages so far in blue.
         if app.dirty(R_LINE, Mix::new().h(&page).h(&single).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 0, 240, 19, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 0, W, 19, BG, |lcd| {
                 let x = 8 + lcd.text4(8, 14, b"Setup", &UI_12B, TEXT, BG);
                 if !single {
                     let mut t = Buf::<12>::new();
                     let _ = uwrite!(t, " {} of {}", page + 1, PAGES.len());
                     lcd.text4(x, 14, t.as_bytes(), &UI_12, SUB, BG);
                     for i in 0..8 {
-                        lcd.fill_r(154 + 10 * i, 8, 7, 3, 1, if i <= page as i32 { BLUE } else { LINE });
+                        lcd.fill_r(W - 86 + 10 * i, 8, 7, 3, 1, if i <= page as i32 { BLUE } else { LINE });
                     }
                 }
-                lcd.fill(0, 19, 240, 1, LINE);
+                lcd.fill(0, 19, W, 1, LINE);
             });
         }
         // Heading and text.
         let (head, text, _) = PAGES[page as usize];
         if app.dirty(R_TOP, Mix::new().h(&page).get()) {
-            w::field(lcd, 10, 220, 24, 50, 45, head.as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Left) });
+            w::field(lcd, 10, W - 20, 24, 50, 45, head.as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Left) });
             let text = crate::text::load(text); // UPD-22: read when the page is drawn
             if !text.is_empty() {
-                w::wrap(lcd, 10, 220, 50, if ask == Ask::Nothing { 200 } else { 94 }, 63, 15, text.as_bytes(), &UI_12, SUB, BG);
+                w::wrap(lcd, 10, W - 20, 50, if ask == Ask::Nothing { 200 } else { 94 }, 63, 15, text.as_bytes(), &UI_12, SUB, BG);
             }
         }
         match ask {
@@ -371,8 +371,8 @@ impl View for Setup {
                     } else {
                         "digits type \u{b7} # letters/digits".as_bytes()
                     };
-                    w::field(lcd, 10, 220, 170, 186, 182, tip, &w::st(&UI_12, if long { AMBER } else { SUB }, BG, Align::Left));
-                    w::key_line(lcd, 10, 230, 200, "\x1b", "delete", BG);
+                    w::field(lcd, 10, W - 20, 170, 186, 182, tip, &w::st(&UI_12, if long { AMBER } else { SUB }, BG, Align::Left));
+                    w::key_line(lcd, 10, W - 10, 200, "\x1b", "delete", BG);
                 }
             }
             Ask::Region => {
@@ -387,15 +387,15 @@ impl View for Setup {
                     }
                 }
                 if app.dirty(R_ROW + REGION_ROWS as usize, Mix::new().h(&ext).h(&(row == REGION_ROWS)).get()) {
-                    lcd.fill(10, 246, 220, 1, LINE);
+                    lcd.fill(10, 246, W - 20, 1, LINE);
                     let sel = row == REGION_ROWS;
                     let bg = if sel { FOCUS } else { BG };
-                    ferrite_ui::canvas::banded(lcd, 0, 247, 240, 23, BG, |lcd| {
-                        lcd.fill_r(4, 248, 232, 21, 1, bg);
+                    ferrite_ui::canvas::banded(lcd, 0, 247, W, 23, BG, |lcd| {
+                        lcd.fill_r(4, 248, W - 8, 21, 1, bg);
                         w::field(lcd, 10, 120, 249, 267, 262, b"Extend TX", &w::st(&UI_12, if sel { BLUE } else { TEXT }, bg, Align::Left));
-                        w::field(lcd, 130, 100, 249, 267, 262, ON_OFF[ext as usize].as_bytes(), &w::st(&UI_12, SUB, bg, Align::Right));
+                        w::field(lcd, W - 110, 100, 249, 267, 262, ON_OFF[ext as usize].as_bytes(), &w::st(&UI_12, SUB, bg, Align::Right));
                     });
-                    w::wrap(lcd, 10, 220, 270, 300, 283, 15, crate::text::load(txt!("On: transmit outside the amateur bands too. Warns first.")).as_bytes(), &UI_12, SUB, BG);
+                    w::wrap(lcd, 10, W - 20, 270, w::HINT_Y, 283, 15, crate::text::load(txt!("On: transmit outside the amateur bands too. Warns first.")).as_bytes(), &UI_12, SUB, BG);
                 }
             }
             Ask::Owner => {
@@ -411,8 +411,8 @@ impl View for Setup {
                     let m = ["ABC", "abc", "123"][(mode / 4) as usize];
                     let mut t = Buf::<48>::new();
                     let _ = uwrite!(t, "{} \u{b7} # changes", m);
-                    w::field(lcd, 10, 220, 240, 258, 254, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-                    w::key_line(lcd, 10, 230, 272, "\x1b", "delete", BG);
+                    w::field(lcd, 10, W - 20, 240, 258, 254, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                    w::key_line(lcd, 10, W - 10, 272, "\x1b", "delete", BG);
                 }
             }
             Ask::Time => {
@@ -434,9 +434,9 @@ impl View for Setup {
                 let (layout, theme, row) = (app.set.layout, app.set.theme, self.row);
                 if app.dirty(R_ROW, Mix::new().h(&layout).h(&(row == 0)).get()) {
                     for i in 0..3 {
-                        preview(lcd, 10 + 75 * i, 100, i as u8, layout == i as u8, row == 0);
+                        preview(lcd, (W - 220) / 2 + 75 * i, 100, i as u8, layout == i as u8, row == 0);
                     }
-                    w::field(lcd, 10, 220, 196, 212, 208, LAYOUTS[layout as usize % 3].as_bytes(), const { &w::st(&UI_12, TEXT, BG, Align::Center) });
+                    w::field(lcd, 10, W - 20, 196, 212, 208, LAYOUTS[layout as usize % 3].as_bytes(), const { &w::st(&UI_12, TEXT, BG, Align::Center) });
                 }
                 if app.dirty(R_ROW + 1, Mix::new().h(&theme).h(&(row == 1)).get()) {
                     choice(lcd, 222, 23, b"Theme", THEMES[theme as usize % THEMES.len()].as_bytes(), row == 1);
@@ -450,7 +450,7 @@ impl View for Setup {
                     }
                 }
                 if app.dirty(R_ROW + 4, Mix::new().h(&b).get()) {
-                    w::wrap(lcd, 10, 220, 236, 280, 250, 14, crate::text::load(SAVE[b as usize % 4].2).as_bytes(), &UI_12, TEXT, BG);
+                    w::wrap(lcd, 10, W - 20, 236, 280, 250, 14, crate::text::load(SAVE[b as usize % 4].2).as_bytes(), &UI_12, TEXT, BG);
                 }
             }
             Ask::Summary => {
@@ -462,7 +462,7 @@ impl View for Setup {
                 }
                 let no_call = app.set.callsign.is_empty();
                 if app.dirty(R_HELP, Mix::new().h(&no_call).get()) {
-                    w::wrap(lcd, 10, 220, 222, 299, 236, 15, summary_note(app).as_bytes(), &UI_12, SUB, BG);
+                    w::wrap(lcd, 10, W - 20, 222, w::HINT_Y - 1, 236, 15, summary_note(app).as_bytes(), &UI_12, SUB, BG);
                 }
             }
         }
@@ -578,23 +578,23 @@ impl Setup {
 /// A choice in a rounded box: name at the left, a note at the right; the chosen one blue-edged (SetupRegion).
 fn choice(lcd: &mut impl Panel, y: i32, h: i32, name: &[u8], note: &[u8], sel: bool) {
     let (bg, edge) = if sel { (FOCUS, BLUE) } else { (BG, LINE) };
-    ferrite_ui::canvas::banded(lcd, 0, y - 1, 240, h + 2, BG, |lcd| {
-        lcd.fill_r(10, y, 220, h, 1, bg);
-        lcd.frame_r(10, y, 220, h, 1, edge);
+    ferrite_ui::canvas::banded(lcd, 0, y - 1, W, h + 2, BG, |lcd| {
+        lcd.fill_r(10, y, W - 20, h, 1, bg);
+        lcd.frame_r(10, y, W - 20, h, 1, edge);
         let base = y + h / 2 + 5;
         w::field(lcd, 17, 120, y + 2, y + h - 2, base, name, &w::st(&UI_12, TEXT, bg, Align::Left));
-        w::field(lcd, 137, 86, y + 2, y + h - 2, base, note, &w::st(&UI_12, SUB, bg, Align::Right));
+        w::field(lcd, W - 103, 86, y + 2, y + h - 2, base, note, &w::st(&UI_12, SUB, bg, Align::Right));
     });
 }
 
 /// A text field in a box: label above, the text with a cursor when focused (SetupCall); `big` for the callsign.
 fn text_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], text: &[u8], focused: bool, big: bool) {
     let edge = if focused { BLUE } else { LINE };
-    ferrite_ui::canvas::banded(lcd, 0, y - 1, 240, h + 2, BG, |lcd| {
-        lcd.frame_r(10, y, 220, h, 2, edge);
+    ferrite_ui::canvas::banded(lcd, 0, y - 1, W, h + 2, BG, |lcd| {
+        lcd.frame_r(10, y, W - 20, h, 2, edge);
         lcd.text4_rows(18, y + 14, label, &UI_12, SUB, BG, y + 1, y + 18);
         let (f, base) = if big { (&UI_15B, y + 37) } else { (&UI_12, y + 30) };
-        let tw = lcd.text4_rows(18, base, w::fit(text, f, 196), f, TEXT, BG, y + 18, y + h - 1);
+        let tw = lcd.text4_rows(18, base, w::fit(text, f, W - 44), f, TEXT, BG, y + 18, y + h - 1);
         if focused {
             let ch = if big { 16 } else { 13 };
             lcd.fill(19 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
@@ -664,10 +664,10 @@ impl View for ExtendTx {
     fn render(self, app: &mut App, lcd: &mut impl Panel, _: &Cx<impl ChannelStore>) {
         if app.dirty(R_TOP, 1) {
             w::warn_icon(lcd, 10, 30, AMBER, BG);
-            w::field(lcd, 30, 200, 24, 48, 41, b"Extend TX", const { &w::st(&UI_15B, AMBER, BG, Align::Left) });
+            w::field(lcd, 30, W - 40, 24, 48, 41, b"Extend TX", const { &w::st(&UI_15B, AMBER, BG, Align::Left) });
             let mut y = 60;
             for (t, c) in WARNING {
-                let n = w::wrap(lcd, 10, 220, y, y + 60, y + 14, 15, t.as_bytes(), &UI_12, c, BG);
+                let n = w::wrap(lcd, 10, W - 20, y, y + 60, y + 14, 15, t.as_bytes(), &UI_12, c, BG);
                 y += 15 * n + 10;
             }
         }

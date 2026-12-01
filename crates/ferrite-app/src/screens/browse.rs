@@ -557,7 +557,7 @@ fn picker(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, cur: C
             _ => txt!("Every channel on this band"),
         }
     };
-    app.help_txt(lcd, 300 - 38, 34, help, b"MENU 0 2 1");
+    app.help_txt(lcd, w::HINT_Y - 38, 34, help, b"MENU 0 2 1");
 }
 
 /// C10: the actions for one channel, or picking a zone or number for it.
@@ -597,7 +597,10 @@ fn actions(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, b: Br
         Mode::Move => txt!("Knob picks the zone; OK moves it"),
         _ => txt!("Knob steps 1, left and right 10; OK sets it"),
     };
-    app.help_txt(lcd, 300 - 38, 34, help, b"");
+    // a short screen: the eight actions leave no room for the box
+    if LIST_Y + ACTIONS.len() as i32 * ROW1_H <= w::HINT_Y - 38 {
+        app.help_txt(lcd, w::HINT_Y - 38, 34, help, b"");
+    }
 }
 
 /// After the shared confirm deleted a channel: the list again, its cursor on a channel that still exists.

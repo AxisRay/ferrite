@@ -103,8 +103,9 @@ impl FrameBuffer {
         r
     }
 
+    /// The pixel at (x, y); 0 off the screen (a screen laid out for a taller or wider panel, read on this one).
     pub fn at(&self, x: i32, y: i32) -> u16 {
-        self.px[(y * W + x) as usize]
+        if (0..W).contains(&x) && (0..H).contains(&y) { self.px[(y * W + x) as usize] } else { 0 }
     }
 
     fn put(&mut self, c: u16) {

@@ -6,7 +6,7 @@
 use ferrite_ui::assets::*;
 use ferrite_ui::font4::Font4;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::widgets as w;
 
 /// A rounded bar filled `num / den` in `fg` over LINE.
@@ -86,10 +86,10 @@ pub fn card(lcd: &mut impl Panel, x: i32, y: i32, wd: i32, h: i32, border: u16) 
 
 /// A dialog: a card with a coloured title band ("Can't transmit"). The body is the caller's, on SURFACE.
 pub fn dialog(lcd: &mut impl Panel, y: i32, h: i32, title: &[u8], c: u16) {
-    ferrite_ui::canvas::banded(lcd, 10, y, 220, h, BG, |lcd| {
-        card(lcd, 10, y, 220, h, c);
-        lcd.fill_r(11, y + 1, 218, 24, 2, c);
-        lcd.fill(11, y + 14, 218, 11, c);
+    ferrite_ui::canvas::banded(lcd, 10, y, W - 20, h, BG, |lcd| {
+        card(lcd, 10, y, W - 20, h, c);
+        lcd.fill_r(11, y + 1, W - 22, 24, 2, c);
+        lcd.fill(11, y + 14, W - 22, 11, c);
         lcd.text4_rows(19, y + 18, title, &UI_12B, WHITE, c, y + 2, y + 25);
     });
 }

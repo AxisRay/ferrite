@@ -13,7 +13,7 @@ use ferrite_core::keys::Key;
 use ferrite_core::sstv::{self, Header, HEADER_LEN, LINES, ROW_LEN, SLOTS, TEST_CARD, WIDTH};
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::{Buf, Bytes};
 use ferrite_ui::widgets as w;
 
@@ -26,10 +26,13 @@ pub struct Sstv {
 /// The picture area: its top and its height (256 lines at three quarters).
 const TOP: i32 = 22;
 const H: i32 = 192;
+/// The picture's width (320 columns at three quarters), centred across the screen.
+const PIC_W: i32 = 240;
+const PIC_X: i32 = (W - PIC_W) / 2;
 /// SSTV-5.5: the picture while sending, half size: 160 x 128 at x 40.
 const TX_W: i32 = 160;
 const TX_H: i32 = 128;
-const TX_X: i32 = 40;
+const TX_X: i32 = (W - TX_W) / 2;
 /// A picture coming in: the source rows drawn again each time more arrive (more than come between two passes).
 const RECENT: i32 = 16;
 
@@ -87,7 +90,7 @@ impl Sstv {
         let v = app.sstv.view;
         let call = app.set.callsign.as_bytes();
         let mut src = [0u8; ROW_LEN];
-        let mut px = [0u16; 240];
+        let mut px = [0u16; PIC_W as usize];
         // only the rows of the band being drawn (`banded`: each band calls this again)
         let (r0, r1) = lcd.rows();
         for d in from.max(r0 - TOP)..to.min(r1 - TOP + 1) {
@@ -106,7 +109,7 @@ impl Sstv {
                     *p = u16::from_le_bytes([src[2 * sx], src[2 * sx + 1]]);
                 }
             }
-            lcd.window(0, TOP + d, 239, TOP + d);
+            lcd.window(PIC_X, TOP + d, PIC_X + PIC_W - 1, TOP + d);
             lcd.push_buf(&px);
         }
     }
@@ -146,7 +149,7 @@ impl Sstv {
         let (_, total) = Self::avail(app, st);
         let height = (total as i32 / 2).min(TX_H);
         if app.dirty(R_FRAME, Mix::new().h(&0x55u8).h(&app.sstv.view).h(&app.sstv.ver).h(&total).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, TOP, 240, w::HINT_Y - 4 - TOP, BG, |b| Self::draw_small(app, b, st, 0, height));
+            ferrite_ui::canvas::banded(lcd, 0, TOP, W, w::HINT_Y - 4 - TOP, BG, |b| Self::draw_small(app, b, st, 0, height));
             app.dirty(R_HEAD, 0);
         }
         let f = app.tuned_freq(app.active);
@@ -157,12 +160,12 @@ impl Sstv {
         let mut title = Buf::<40>::new();
         let _ = ufmt::uwrite!(title, "Sending {}", sstv::mode_name(t.vis));
         if app.dirty(R_INFO, Mix::new().h(&0x55u8).h(&title).h(&f).h(&side).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, TOP + TX_H + 4, 240, 62, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, TOP + TX_H + 4, W, 62, BG, |lcd| {
                 let y = TOP + TX_H + 4;
                 lcd.text4(8, y + 18, title.as_bytes(), &UI_15B, TEXT, BG);
                 let sw = text4_width(side.as_bytes(), &UI_12);
-                lcd.text4(232 - sw, y + 17, side.as_bytes(), &UI_12, SUB, BG);
-                w::freq(lcd, 8, 232, y + 54, f, &DIG_28, &DIG_17, TEXT, SUB, BG);
+                lcd.text4(W - 8 - sw, y + 17, side.as_bytes(), &UI_12, SUB, BG);
+                w::freq(lcd, 8, W - 8, y + 54, f, &DIG_28, &DIG_17, TEXT, SUB, BG);
             });
         }
         let frames = ferrite_core::usstv::Mode::by_vis(t.vis).map_or(1, |m| m.frames).max(1);
@@ -170,9 +173,9 @@ impl Sstv {
         let left = mode_secs(t.vis).saturating_sub(app.now.wrapping_sub(t.at_ms) / 1000);
         if app.dirty(R_SUB, Mix::new().h(&line).h(&frames).h(&left).get()) {
             let y = TOP + TX_H + 70;
-            ferrite_ui::canvas::banded(lcd, 0, y, 240, 40, BG, |lcd| {
-                lcd.fill_r(8, y + 2, 224, 8, 4, LINE);
-                let wd = (224 * line as i32 / frames as i32).clamp(8, 224);
+            ferrite_ui::canvas::banded(lcd, 0, y, W, 40, BG, |lcd| {
+                lcd.fill_r(8, y + 2, W - 16, 8, 4, LINE);
+                let wd = ((W - 16) * line as i32 / frames as i32).clamp(8, W - 16);
                 lcd.fill_r(8, y + 2, wd, 8, 4, BLUE);
                 let mut a = Buf::<24>::new();
                 let _ = ufmt::uwrite!(a, "Line {} of {}", line, frames);
@@ -180,7 +183,7 @@ impl Sstv {
                 let mut b = Buf::<16>::new();
                 let _ = ufmt::uwrite!(b, "{}:{}{} left", left / 60, if left % 60 < 10 { "0" } else { "" }, left % 60);
                 let bw = text4_width(b.as_bytes(), &UI_12);
-                lcd.text4(232 - bw, y + 30, b.as_bytes(), &UI_12, TEXT, BG);
+                lcd.text4(W - 8 - bw, y + 30, b.as_bytes(), &UI_12, TEXT, BG);
             });
         }
     }
@@ -341,36 +344,36 @@ impl View for Sstv {
         let height = (total as i32 * 3 / 4).min(H);
         let target = (avail as i32 * 3 / 4).min(height);
         if app.dirty(R_FRAME, key) {
-            ferrite_ui::canvas::banded(lcd, 0, TOP, 240, target, BG, |b| Self::draw_rows(app, b, st, 0, target));
+            ferrite_ui::canvas::banded(lcd, 0, TOP, W, target, BG, |b| Self::draw_rows(app, b, st, 0, target));
             // what a shorter picture (or none) leaves, cleared
             if height < H || target < height {
                 let top = if total == 0 { 0 } else { target };
-                ferrite_ui::canvas::banded(lcd, 0, TOP + top, 240, H - top, BG, |lcd| {
+                ferrite_ui::canvas::banded(lcd, 0, TOP + top, W, H - top, BG, |lcd| {
                     if total == 0 {
-                        w::field(lcd, 8, 224, TOP + 80, TOP + 104, TOP + 97, b"No picture", const { &w::st(&UI_12, DIM, BG, Align::Center) });
+                        w::field(lcd, 8, W - 16, TOP + 80, TOP + 104, TOP + 97, b"No picture", const { &w::st(&UI_12, DIM, BG, Align::Center) });
                     }
                 });
             }
             app.dirty(R_HEAD, Mix::new().h(&key).h(&avail).get());
         } else if app.dirty(R_HEAD, Mix::new().h(&key).h(&avail).get()) {
             let from = ((avail as i32 - RECENT).max(0) * 3 / 4).min(target);
-            ferrite_ui::canvas::banded(lcd, 0, TOP + from, 240, target - from, BG, |b| Self::draw_rows(app, b, st, from, target));
+            ferrite_ui::canvas::banded(lcd, 0, TOP + from, W, target - from, BG, |b| Self::draw_rows(app, b, st, from, target));
         }
         let (mut l1, mut l2, mut l3) = (Buf::<40>::new(), Buf::<40>::new(), Buf::<40>::new());
         Self::info(app, st, self.send, &mut l1, &mut l2, &mut l3);
         if app.dirty(R_INFO, Mix::new().h(&l1).h(&self.send.is_some()).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 218, 240, 24, BG, |lcd| {
-                w::field(lcd, 8, 224, 220, 240, 235, l1.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+            ferrite_ui::canvas::banded(lcd, 0, 218, W, 24, BG, |lcd| {
+                w::field(lcd, 8, W - 16, 220, 240, 235, l1.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
             });
         }
         if app.dirty(R_SUB, Mix::new().h(&l2).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 242, 240, 22, BG, |lcd| {
-                w::field(lcd, 8, 224, 244, 262, 257, l2.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            ferrite_ui::canvas::banded(lcd, 0, 242, W, 22, BG, |lcd| {
+                w::field(lcd, 8, W - 16, 244, 262, 257, l2.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
             });
         }
         if app.dirty(R_NOTE, Mix::new().h(&l3).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 266, 240, 22, BG, |lcd| {
-                w::field(lcd, 8, 224, 268, 286, 281, l3.as_bytes(), const { &w::st(&UI_12, DIM, BG, Align::Left) });
+            ferrite_ui::canvas::banded(lcd, 0, 266, W, 22, BG, |lcd| {
+                w::field(lcd, 8, W - 16, 268, 286, 281, l3.as_bytes(), const { &w::st(&UI_12, DIM, BG, Align::Left) });
             });
         }
     }

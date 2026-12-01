@@ -21,7 +21,7 @@ mod termport;
 mod window;
 
 fn save(fb: &FrameBuffer, name: &str, scale: u32) {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/sim");
+    let dir = ferrite_sim::out_dir();
     save_fb(fb, &dir.join(format!("{name}.png")), scale);
 }
 
@@ -175,7 +175,7 @@ fn main() {
     let side1 = face.find(Key::Side(1)).into_iter().collect::<Vec<_>>();
     face.draw(&mut px, &side1, 0, true, false, 2);
     face.put_screen(&mut px, 2, |x, y| ferrite_sim::simcore::rgb565_to_rgb(fb.at(x, y)));
-    ferrite_sim::save_rgb(&px, face.w, face.h, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/sim/radio.png"));
+    ferrite_sim::save_rgb(&px, face.w, face.h, &ferrite_sim::out_dir().join("radio.png"));
     press(&mut app, Key::Slot, 800, &mut t); // hold SLOT: edit in place
     press(&mut app, Key::Right, 100, &mut t);
     press(&mut app, Key::Right, 100, &mut t);
@@ -325,7 +325,7 @@ fn main() {
                 }
             }
         }
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/sim/chips-stable.png");
+        let path = ferrite_sim::out_dir().join("chips-stable.png");
         let mut enc = png::Encoder::new(std::fs::File::create(&path).unwrap(), (cw * 4) as u32, ch as u32);
         enc.set_color(png::ColorType::Rgb);
         enc.write_header().unwrap().write_image_data(&strip).unwrap();

@@ -15,7 +15,7 @@ use crate::slot::{card_tone, mode_chip, shift_text};
 use crate::App;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::{rgb565, text4_width, Align, Gfx};
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{self, Panel};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 
@@ -31,11 +31,11 @@ const LP_RED: u16 = rgb565(0xFF, 0x50, 0x50);
 
 /// The bands' heights, and the sides' width.
 const TOP_H: i32 = 26;
-const BOTTOM_Y: i32 = 294;
+const BOTTOM_Y: i32 = panel::H - 26;
 const SIDE_W: i32 = 4;
-/// The text column: 14 to 226.
+/// The text column: 14 to 226 (the screen's width less 14 each side).
 const X: i32 = 14;
-const W: i32 = 212;
+const W: i32 = panel::W - 28;
 /// The rows (y): the head line's box and baseline, the frequency's box and baseline, the settings line's box and
 /// baseline, then the S-meter region (its text's baseline, the blocks' top). Each box is filled before it is
 /// drawn, and the frequency's and settings line's boxes meet, so the leaving box going leaves nothing behind.
@@ -52,7 +52,7 @@ const METER_Y: i32 = 228;
 const HEARD_BASE: i32 = 284;
 /// The leaving box: over the frequency and the settings line, inside their boxes (redrawn when it goes), the
 /// whole inside's width so no digit shows past it.
-const BOX: (i32, i32, i32, i32) = (8, 74, 224, 96);
+const BOX: (i32, i32, i32, i32) = (8, 74, panel::W - 16, 96);
 
 /// Low Power Mode's home, on the panel.
 pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
@@ -62,23 +62,23 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
     let mut drew = false;
     if app.dirty(R_FRAME, 0x4C50) {
         lcd.fill(0, TOP_H, SIDE_W, BOTTOM_Y - TOP_H, LP_AMBER);
-        lcd.fill(240 - SIDE_W, TOP_H, SIDE_W, BOTTOM_Y - TOP_H, LP_AMBER);
-        lcd.fill(SIDE_W, TOP_H, 240 - 2 * SIDE_W, BOTTOM_Y - TOP_H, LP_BLACK);
+        lcd.fill(panel::W - SIDE_W, TOP_H, SIDE_W, BOTTOM_Y - TOP_H, LP_AMBER);
+        lcd.fill(SIDE_W, TOP_H, panel::W - 2 * SIDE_W, BOTTOM_Y - TOP_H, LP_BLACK);
         drew = true;
     }
     // The top band: LOW POWER, the clock, the battery.
     let (clock, pct) = (cx.dev.clock_min, cx.dev.battery_pct);
     if app.dirty(R_TOP, Mix::new().h(&clock).h(&pct).get()) {
-        lcd.fill(0, 0, 240, TOP_H, LP_AMBER);
+        lcd.fill(0, 0, panel::W, TOP_H, LP_AMBER);
         w::field(lcd, 8, 90, 0, TOP_H, 18, b"LOW POWER", const { &w::st(&UI_12B, LP_BLACK, LP_AMBER, Align::Left) });
         if let Some(m) = clock {
             let mut t = Buf::<8>::new();
             let _ = ufmt::uwrite!(t, "{}:{}", ferrite_ui::text::Zero((m / 60) as u32, 2), ferrite_ui::text::Zero((m % 60) as u32, 2));
-            w::field(lcd, 98, 44, 0, TOP_H, 18, t.as_bytes(), const { &w::st(&UI_12B, LP_BLACK, LP_AMBER, Align::Center) });
+            w::field(lcd, panel::W / 2 - 22, 44, 0, TOP_H, 18, t.as_bytes(), const { &w::st(&UI_12B, LP_BLACK, LP_AMBER, Align::Center) });
         }
         let mut p = Buf::<6>::new();
         let _ = ufmt::uwrite!(p, "{}%", pct);
-        w::field(lcd, 172, 60, 0, TOP_H, 18, p.as_bytes(), const { &w::st(&UI_12B, LP_BLACK, LP_AMBER, Align::Right) });
+        w::field(lcd, panel::W - 68, 60, 0, TOP_H, 18, p.as_bytes(), const { &w::st(&UI_12B, LP_BLACK, LP_AMBER, Align::Right) });
     }
     // The head line, and RX or TX on its right.
     let keyed = app.radio.keyed.is_some();
@@ -86,7 +86,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
     let mut h = Buf::<32>::new();
     app.head_text(a, live, cx.store, &mut h);
     if app.dirty(R_HEAD, Mix::new().h(&h).h(&keyed).h(&rx).get()) || drew {
-        lcd.fill(SIDE_W, HEAD.0, 240 - 2 * SIDE_W, HEAD.1 - HEAD.0, LP_BLACK);
+        lcd.fill(SIDE_W, HEAD.0, panel::W - 2 * SIDE_W, HEAD.1 - HEAD.0, LP_BLACK);
         let tag_w = if keyed || rx { 44 } else { 0 };
         let name = w::fit(h.as_bytes(), &UI_15B, W - tag_w);
         w::field(lcd, X, W - tag_w, HEAD.0, HEAD.1, HEAD.2, name, const { &w::st(&UI_15B, LP_SUB, LP_BLACK, Align::Left) });
@@ -100,8 +100,8 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
     // The frequency (the transmit one while keyed), big.
     let f = if keyed { app.tuned_cfg(a).tx_of(app.tuned_freq(a)) } else { app.label(a, app.shown_freq(a, live)) }; // VFO-18.2
     if app.dirty(R_FREQ, Mix::new().h(&f).get()) || drew {
-        lcd.fill(SIDE_W, FREQ.0, 240 - 2 * SIDE_W, FREQ.1 - FREQ.0, LP_BLACK);
-        w::freq(lcd, 10, 232, FREQ.2, f, &DIG_46, &DIG_28, LP_TEXT, LP_SUB, LP_BLACK);
+        lcd.fill(SIDE_W, FREQ.0, panel::W - 2 * SIDE_W, FREQ.1 - FREQ.0, LP_BLACK);
+        w::freq(lcd, 10, panel::W - 8, FREQ.2, f, &DIG_46, &DIG_28, LP_TEXT, LP_SUB, LP_BLACK);
         drew = true;
     }
     // Mode, tone, shift, power.
@@ -134,7 +134,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
     if app.dirty(R_INFO, Mix::new().h(&line).get()) || drew {
         // the strips either side of the text column too: the leaving box reaches into them
         lcd.fill(SIDE_W, INFO.0, X - SIDE_W, INFO.1 - INFO.0, LP_BLACK);
-        lcd.fill(X + W, INFO.0, 240 - SIDE_W - X - W, INFO.1 - INFO.0, LP_BLACK);
+        lcd.fill(X + W, INFO.0, panel::W - SIDE_W - X - W, INFO.1 - INFO.0, LP_BLACK);
         let st = if small { const { &w::st(&UI_12B, LP_SUB, LP_BLACK, Align::Left) } } else { const { &w::st(&UI_15B, LP_SUB, LP_BLACK, Align::Left) } };
         w::field(lcd, X, W, INFO.0, INFO.1, INFO.2, line.as_bytes(), st);
         drew = true;
@@ -146,7 +146,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
     // the S text as well as the blocks: S7 and S8 can light the same blocks
     let st = if rx { w::s_text(rssi) } else { Buf::new() };
     if app.dirty(R_SUB, Mix::new().h(&keyed).h(&rx).h(&lit).h(&secs).b(st.as_bytes()).get()) || drew {
-        lcd.fill(SIDE_W, SUB.0, 240 - 2 * SIDE_W, SUB.1 - SUB.0, LP_BLACK);
+        lcd.fill(SIDE_W, SUB.0, panel::W - 2 * SIDE_W, SUB.1 - SUB.0, LP_BLACK);
         let mut t = Buf::<8>::new();
         let (text, c) = if keyed {
             super::activity::mmss(secs, &mut t);
@@ -189,7 +189,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         heard.push(w::s_text(peak).as_bytes());
     }
     if app.dirty(R_NOTE, Mix::new().h(&heard).get()) || drew {
-        lcd.fill(SIDE_W, SUB.1, 240 - 2 * SIDE_W, BOTTOM_Y - SUB.1, LP_BLACK);
+        lcd.fill(SIDE_W, SUB.1, panel::W - 2 * SIDE_W, BOTTOM_Y - SUB.1, LP_BLACK);
         w::field(lcd, X, W, SUB.1, BOTTOM_Y - 4, HEARD_BASE, w::fit(heard.as_bytes(), &UI_15B, W), const { &w::st(&UI_15B, LP_SUB, LP_BLACK, Align::Left) });
     }
     // No standing note of what is off or how to leave: both are said on entering and whenever something the mode
@@ -205,7 +205,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
     let line = app.dirty(R_LINE, Mix::new().any(&hints.as_slice()).h(&toast).get());
     if line {
         // a toast covers the hint bar's rows only: the band's top rows stay amber above it
-        lcd.fill(0, BOTTOM_Y, 240, if toast { w::HINT_Y } else { 320 } - BOTTOM_Y, LP_AMBER);
+        lcd.fill(0, BOTTOM_Y, panel::W, if toast { w::HINT_Y } else { panel::H } - BOTTOM_Y, LP_AMBER);
     }
     if line && !toast {
         let items = hints.as_slice();
@@ -215,10 +215,10 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
             let width = w::key_label_in(lcd, 0, 0, k, l, colours, false);
             let x = match i {
                 0 => 8,
-                _ if i == n - 1 => 232 - width,
-                _ => (240 - width) / 2,
+                _ if i == n - 1 => panel::W - 8 - width,
+                _ => (panel::W - width) / 2,
             };
-            w::key_label_in(lcd, x, 312, k, l, colours, true);
+            w::key_label_in(lcd, x, panel::H - 8, k, l, colours, true);
         }
     }
     // Leaving: the box over the frequency, its bar filling over the second; when it goes, what was under it again.

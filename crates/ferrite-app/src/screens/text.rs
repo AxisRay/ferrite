@@ -14,7 +14,7 @@ use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -309,8 +309,8 @@ impl View for Text {
     fn render(self, app: &mut App, lcd: &mut impl Panel, _: &Cx<impl ChannelStore>) {
         let t = app.text;
         if app.dirty(R_TOP, Mix::new().any(&self.to).h(&t).h(&self.mode).h(&self.tail).get()) {
-            w::field(lcd, 8, 224, 24, 41, 37, self.to.label().as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-            field_box(lcd, 8, 44, 224, 30, b"", t.as_bytes(), true, self.tail == 0);
+            w::field(lcd, 8, W - 16, 24, 41, 37, self.to.label().as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+            field_box(lcd, 8, 44, W - 16, 30, b"", t.as_bytes(), true, self.tail == 0);
             if self.tail > 0 {
                 // TEXT-12: the cursor inside the text, where field_box draws it (8 px in, baseline 64)
                 let k = t.len() - (self.tail as usize).min(t.len());
@@ -320,8 +320,8 @@ impl View for Text {
             let mut c = Buf::<16>::new();
             let _ = uwrite!(c, "{}/{}", t.len(), self.to.max());
             w::field(lcd, 8, 100, 78, 95, 91, c.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-            ferrite_ui::canvas::banded(lcd, 108, 78, 132, 17, BG, |lcd| {
-                w::tag(lcd, 232, 78, MODES[self.mode as usize % 4].as_bytes(), BLUE, BG);
+            ferrite_ui::canvas::banded(lcd, W - 132, 78, 132, 17, BG, |lcd| {
+                w::tag(lcd, W - 8, 78, MODES[self.mode as usize % 4].as_bytes(), BLUE, BG);
             });
         }
         if app.dirty(R_HELP, Mix::new().h(&self.mode).any(&self.to).get()) {
@@ -355,7 +355,7 @@ impl View for Text {
             } else {
                 txt!("Tap a key again for its next letter; # changes case, * is a space.")
             };
-            para(lcd, 8, 206, 224, 2, 17, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
+            para(lcd, 8, 206, W - 16, ((w::HINT_Y - 206) / 17).clamp(0, 2), 17, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
         }
     }
 

@@ -16,7 +16,7 @@ use ferrite_core::airlines::{self, Airline};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -161,12 +161,12 @@ impl Acars {
         // (R_HELP: the list's gate is R_LINE's number)
         if app.dirty(R_HELP, Mix::new().h(&t).h(&state).h(&c).get()) {
             let y = HEAD_Y;
-            ferrite_ui::canvas::banded(lcd, 0, y, 240, STRIP_H, SURFACE, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, y, W, STRIP_H, SURFACE, |lcd| {
                 w::badge(lcd, 8, y + 6, s, false, SURFACE);
                 lcd.text4(28, y + 17, t.as_bytes(), &UI_12B, TEXT, SURFACE);
                 let sw = text4_width(state.as_bytes(), &UI_12);
-                lcd.text4(232 - sw, y + 17, state.as_bytes(), &UI_12, c, SURFACE);
-                lcd.fill(0, y + STRIP_H - 1, 240, 1, LINE);
+                lcd.text4(W - 8 - sw, y + 17, state.as_bytes(), &UI_12, c, SURFACE);
+                lcd.fill(0, y + STRIP_H - 1, W, 1, LINE);
             });
         }
     }
@@ -257,7 +257,7 @@ impl Acars {
         });
         for i in rows..vis as usize {
             if app.dirty(R_ROW + i, 1) {
-                lcd.fill(0, top + i as i32 * ROW2C_H, 240, ROW2C_H, BG);
+                lcd.fill(0, top + i as i32 * ROW2C_H, W, ROW2C_H, BG);
             }
         }
         let more = self.cur.more(n, vis, rows, &keep);
@@ -301,12 +301,12 @@ impl Acars {
         let meaning = if m.is_data() && data_text(&m, text, &mut kind) { kind.as_bytes() } else { lab.meaning.as_bytes() };
         let _ = uwrite!(chip, "{} \u{b7} {}", Txt(&label_text(m.label)), Txt(meaning));
         if app.dirty(R_TOP, Mix::new().h(&title).h(&who).h(&chip).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 20, 240, 70, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 20, W, 70, BG, |lcd| {
                 lcd.text4(8, 42, title, &UI_15B, if m.crc_ok() { TEXT } else { RED }, BG);
-                lcd.text4(8, 61, w::fit(who.as_bytes(), &UI_12, 224), &UI_12, SUB, BG);
-                lcd.fill(0, 89, 240, 1, LINE);
+                lcd.text4(8, 61, w::fit(who.as_bytes(), &UI_12, W - 16), &UI_12, SUB, BG);
+                lcd.fill(0, 89, W, 1, LINE);
             });
-            super::parts::path_chip(lcd, 8, 67, w::fit(chip.as_bytes(), &UI_12B, 210), BG);
+            super::parts::path_chip(lcd, 8, 67, w::fit(chip.as_bytes(), &UI_12B, W - 30), BG);
         }
         // the rows: label, value, colour (each a line, two for a long airline name)
         let mut rows: [(&[u8], Buf<40>, u16); 5] = Default::default();
@@ -372,7 +372,7 @@ impl Acars {
         // the text, wrapped, from the line scrolled to; its scroll cue first, so the rows never draw another page's
         let ty = 90 + rows.iter().map(|r| w::kv_h(&w::KV_DETAIL, r.1.as_bytes(), 0)).sum::<i32>() + 6;
         let shown = ((w::HINT_Y - 2 - ty) / 17).max(1);
-        let total = lines(text, 220, &mut |_, _| {});
+        let total = lines(text, W - 20, &mut |_, _| {});
         let max = (total - shown).clamp(0, 255) as u8;
         if self.line > max {
             app.screen = Screen::Acars(Acars { line: max, ..self });
@@ -384,11 +384,11 @@ impl Acars {
         }
         let skip = self.line.min(max) as i32;
         if app.dirty(R_NOTE, Mix::new().h(&text).h(&ty).h(&skip).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, ty - 6, 240, w::HINT_Y - ty + 6, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, ty - 6, W, w::HINT_Y - ty + 6, BG, |lcd| {
                 if text.is_empty() {
                     lcd.text4(8, ty + 13, b"No text", &UI_12, DIM, BG);
                 }
-                lines(text, 220, &mut |k, s| {
+                lines(text, W - 20, &mut |k, s| {
                     if (skip..skip + shown).contains(&k) {
                         lcd.text4(8, ty + 13 + (k - skip) * 17, s, &UI_12, TEXT, BG);
                     }

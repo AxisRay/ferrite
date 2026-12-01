@@ -19,7 +19,7 @@ use ferrite_core::msg::{CalState, Device};
 use ferrite_core::VERSION;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::{Buf, Zero};
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -532,22 +532,25 @@ impl View for Info {
                 // A bar that moves while writes finish (PWR-17) or the update is written (UPD-16.1).
                 let pct = ((app.now / 40) % 100) as u8;
                 if app.dirty(R_NOTE, Mix::new().h(&pct).get()) {
-                    w::progress(lcd, 60, 240, 120, 4, pct, BLUE);
+                    w::progress(lcd, W / 2 - 60, (w::HINT_Y - 12).min(240), 120, 4, pct, BLUE);
                 }
             } else if app.dirty(R_NOTE, 1) {
-                lcd.fill(60, 240, 120, 4, BG); // the writes stopped: no bar left behind
+                lcd.fill(W / 2 - 60, (w::HINT_Y - 12).min(240), 120, 4, BG); // the writes stopped: no bar left behind
             }
             return;
         }
         app.table(lcd, &Table { rows: d.rows, go: &[], y: 22, h: 20, style: w::KV_STATUS }, cx.live, cx.dev, &(), None);
         if !matches!(d.note, Note::None) && app.dirty(R_HELP, Mix::new().any(&self.page).get()) {
             let y = 30 + 20 * d.rows.len() as i32;
-            let h = (292 - y).min(110);
+            let h = (w::HINT_Y - 8 - y).min(110);
             let note = note_text(self.page, d.note);
-            ferrite_ui::canvas::banded(lcd, 0, y - 6, 240, 300 - y + 6, BG, |lcd| {
-                lcd.fill_r(8, y, 224, h, 2, SURFACE);
-                w::wrap(lcd, 16, 208, y + 3, y + h - 3, y + 16, 15, note.as_bytes(), &UI_12, TEXT, SURFACE);
-            });
+            // a short screen may have no room for the note under the rows
+            if !w::SHORT || h > 0 {
+                ferrite_ui::canvas::banded(lcd, 0, y - 6, W, w::HINT_Y - y + 6, BG, |lcd| {
+                    lcd.fill_r(8, y, W - 16, h, 2, SURFACE);
+                    w::wrap(lcd, 16, W - 32, y + 3, y + h - 3, y + 16, 15, note.as_bytes(), &UI_12, TEXT, SURFACE);
+                });
+            }
         }
     }
 

@@ -22,7 +22,7 @@ use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_core::msg::{Device, LiveAll};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
@@ -703,10 +703,10 @@ fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &dyn Data, li
         });
     }
     if app.dirty(R_NOTE, Mix::new().h(&where_.map(|w| w.1)).get()) {
-        compass(lcd, 194, 71, 33, where_.map(|w| w.1));
+        compass(lcd, W - 46, 71, 33, where_.map(|w| w.1));
     }
     app.table(lcd, if s.mic_e != 0 { &STATION_MIC } else { &STATION }, live, dev, s, None);
     if app.dirty(R_HELP, 1) {
-        lcd.fill(156, 121, 84, 1, LINE); // the line's right part, beside the compass (nothing else paints y 121 there)
+        lcd.fill(156, 121, W - 156, 1, LINE); // the line's right part, beside the compass (nothing else paints y 121 there)
     }
 }

@@ -107,6 +107,15 @@ decoder-reports:
 simweb:
     cargo simweb 2>&1 | tail -n 2
 
+# The RM-08 (radio-rm08, ferrite_core::model) in its own target dir, so switching radios doesn't rebuild the other.
+# Screens: target/sim-rm08/*.png; the window: `just sim-rm08 --window`; its goldens: sim/golden/rm08/.
+sim-rm08 *args:
+    CARGO_TARGET_DIR=target/rm08 cargo run -q -p ferrite-sim --features radio-rm08 -- {{args}}
+
+# The RM-08's golden test (FERRITE_BLESS=1 to write them)
+golden-rm08:
+    CARGO_TARGET_DIR=target/rm08 cargo test -q -p ferrite-sim --features radio-rm08 --test golden
+
 # Size change of the last built image against a saved base: `just size-diff save` first, change, rebuild, `just size-diff`
 size-diff what="diff":
     @if [ "{{what}}" = save ]; then {{py}} tools/sizemap.py --json target/size-base.json > /dev/null && echo "saved target/size-base.json"; \

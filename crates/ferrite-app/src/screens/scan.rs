@@ -20,7 +20,7 @@ use ferrite_core::keys::Key;
 use ferrite_core::msg::{LiveAll, RadioCmd};
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -345,12 +345,12 @@ impl View for Scan {
         if app.dirty(1, Mix::new().h(&(state == "RX")).get()) {
             let border = if state == "RX" { GREEN } else { BLUE };
             if first {
-                lcd.fill(6, y, 228, h, BG);
-                lcd.fill_r(6, y, 228, h, 3, SURFACE);
-                lcd.frame_r(6, y, 228, h, 3, border);
+                lcd.fill(6, y, W - 12, h, BG);
+                lcd.fill_r(6, y, W - 12, h, 3, SURFACE);
+                lcd.frame_r(6, y, W - 12, h, 3, border);
                 app.drawn.hash[2..5].fill(0);
             } else {
-                lcd.frame_r(6, y, 228, h, 3, border); // the border's colour alone (DISP-25)
+                lcd.frame_r(6, y, W - 12, h, 3, border); // the border's colour alone (DISP-25)
             }
         }
         let mut head = Buf::<32>::new();
@@ -359,17 +359,17 @@ impl View for Scan {
         head.push(band_name(lv.freq).as_bytes());
         if app.dirty(2, Mix::new().h(&head).h(&state).get()) {
             w::badge(lcd, 14, y + 8, s, true, SURFACE);
-            w::field(lcd, 34, 120, y + 7, y + 24, y + 20, head.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 34, W - 120, y + 7, y + 24, y + 20, head.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
             if state == "RX" {
-                ferrite_ui::canvas::banded(lcd, 154, y + 6, 74, 18, SURFACE, |lcd| {
-                    w::tag(lcd, 226, y + 7, b"RX", GREEN, SURFACE);
+                ferrite_ui::canvas::banded(lcd, W - 86, y + 6, 74, 18, SURFACE, |lcd| {
+                    w::tag(lcd, W - 14, y + 7, b"RX", GREEN, SURFACE);
                 });
             } else {
-                w::field(lcd, 154, 72, y + 7, y + 24, y + 20, state.as_bytes(), &w::st(&UI_12, sc, SURFACE, Align::Right));
+                w::field(lcd, W - 86, 72, y + 7, y + 24, y + 20, state.as_bytes(), &w::st(&UI_12, sc, SURFACE, Align::Right));
             }
         }
         if app.dirty(3, Mix::new().h(&lv.freq).get()) {
-            w::freq(lcd, 15, 226, y + 64, lv.freq, &DIG_46, &DIG_28, TEXT, SUB, SURFACE);
+            w::freq(lcd, 15, W - 14, y + 64, lv.freq, &DIG_46, &DIG_28, TEXT, SUB, SURFACE);
         }
         // The channel it stopped on, or the S-meter text.
         let mut name = Buf::<32>::new();
@@ -382,8 +382,8 @@ impl View for Scan {
         }
         let st = if lv.squelch_open { w::s_text(lv.rssi) } else { Buf::new() };
         if app.dirty(4, Mix::new().h(&name).h(&st).get()) {
-            w::field(lcd, 15, 170, y + 70, y + 88, y + 84, name.as_bytes(), const { &w::st(&UI_12, TEXT, SURFACE, Align::Left) });
-            w::field(lcd, 185, 41, y + 70, y + 88, y + 84, st.as_bytes(), const { &w::st(&UI_12B, GREEN, SURFACE, Align::Right) });
+            w::field(lcd, 15, W - 70, y + 70, y + 88, y + 84, name.as_bytes(), const { &w::st(&UI_12, TEXT, SURFACE, Align::Left) });
+            w::field(lcd, W - 55, 41, y + 70, y + 88, y + 84, st.as_bytes(), const { &w::st(&UI_12B, GREEN, SURFACE, Align::Right) });
         }
         // SCAN-7: target, resume, position, hits, skips.
         let mut target = Buf::<32>::new();
@@ -423,8 +423,9 @@ impl View for Scan {
             app.kv(lcd, 4 + i, 122 + 18 * i as i32, 18, &w::KV_STATUS, l, v, TEXT, false);
         }
         // The last hits: how long ago, what (a channel scan's by name), how long it lasted (SCAN-23.1), how strong.
-        if app.dirty(10, 1) {
-            w::field(lcd, 8, 224, 214, 230, 226, b"Last hits", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
+        // the rows that fit above the hint bar (all three on the RT-950)
+        if 230 <= w::HINT_Y && app.dirty(10, 1) {
+            w::field(lcd, 8, W - 16, 214, 230, 226, b"Last hits", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
         }
         for i in 0..super::activity::HITS {
             let hit = app.radio.hits[i];
@@ -446,11 +447,11 @@ impl View for Scan {
                 what.set(b"None yet");
             }
             let y = 232 + 18 * i as i32;
-            if app.dirty(11 + i, Mix::new().h(&a).h(&what).h(&len).h(&sig).get()) {
+            if (!w::SHORT || y + 18 <= w::HINT_Y) && app.dirty(11 + i, Mix::new().h(&a).h(&what).h(&len).h(&sig).get()) {
                 w::field(lcd, 8, 46, y, y + 18, y + 13, a.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-                w::field(lcd, 54, 104, y, y + 18, y + 13, w::fit(what.as_bytes(), &UI_12, 104), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
-                w::field(lcd, 158, 40, y, y + 18, y + 13, len.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
-                w::field(lcd, 200, 32, y, y + 18, y + 13, sig.as_bytes(), const { &w::st(&UI_12B, GREEN, BG, Align::Right) });
+                w::field(lcd, 54, W - 136, y, y + 18, y + 13, w::fit(what.as_bytes(), &UI_12, W - 136), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
+                w::field(lcd, W - 82, 40, y, y + 18, y + 13, len.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
+                w::field(lcd, W - 40, 32, y, y + 18, y + 13, sig.as_bytes(), const { &w::st(&UI_12B, GREEN, BG, Align::Right) });
             }
         }
     }
@@ -503,7 +504,7 @@ fn hit_list(s: Scan, app: &mut App, lcd: &mut impl Panel, store: &impl ChannelSt
         app.row1(lcd, k as usize, name.as_bytes(), v.as_bytes(), false, h.what != 0 && i == s.sel as usize, false);
     }
     let help = if app.slot(s.slot).on_channel() { txt!("OK goes to that channel.") } else { txt!("OK tunes the VFO there; hold 9 saves it.") };
-    app.help_txt(lcd, 300 - 38, 34, help, b"");
+    app.help_txt(lcd, w::HINT_Y - 38, 34, help, b"");
 }
 
 /// SCAN-17: # on a hit sets the channel's Skip flag (CHAN-4), so no scan stops there again, and the scan goes

@@ -11,7 +11,7 @@ use crate::App;
 use ferrite_ui::assets::*;
 use ferrite_ui::font4::Font4;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 
@@ -67,9 +67,9 @@ impl App {
             w::field(lcd, 26, fx - 26, 21, 39, 35, head.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
             let mut fb = [0u8; 16];
             let n = ferrite_core::freq::format(f, &mut fb);
-            w::field(lcd, fx, 200 - fx, 21, 39, 35, &fb[..n], const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-            w::field(lcd, 200, 32, 21, 39, 35, m.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
-            lcd.fill(0, 40, 240, 1, LINE);
+            w::field(lcd, fx, W - 40 - fx, 21, 39, 35, &fb[..n], const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+            w::field(lcd, W - 40, 32, 21, 39, 35, m.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
+            lcd.fill(0, 40, W, 1, LINE);
         }
     }
 }
@@ -131,17 +131,20 @@ pub(crate) fn picker(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, rows: i32, r
 /// `legend(k)` gives key k's characters (0-9); * and # get their labels.
 pub(crate) fn keypad(lcd: &mut impl Panel, y: i32, legend: impl Fn(u8) -> &'static [u8], star: &[u8], hash_: &[u8]) {
     const ORDER: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 11];
+    // three keys across the width, 8 px margins, 4 px apart: 72 px keys on the 240 px screen
+    const PITCH: i32 = (W - 12) / 3;
+    const KW: i32 = PITCH - 4;
     for (i, &k) in ORDER.iter().enumerate() {
-        let (cx, cy) = (8 + (i as i32 % 3) * 76, y + (i as i32 / 3) * 24);
-        ferrite_ui::canvas::banded(lcd, cx, cy, 72, 22, BG, |lcd| {
-            lcd.frame_r(cx, cy, 72, 22, 1, LINE);
+        let (cx, cy) = (8 + (i as i32 % 3) * PITCH, y + (i as i32 / 3) * 24);
+        ferrite_ui::canvas::banded(lcd, cx, cy, KW, 22, BG, |lcd| {
+            lcd.frame_r(cx, cy, KW, 22, 1, LINE);
             let (key, text): (&[u8], &[u8]) = match k {
                 10 => (b"*", star),
                 11 => (b"#", hash_),
                 d => (core::slice::from_ref(&DIGITS[d as usize]), legend(d)),
             };
             let kw = lcd.text4_rows(cx + 6, cy + 16, key, &UI_12B, TEXT, BG, cy + 1, cy + 21);
-            let t = w::fit(text, &UI_12, 72 - 18 - kw);
+            let t = w::fit(text, &UI_12, KW - 18 - kw);
             lcd.text4_rows(cx + 12 + kw, cy + 16, t, &UI_12, SUB, BG, cy + 1, cy + 21);
         });
     }

@@ -22,13 +22,14 @@ use ferrite_core::keys::{Key, PTT_A, PTT_B};
 use ferrite_ui::assets::*;
 use ferrite_ui::canvas;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
-/// The box (x, y, w, h): five rows in the middle of the content area, 240 x 320 portrait.
-pub(crate) const BOX: (i32, i32, i32, i32) = (32, 102, 176, 116);
+/// The box (x, y, w, h): five rows in the middle of the content area, 32 px from each side (32, 102, 176, 116 on
+/// the RT-950's 240 x 320).
+pub(crate) const BOX: (i32, i32, i32, i32) = (32, (w::SBAR_H + w::HINT_Y) / 2 - 58, W - 64, 116);
 const ROW_H: i32 = 20;
 const ROWS: usize = 5;
 /// Where each row's columns start: the key (bold), the feature; the state is right-aligned to the box's edge.

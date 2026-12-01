@@ -20,7 +20,7 @@ use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row};
 
@@ -196,15 +196,15 @@ impl View for Save {
         let s = self.ready(app, cx.store);
         let f = s.freq_of(app);
         if app.dirty(R_TOP, Mix::new().any(&s.kind).h(&f).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 21, 240, 72, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 21, W, 72, BG, |lcd| {
                 let head: &[u8] = match s.kind {
                     Kind::Repeater => b"Add a repeater",
                     Kind::Hf => b"Save this HF frequency",
                     Kind::Vfo => b"Save this VFO as a channel",
                 };
-                w::field(lcd, 8, 224, 24, 41, 37, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-                w::freq(lcd, 8, 232, 84, f, &DIG_46, &DIG_28, TEXT, SUB, BG);
-                lcd.fill(0, 92, 240, 1, LINE);
+                w::field(lcd, 8, W - 16, 24, 41, 37, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+                w::freq(lcd, 8, W - 8, 84, f, &DIG_46, &DIG_28, TEXT, SUB, BG);
+                lcd.fill(0, 92, W, 1, LINE);
             });
         }
         for (i, &r) in s.rows().iter().enumerate() {
@@ -244,8 +244,8 @@ impl View for Save {
             // Add repeater's seven rows leave 28 px: two lines at 14 (at 16 only one, and the notes are two)
             let lh = if s.repeater() { 14 } else { 16 };
             match why {
-                Some(t) => para(lcd, 8, y, 224, (296 - y) / lh, lh, t.as_bytes(), &UI_12, AMBER, BG),
-                None => para(lcd, 8, y, 224, (296 - y) / lh, lh, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG),
+                Some(t) => para(lcd, 8, y, W - 16, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, t.as_bytes(), &UI_12, AMBER, BG),
+                None => para(lcd, 8, y, W - 16, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG),
             };
         }
     }

@@ -5,7 +5,7 @@ use super::shared::*;
 use crate::App;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::qr::{MANUAL_URL, QR_SIZE};
 use ferrite_ui::widgets as w;
 
@@ -15,7 +15,7 @@ pub(crate) type Row = (&'static str, &'static str);
 /// Where the action column starts; keys are drawn in bold from x = 8, as in the hint bar.
 pub(crate) const ACTION_X: i32 = 80;
 /// The action column's width (to an 8 px right margin).
-pub(crate) const ACTION_W: i32 = 240 - 8 - ACTION_X;
+pub(crate) const ACTION_W: i32 = W - 8 - ACTION_X;
 const ROW_H: i32 = 18;
 
 /// HELP-3: home's keys (Appendix B, the key card), one line each.
@@ -91,7 +91,7 @@ pub(crate) const LEDS: [Row; 12] = [
 /// One key | action line at baseline `b`, or a section heading when the key is empty.
 fn row(lcd: &mut impl Panel, b: i32, (key, action): Row) {
     if key.is_empty() {
-        w::field(lcd, 8, 224, b - 13, b + 4, b, action.as_bytes(), const { &w::st(&UI_12B, BLUE, BG, Align::Left) });
+        w::field(lcd, 8, W - 16, b - 13, b + 4, b, action.as_bytes(), const { &w::st(&UI_12B, BLUE, BG, Align::Left) });
         return;
     }
     w::key_label(lcd, 8, b, key, "", BG, true);
@@ -102,11 +102,14 @@ fn row(lcd: &mut impl Panel, b: i32, (key, action): Row) {
 fn rows(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row>, h: i32) {
     let mut b = 37;
     if !head.is_empty() {
-        w::field(lcd, 8, 224, 22, 40, 36, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-        lcd.fill(0, 41, 240, 1, LINE);
+        w::field(lcd, 8, W - 16, 22, 40, 36, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+        lcd.fill(0, 41, W, 1, LINE);
         b = 58;
     }
     for r in rows {
+        if w::SHORT && b + 4 > w::HINT_Y {
+            break; // a short screen: the rows that would run into the hint bar are left out
+        }
         row(lcd, b, r);
         b += h;
     }
@@ -131,13 +134,14 @@ pub(crate) const HOLD_KEYS: [Row; 6] = [
 
 /// HELP-2: the QR code, centred, and the address under it.
 fn manual(lcd: &mut impl Panel) {
-    const SCALE: i32 = 5;
+    // 5 px a module, smaller when the code, its gap and the two lines under it wouldn't fit above the hint bar
+    const SCALE: i32 = { let s = (w::HINT_Y - 30 - 8 - 36) / (QR_SIZE + 8); if s < 5 { s } else { 5 } };
     let side = (QR_SIZE + 8) * SCALE;
     let y = 30;
-    w::manual_qr(lcd, (240 - side) / 2, y, SCALE);
+    w::manual_qr(lcd, (W - side) / 2, y, SCALE);
     let t = y + side + 8;
-    w::field(lcd, 8, 224, t, t + 17, t + 13, "The full manual".as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
-    w::field(lcd, 8, 224, t + 18, t + 35, t + 31, MANUAL_URL.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+    w::field(lcd, 8, W - 16, t, t + 17, t + 13, "The full manual".as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
+    w::field(lcd, 8, W - 16, t + 18, t + 35, t + 31, MANUAL_URL.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
 }
 
 /// Which help page, drawn once per visit (the page is static).
@@ -155,7 +159,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, h: Help) {
     if !app.dirty(R_TOP, Mix::new().any(&h).get()) {
         return;
     }
-    lcd.fill(0, 21, 240, 279, BG);
+    lcd.fill(0, 21, W, w::HINT_Y - 21, BG);
     match h {
         Help::Manual => manual(lcd),
         Help::HomeKeys => rows(lcd, b"", HOME_KEYS.iter().copied(), ROW_H),

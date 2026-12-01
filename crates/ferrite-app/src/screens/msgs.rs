@@ -18,7 +18,7 @@ use ferrite_core::keys::Key;
 use ferrite_core::msg::LiveAll;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -381,8 +381,8 @@ impl View for Msgs {
                 let (l, v): (&[u8], &[u8]) = if m.inbound { (b"", b"") } else { (b"State", st.as_bytes()) };
                 app.kv(lcd, 1, y, 0, &w::KV_DETAIL, l, v, c, false);
                 if app.dirty(R_NOTE, Mix::new().h(&m.text).get()) {
-                    ferrite_ui::canvas::banded(lcd, 0, 100, 240, 196, BG, |b| {
-                        wrap(b, 8, 104, 224, 296, m.text.as_bytes(), TEXT);
+                    ferrite_ui::canvas::banded(lcd, 0, 100, W, w::HINT_Y - 104, BG, |b| {
+                        wrap(b, 8, 104, W - 16, w::HINT_Y - 4, m.text.as_bytes(), TEXT);
                     });
                 }
             }
@@ -487,8 +487,8 @@ fn notice_page(app: &mut App, lcd: &mut impl Panel, clock_min: Option<u16>, n: &
     let y = app.kv(lcd, 0, 58, 0, &w::KV_DETAIL, b"Age", ferrite_ui::v!(b, "{} ago", Txt(age.as_bytes())), TEXT, false);
     app.kv(lcd, 1, y, 0, &w::KV_DETAIL, b"", b"", TEXT, false);
     if app.dirty(R_NOTE, Mix::new().h(&n.text).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 100, 240, 196, BG, |b| {
-            wrap(b, 8, 104, 224, 296, n.text.as_bytes(), TEXT);
+        ferrite_ui::canvas::banded(lcd, 0, 100, W, w::HINT_Y - 104, BG, |b| {
+            wrap(b, 8, 104, W - 16, w::HINT_Y - 4, n.text.as_bytes(), TEXT);
         });
     }
 }
@@ -1167,7 +1167,7 @@ impl View for Compose {
         // the recipient, or which quick message this is
         if app.dirty(R_TOP, Mix::new().h(&d.to).h(&self.field).h(&(pending_tap && self.field == 0)).h(&self.edit).get()) {
             if self.quick_edit_on() {
-                ferrite_ui::canvas::banded(lcd, 0, 24, 240, 60, BG, |lcd| {
+                ferrite_ui::canvas::banded(lcd, 0, 24, W, 60, BG, |lcd| {
                     let mut b = Buf::<40>::new();
                     if self.comment_on() {
                         b.push(b"Beacon comment"); // APRS-50
@@ -1190,7 +1190,7 @@ impl View for Compose {
                 field_box(lcd, 24, 34, b"To", d.to.as_bytes(), self.field == 0, pending_tap && self.field == 0, "callsign-SSID".as_bytes());
             }
         }
-        let (y, h) = (86, 120);
+        let (y, h) = (86, BOX_H);
         let ver = cx.store.data().version();
         if self.book_up(cx.store) {
             // APRS-38, DISP-28: the book is built only when the pick or the data changed, and only the rows that
@@ -1208,7 +1208,7 @@ impl View for Compose {
             let boxed = app.dirty(R_LIST_BOX, if quick_list { Mix::new().h(&2u8).h(&self.field).get() } else { Mix::new().h(&9u8).h(&key).get() });
             let full_box = boxed || !quick_list;
             if app.dirty(R_ROW, key) || boxed {
-                ferrite_ui::canvas::banded(lcd, 0, y, 240, if full_box { h + 24 } else { 18 }, BG, |lcd| {
+                ferrite_ui::canvas::banded(lcd, 0, y, W, if full_box { h + 24 } else { 18 }, BG, |lcd| {
                     let label = if quick_list {
                         "Quick messages".as_bytes()
                     } else if self.comment_on() {
@@ -1220,21 +1220,21 @@ impl View for Compose {
                     let mut c = Buf::<12>::new();
                     let _ = uwrite!(c, "{}/{}", full.len() - drop + word.len(), self.max()); // TEXT-5, APRS-50
                     let cw = text4_width(c.as_bytes(), &UI_12);
-                    lcd.text4(232 - cw, y + 12, c.as_bytes(), &UI_12, SUB, BG);
+                    lcd.text4(W - 8 - cw, y + 12, c.as_bytes(), &UI_12, SUB, BG);
                     if !full_box {
                         return;
                     }
-                    lcd.fill_r(8, y + 18, 224, h, 2, bg);
-                    lcd.frame_r(8, y + 18, 224, h, 2, if focus { BLUE } else { LINE });
+                    lcd.fill_r(8, y + 18, W - 16, h, 2, bg);
+                    lcd.frame_r(8, y + 18, W - 16, h, 2, if focus { BLUE } else { LINE });
                     if !quick_list {
                         let mut all = Buf::<84>::from(text.as_bytes());
                         all.push(word.as_bytes());
                         let at = all.len();
                         all.push(&full.as_bytes()[head.len().min(full.len())..]);
-                        wrap_in(lcd, 14, y + 22, 212, y + 18 + h - 4, all.as_bytes(), bg);
+                        wrap_in(lcd, 14, y + 22, W - 28, y + 18 + h - 4, all.as_bytes(), bg);
                         if focus {
                             let under = if !word.is_empty() { text4_width(word.as_bytes(), &UI_12) } else if pending_tap { 7 } else { 0 };
-                            caret(lcd, all.as_bytes(), at, 14, y + 22, 212, under, if matched { BLUE } else { AMBER });
+                            caret(lcd, all.as_bytes(), at, 14, y + 22, W - 28, under, if matched { BLUE } else { AMBER });
                         }
                     }
                 });
@@ -1250,8 +1250,8 @@ impl View for Compose {
         let marks = pred && self.field == 1 && keys.is_empty() && self.punct > 0;
         let strip = (pred, self.field, keys, self.pick, self.pcase, self.case, callsign, quick_list, head, self.list & SVC, (marks, self.punct, full.is_empty()));
         if app.dirty(R_NOTE, Mix::new().any(&strip).get()) {
-            let y = 236;
-            ferrite_ui::canvas::banded(lcd, 0, y, 240, 60, BG, |lcd| {
+            let y = w::HINT_Y - 64;
+            ferrite_ui::canvas::banded(lcd, 0, y, W, 60, BG, |lcd| {
                 if pred && self.field == 1 && !keys.is_empty() {
                     candidate_strip(lcd, y + 2, keys.as_bytes(), head.as_bytes(), self);
                 } else if marks {
@@ -1330,7 +1330,9 @@ impl View for Compose {
 const R_LIST_BOX: usize = R_ROW + 1;
 const R_LIST_ROW: usize = R_ROW + 2;
 const R_LIST_GATE: usize = R_ROW + 2 + LIST_VIS;
-const LIST_VIS: usize = 6;
+const LIST_VIS: usize = if BOX_H >= 25 { ((BOX_H - 6) / 19) as usize } else { 1 };
+/// The message box's height: what is left between the recipient and the strip at the bottom (120 on the RT-950).
+const BOX_H: i32 = w::HINT_Y - 180;
 
 /// The address book on an empty recipient (APRS-38), in the message box's place: which group and where in it,
 /// then six rows (group, callsign, and a name, age or what a service does), the highlighted one in blue.
@@ -1340,18 +1342,18 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
     let sel = sel.min(n - 1);
     let (g, from, len) = b.group(sel);
     if app.dirty(R_ROW, Mix::new().h(&3u8).h(&sel).h(&from).h(&len).h(&g).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, y, 240, 18, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, y, W, 18, BG, |lcd| {
             lcd.text4(8, y + 12, "Address book".as_bytes(), &UI_12, SUB, BG);
             let mut c = Buf::<20>::new();
             let _ = uwrite!(c, "{}/{} {}", sel - from + 1, len, super::contacts::GROUPS[g]);
             let cw = text4_width(c.as_bytes(), &UI_12);
-            lcd.text4(232 - cw, y + 12, c.as_bytes(), &UI_12, SUB, BG);
+            lcd.text4(W - 8 - cw, y + 12, c.as_bytes(), &UI_12, SUB, BG);
         });
     }
     if app.dirty(R_LIST_BOX, Mix::new().h(&3u8).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, y + 18, 240, h + 6, BG, |lcd| {
-            lcd.fill_r(8, y + 18, 224, h, 2, focus_fill());
-            lcd.frame_r(8, y + 18, 224, h, 2, BLUE);
+        ferrite_ui::canvas::banded(lcd, 0, y + 18, W, h + 6, BG, |lcd| {
+            lcd.fill_r(8, y + 18, W - 16, h, 2, focus_fill());
+            lcd.frame_r(8, y + 18, W - 16, h, 2, BLUE);
         });
         app.forget(R_LIST_ROW, LIST_VIS);
     }
@@ -1365,17 +1367,17 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
         }
         let ry = y + 22 + k as i32 * 19;
         let (fg, dim, rb) = if on { (BLUE_FG, BLUE_FG, BLUE) } else { (TEXT, SUB, focus_fill()) };
-        ferrite_ui::canvas::banded(lcd, 10, ry, 220, 19, focus_fill(), |lcd| {
+        ferrite_ui::canvas::banded(lcd, 10, ry, W - 20, 19, focus_fill(), |lcd| {
             let Some((g, call, sub)) = (i < n).then(|| b.row(d, i)).flatten() else { return };
             if on {
-                lcd.fill_r(10, ry, 220, 19, 1, BLUE);
+                lcd.fill_r(10, ry, W - 20, 19, 1, BLUE);
             }
             lcd.text4(14, ry + 14, ["Saved", "Recent", "Heard", "Svc"][g].as_bytes(), &UI_12, dim, rb);
             lcd.text4(64, ry + 14, call.as_bytes(), &UI_12B, fg, rb);
             let cx = text4_width(call.as_bytes(), &UI_12B);
             let sw = text4_width(sub.as_bytes(), &UI_12);
-            if 64 + cx + 8 + sw <= 226 {
-                lcd.text4(226 - sw, ry + 14, sub.as_bytes(), &UI_12, dim, rb);
+            if 64 + cx + 8 + sw <= W - 14 {
+                lcd.text4(W - 14 - sw, ry + 14, sub.as_bytes(), &UI_12, dim, rb);
             }
         });
     }
@@ -1394,14 +1396,14 @@ fn quick_rows(app: &mut App, store: &impl ChannelStore, lcd: &mut impl Panel, y:
         }
         let ry = y + 2 + k as i32 * 19;
         let (fg, rb) = if on { (BLUE_FG, BLUE) } else { (TEXT, bg) };
-        ferrite_ui::canvas::banded(lcd, 10, ry, 220, 19, bg, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 10, ry, W - 20, 19, bg, |lcd| {
             if on {
-                lcd.fill_r(10, ry, 220, 19, 1, BLUE);
+                lcd.fill_r(10, ry, W - 20, 19, 1, BLUE);
             }
             let mut n = Buf::<4>::new();
             let _ = uwrite!(n, "{}", i + 1);
             lcd.text4(16, ry + 14, n.as_bytes(), &UI_12, if on { BLUE_FG } else { SUB }, rb);
-            lcd.text4(32, ry + 14, w::fit(quick_text(store, i).as_bytes(), &UI_12, 192), &UI_12, fg, rb);
+            lcd.text4(32, ry + 14, w::fit(quick_text(store, i).as_bytes(), &UI_12, W - 48), &UI_12, fg, rb);
         });
     }
 }
@@ -1424,11 +1426,11 @@ fn candidate_strip(lcd: &mut impl Panel, y: i32, keys: &[u8], head: &[u8], s: Co
         }
     }
     let items: [&[u8]; 3] = [words[0].as_bytes(), words[1].as_bytes(), words[2].as_bytes()];
-    w::chips_sel(lcd, 8, y, 184, &items[..k], Some(s.pick as usize - from), BG);
+    w::chips_sel(lcd, 8, y, W - 56, &items[..k], Some(s.pick as usize - from), BG);
     let mut c = Buf::<12>::new();
     let _ = uwrite!(c, "{}/{}", s.pick as usize + 1, n);
     let cw = text4_width(c.as_bytes(), &UI_12);
-    lcd.text4(232 - cw, y + 13, c.as_bytes(), &UI_12, SUB, BG);
+    lcd.text4(W - 8 - cw, y + 13, c.as_bytes(), &UI_12, SUB, BG);
 }
 
 #[cfg(test)]
@@ -1447,7 +1449,7 @@ fn mark_strip(lcd: &mut impl Panel, y: i32, punct: u8) {
     for (i, it) in items.iter_mut().enumerate() {
         *it = &PUNCT[i..i + 1];
     }
-    w::chips_sel(lcd, 8, y, 224, &items, Some(punct as usize - 1), BG);
+    w::chips_sel(lcd, 8, y, W - 16, &items, Some(punct as usize - 1), BG);
 }
 
 /// The focused field's and list's fill (DISP-18.2): FOCUS, but none in night red, where FOCUS is solid red and
@@ -1464,11 +1466,11 @@ fn pop<const N: usize>(b: &mut Buf<N>) {
 
 /// A one-line field: label, a box with the value, a hint when empty.
 fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus: bool, pending: bool, empty: &[u8]) {
-    ferrite_ui::canvas::banded(lcd, 0, y, 240, h + 26, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, y, W, h + 26, BG, |lcd| {
         lcd.text4(8, y + 12, label, &UI_12, SUB, BG);
         let bg = if focus { focus_fill() } else { SURFACE };
-        lcd.fill_r(8, y + 18, 224, h, 2, bg);
-        lcd.frame_r(8, y + 18, 224, h, 2, if focus { BLUE } else { LINE });
+        lcd.fill_r(8, y + 18, W - 16, h, 2, bg);
+        lcd.frame_r(8, y + 18, W - 16, h, 2, if focus { BLUE } else { LINE });
         let base = y + 18 + h / 2 + 6;
         if v.is_empty() {
             lcd.text4(16, base, empty, &UI_12, DIM, bg);

@@ -13,7 +13,7 @@ use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{Device, LiveAll};
 use ferrite_ui::gfx::{Gfx, BG};
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, KvStyle};
 
@@ -56,7 +56,7 @@ impl<C> Table<C> {
 }
 
 /// Where a scrolling table's rows end (the hint bar starts below).
-const TABLE_END: i32 = 298;
+const TABLE_END: i32 = w::HINT_Y - 2;
 
 impl App {
     /// Label + value row `i` (region R_ROW + i) from y, drawn when what it shows changed. Returns where the next
@@ -91,7 +91,7 @@ impl App {
         // below; only on the same screen (a new screen's regions are all forgotten, R_SCROLL among them).
         let was = self.drawn.table_end as i32;
         if self.drawn.hash[R_SCROLL] != 0 && was > y {
-            lcd.fill(0, y, 240, was.min(TABLE_END) - y, BG);
+            lcd.fill(0, y, W, was.min(TABLE_END) - y, BG);
         }
         self.drawn.table_end = y as i16;
         // DISP-24: rows above or below the page. Each row draws its own part of the cue (w::kv), so a row's

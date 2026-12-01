@@ -20,7 +20,7 @@ use crate::{App, Screen, EDIT_IDLE_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::{Buf, Zero};
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -64,6 +64,8 @@ const GRID0: u8 = 3;
 pub(crate) const OFFSET_CELL: u8 = GRID0 + 3;
 /// Grid geometry: 3 columns of 72 at 77 apart, 4 rows of 29 at 34 apart (HomeEditCh).
 const GX: i32 = 7;
+/// The columns' pitch: the width shared out from x 7 with 2 px to spare (77 on the 240 px screen).
+const GPITCH: i32 = (W - 9) / 3;
 const GY: i32 = 108;
 
 impl Cell {
@@ -239,20 +241,20 @@ impl View for ChEdit {
             let zx = 27 + lw + 5;
             w::field(lcd, 21, 6, 24, 41, 38, b"", const { &w::st(&UI_12, TEXT, BG, Align::Left) });
             w::field(lcd, 27, zx - 27, 24, 41, 38, l.as_bytes(), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
-            field_box(lcd, zx, 23, 190 - zx, 20, b"Zone", zone, cell == ZONE, false);
-            lcd.fill(190, 23, 2, 20, BG);
-            w::tag(lcd, 232, 25, b"EDIT", BLUE, BG);
+            field_box(lcd, zx, 23, W - 50 - zx, 20, b"Zone", zone, cell == ZONE, false);
+            lcd.fill(W - 50, 23, 2, 20, BG);
+            w::tag(lcd, W - 8, 25, b"EDIT", BLUE, BG);
         }
         if app.dirty(R_NOTE, Mix::new().h(&ch.name).h(&(cell == NAME)).get()) {
             // 20 tall, as the zone box: the 46 px digits reach up to row 68 (ferrite#33: the box touched them)
-            field_box(lcd, 7, 46, 226, 20, b"Name", ch.name(), cell == NAME, false);
+            field_box(lcd, 7, 46, W - 14, 20, b"Name", ch.name(), cell == NAME, false);
         }
         // Regions: the grid takes 1-12, so the frequency uses R_SUB.
         // VFO-18.2: on the airband with the 8.33 kHz step, the channel name (VFO-18.3: unless 0 7 3 4 says frequency)
         let rx = app.label_step(ch.cfg.step, ch.rx);
         if app.dirty(R_SUB, Mix::new().h(&rx).h(&(cell == FREQ)).get()) {
-            w::freq(lcd, 7, 232, 102, rx, &DIG_46, &DIG_28, TEXT, SUB, BG);
-            lcd.fill(7, 104, 225, 2, if cell == FREQ { BLUE } else { BG });
+            w::freq(lcd, 7, W - 8, 102, rx, &DIG_46, &DIG_28, TEXT, SUB, BG);
+            lcd.fill(7, 104, W - 15, 2, if cell == FREQ { BLUE } else { BG });
         }
         for (i, c) in CELLS.into_iter().enumerate() {
             let mut v = Buf::<16>::new();
@@ -268,8 +270,8 @@ impl View for ChEdit {
                     let _ = uwrite!(v, "{}", Zero(ch.num as u32 + 1, 3));
                 }
             }
-            let (x, y) = (GX + (i as i32 % 3) * 77, GY + (i as i32 / 3) * 34);
-            app.grid_cell(lcd, i, x, y, 72, 29, c.label().as_bytes(), v.as_bytes(), cell == GRID0 + i as u8, grey);
+            let (x, y) = (GX + (i as i32 % 3) * GPITCH, GY + (i as i32 / 3) * 34);
+            app.grid_cell(lcd, i, x, y, GPITCH - 5, 29, c.label().as_bytes(), v.as_bytes(), cell == GRID0 + i as u8, grey);
         }
         // The note: why the focused cell is greyed (EDIT-7), or what the focused field does. One line of 226 px:
         // 32 characters.

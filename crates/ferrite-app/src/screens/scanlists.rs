@@ -263,7 +263,10 @@ impl View for ScanLists {
                 } else {
                     ROWS[row as usize].1
                 };
-                app.help_txt(lcd, 300 - 38, 34, text, b"MENU 0 1 4");
+                // a short screen: the seven rows leave no room for the box
+                if LIST_Y + ROWS.len() as i32 * ROW1_H <= ferrite_ui::widgets::HINT_Y - 38 {
+                    app.help_txt(lcd, ferrite_ui::widgets::HINT_Y - 38, 34, text, b"MENU 0 1 4");
+                }
             }
             Page::Skips => {
                 let n = data.skips();

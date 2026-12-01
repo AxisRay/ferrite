@@ -24,27 +24,29 @@ use ferrite_core::keys::Key;
 use ferrite_core::msg::{LiveAll, ModeLive, RadioCmd, SCOPE_BARS};
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
-/// The graph's rows: bars stand on BASE.
+/// The graph's rows: bars stand on BASE. The graph takes the height the parts under it leave.
 const TOP: i32 = 50;
-const BASE: i32 = 162;
+const BASE: i32 = w::HINT_Y - 138;
 const H: i32 = BASE - TOP;
 /// Bars are drawn this many pixels per dB above the floor (SCOPE-8).
 const PX_PER_DB: i32 = 2;
-/// Bars redraw in six 40 px groups (SCOPE-7).
+/// Bars redraw in six groups, 40 px each on the RT-950 (SCOPE-7).
 const GROUPS: usize = 6;
-/// The marker box, the info line.
-const BOX_Y: i32 = 224;
-const INFO_Y: i32 = 272;
+/// A group's width: the screen in GROUPS (40 px on the RT-950).
+const GW: i32 = W / GROUPS as i32;
+/// The marker box, the info line: up from the hint bar.
+const BOX_Y: i32 = w::HINT_Y - 76;
+const INFO_Y: i32 = w::HINT_Y - 28;
 /// Each waterfall row's height.
 const WF_ROW_H: i32 = 3;
-/// With the waterfall on: the graph's base and the waterfall's top. The graph keeps 72 px (36 dB at full scale),
-/// the waterfall gets 26 rows of 3 px, down to just above the marker box.
-const WF_BASE: i32 = 122;
+/// With the waterfall on: the graph's base and the waterfall's top. The graph keeps 72 px on the RT-950 (36 dB at
+/// full scale), the waterfall gets 26 rows of 3 px, down to just above the marker box.
+const WF_BASE: i32 = BASE - 40;
 const WF_Y: i32 = WF_BASE + 22;
 
 /// Where the graph and the waterfall sit: the graph full height without the waterfall, shorter with it.
@@ -355,7 +357,7 @@ impl View for Scope {
             ModeLive::Scope { centre, bars, n, sweeps, open, .. } => (centre, bars, (n as usize).clamp(1, SCOPE_BARS), sweeps, open),
             _ => (app.radio.centre, [0; SCOPE_BARS], bars_n(app), 0, false),
         };
-        let bw = (240 / n as i32).max(1);
+        let bw = (W / n as i32).max(1);
         let (floor, pk) = floor_peak(&bars[..n]);
         let line = app.set.scope_line;
         let wf = app.set.scope_wf;
@@ -363,23 +365,23 @@ impl View for Scope {
         let base = lay.base;
         // The waterfall turned on or off moves the graph: everything between the header and the box is redrawn.
         if app.dirty(9, Mix::new().h(&wf).get()) {
-            lcd.fill(0, 41, 240, BOX_Y - 41, BG);
+            lcd.fill(0, 41, W, BOX_Y - 41, BG);
         }
         // Header: band, centre; the MHz labels under the graph (SCOPE-2).
         if app.dirty(1, Mix::new().h(&centre).h(&n).h(&step).h(&wf).get()) {
             w::field(lcd, 8, 80, 21, 39, 34, band_name(centre).as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
             let fq = w::freq3(centre);
             let fw = text4_width(fq.as_bytes(), &UI_12B);
-            w::field(lcd, 88, 144 - fw - 4, 21, 39, 34, b"centre", const { &w::st(&UI_12, SUB, BG, Align::Right) });
-            w::field(lcd, 232 - fw, fw, 21, 39, 34, fq.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-            lcd.fill(0, 40, 240, 1, LINE);
+            w::field(lcd, 88, W - 96 - fw - 4, 21, 39, 34, b"centre", const { &w::st(&UI_12, SUB, BG, Align::Right) });
+            w::field(lcd, W - 8 - fw, fw, 21, 39, 34, fq.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+            lcd.fill(0, 40, W, 1, LINE);
             let lo = w::freq3(bar_freq(centre, step, n, 0));
             let hi = w::freq3(bar_freq(centre, step, n, n as i32 - 1));
-            lcd.fill(0, base, 240, 1, LINE);
+            lcd.fill(0, base, W, 1, LINE);
             // Inside the 8 px side margins (DISP-2).
             w::field(lcd, 8, 74, base + 2, base + 18, base + 14, lo.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-            w::field(lcd, 82, 76, base + 2, base + 18, base + 14, fq.as_bytes(), const { &w::st(&UI_12, BLUE, BG, Align::Center) });
-            w::field(lcd, 158, 74, base + 2, base + 18, base + 14, hi.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
+            w::field(lcd, W / 2 - 38, 76, base + 2, base + 18, base + 14, fq.as_bytes(), const { &w::st(&UI_12, BLUE, BG, Align::Center) });
+            w::field(lcd, W - 82, 74, base + 2, base + 18, base + 14, hi.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
         }
         // Bars, 40 px at a time (SCOPE-7): blank bars grey, the centre line blue, the marker amber, the bar being
         // listened to green, bars over the trigger red (SCOPE-8), the trigger line dashed red.
@@ -388,7 +390,8 @@ impl View for Scope {
             0 => None,
             _ => Some(self.at as i32),
         };
-        let per = (40 / bw) as usize;
+        // bars per group, and the group's width (40 px on the RT-950)
+        let per = (GW / bw) as usize;
         let lh = line_h(line);
         let (gh, lpx) = (lay.h, lay.px(lh));
         for g in 0..GROUPS {
@@ -407,9 +410,9 @@ impl View for Scope {
             if !app.dirty(2 + g, Mix::new().h(&r).h(&floor).h(&line).h(&has_m).h(&has_l).h(&n).h(&wf).get()) {
                 continue;
             }
-            let x0 = g as i32 * 40;
+            let x0 = g as i32 * GW;
             // The group drawn off-screen and sent once (DISP-25): blanking it before the bars flickered on the radio.
-            ferrite_ui::canvas::banded(lcd, x0, TOP - 8, 40, gh + 8, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, x0, TOP - 8, GW, gh + 8, BG, |lcd| {
                 for (k, &v) in r.iter().enumerate() {
                     let i = a + k;
                     let bx = x0 + k as i32 * bw;
@@ -435,11 +438,11 @@ impl View for Scope {
                 }
                 if let Some(i) = has_m {
                     let cx = x0 + (i - a) as i32 * bw + bw / 2;
-                    lcd.tri((cx - 3).clamp(x0, x0 + 33), TOP - 8, 7, 1, AMBER);
+                    lcd.tri((cx - 3).clamp(x0, x0 + GW - 7), TOP - 8, 7, 1, AMBER);
                 }
                 if lh > 0 {
                     let mut x = x0;
-                    while x < x0 + 40 {
+                    while x < x0 + GW {
                         lcd.fill(x, base - lpx, 3, 1, RED);
                         x += 5;
                     }
@@ -455,7 +458,7 @@ impl View for Scope {
                 lcd.fill(i as i32 * bw, y, bw, WF_ROW_H, heat(v));
             }
             let ny = lay.wf_y + ((row + 1) % lay.wf_rows) * WF_ROW_H;
-            lcd.fill(0, ny, 240, WF_ROW_H, BG);
+            lcd.fill(0, ny, W, WF_ROW_H, BG);
         }
         // The marker box: the marker (or what is being listened to) and its level; the strongest under it.
         let (label, lab_c, f, lv) = match self.listen {
@@ -478,16 +481,16 @@ impl View for Scope {
         if app.dirty(11, Mix::new().h(&label).h(&f).h(&st.as_bytes()).get()) {
             // The box whole in bands, with the line under the marker (DISP-25).
             let y = BOX_Y;
-            ferrite_ui::canvas::banded(lcd, 6, y, 228, 44, BG, |lcd| {
-                lcd.fill_r(6, y, 228, 44, 3, SURFACE);
-                lcd.frame_r(6, y, 228, 44, 3, lab_c);
+            ferrite_ui::canvas::banded(lcd, 6, y, W - 12, 44, BG, |lcd| {
+                lcd.fill_r(6, y, W - 12, 44, 3, SURFACE);
+                lcd.frame_r(6, y, W - 12, 44, 3, lab_c);
                 lcd.text4_rows(15, y + 20, label, &UI_12, lab_c, SURFACE, y + 4, y + 24);
-                w::freq(lcd, 66, 180, y + 21, f, &DIG_17, &DIG_17, TEXT, SUB, SURFACE);
-                w::field(lcd, 180, 46, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&UI_12B, TEXT, SURFACE, Align::Right) });
-                w::field(lcd, 15, 211, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+                w::freq(lcd, 66, W - 60, y + 21, f, &DIG_17, &DIG_17, TEXT, SUB, SURFACE);
+                w::field(lcd, W - 60, 46, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&UI_12B, TEXT, SURFACE, Align::Right) });
+                w::field(lcd, 15, W - 29, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
             });
         } else if line {
-            w::field(lcd, 15, 211, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 15, W - 29, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
         }
         // Bars, step, speed, trigger (SCOPE-2).
         let mut t = Buf::<40>::new();
@@ -501,7 +504,7 @@ impl View for Scope {
             t.push(match app.set.scope_trig % 3 { 1 => "Mon", i => SCOPE_TRIGGERS[i as usize] }.as_bytes());
         }
         if app.dirty(13, Mix::new().h(&t).get()) {
-            w::field(lcd, 8, 224, INFO_Y, INFO_Y + 17, INFO_Y + 13, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 8, W - 16, INFO_Y, INFO_Y + 17, INFO_Y + 13, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
         }
     }
 
@@ -544,8 +547,9 @@ pub fn heat(v: u8) -> u16 {
     }
 }
 
-/// The home strip's bars (single + scope): 4 px each across 224 px.
-pub const STRIP_BARS: usize = 56;
+/// The home strip's bars (single + scope): 4 px each across the width inside the margins (56 across 224 px on the
+/// RT-950).
+pub const STRIP_BARS: usize = ((W - 16) / 4) as usize;
 const X0: i32 = 8;
 const MID: i32 = STRIP_BARS as i32 / 2;
 
@@ -562,8 +566,8 @@ pub fn strip(app: &mut App, lcd: &mut impl Panel, region: usize, y: i32, h: i32,
     if clear {
         // Off-screen, sent once: blanked on the panel first, the axis flickered as the strip came back after
         // being off (DISP-25, MODE-5.2).
-        ferrite_ui::canvas::banded(lcd, 0, y, 240, h + 18, BG, |b| {
-            b.fill(X0, y + h, 224, 1, LINE);
+        ferrite_ui::canvas::banded(lcd, 0, y, W, h + 18, BG, |b| {
+            b.fill(X0, y + h, W - 16, 1, LINE);
             strip_body(b, y, h, centre, step, bars);
         });
     } else {
@@ -588,8 +592,8 @@ fn strip_body(lcd: &mut impl Panel, y: i32, h: i32, centre: Freq10, step: u16, b
     b.push(b"+");
     khz(half, &mut b);
     w::field(lcd, 8, 60, y + h + 2, y + h + 18, y + h + 14, a.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-    w::field(lcd, 80, 80, y + h + 2, y + h + 18, y + h + 14, w::freq3(centre).as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
-    w::field(lcd, 172, 60, y + h + 2, y + h + 18, y + h + 14, b.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
+    w::field(lcd, W / 2 - 40, 80, y + h + 2, y + h + 18, y + h + 14, w::freq3(centre).as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+    w::field(lcd, W - 68, 60, y + h + 2, y + h + 18, y + h + 14, b.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
 }
 
 /// HOME-14: the strip while it can't run (FM broadcast has the receiver: BCR-29): its area blanked once, then only a
@@ -602,13 +606,13 @@ pub fn strip_off(app: &mut App, lcd: &mut impl Panel, region: usize, y: i32, h: 
     }
     // Off-screen, sent once: a blank before the frame and the note showed as flicker (DISP-25), seen once a scan
     // turned the strip off under live updates (MODE-5.2).
-    ferrite_ui::canvas::banded(lcd, 0, y, 240, h + 18, BG, |b| {
-        b.fill(X0, y, 224, 1, LINE);
-        b.fill(X0, y + h, 224, 1, LINE);
+    ferrite_ui::canvas::banded(lcd, 0, y, W, h + 18, BG, |b| {
+        b.fill(X0, y, W - 16, 1, LINE);
+        b.fill(X0, y + h, W - 16, 1, LINE);
         b.fill(X0, y + 1, 1, h - 1, LINE);
-        b.fill(X0 + 223, y + 1, 1, h - 1, LINE);
+        b.fill(X0 + W - 17, y + 1, 1, h - 1, LINE);
         if !note.is_empty() {
-            w::field(b, X0 + 1, 222, y + 1, y + h, y + h / 2 + 6, note, const { &w::st(&UI_12, SUB, BG, Align::Center) });
+            w::field(b, X0 + 1, W - 18, y + 1, y + h, y + h / 2 + 6, note, const { &w::st(&UI_12, SUB, BG, Align::Center) });
         }
     });
 }

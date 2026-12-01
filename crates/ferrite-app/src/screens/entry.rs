@@ -19,7 +19,7 @@ use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -473,10 +473,10 @@ impl View for Entry {
         let a = app.active;
         // What is typed, big, with a block cursor.
         if app.dirty(R_TOP, Mix::new().h(&a).any(&self.to).h(&self.typed()).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 21, 240, 92, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 21, W, 92, BG, |lcd| {
                 w::badge(lcd, 8, 26, a, true, BG);
                 let what = self.what();
-                w::field(lcd, 28, 204, 24, 41, 37, what, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                w::field(lcd, 28, W - 36, 24, 41, 37, what, const { &w::st(&UI_12, SUB, BG, Align::Left) });
                 // As home shows a frequency: MHz and three decimals big, the 10 Hz digits small, so the size never
                 // changes while typing (a digit lands in the size it will have on the card).
                 let t = self.typed();
@@ -489,7 +489,7 @@ impl View for Entry {
                     x += lcd.text4_rows(x, 96, &t[cut..], &DIG_28, TEXT, BG, 48, 100);
                 }
                 lcd.fill(x + 3, 92, 16, 4, BLUE);
-                lcd.fill(0, 112, 240, 1, LINE);
+                lcd.fill(0, 112, W, 1, LINE);
             });
         }
         let Info { rows, note } = self.info(app, cx.store, cx.dev);
@@ -497,11 +497,11 @@ impl View for Entry {
             app.kv(lcd, i, 116 + 22 * i as i32, 22, &w::KV_STATUS, label, v.as_bytes(), *c, false);
         }
         if app.dirty(R_NOTE, Mix::new().h(&note).get()) {
-            para(lcd, 8, 210, 224, 2, 17, note, &UI_12, AMBER, BG);
+            para(lcd, 8, (w::HINT_Y - 34).min(210), W - 16, 2, 17, note, &UI_12, AMBER, BG);
         }
         let tip = self.tip();
         if app.dirty(R_HELP, Mix::new().h(&tip.0).get()) {
-            para(lcd, 8, 250, 224, 3, 15, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
+            para(lcd, 8, 250, W - 16, ((w::HINT_Y - 250) / 15).clamp(0, 3), 15, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
         }
     }
 

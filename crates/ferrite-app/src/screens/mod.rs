@@ -113,7 +113,7 @@ use crate::keys::KeyEvent;
 use crate::App;
 use ferrite_core::msg::{Device, LiveAll, SLOTS};
 use ferrite_ui::gfx::{Gfx as _, BG};
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 pub use shared::{Cx, Hints};
@@ -505,9 +505,9 @@ impl App {
             let before = self.drawn;
             let screen = self.screen;
             let (x, y, h) = (0, w::SBAR_H, w::HINT_Y - w::SBAR_H);
-            if !ferrite_ui::canvas::fresh(lcd, x, y, 240, h, BG, &mut |b| screen.render(self, b, &cx)) {
+            if !ferrite_ui::canvas::fresh(lcd, x, y, W, h, BG, &mut |b| screen.render(self, b, &cx)) {
                 self.drawn = before;
-                lcd.fill(x, y, 240, h, BG);
+                lcd.fill(x, y, W, h, BG);
                 self.screen.render(self, &mut ferrite_ui::canvas::direct(lcd), &cx);
             }
         } else if popup_gone || !(qmenu::frozen(self) || popup_frozen) {
