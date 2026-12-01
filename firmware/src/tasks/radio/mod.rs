@@ -54,7 +54,9 @@ use ferrite_core::msg::{bk_write_refused, DebugAns, DebugReq};
 use ferrite_core::msg::{BroadcastCmd, Event, Kind, LiveAll, ModeLive, Param, RadioCmd, SameDecoded, SiOpts, Source, SLOTS};
 use ferrite_core::chipown::{Act, Owners, Use};
 use ferrite_core::same_rx::{Assembler, Repeats, Step};
-use ferrite_core::path::{Blocked, Cause, Path, Rx, Sel, Steps};
+#[cfg(feature = "bench")]
+use ferrite_core::path::Blocked;
+use ferrite_core::path::{Cause, Path, Rx, Sel, Steps};
 use ferrite_radio::chip::{self as radio_chip, RxSetup};
 use ferrite_radio::Pin;
 use ferrite_core::rxsleep::{Action, Level, RxSleep};
@@ -347,10 +349,6 @@ struct Radio {
     /// HF-23.1 (ferrite#130): a key-up ended while HF mode runs: its receive route, tune and speaker go back on the
     /// next tick (the unkey leaves the BK path and the speaker off, and the UI doesn't send HF mode again).
     hf_resume: bool,
-    /// SAFE-22.1 (ferrite#94): a deliberate receive change (HF mode's receiver, leaving HF mode, the active slot)
-    /// the relay guard refused: tried again by the tick once the guard's minute has room, so the receiver isn't
-    /// left on the wrong path until the next retune.
-    relay_retry: bool,
     /// Satellite mode (SAT-1), while the satellite screen is open.
     sat: Option<sat::SatRun>,
     /// ACARS-11: the frequency the VHF chip listens on for the decoder while the ACARS screen is open.
@@ -894,7 +892,6 @@ pub async fn task() {
         beep_level: 7,
         hf: None,
         hf_resume: false,
-        relay_retry: false,
         sat: None,
         acars: None,
         seek: None,

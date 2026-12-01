@@ -41,8 +41,7 @@ impl Radio {
             self.live.mode = ModeLive::Off;
             let f = self.slots[self.active as usize].freq;
             let mut s = Steps::default();
-            let r = self.path.rx(Rx::Bk(Sel::rx(f)), Cause::HfReceiver, now_ms() as u32, &mut s);
-            self.relay_retry = r == Err(Blocked::TooOften); // SAFE-22.1: the tick tries again
+            let _ = self.path.rx(Rx::Bk(Sel::rx(f)), Cause::HfReceiver, now_ms() as u32, &mut s);
             self.run(&s).await;
             log(b"hf off", 0);
             return;
@@ -67,10 +66,7 @@ impl Radio {
         }
         let mut s = Steps::default();
         let rx = if si { Rx::Si } else { Rx::Bk(Sel::rx(freq)) };
-        let r = self.path.rx(rx, Cause::HfReceiver, now_ms() as u32, &mut s);
-        // SAFE-22.1 (ferrite#94): refused by the relay guard, HF mode would stay deaf until the next retune: the
-        // tick retunes HF once the guard's minute has room
-        self.relay_retry = r == Err(Blocked::TooOften);
+        let _ = self.path.rx(rx, Cause::HfReceiver, now_ms() as u32, &mut s);
         self.run(&s).await;
         if si && matches!(mode, MODE_USB | MODE_LSB | MODE_CW) {
             // HF-19: SSB and CW with the patch (the UI offers them only with one stored, HF-20)

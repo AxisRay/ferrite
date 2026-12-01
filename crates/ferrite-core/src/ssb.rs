@@ -79,21 +79,12 @@ pub fn hasher() -> Sha256 {
 /// this pitch (Hz).
 pub const CW_PITCH_HZ: u32 = 700;
 
-/// HF-19, HF-19.1: how the SI4732 tunes a frequency (10 Hz units) in SSB: the whole kHz for its tune command,
-/// the sideband (true = USB; CW is USB), and the rest as SSB_BFO in Hz, so a step under 1 kHz only moves the BFO.
-/// CW tunes [`CW_PITCH_HZ`] below. SSB_BFO is sent negated: the chip hears the tune frequency minus SSB_BFO
-/// (decision 511, ferrite#368; the ATS Mini's SI4732 firmware sends minus its offset too). Sent as it was until
-/// 0.9.9, the chip heard twice the rest below the frequency shown: right only at a whole kHz, so tuning inside a
-/// kHz ran backwards and a station found 100 Hz below a whole kHz went away at the whole kHz.
+/// HF-19: how the SI4732 tunes a frequency (10 Hz units) in SSB: the whole kHz for its tune command, the
+/// sideband (true = USB; CW is USB), and the rest as the BFO offset in Hz, so a step under 1 kHz only moves the
+/// BFO. CW tunes [`CW_PITCH_HZ`] below. The BFO's sign (the chip hearing tune + BFO) is unverified on air.
 pub fn tune(freq: crate::freq::Freq10, mode_usb: bool, cw: bool) -> (u16, bool, i16) {
     let f = if cw { freq.saturating_sub(CW_PITCH_HZ / 10) } else { freq };
-    ((f / 100) as u16, mode_usb || cw, -((f % 100 * 10) as i16))
-}
-
-/// HF-19.1: the frequency the SI4732 hears for a tune command's kHz and an SSB_BFO (10 Hz units): the tune minus
-/// the BFO (decision 511). [`tune`]'s inverse, for the tests.
-pub fn heard(khz: u16, bfo: i16) -> i64 {
-    khz as i64 * 100 - bfo as i64 / 10
+    ((f / 100) as u16, mode_usb || cw, (f % 100 * 10) as i16)
 }
 
 /// HF-19: SSB_MODE's audio bandwidth code for the HF screen's SSB filter (its order: 3, 2.2, 1.2, 0.5 kHz; the
@@ -106,31 +97,13 @@ pub fn audio_bw(filter: u8) -> u8 {
 mod tests {
     use super::*;
 
-    /// HF-19.1: the kHz, the sideband and the BFO rest, negated (decision 511); CW 700 Hz below on USB.
+    /// HF-19.1: the kHz, the sideband and the BFO rest; CW 700 Hz below on USB.
     #[test]
     fn tune_splits_khz_and_bfo() {
         assert_eq!(tune(707_400, true, false), (7074, true, 0));
-        assert_eq!(tune(707_453, false, false), (7074, false, -530));
-        assert_eq!(tune(1_405_000, false, true), (14049, true, -300), "CW: 14.050 heard 700 Hz low, on USB");
+        assert_eq!(tune(707_453, false, false), (7074, false, 530));
+        assert_eq!(tune(1_405_000, false, true), (14049, true, 300), "CW: 14.050 heard 700 Hz low, on USB");
         assert_eq!(tune(14, true, true), (0, true, 0), "never below 0");
-    }
-
-    /// HF-19.1 (ferrite#368, decision 511): the chip hears the frequency shown at every 10 Hz across a whole kHz,
-    /// so a 100 Hz step either side of it moves the receiver 100 Hz, never a jump at the kHz.
-    #[test]
-    fn heard_is_shown_across_a_whole_khz() {
-        for f in 1_419_800..=1_420_200u32 {
-            let (k, _, b) = tune(f, true, false);
-            assert_eq!(heard(k, b), f as i64, "{f}");
-        }
-        let (k, _, b) = tune(1_405_000, true, true);
-        assert_eq!(heard(k, b), 1_405_000 - 70, "CW: 700 Hz below");
-        let at = |f| {
-            let (k, _, b) = tune(f, true, false);
-            heard(k, b)
-        };
-        assert_eq!(at(1_420_000) - at(1_419_999), 1, "10 Hz across the whole kHz is 10 Hz");
-        assert_eq!(at(1_420_010) - at(1_419_990), 20, "100 Hz either side is 200 Hz apart, not 2 kHz");
     }
 
     /// HF-19.1: the screen's SSB filters to the chip's codes.

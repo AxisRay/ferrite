@@ -443,6 +443,9 @@ pub struct LiveAll {
     /// MODE-3: counts the exclusive modes the Radio task stopped itself because the UI's lease ran out; the UI
     /// takes a change as "nothing runs" and starts again whatever it still wants.
     pub lease_drops: u8,
+    /// SAFE-22.1 (decision 510): counts the relay switches the guard refused since power-on (wrapping); the UI
+    /// says "Relay: wait a moment" when it moves on.
+    pub relay_held: u8,
     /// BCR-24: the broadcast plays on the speaker now (no amateur slot heard). Apart from [`ModeLive::Fm`], which
     /// home's strip replaces with its bars while it sweeps beside a broadcast (MODE-5).
     pub bcast_heard: bool,
