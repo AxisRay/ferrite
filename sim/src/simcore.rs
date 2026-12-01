@@ -590,7 +590,7 @@ impl SimCore {
             }
             // The pager decoder (DEC-4, DEC-18): the fake system's pages while a slot sits on 0 4 2's frequency.
             if let Some(p) = radio.take_page(app.pager_wanted(&radio.live)) {
-                if let Some(e) = app.pager_hit(&p, &radio.live) {
+                if let Some(e) = app.pager_hit(&p, &radio.live, store.data()) {
                     store.log(&e);
                 }
             }
