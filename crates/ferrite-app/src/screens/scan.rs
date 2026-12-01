@@ -56,6 +56,12 @@ pub fn side2(app: &mut App, store: &impl ChannelStore) {
     app.last_hit[a as usize] = 0;
     if app.slot(a).on_channel() {
         crate::chanscan::start(app, a);
+        // SCAN-14.1: a zone mixing CB and other channels scans one side only (CHAN-26.3), and says which
+        match crate::chanscan::relay_split(app, a, store) {
+            Some(true) => app.show_toast(b"CB channels only", b"", false),
+            Some(false) => app.show_toast(b"CB channels skipped", b"", false),
+            None => {}
+        }
     } else {
         app.out.push(RadioCmd::ScanResume { slot: a, code: crate::chanscan::preset_resume(app, 0) });
         app.out.push(RadioCmd::Scan { slot: a, on: true });

@@ -141,6 +141,31 @@ fn scan_target_fits() {
     }
 }
 
+/// SCAN-14.1: SIDE2 on a zone mixing CB and other channels says which side the scan takes; a plain zone says
+/// nothing.
+#[test]
+fn mixed_zone_scan_says_which_side() {
+    use crate::chan::{channel, Table};
+    let cfg = crate::slot::DEFAULT_CFG;
+    let mixed = [channel(1, 0, mhz(27) + 5_500, "CB 9", cfg), channel(2, 0, mhz(446) + 625, "PMR 1", cfg)];
+    let store = Table { zones: &[b"Mix"], channels: &mixed };
+    for (pos, want) in [(0, "CB channels only / "), (1, "CB channels skipped / ")] {
+        let mut t = T::ready();
+        let a = t.app.active;
+        t.app.set_channel(a, 0, pos, &store);
+        scan::side2(&mut t.app, &store);
+        assert!(matches!(t.screen(), Screen::Scan(_)));
+        assert_eq!(t.toast(), want);
+    }
+    let plain = [channel(1, 0, mhz(446) + 625, "PMR 1", cfg), channel(2, 0, mhz(446) + 13_125, "PMR 2", cfg)];
+    let store = Table { zones: &[b"PMR"], channels: &plain };
+    let mut t = T::ready();
+    let a = t.app.active;
+    t.app.set_channel(a, 0, 0, &store);
+    scan::side2(&mut t.app, &store);
+    assert!(!t.toast().starts_with("CB"), "{}", t.toast());
+}
+
 /// SCAN-3, SCAN-7, SCAN-23.2: a channel scan shows its zone (with the zones added), where it is in the zone,
 /// the channel it stops on and the hits by channel name; OK on a hit goes to that channel.
 #[test]

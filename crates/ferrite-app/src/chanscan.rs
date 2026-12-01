@@ -83,6 +83,25 @@ fn relay(app: &App) -> bool {
     ferrite_core::path::Sel::rx(app.tuned_freq(app.active)).relay()
 }
 
+/// SCAN-14.1: whether the slot's scan list mixes 18-64 MHz channels with ones above 64 MHz, so one side is passed
+/// (CHAN-26.3): Some(true) when the scan takes the 18-64 MHz ones only (the relay energised), Some(false) when it
+/// skips them; None when nothing is passed for the relay. Below 18 MHz is HF mode's and counts for neither side.
+pub fn relay_split(app: &App, slot: u8, store: &impl ChannelStore) -> Option<bool> {
+    let (mut cb, mut other) = (false, false);
+    for p in 0..len(app, slot, store) {
+        match at(app, slot, p, store) {
+            Some(c) if crate::chan::rx_ok(c.rx) && !c.hf_mode_only() => {
+                if ferrite_core::path::Sel::rx(c.rx).relay() { cb = true } else { other = true }
+            }
+            _ => {}
+        }
+        if cb && other {
+            return Some(relay(app));
+        }
+    }
+    None
+}
+
 /// The priority positions (SCAN-12): the zone's priority 1 and 2 (their place in the list, or `len` + 0 or 1 when
 /// outside it), then flagged channels of the list in its order, [`PRIO_MAX`] in all.
 #[inline(never)]
@@ -334,6 +353,25 @@ mod tests {
         assert_eq!(answers(&mut app, &store), [chans[0].rx, chans[1].rx, 0, 0, chans[4].rx], "on CB: the CB channels");
         app.set_channel(0, 0, 3, &store);
         assert_eq!(answers(&mut app, &store), [0, 0, 0, chans[3].rx, 0], "on PMR: the relay released, CB passed");
+    }
+
+    /// SCAN-14.1: a zone mixing CB and other channels is found as mixed, saying which side the scan takes.
+    #[test]
+    fn a_mixed_zone_is_found() {
+        use crate::chan::{channel, Table};
+        use crate::slot::DEFAULT_CFG;
+        use ferrite_core::freq::mhz;
+        let mixed = [channel(1, 0, mhz(27) + 5_500, "CB 9", DEFAULT_CFG), channel(2, 0, mhz(446) + 625, "PMR 1", DEFAULT_CFG)];
+        let store = Table { zones: &[b"Mix"], channels: &mixed };
+        let mut app = app();
+        app.set_channel(0, 0, 0, &store);
+        assert_eq!(relay_split(&app, 0, &store), Some(true), "on CB: CB only");
+        app.set_channel(0, 0, 1, &store);
+        assert_eq!(relay_split(&app, 0, &store), Some(false), "on PMR: CB skipped");
+        let plain = [channel(1, 0, mhz(7) + 10_000, "40 m", DEFAULT_CFG), channel(2, 0, mhz(446) + 625, "PMR 1", DEFAULT_CFG)];
+        let store = Table { zones: &[b"Plain"], channels: &plain };
+        app.set_channel(0, 0, 1, &store);
+        assert_eq!(relay_split(&app, 0, &store), None, "below 18 MHz is neither side");
     }
 
     /// CHAN-37 (decision 506): with no zones, a slot on the implicit zone scans every channel.

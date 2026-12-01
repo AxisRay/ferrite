@@ -641,6 +641,7 @@ fn no_zones_lists_the_implicit_zone() {
     let rows: Vec<&String> = ui.iter().filter(|l| l.contains("kind=zone")).collect();
     assert_eq!(rows.len(), 1, "{ui:?}");
     assert!(rows[0].starts_with(&std::format!("row 0 \"No zone\" \"{all}\" sel kind=zone")), "{}", rows[0]);
+    assert!(ui.contains(&std::format!("head \"No zones \u{b7} {all} ch\"")), "{ui:?}");
     assert!(ui.iter().any(|l| l.starts_with("preview \"NO ZONE\"")), "{ui:?}");
     assert!(!ui.iter().any(|l| l.contains("scan off")), "{ui:?}");
     t.tap(Key::Slot);

@@ -583,7 +583,11 @@ impl App {
 pub(crate) fn head_text(store: &impl ChannelStore) -> Buf<32> {
     let n = (0..store.zones()).filter(|&i| keep(store, false)(i)).count();
     let mut l = Buf::<32>::new();
-    let _ = uwrite!(l, "{} {} \u{b7} {} ch", n, if n == 1 { "zone" } else { "zones" }, store.count());
+    if n == 0 {
+        let _ = uwrite!(l, "No zones \u{b7} {} ch", store.count()); // CHAN-37: the implicit zone isn't counted
+    } else {
+        let _ = uwrite!(l, "{} {} \u{b7} {} ch", n, if n == 1 { "zone" } else { "zones" }, store.count());
+    }
     l
 }
 
