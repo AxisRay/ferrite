@@ -736,6 +736,13 @@ pub fn kv_h(st: &KvStyle, value: &[u8], h: i32) -> i32 {
     }
 }
 
+/// How wide a [`kv`] row's value may be beside `label`: a value against the right edge may use the room a short
+/// label leaves (8 px clear of it); it runs to x = 232.
+pub fn kv_value_w(st: &KvStyle, label: &[u8]) -> i32 {
+    let vx = if st.right { (st.vx as i32).min(16 + text4_width(label, &UI_12)) } else { st.vx as i32 };
+    232 - vx
+}
+
 /// A label + value row from y, `h` tall ([`kv_h`]): the label in SUB at x = 8, the value in `vc`; all white on
 /// blue when selected. Paints the whole row.
 #[allow(clippy::too_many_arguments)]
@@ -752,9 +759,8 @@ pub fn kv(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], valu
 fn kv_now(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], value: &[u8], vc: u16, selected: bool) {
     let bg = if selected { BLUE } else { BG };
     let (lc, vc) = if selected { (BLUE_FG, BLUE_FG) } else { (SUB, vc) };
-    // A value against the right edge may use the room a short label leaves (8 px clear of it).
-    let vx = if st.right { (st.vx as i32).min(16 + text4_width(label, &UI_12)) } else { st.vx as i32 };
-    let vw = 232 - vx;
+    let vw = kv_value_w(st, label);
+    let vx = 232 - vw;
     let y1 = y + h - st.line as i32;
     let base = y + if st.base == 0 { h / 2 + 5 } else { st.base as i32 };
     lcd.fill(0, y, 240, y1 - y, bg);

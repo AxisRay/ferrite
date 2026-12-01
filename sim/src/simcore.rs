@@ -1228,6 +1228,16 @@ impl SimCore {
         self.app.sat_attach(Box::leak(Box::new(ferrite_core::sat::data::Live::new(list))));
     }
 
+    /// `--no-zones`: every zone deleted, highest first, as the zones page deletes one (CHAN-12, CHAN-12.1): the
+    /// channels stay, in no zone, and the slots on a zone go to no zone (CHAN-37's UI test).
+    pub fn drop_zones(&mut self) {
+        for z in (0..self.store.zones()).rev() {
+            if self.store.request(ferrite_app::data::Op::DeleteZone(z)) {
+                self.app.zone_deleted(z);
+            }
+        }
+    }
+
     pub fn device_mut(&mut self) -> &mut Device {
         &mut self.dev
     }

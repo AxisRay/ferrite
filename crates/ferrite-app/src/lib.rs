@@ -871,7 +871,7 @@ impl App {
 
     /// CHAN-12.1: zone `z` was deleted (on the radio or over the link): the slots in it, and their copies of its
     /// channels, are in no zone now, so a later edit of the channel doesn't write the old zone back.
-    pub(crate) fn zone_deleted(&mut self, z: ZoneId) {
+    pub fn zone_deleted(&mut self, z: ZoneId) {
         for s in self.slots.iter_mut().filter(|s| s.zone == z) {
             s.zone = chan::NO_ZONE;
             if let Some(c) = &mut s.ch {
