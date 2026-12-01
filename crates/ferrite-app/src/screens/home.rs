@@ -49,7 +49,7 @@ pub(crate) fn card(s: u8, active: u8) -> (i32, i32) {
 /// of home once per band, about 12 passes; a popup's cleared the box and redrew every region). False in the other
 /// layouts: the caller repaints its own way.
 pub(crate) fn uncover(app: &mut App, lcd: &mut impl Panel, (x, y, bw, bh): (i32, i32, i32, i32)) -> bool {
-    if app.home_layout() != 0 {
+    if W > ferrite_ui::panel::H || app.home_layout() != 0 {
         return false;
     }
     let a = app.active;
@@ -786,6 +786,10 @@ fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
             app.drawn.meter = [None; SLOTS];
         }
         app.drawn.hash[R_PAGE] = key;
+    }
+    // A landscape screen (the RM-08): its own drawing, the keys the same (a constant: not in the RT-950's build).
+    if W > ferrite_ui::panel::H && app.home_layout() != crate::lpm::HOME_LOW_POWER {
+        return super::home_land::render(app, lcd, cx);
     }
     // HOME-3: the other two layouts draw differently; the keys are the same.
     match app.home_layout() {
