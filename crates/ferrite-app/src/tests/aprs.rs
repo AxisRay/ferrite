@@ -958,3 +958,74 @@ fn kiss_frame_keys_c_and_a_refusal_is_its_own() {
     tx = TxLive { keyed: true, slot: APRS_SLOT, refusals: 5, ..Default::default() };
     assert_eq!(data_refused(&tx, 5), None, "keyed");
 }
+
+/// A UI frame (two addresses, control, PID) with `info`, as a KISS client sends it.
+fn ax25(info: &[u8]) -> Vec<u8> {
+    let mut f = Vec::new();
+    for (call, ssid, last) in [(&b"APRS  "[..], 0u8, false), (b"VE7XYZ", 9, true)] {
+        f.extend(call.iter().map(|c| c << 1));
+        f.push(0x60 | ssid << 1 | last as u8);
+    }
+    f.extend([0x03, 0xF0]);
+    f.extend(info);
+    f
+}
+
+/// KISS-14 (decision 516, ferrite#286): frames a client sends at once (an AX.25 connection's window, a message and
+/// a position) all wait their turn, in order, each with the TX delay it came with; before, one waited and the
+/// others were dropped as they arrived. Three come in one burst of bytes, as the UI task's pass takes them.
+#[test]
+fn kiss_frames_sent_together_all_wait_their_turn() {
+    use crate::aprs_live::{kiss_frame, uaprs::kiss, KissQueue};
+    let frames: Vec<Vec<u8>> = (0..3u8).map(|i| ax25(&[b':', b'0' + i, 0xC0, 0xDB])).collect();
+    let mut wire = Vec::new();
+    kiss::encode(0, &frames[0], |b| wire.push(b));
+    kiss::encode(0, &[20], |b| wire.push(b));
+    let n = wire.len();
+    wire[n - 3] = 0x01; // TXDELAY 200 ms between the first frame and the others
+    kiss::encode(0, &frames[1], |b| wire.push(b));
+    kiss::encode(0, &frames[2], |b| wire.push(b));
+    let (mut dec, mut params) = (kiss::Decoder::<330>::new(), kiss::Params { tx_delay: 30, ..Default::default() });
+    let mut q = KissQueue::<1024>::new();
+    for &b in &wire {
+        if let Some(r) = dec.push(b) {
+            if let Some(d) = kiss_frame(&r, &mut params) {
+                assert!(q.push(d, params.tx_delay));
+            }
+        }
+    }
+    assert_eq!(q.len(), 3, "none dropped");
+    let mut out = [0u8; crate::aprs_live::FRAME_MAX];
+    for (i, f) in frames.iter().enumerate() {
+        let (len, txd) = q.pop(&mut out).unwrap();
+        assert_eq!(&out[..len], &f[..], "frame {i} in order, byte for byte");
+        assert_eq!(txd, if i == 0 { 30 } else { 20 }, "frame {i}: the TX delay it came with");
+    }
+    assert!(q.is_empty() && q.pop(&mut out).is_none());
+    assert_eq!(q.dropped(), 0);
+}
+
+/// KISS-14: a full queue drops the frame that doesn't fit (counted), never one already waiting; KISS-13's drop
+/// takes the front one and the rest move up; room comes back as frames go.
+#[test]
+fn kiss_queue_full_drops_the_newest() {
+    use crate::aprs_live::{KissQueue, FRAME_MAX};
+    let big = |i: u8| ax25(&[b'a' + i; FRAME_MAX - 16]);
+    let mut q = KissQueue::<1024>::new();
+    assert!(q.push(&big(0), 30) && q.push(&big(1), 30) && q.push(&big(2), 30), "three of the longest fit");
+    assert!(!q.push(&ax25(&[b'x'; 40]), 30), "a fourth doesn't");
+    assert_eq!((q.len(), q.dropped()), (3, 1));
+    q.drop_front(); // KISS-13: no clear moment for the first
+    let mut out = [0u8; FRAME_MAX];
+    let (len, _) = q.pop(&mut out).unwrap();
+    assert_eq!(&out[..len], &big(1)[..], "the second is next");
+    assert!(q.push(&ax25(b"y"), 10), "room again");
+    let (len, _) = q.pop(&mut out).unwrap();
+    assert_eq!(&out[..len], &big(2)[..]);
+    let (len, txd) = q.pop(&mut out).unwrap();
+    assert_eq!((&out[..len], txd), (&ax25(b"y")[..], 10));
+    assert!(!q.push(&[0; FRAME_MAX + 1], 30), "longer than any AX.25 frame");
+    q.push(&ax25(b"z"), 30);
+    q.clear();
+    assert!(q.is_empty());
+}

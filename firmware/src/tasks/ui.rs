@@ -900,8 +900,9 @@ pub async fn task() {
             }
             LINK_HELLOS.store(ports.hellos(), Relaxed);
             crate::chan::BT_HELLOS.store(ports.bt_hellos(), Relaxed);
-            LINK_ON.store(ports.link_on(Port::Cable, now_ms()), Relaxed);
-            BT_LINK_ON.store(ports.link_on(Port::Bt, now_ms()), Relaxed);
+            // KISS-6.2: no XON/XOFF into a link's frames or KISS
+            LINK_ON.store(ports.binary(&app, Port::Cable, now_ms()), Relaxed);
+            BT_LINK_ON.store(ports.binary(&app, Port::Bt, now_ms()), Relaxed);
             dev.bt = ports.bt_connected(&app, now_ms());
             dev.link = ferrite_core::msg::LinkLive {
                 cable: ports.link_on(Port::Cable, now_ms()),

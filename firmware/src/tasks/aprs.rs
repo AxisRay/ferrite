@@ -21,7 +21,7 @@ use super::dsp::{Frame, Heard, AFSK_DONE, AFSK_TX, APRS_RX};
 use crate::chan::DSP;
 use crate::store::Store;
 use ferrite_app::aprs_live::uaprs::kiss;
-use ferrite_app::aprs_live::{Clear, ClearWait, CLEAR_WAIT_MS, FRAME_MAX};
+use ferrite_app::aprs_live::{Clear, ClearWait, KissQueue, CLEAR_WAIT_MS, FRAME_MAX};
 use ferrite_app::data::{Data, Event, MsgState, Src};
 use ferrite_app::screens::{msgs, transmit};
 use ferrite_app::App;
@@ -54,14 +54,13 @@ pub struct Aprs {
     tx: Tx,
     /// The frame being sent.
     frame: Frame,
-    /// The KISS TNC (chapter 26): the cable's bytes in, the app's settings, a frame waiting to go, and its
-    /// channel access.
+    /// The KISS TNC (chapter 26): the port's bytes in, the app's settings, the frames waiting to go (KISS-14), and
+    /// their channel access.
     kiss: kiss::Decoder,
     params: kiss::Params,
-    kiss_q: Option<Frame>,
-    /// KISS-13: a frame was queued since the last turn, and when (its 5 s to find a clear moment).
-    kiss_queued: bool,
-    kiss_at: u32,
+    kiss_q: KissQueue,
+    /// KISS-13: since when the front frame has waited for a clear moment (its 5 s), once it is the one being tried.
+    kiss_at: Option<u32>,
     access: kiss::Access,
     clear: ClearWait,
     seed: u32,
@@ -70,7 +69,7 @@ pub struct Aprs {
 impl Aprs {
     pub fn new() -> Self {
         let params = kiss::Params { tx_delay: TXDELAY_10MS, ..kiss::Params::default() };
-        Aprs { on: false, last_s: u32::MAX, tx: Tx::Idle, frame: Frame { len: 0, txdelay_10ms: 0, fx25: 0, level: 1, b: [0; FRAME_MAX] }, kiss: kiss::Decoder::new(), params, kiss_q: None, kiss_queued: false, kiss_at: 0, access: kiss::Access::default(), clear: ClearWait::default(), seed: 0x2545_F491 }
+        Aprs { on: false, last_s: u32::MAX, tx: Tx::Idle, frame: Frame { len: 0, txdelay_10ms: 0, fx25: 0, level: 1, b: [0; FRAME_MAX] }, kiss: kiss::Decoder::new(), params, kiss_q: KissQueue::new(), kiss_at: None, access: kiss::Access::default(), clear: ClearWait::default(), seed: 0x2545_F491 }
     }
 
     /// A byte from the KISS port, the cable or Bluetooth (KISS-6; TERM-2's route on the cable).
@@ -78,13 +77,23 @@ impl Aprs {
         let Some(r) = self.kiss.push(b) else { return };
         // KISS-11: port 0; the shortest AX.25 frame is two addresses and a control byte (15). KISS-12: only data
         // acts; settings change `params`, and hardware commands (PTT tests, a frequency set, a save) do nothing
-        if let Some(d) = ferrite_app::aprs_live::kiss_frame(&r, &mut self.params) {
-            if self.kiss_q.is_none() {
-                let mut f = Frame { len: d.len() as u16, txdelay_10ms: self.params.tx_delay, fx25: 0, level: 1, b: [0; FRAME_MAX] };
-                f.b[..d.len()].copy_from_slice(d);
-                self.kiss_q = Some(f);
-                self.kiss_queued = true;
+        // KISS-14: behind any already waiting, with the TX delay it came with
+        let (port, command, len) = (r.port, r.command, r.data.len());
+        match ferrite_app::aprs_live::kiss_frame(&r, &mut self.params) {
+            Some(d) => {
+                let ok = self.kiss_q.push(d, self.params.tx_delay);
+                kiss_log(|b| {
+                    let _ = ufmt::uwrite!(b, "kiss: frame {} B, txdelay {} ms, ", d.len(), self.params.tx_delay as u16 * 10);
+                    if ok {
+                        let _ = ufmt::uwrite!(b, "queued {}", self.kiss_q.len());
+                    } else {
+                        let _ = ufmt::uwrite!(b, "dropped: queue full ({} so far)", self.kiss_q.dropped());
+                    }
+                });
             }
+            None => kiss_log(|b| {
+                let _ = ufmt::uwrite!(b, "kiss: port {} command {} ({} B), not a frame to send", port, command, len);
+            }),
         }
     }
 
@@ -99,7 +108,7 @@ impl Aprs {
     /// PWR-26.15: something waits for this turn now (a frame heard, a KISS frame, one being sent), not only on the
     /// once-a-second turn.
     pub fn due(&self) -> bool {
-        self.busy() || self.kiss_queued || self.kiss_q.is_some() || !APRS_RX.is_empty()
+        self.busy() || !self.kiss_q.is_empty() || !APRS_RX.is_empty()
     }
 
     /// A frame is being keyed or played: the UI task turns faster meanwhile.
@@ -123,11 +132,14 @@ impl Aprs {
         let decode = on || kiss_on || app.aprs_flag_decode(); // APRS-22
         // KISS-13: a client's frame doesn't outlive KISS (nor wait in Low Power Mode, PWR-24).
         if !kiss_on {
-            self.kiss_q = None;
+            self.kiss_q.clear();
         }
-        if core::mem::take(&mut self.kiss_queued) {
-            self.kiss_at = now_ms;
-        }
+        // KISS-13, KISS-14: the front frame's 5 s start once it is the one being tried (the frames ahead have gone).
+        self.kiss_at = match (self.kiss_q.is_empty(), self.kiss_at, &self.tx) {
+            (true, ..) => None,
+            (false, None, Tx::Idle) => Some(now_ms),
+            (false, at, _) => at,
+        };
         if decode != self.on && DSP.try_send(DspCmd::Decoder(if decode { DecoderKind::Afsk } else { DecoderKind::Off })).is_ok() {
             self.on = decode;
         }
@@ -264,6 +276,9 @@ impl Aprs {
                     }
                     if what == "KISS" {
                         extra.kiss_sent(); // APRS-17.2: a frame that goes out, not one only asked for
+                        kiss_log(|b| {
+                            let _ = ufmt::uwrite!(b, "kiss: keyed after {} ms, playing {} B", now_ms.wrapping_sub(at_ms), self.frame.len);
+                        });
                     }
                     self.tx = Tx::Playing { at_ms: now_ms };
                 } else if let Some(why) = transmit::data_refused(&live.tx, refusals) {
@@ -272,6 +287,12 @@ impl Aprs {
                     transmit::data_unkey(app, SLOT_C);
                     let why = transmit::short(why).as_bytes();
                     transmit::not_sent(app, what.as_bytes(), why);
+                    if what == "KISS" {
+                        kiss_log(|b| {
+                            b.push(b"kiss: not sent: ");
+                            b.push(why);
+                        });
+                    }
                     if what != "KISS" {
                         let mut t = Buf::<48>::new();
                         t.push(b"not sent: ");
@@ -281,11 +302,19 @@ impl Aprs {
                     self.tx = Tx::Idle;
                 } else if now_ms.wrapping_sub(at_ms) > KEY_WAIT_MS {
                     transmit::data_unkey(app, SLOT_C); // refused by the Radio task (its toast says why)
+                    if what == "KISS" {
+                        kiss_log(|b| b.push(b"kiss: not keyed within 1.5 s"));
+                    }
                     self.tx = Tx::Idle;
                 }
             }
             Tx::Playing { at_ms } => {
-                if AFSK_DONE.try_take().is_some() || now_ms.wrapping_sub(*at_ms) > PLAY_WAIT_MS {
+                let done = AFSK_DONE.try_take().is_some();
+                if done || now_ms.wrapping_sub(*at_ms) > PLAY_WAIT_MS {
+                    let ms = now_ms.wrapping_sub(*at_ms);
+                    kiss_log(|b| {
+                        let _ = ufmt::uwrite!(b, "aprs: played in {} ms{}", ms, if done { "" } else { ", timed out" });
+                    });
                     transmit::data_unkey(app, SLOT_C);
                     self.tx = Tx::Idle;
                 }
@@ -294,20 +323,28 @@ impl Aprs {
             // KISS-13: a frame the channel stays busy for gives up after APRS-10's 5 s (the client resends as it
             // sees fit), so it neither waits for ever nor holds back the frames after it.
             // TX-51.3 (HF-7): one that waited out a paused mode is refused with the reason.
-            Tx::Idle if kiss_on && self.kiss_q.is_some() && now_ms.wrapping_sub(self.kiss_at) >= CLEAR_WAIT_MS => {
-                self.kiss_q = None;
+            // KISS-14: the next frame then has its own 5 s.
+            Tx::Idle if kiss_on && self.kiss_at.is_some_and(|t| now_ms.wrapping_sub(t) >= CLEAR_WAIT_MS) => {
+                self.kiss_q.drop_front();
+                self.kiss_at = None;
+                kiss_log(|b| b.push(b"kiss: not sent: no clear moment in 5 s"));
                 if let Some(why) = app.auto_tx_pause() {
                     transmit::not_sent(app, b"KISS", why.as_bytes());
                 }
             }
             // TX-51.3: and while automatic transmissions are paused it just waits (within KISS-13's 5 s).
-            Tx::Idle if kiss_on && self.kiss_q.is_some() && !app.tx_busy() && !paused => {
+            Tx::Idle if kiss_on && !self.kiss_q.is_empty() && !app.tx_busy() && !paused => {
                 let busy = live.slots[SLOT_C as usize].carrier; // SQL-13.1
                 let r = self.random();
-                if self.access.may_send(&self.params, now_ms, busy, r) {
-                    self.frame = self.kiss_q.take().unwrap();
+                let go = self.access.may_send(&self.params, now_ms, busy, r);
+                if let Some((len, txdelay)) = if go { self.kiss_q.pop(&mut self.frame.b) } else { None } {
+                    // KISS frames go as they came: plain AX.25 (APRS-45), at Mid (APRS-49 is for our own)
+                    (self.frame.len, self.frame.txdelay_10ms, self.frame.fx25, self.frame.level) = (len as u16, txdelay, 0, 1);
+                    self.kiss_at = None;
                     if transmit::data_key(app, SLOT_C, extra.cfg().power, b"KISS") {
                         self.tx = Tx::Keying { at_ms: now_ms, what: "KISS", refusals: live.tx.refusals };
+                    } else {
+                        kiss_log(|b| b.push(b"kiss: not sent: the transmit checks refused it"));
                     }
                 }
             }
@@ -348,6 +385,12 @@ impl Aprs {
             Tx::Idle => {}
         }
     }
+}
+
+/// The cable log's KISS lines (TERM-28, bench builds only; ferrite#343): each frame from the client, and what
+/// became of it.
+fn kiss_log(f: impl FnOnce(&mut Buf<96>)) {
+    crate::bringup::linef(f);
 }
 
 fn log_event(freq: ferrite_core::freq::Freq10, name: &[u8], text: &[u8]) -> Event {
