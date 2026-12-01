@@ -116,6 +116,12 @@ const ABOUT: [InfoRow; 9] = [
     // SELF-5: version and build (the git commit; "+" built from uncommitted changes); SELF-5.1: amber when unofficial.
     (VERSION_LABEL, |_, b| {
         let _ = uwrite!(b, "{} {}", VERSION, ferrite_core::build());
+        // "Unofficial build" leaves a long version too little room (#309: "v0.9.10 1234567+"): the "v" goes first,
+        // so the version and the build stay whole.
+        if text4_width(b.as_bytes(), &UI_12) > w::kv_right_room(VERSION_LABEL.as_bytes()) {
+            b.clear();
+            let _ = uwrite!(b, "{} {}", &VERSION[1..], ferrite_core::build());
+        }
         if ferrite_core::OFFICIAL { TEXT } else { AMBER }
     }),
     ("MCU", |Ctx { dev: d, .. }, b| {
