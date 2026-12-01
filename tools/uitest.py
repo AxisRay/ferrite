@@ -377,7 +377,7 @@ AREAS = [
     ("drivers/si4732/*", ["module:bcast", "fm_", "broadcast"], "the SI4732"),
     ("crates/ferrite-core/src/rxsleep.rs", ["key_wakes_then_the_sleep", "battery_save", "watched_chips"], "Battery Save"),
     ("firmware/src/hal/clock.rs", ["module:restart", "option_bytes", "baud_switch", "bt_terminal"], "clocks"),
-    ("firmware/src/board.rs", ["module:restart", "option_bytes"], "boot"),
+    ("firmware/src/board/*", ["module:restart", "option_bytes"], "boot"),
     ("firmware/src/main.rs", ["module:restart", "option_bytes"], "boot"),
     ("crates/ferrite-app/src/screens/*", ["page:"], "a screen"),
     ("tools/uitests/*", ["changed:"], "UI tests: the tests whose code changed"),

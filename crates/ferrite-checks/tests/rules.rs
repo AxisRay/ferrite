@@ -12,6 +12,8 @@ fn set(v: Vec<String>) -> BTreeSet<String> {
 
 /// The Radio task's module directory: an `allowed` entry ending in `/` covers every file under it.
 const RADIO: &str = "firmware/src/tasks/radio/";
+/// The boards, one file per radio (`ferrite_core::model`).
+const BOARD: &str = "firmware/src/board/";
 
 fn only(found: Vec<String>, allowed: &[&str], what: &str) {
     let ok = |f: &str| allowed.iter().any(|a| if a.ends_with('/') { f.starts_with(a) } else { f == *a });
@@ -235,7 +237,7 @@ fn dictionary_is_small() {
 /// task's (not the UI's boot path's) because that task owns the speaker amp, which its tick switches every pass.
 #[test]
 fn tones_never_use_the_dac() {
-    only(files_using("firmware/src", "tone::"), &["firmware/src/board.rs", "firmware/src/bringup.rs", "firmware/src/hal/clock.rs", "firmware/src/hal/audio.rs", RADIO], "the DAC tone");
+    only(files_using("firmware/src", "tone::"), &[BOARD, "firmware/src/bringup.rs", "firmware/src/hal/clock.rs", "firmware/src/hal/audio.rs", RADIO], "the DAC tone");
     let tonegen = code(&root().join("crates/ferrite-core/src/tonegen.rs"));
     assert!(!tonegen.contains("hal::tone") && !tonegen.contains("audio::"), "tonegen must not use the DAC");
     let radio: String = rs_files(RADIO).iter().map(|p| code(p)).collect();
@@ -262,17 +264,17 @@ fn tones_never_use_the_dac() {
 /// BCR-14: PA7/PC5, the SI4732's input switch, are set only by the Radio task's path state.
 #[test]
 fn si_input_pins_belong_to_the_radio_task() {
-    only(files_using("firmware/src", "SI_IN"), &["firmware/src/board.rs", RADIO], "PA7/PC5 (SI_IN)");
+    only(files_using("firmware/src", "SI_IN"), &[BOARD, RADIO], "PA7/PC5 (SI_IN)");
 }
 
 /// GPS-1.1, GPS-22: the GPS task owns the module's power (PA8) and its TX pin PB10 (driven low while keyed); only
 /// the board's safe state and the UART driver's pin table name them too.
 #[test]
 fn gps_pins_belong_to_the_gps_task() {
-    only(files_using("firmware/src", "GPS_PWR_N"), &["firmware/src/board.rs", "firmware/src/tasks/gps.rs"], "PA8 (GPS power)");
+    only(files_using("firmware/src", "GPS_PWR_N"), &[BOARD, "firmware/src/tasks/gps.rs"], "PA8 (GPS power)");
     only(
         files_using("firmware/src", "pin(GPIOB, 10)"),
-        &["firmware/src/board.rs", "firmware/src/tasks/gps.rs", "firmware/src/hal/uart.rs"],
+        &[BOARD, "firmware/src/tasks/gps.rs", "firmware/src/hal/uart.rs"],
         "PB10 (GPS TX)",
     );
 }
@@ -330,10 +332,13 @@ fn ssb_patch_never_committed() {
 fn safe_state_before_ram() {
     let main = std::fs::read_to_string(root().join("firmware/src/main.rs")).unwrap();
     assert!(main.contains("__pre_init:") && main.contains("cpsid i") && main.contains("b before_ram"));
-    let board = code(&root().join("firmware/src/board.rs"));
-    let body = board.split("pub fn before_ram()").nth(1).expect("board::before_ram");
-    let first = body.lines().map(str::trim).find(|l| !l.is_empty() && *l != "{").unwrap();
-    assert_eq!(first, "safe_state();", "before_ram starts with the safe state");
+    // Every radio's board that has been written (rm08.rs is a placeholder until plan step 4).
+    for f in rs_files(BOARD).into_iter().filter(|f| code(f).contains("pub fn before_ram()")) {
+        let board = code(&f);
+        let body = board.split("pub fn before_ram()").nth(1).expect("board::before_ram");
+        let first = body.lines().map(str::trim).find(|l| !l.is_empty() && *l != "{").unwrap();
+        assert_eq!(first, "safe_state();", "{}: before_ram starts with the safe state", f.display());
+    }
 }
 
 /// PWR-10, GOAL-9: the core sleeps (WFE) whenever every task waits: the thread-mode executor's loop ends each
@@ -389,4 +394,25 @@ fn dma2_clock_one_owner() {
         assert!(in_cs(l) || body.contains(l.trim()), "an AHBEN write outside a critical section: {l}");
     }
     only(files_using("firmware/src", "TMR8 + TMR_IDEN"), &["firmware/src/hal/backlight.rs"], "TMR8's DMA request enable");
+}
+
+/// The radio feature (`radio-rm08`, `ferrite_core::model`) is tested only where the radios may differ: the model's
+/// facts, the screen size, the boards (and the one line in each image that picks its file), the key maps and the
+/// screens' face modules. Everything else (App state, key
+/// handling, menus, the store, radio control, the link, the decoders, the widgets) is shared and reads `MODEL` or
+/// the screen size instead, so a change to it is a change for every radio.
+#[test]
+fn radio_cfg_stays_in_its_places() {
+    // The images' `mod board` lines pick the board's file (firmware, reader and restorer share it).
+    const PLACES: [&str; 6] = [
+        "crates/ferrite-core/src/model.rs",
+        "crates/ferrite-ui/src/panel.rs",
+        BOARD,
+        "firmware/src/main.rs",
+        "reader/src/main.rs",
+        "restorer/src/main.rs",
+    ];
+    for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src", "drivers", "digimodes"] {
+        only(files_using(dir, "feature = \"radio-"), &PLACES, "the radio feature");
+    }
 }

@@ -13,6 +13,10 @@ path = "src/main.rs"
 test = false
 bench = false
 
+[features]
+# The RM-08 (ferrite_core::model). Not buildable yet: its board is plan step 4.
+radio-rm08 = ["ferrite-core/radio-rm08", "ferrite-ui/radio-rm08"]
+
 [dependencies]
 ferrite-core.workspace = true
 ferrite-ui.workspace = true

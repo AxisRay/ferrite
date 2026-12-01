@@ -18,7 +18,8 @@
 
 // The firmware's `bench` pins: the reader has no such feature, and they stay out.
 #[allow(dead_code, unexpected_cfgs)]
-#[path = "../../firmware/src/board.rs"]
+#[cfg_attr(not(feature = "radio-rm08"), path = "../../firmware/src/board/rt950.rs")]
+#[cfg_attr(feature = "radio-rm08", path = "../../firmware/src/board/rm08.rs")]
 mod board;
 mod bringup;
 /// The firmware's restart after a fault (SAFE-8.1) isn't the reader's: a fault stops it in the safe state, as
@@ -75,17 +76,19 @@ extern "C" fn before_ram() {
     board::before_ram();
 }
 
-/// Model tag at 0x080033E0: the stock updater and bootloader check it.
+/// The model tag (`ferrite_core::model`) at image offset 0x3E0 (0x080033E0 on the RT-950): the stock updater and
+/// bootloader check it.
 #[link_section = ".model_tag"]
 #[used]
 #[no_mangle]
-static MODEL_TAG: [u8; 16] = *b"RT-950      \0\0\0\0";
+static MODEL_TAG: [u8; 16] = ferrite_core::model::MODEL.tag;
 
-/// The same tag at 0x080037E0: the bootloader compares it at every power-on ("Firmware Error!" when it differs).
+/// The same tag at image offset 0x7E0 (0x080037E0 on the RT-950): the bootloader compares it at every power-on
+/// ("Firmware Error!" when it differs).
 #[link_section = ".model_tag_boot"]
 #[used]
 #[no_mangle]
-static MODEL_TAG_BOOT: [u8; 16] = *b"RT-950      \0\0\0\0";
+static MODEL_TAG_BOOT: [u8; 16] = ferrite_core::model::MODEL.tag;
 
 type Vector = unsafe extern "C" fn();
 

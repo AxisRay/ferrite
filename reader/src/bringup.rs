@@ -1,4 +1,4 @@
-//! The fault path's report (firmware/src/board.rs calls it after the safe state): straight to the cable, polled.
+//! The fault path's report (firmware/src/board/ calls it after the safe state): straight to the cable, polled.
 //! The reader never restarts after a fault ([`crate::restart`]), so `_restarting` is always false.
 pub fn fault(pc: Option<u32>, _restarting: bool) {
     let uart = crate::report::UART_CPS;

@@ -3,7 +3,7 @@ query`: TERM-21, TERM-38): the tx-dry and bring-up builds only, on the radio (th
 model the receive path). Nothing here writes a register or keys: `bk` and `gpio` read, `si` asks for the chip's
 revision and reads a property, `rx both` and `bk settle` are RAM-only bench switches put back after.
 
-Pins (firmware/src/board.rs): PC4 the band relay, PB0 VHF RX and PE12 UHF RX selects, PA7/PC5 the SI4732's inputs,
+Pins (firmware/src/board/rt950.rs): PC4 the band relay, PB0 VHF RX and PE12 UHF RX selects, PA7/PC5 the SI4732's inputs,
 PA8 the GPS's power (low = on), PB8/PE4 the speaker amp, PC10 the cable's TX, PC14 the green LED. REG_30 0 is a
 chip asleep, 0xBFF1 receiving; REG_37 0x1D00 asleep, 0x9D1F awake (PWR-5).
 """

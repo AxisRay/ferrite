@@ -1,15 +1,9 @@
-/* The stock bootloader owns 0x08000000-0x08002FFF and jumps here. The app runs to the end of the chip's 1024 KB
- * (0x080FFFFF), the bootloader's own limit (image offsets below 0xFD000): 1,012 KB. The top 64 KB (0x080F0000) was
- * stock's marker sector, one word (UV85/BJ90) only stock firmware writes; the backup records it and the way back
- * to stock puts it back or leaves it erased (decision 338, BACKUP-12). */
-MEMORY
-{
-  FLASH : ORIGIN = 0x08003000, LENGTH = 1012K
-  RAM   : ORIGIN = 0x20000000, LENGTH = 96K
-}
+/* The radio's MEMORY (where the stock bootloader starts the app, how far it may run): memory/<radio>.x, which
+ * build.rs copies in as radio.x (ferrite_core::model). Everything below is the same on every radio. */
+INCLUDE radio.x
 
-/* Code starts after the model tags, which must sit at 0x080033E0 (image offset 0x3E0, read by the stock updater)
- * and 0x080037E0 (0x7E0: the bootloader compares it at every power-on and shows "Firmware Error!" instead of
+/* Code starts after the model tags, which must sit at image offset 0x3E0 (0x080033E0 on the RT-950, read by the
+ * stock updater) and 0x7E0 (0x080037E0: the bootloader compares it at every power-on and shows "Firmware Error!" instead of
  * starting the app when it differs; 0x08000654, found on the radio Oct 11, 2026). */
 _stext = ORIGIN(FLASH) + 0x800;
 

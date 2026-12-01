@@ -30,6 +30,8 @@ path = "src/bin/record.rs"
 [features]
 # The fake radio's answers to the terminal's bench commands (decision 151); the sims are user builds without it.
 bench = ["ferrite-core/bench", "ferrite-app/bench"]
+# The RM-08 (ferrite_core::model): its 320 x 240 screen.
+radio-rm08 = ["ferrite-core/radio-rm08", "ferrite-ui/radio-rm08", "ferrite-app/radio-rm08"]
 
 [dependencies]
 ferrite-core.workspace = true
