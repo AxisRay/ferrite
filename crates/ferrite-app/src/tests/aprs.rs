@@ -1029,3 +1029,38 @@ fn kiss_queue_full_drops_the_newest() {
     q.clear();
     assert!(q.is_empty());
 }
+
+/// KISS-14: the frames waiting go out in one key-up: as many from the front as fit the burst ([`BURST_MAX`]), in
+/// order, with the first one's TX delay; the rest wait for the next. KISS-2.1: a client's TX delay under 100 ms is
+/// raised to it.
+#[test]
+fn kiss_burst_takes_what_fits() {
+    use crate::aprs_live::{kiss_txdelay, KissQueue, KISS_TXDELAY_MIN};
+    use ferrite_core::audio::{burst_bits, BURST_MAX};
+    assert_eq!((kiss_txdelay(0), kiss_txdelay(9), kiss_txdelay(10), kiss_txdelay(50)), (10, 10, 10, 50));
+    assert_eq!(KISS_TXDELAY_MIN, 10, "100 ms, the bottom of 0 5 9 3's range");
+    let mut q = KissQueue::<1024>::new();
+    let frames: Vec<Vec<u8>> = (0..5u8).map(|i| ax25(&[b'a' + i; 130])).collect(); // 146 B each
+    for (i, f) in frames.iter().enumerate() {
+        assert!(q.push(f, if i == 0 { 20 } else { 40 }));
+    }
+    let mut buf = [0u8; BURST_MAX];
+    let (used, n, txd) = q.pop_burst(&mut buf).unwrap();
+    assert_eq!((n, txd, q.len()), (4, 20, 1), "four of 146 B fit, the first's TX delay; one waits");
+    let mut rest = &buf[..used];
+    for f in &frames[..4] {
+        let len = u16::from_le_bytes([rest[0], rest[1]]) as usize;
+        assert_eq!(&rest[2..2 + len], &f[..]);
+        rest = &rest[2 + len..];
+    }
+    assert!(rest.is_empty());
+    let cfg = ferrite_core::audio::afsk_tx(200);
+    assert!(burst_bits(&buf[..used], 0, &cfg, &mut None).count() > 0);
+    let (_, n, txd) = q.pop_burst(&mut buf).unwrap();
+    assert_eq!((n, txd), (1, 40));
+    assert!(q.pop_burst(&mut buf).is_none());
+    // the longest frame always goes, alone
+    q.push(&ax25(&[b'z'; crate::aprs_live::FRAME_MAX - 16]), 30);
+    q.push(&ax25(&[b'z'; crate::aprs_live::FRAME_MAX - 16]), 30);
+    assert_eq!(q.pop_burst(&mut buf).map(|(_, n, _)| n), Some(1));
+}

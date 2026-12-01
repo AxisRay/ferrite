@@ -40,6 +40,15 @@ pub fn kiss_frame<'a>(r: &uaprs::kiss::Received<'a>, params: &mut uaprs::kiss::P
     }
 }
 
+/// KISS-2.1 (decision 516): the shortest TX delay a client's frames go out with, 100 ms (10 ms units; the bottom of
+/// 0 5 9 3's range, APRS-48): with less, the frame starts before most receivers' squelch has opened.
+pub const KISS_TXDELAY_MIN: u8 = 10;
+
+/// KISS-2.1: the client's TX delay (KISS command 1, 10 ms units), raised to [`KISS_TXDELAY_MIN`].
+pub fn kiss_txdelay(asked: u8) -> u8 {
+    asked.max(KISS_TXDELAY_MIN)
+}
+
 /// KISS-14 (decision 516): the bytes [`KissQueue`] holds, frames and their 3-byte headers: three of the longest
 /// frames, or about ten APRS packets.
 pub const KISS_QUEUE: usize = 1024;
@@ -97,6 +106,20 @@ impl<const N: usize> KissQueue<N> {
         out[..len].copy_from_slice(&self.buf[Self::HEAD..Self::HEAD + len]);
         self.drop_front();
         Some((len, txdelay))
+    }
+
+    /// KISS-14: as many frames from the front as fit in `buf` ([`ferrite_core::audio::burst_push`]'s layout), for
+    /// one key-up: the bytes used, the frames, and the first frame's TX delay (the burst's).
+    pub fn pop_burst(&mut self, buf: &mut [u8]) -> Option<(usize, usize, u8)> {
+        let txdelay = self.buf.get(2).copied().filter(|_| self.frames > 0)?;
+        let (mut used, mut n) = (0, 0);
+        while let Some(len) = self.front_len() {
+            let Some(end) = ferrite_core::audio::burst_push(buf, used, &self.buf[Self::HEAD..Self::HEAD + len]) else { break };
+            used = end;
+            n += 1;
+            self.drop_front();
+        }
+        (n > 0).then_some((used, n, txdelay))
     }
 
     /// The front frame dropped (KISS-13: no clear moment in time).

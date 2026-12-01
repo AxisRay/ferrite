@@ -17,7 +17,7 @@
 //! beacons alone go out, on C. Bluetooth KISS waits for roadmap 3d. The digipeater
 //! follows 0 5 7 (off by default, APRS-12, APRS-26).
 
-use super::dsp::{Frame, Heard, AFSK_DONE, AFSK_TX, APRS_RX};
+use super::dsp::{Burst, Frame, Heard, AFSK_DONE, AFSK_TX, APRS_RX};
 use crate::chan::DSP;
 use crate::store::Store;
 use ferrite_app::aprs_live::uaprs::kiss;
@@ -25,6 +25,7 @@ use ferrite_app::aprs_live::{Clear, ClearWait, KissQueue, CLEAR_WAIT_MS, FRAME_M
 use ferrite_app::data::{Data, Event, MsgState, Src};
 use ferrite_app::screens::{msgs, transmit};
 use ferrite_app::App;
+use ferrite_core::audio::{burst_push, BURST_MAX};
 use ferrite_core::msg::{DecoderKind, DspCmd, LiveAll};
 use ferrite_core::txplan;
 use ferrite_ui::text::Buf;
@@ -33,8 +34,9 @@ use ferrite_ui::text::Buf;
 const SLOT_C: u8 = 2;
 /// The Radio task keys within this long, or it refused.
 const KEY_WAIT_MS: u32 = 1_500;
-/// The longest frame (330 bytes at 1200 Bd, about 2.2 s) after up to 2.55 s of flags, with margin.
-const PLAY_WAIT_MS: u32 = 6_000;
+/// The longest key-up: a KISS burst (KISS-14, `BURST_MAX`, 600 bytes: about 4.8 s at 1200 Bd with bit stuffing at
+/// worst) after up to 2.55 s of flags, with margin.
+const PLAY_WAIT_MS: u32 = 9_000;
 /// KISS-2's TX delay default, 300 ms (the app may change it); the APRS task's own frames use it too.
 const TXDELAY_10MS: u8 = 30;
 
@@ -81,9 +83,16 @@ impl Aprs {
         let (port, command, len) = (r.port, r.command, r.data.len());
         match ferrite_app::aprs_live::kiss_frame(&r, &mut self.params) {
             Some(d) => {
-                let ok = self.kiss_q.push(d, self.params.tx_delay);
+                // KISS-2.1: never under 100 ms
+                let txdelay = ferrite_app::aprs_live::kiss_txdelay(self.params.tx_delay);
+                let ok = self.kiss_q.push(d, txdelay);
+                let asked = self.params.tx_delay;
                 kiss_log(|b| {
-                    let _ = ufmt::uwrite!(b, "kiss: frame {} B, txdelay {} ms, ", d.len(), self.params.tx_delay as u16 * 10);
+                    let _ = ufmt::uwrite!(b, "kiss: frame {} B, txdelay {} ms", d.len(), txdelay as u16 * 10);
+                    if asked != txdelay {
+                        let _ = ufmt::uwrite!(b, " (raised from {} ms)", asked as u16 * 10);
+                    }
+                    b.push(b", ");
                     if ok {
                         let _ = ufmt::uwrite!(b, "queued {}", self.kiss_q.len());
                     } else {
@@ -269,15 +278,33 @@ impl Aprs {
             }
             &Tx::Keying { at_ms, what, refusals } => {
                 if live.tx.keyed && live.tx.slot == SLOT_C {
-                    AFSK_TX.signal(self.frame);
+                    // KISS-14: the client's frames waiting now, as many as one key-up takes, back to back
+                    let mut out = Burst { len: 0, txdelay_10ms: self.frame.txdelay_10ms, fx25: self.frame.fx25, level: self.frame.level, b: [0; BURST_MAX] };
+                    let mut frames = 1;
+                    if what == "KISS" {
+                        if let Some((used, n, txdelay)) = self.kiss_q.pop_burst(&mut out.b) {
+                            (out.len, out.txdelay_10ms, out.fx25, out.level, frames) = (used as u16, txdelay, 0, 1, n);
+                        }
+                    } else if let Some(used) = burst_push(&mut out.b, 0, self.frame.bytes()) {
+                        out.len = used as u16;
+                    }
+                    if out.len == 0 {
+                        // KISS turned off while keying: nothing left to send
+                        transmit::data_unkey(app, SLOT_C);
+                        self.tx = Tx::Idle;
+                        return;
+                    }
+                    AFSK_TX.signal(out);
                     if what == "Beacon" {
                         extra.aprs.beacon_sent(now_s); // APRS-53: on the Sent page
                         extra.changed();
                     }
                     if what == "KISS" {
-                        extra.kiss_sent(); // APRS-17.2: a frame that goes out, not one only asked for
+                        for _ in 0..frames {
+                            extra.kiss_sent(); // APRS-17.2: frames that go out, not ones only asked for
+                        }
                         kiss_log(|b| {
-                            let _ = ufmt::uwrite!(b, "kiss: keyed after {} ms, playing {} B", now_ms.wrapping_sub(at_ms), self.frame.len);
+                            let _ = ufmt::uwrite!(b, "kiss: keyed after {} ms, playing {} frames, {} B, txdelay {} ms", now_ms.wrapping_sub(at_ms), frames, out.len, out.txdelay_10ms as u16 * 10);
                         });
                     }
                     self.tx = Tx::Playing { at_ms: now_ms };
@@ -288,6 +315,7 @@ impl Aprs {
                     let why = transmit::short(why).as_bytes();
                     transmit::not_sent(app, what.as_bytes(), why);
                     if what == "KISS" {
+                        self.kiss_q.drop_front(); // as a frame refused always was: the client resends as it sees fit
                         kiss_log(|b| {
                             b.push(b"kiss: not sent: ");
                             b.push(why);
@@ -303,6 +331,7 @@ impl Aprs {
                 } else if now_ms.wrapping_sub(at_ms) > KEY_WAIT_MS {
                     transmit::data_unkey(app, SLOT_C); // refused by the Radio task (its toast says why)
                     if what == "KISS" {
+                        self.kiss_q.drop_front();
                         kiss_log(|b| b.push(b"kiss: not keyed within 1.5 s"));
                     }
                     self.tx = Tx::Idle;
@@ -336,14 +365,14 @@ impl Aprs {
             Tx::Idle if kiss_on && !self.kiss_q.is_empty() && !app.tx_busy() && !paused => {
                 let busy = live.slots[SLOT_C as usize].carrier; // SQL-13.1
                 let r = self.random();
-                let go = self.access.may_send(&self.params, now_ms, busy, r);
-                if let Some((len, txdelay)) = if go { self.kiss_q.pop(&mut self.frame.b) } else { None } {
-                    // KISS frames go as they came: plain AX.25 (APRS-45), at Mid (APRS-49 is for our own)
-                    (self.frame.len, self.frame.txdelay_10ms, self.frame.fx25, self.frame.level) = (len as u16, txdelay, 0, 1);
+                // KISS-14: the frames stay queued until the key-up: those that come meanwhile go with them. KISS
+                // frames go as they came: plain AX.25 (APRS-45), at Mid (APRS-49 is for our own).
+                if self.access.may_send(&self.params, now_ms, busy, r) {
                     self.kiss_at = None;
                     if transmit::data_key(app, SLOT_C, extra.cfg().power, b"KISS") {
                         self.tx = Tx::Keying { at_ms: now_ms, what: "KISS", refusals: live.tx.refusals };
                     } else {
+                        self.kiss_q.drop_front();
                         kiss_log(|b| b.push(b"kiss: not sent: the transmit checks refused it"));
                     }
                 }
