@@ -1052,6 +1052,23 @@ fn spi_flash_guard() {
     assert!(!program_ok(&[], 0x02_D000, 16) && !erase_ok(&[], 0x02_D000), "bring-up: nowhere");
 }
 
+/// HW.md rule 1: an RM-08 build writes the SPI flash nowhere (its map isn't known yet): every sector and page of a
+/// 16 MB chip refused; the RT-950's builds write layout 3's ranges.
+#[test]
+fn rm08_writes_no_spi_flash() {
+    use crate::flash::{erase_ok, program_ok, PAGE, SECTOR};
+    use ferrite_core::layout::{RADIO_WRITABLE, WRITABLE};
+    if ferrite_core::model::MODEL.id != 2 {
+        assert_eq!(RADIO_WRITABLE, &WRITABLE[..]);
+        return;
+    }
+    assert!(RADIO_WRITABLE.is_empty());
+    for a in (0..0x100_0000).step_by(SECTOR as usize) {
+        assert!(!erase_ok(RADIO_WRITABLE, a), "erase at 0x{a:06X}");
+        assert!(!program_ok(RADIO_WRITABLE, a, PAGE) && !program_ok(RADIO_WRITABLE, a + SECTOR - 1, 1), "program at 0x{a:06X}");
+    }
+}
+
 /// SAFE-14.1, BOOT-3, KEY-8, TX-19, TX-42 (the released-once part): a PTT held at power-on keeps transmit shut until
 /// every PTT input has read released once; after that it stays open for the power-on.
 #[test]

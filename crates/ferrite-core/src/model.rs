@@ -88,6 +88,21 @@ pub const fn decivolts(mv: u16) -> u8 {
     if d > 254 { 254 } else { d as u8 }
 }
 
+/// A fixed supply's volts per count of the 12-bit PA1 reading, in microvolts. **A guess until a radio is measured**
+/// (supply volts on a meter against the reading). Stock V0.14 reads PA1 as 8 bits (the 12-bit result >> 4, 0x08016DB0)
+/// against seven thresholds it keeps from the RT-950's battery gauge (0x08009560; defaults 0x81 0x87 0x8E 0x93 0x98
+/// 0xA0 at 0x0802FB65, with the SPI flash's 0xF200 bytes in their place when set). The only one Radtel changed for
+/// the RM-08 is the top one, 0xBB to 0xE0 (224): taken as a mobile's usual over-voltage line, about 16 V, that is
+/// 71.4 mV an 8-bit step, 4.5 mV a 12-bit count, and 13.8 V reads 3067 (8-bit 191), mid-scale where a divider for a
+/// 13.8 V supply would put it. With the RT-950's divider (48.2 mV an 8-bit step) 13.8 V would be off the scale.
+pub const SUPPLY_UV_PER_COUNT: u32 = 4_500;
+
+/// A fixed supply in mV from the 12-bit PA1 reading ([`SUPPLY_UV_PER_COUNT`]), before the user trim.
+pub const fn supply_mv(adc: u16) -> u16 {
+    let mv = adc as u32 * SUPPLY_UV_PER_COUNT / 1000;
+    if mv > u16::MAX as u32 { u16::MAX } else { mv as u16 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,5 +129,15 @@ mod tests {
         assert_eq!(Supply::Battery2S.tier(5_000), 0);
         assert_eq!([decivolts(13_800), decivolts(11_449), decivolts(11_450), decivolts(60_000)], [138, 114, 115, 254]);
         assert_eq!(FIXED_SUPPLY, MODEL.id == 2);
+    }
+
+    /// The supply's scale (a guess, `SUPPLY_UV_PER_COUNT`): 13.8 V mid-scale, stock's top threshold (8-bit 224) about
+    /// 16 V, the whole 12-bit range under 20 V.
+    #[test]
+    fn supply_scale() {
+        assert_eq!(supply_mv(3067), 13_801);
+        assert_eq!(supply_mv(224 << 4), 16_128);
+        assert!(supply_mv(4095) < 20_000);
+        assert_eq!(supply_mv(0), 0);
     }
 }

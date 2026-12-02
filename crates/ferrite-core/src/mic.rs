@@ -49,6 +49,38 @@ pub fn key(code: u8) -> Option<Key> {
     })
 }
 
+/// The key code a mic key goes to the UI as: the RT-950's code for the same key (`crate::keys::MAP`), APRS the RM-08's
+/// own (`crate::keys::RM08_CODES`), or None for a wire code with no key. A `const fn` with the codes written out, so the
+/// firmware builds its table at compile time (a named static: interrupt context reads it); `codes_map_back` checks it
+/// against [`key`] and the key maps.
+#[inline]
+pub const fn code(wire: u8) -> Option<u8> {
+    Some(match wire {
+        0x01 => 6,  // MENU
+        0x02 => 3,  // A/B: the RT-950's A/B/C
+        0x03 => 9,  // EXIT: BACK
+        0x04 => 7,  // UP
+        0x05 => 2,  // V/M
+        0x06 => 32, // APRS (the RM-08's)
+        0x07 => 8,  // DOWN
+        0x08 => 0,  // P1: SIDE1
+        0x09 => 1,  // P2: SIDE2
+        0x0A => 10, // 1
+        0x0B => 11, // 2
+        0x0C => 12, // 3
+        0x0D => 14, // 4
+        0x0E => 15, // 5
+        0x0F => 16, // 6
+        0x10 => 18, // 7
+        0x11 => 19, // 8
+        0x12 => 20, // 9
+        0x13 => 13, // *
+        0x14 => 17, // 0
+        0x15 => 21, // #
+        _ => return None,
+    })
+}
+
 /// A whole frame's event, or None (a bad sum, an unknown code, a type Ferrite times itself).
 pub fn decode(frame: [u8; 4]) -> Option<Event> {
     let [s, t, c, sum] = frame;
@@ -159,6 +191,25 @@ mod tests {
         assert_eq!(key(0x00), None, "0x00 is unknown");
         for c in 0x16..=0xFF {
             assert_eq!(key(c), None, "code {c:#04x}");
+        }
+    }
+
+    /// Every mic key reaches the UI as itself: its code maps back to the same key (APRS's code is the RM-08's), and
+    /// `crate::keys::code` agrees.
+    #[test]
+    fn codes_map_back() {
+        for w in 0..=0xFF {
+            match key(w) {
+                Some(Key::Aprs) => {
+                    assert_eq!(code(w), Some(32));
+                    assert_eq!(crate::keys::rm08_key(32), Some(Key::Aprs));
+                }
+                Some(k) => {
+                    assert_eq!(code(w).and_then(crate::keys::key), Some(k), "wire {w:#04x}");
+                    assert_eq!(code(w), crate::keys::code(k), "wire {w:#04x}");
+                }
+                None => assert_eq!(code(w), None),
+            }
         }
     }
 

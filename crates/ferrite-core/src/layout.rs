@@ -105,6 +105,12 @@ pub const LAYOUT_MOVING: u16 = 255;
 pub static WRITABLE: [Range<u32>; 3] =
     [LAYOUT_HEADER.start..CALIBRATION.start, CALIBRATION.end..BOOT_FONTS.start, BOOT_FONTS.end..UPDATE_AREA.start];
 
+/// Where this radio's builds may erase or program: [`WRITABLE`] on the RT-950 Pro, **nothing at all on the RM-08**
+/// until its SPI flash map is read off a radio (~/Code/rm08/HW.md rule 1: stock's settings, likely calibration, at
+/// 0x000000-0x00FFFF and its boot picture at 0x090000-0x0B57FF; the rest unknown). The firmware's storage driver writes
+/// only here (and nowhere in the bring-up build); an RM-08 build's settings are the defaults, in RAM for the power-on.
+pub const RADIO_WRITABLE: &[Range<u32>] = if crate::model::MODEL.id == 2 { &[] } else { &WRITABLE };
+
 /// The data range the link's raw data reads and writes stay inside (LINK-59): the chip below the update area.
 /// Calibration lies inside it, but `link::data::allowed` refuses it to both.
 pub const DATA: Range<u32> = 0..UPDATE_AREA.start;
