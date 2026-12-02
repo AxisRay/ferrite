@@ -283,6 +283,10 @@ class T:
         """This radio has a key for the job (the RM-08 has no LEFT): for a test whose job has another way there."""
         return jobs.TABLES[self.radio][job][0] is not None
 
+    def word(self, key):
+        """A word the radio shows that names its own keys (jobs.WORDS): "Side+PTT" on the RT-950, "Mic keys" on the RM-08."""
+        return jobs.WORDS[self.radio][key]
+
     def hk(self, job):
         """A job's key in the hint bar as the readback names it (jobs.HINT)."""
         return jobs.hint_key(job, self.radio)

@@ -95,7 +95,7 @@ def about_pages_go_round(t):
     for _ in range(9):
         pages.append(t.keys("RIGHT"))
     titles = [p.title for p in pages]
-    t.eq(titles, ["About", "System", "Manual", "Keys", "Side+PTT", "Holds", "Menu nos", "LEDs", "Checks", "About"], "the pages")
+    t.eq(titles, ["About", "System", "Manual", "Keys", t.word("keys_page"), "Holds", "Menu nos", "LEDs", "Checks", "About"], "the pages")
     t.check(all(len(x) <= 8 for x in titles), "names fit 8 characters", titles)
     odd = []
     for cur, nxt in zip(pages, pages[1:]):

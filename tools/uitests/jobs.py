@@ -69,6 +69,13 @@ HINT = {"OK": "OK", "BACK": "BACK", "SLOT": "ABC", "SIDE1": "SIDE1", "SIDE2": "S
 PRINTED = {"rt950": {}, "rm08": {"OK": "Push", "BACK": "EXIT", "SLOT": "A/B", "SIDE1": "P1", "SIDE2": "P2",
                                  "LEFT_RIGHT": "BAND", "OPTIONS": "Hold Push", "HOME": "Hold mic EXIT"}}
 
+# Words the radio shows that name its own keys (the RM-08's are its own: help.rs, lpm.rs): a test expects them
+# through `t.word(key)`, so one test reads either radio's screen.
+WORDS = {
+    "rt950": {"keys_page": "Side+PTT", "lpm_off": "SIDE1+2", "update_route": ("PF1 + PF2", "switching on")},
+    "rm08": {"keys_page": "Mic keys", "lpm_off": "P1+P2", "update_route": ("over USB",)},
+}
+
 # What a test may need that only some radios have (needs=("left_key",)): the radios that have it, and what it is.
 FEATURES = {
     "left_key": (("rt950",), "a LEFT key (the RM-08's only sideways key is BAND, RIGHT)"),

@@ -163,10 +163,10 @@ def about_without_the_patch(t):
 @test("SELF-7", pages=("Group", "Info"))
 def about_explains_the_update_route(t):
     """There is no firmware-update screen (System has no update row); About explains the stock bootloader's route
-    (hold PF1 + PF2 while switching on, then the flasher)."""
+    (on the RT-950 hold PF1 + PF2 while switching on, then the flasher; the RM-08's goes over USB)."""
     u = t.keys("OK 0 9")
     t.check(not any("update" in n.lower() for n in u.names()), "System: no update row", u.names())
     t.home()
     u = t.keys("OK 0 9 8")
     h = " ".join((u["help"] or {}).get("args", []))
-    t.check("PF1 + PF2" in h and "switching on" in h, "About: the bootloader route", h)
+    t.check(all(w in h for w in t.word("update_route")), "About: the bootloader route", h)

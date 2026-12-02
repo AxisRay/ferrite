@@ -136,7 +136,7 @@ def hash_opens_help(t):
     titles = [u.title]
     for _ in range(6):
         titles.append(t.keys("HASH").title)
-    t.eq(titles, ["Holds", "Keys", "Side+PTT", "Menu nos", "LEDs", "Manual", "Holds"], "# goes round the help pages (HELP-6)")
+    t.eq(titles, ["Holds", "Keys", t.word("keys_page"), "Menu nos", "LEDs", "Manual", "Holds"], "# goes round the help pages (HELP-6)")
     t.eq(t.keys("BACK").id, "Home", "BACK: home")
     st = t.keys("OK 0 0")
     t.check(st.id == "Status" and st.rows and st.rows[0]["name"] == "Transmit", "Status: MENU 0 0", st.rows[:2])

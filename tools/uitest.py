@@ -939,11 +939,13 @@ def run_parallel(a, sel):
             th.join()
         merged = None
         rank = {"fail": 4, "error": 4, "xfail": 3, "xpass": 2, "pass": 2, "skip": 1}
+        lost = []  # tests whose unit gave no results: counted as errors, never left out of the totals
         for tag, names, out in done:
             lines = out.splitlines()
             rj = os.path.join(tmp, tag, "ui", "results.json")
             if not os.path.exists(rj):
                 say(f"unit {','.join(names)} gave no results; its output ends:\n  " + "\n  ".join(lines[-8:]))
+                lost += [t for t in sel if t.name in names]
                 continue
             for x in lines:
                 if x.startswith("  [") or x.startswith(("warning", "left changed")) or (
@@ -965,6 +967,12 @@ def run_parallel(a, sel):
             say(f"warning: {total - ran} of {total} units never ran (see the worker lines above)")
         if merged is None:
             sys.exit("no unit produced results")
+        for t in lost:
+            say(f"  [error] {t.module}.{t.name}: its unit gave no results")
+            merged["tests"].append({"name": t.name, "module": t.module, "rules": [], "where": "", "doc": "",
+                                    "pages": [], "result": "error", "secs": 0.0, "visited": [], "checks": [],
+                                    "notes": ["its unit gave no results (a worker or its own simulator failed)"],
+                                    "evidence": []})
         merged["tests"].sort(key=lambda r: order.get((r["module"], r["name"]), 1 << 30))
         merged["counts"] = {k: sum(1 for x in merged["tests"] if x["result"] == k)
                             for k in ("pass", "fail", "error", "skip", "xfail", "xpass")}
