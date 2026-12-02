@@ -389,7 +389,7 @@ fn detail(app: &mut App, lcd: &mut impl Panel, e: &Event, cx: &Cx<impl ChannelSt
         if let Some(f) = cx.store.data().fix() {
             let (m, deg) = dist_bearing(f.pos, p);
             let mut d = Buf::<12>::new();
-            dist_text(m, &mut d);
+            dist_text(m, app.set.units, &mut d);
             add("Distance", ferrite_ui::v!(b, "{} {} {}\u{b0}", Txt(d.as_bytes()), compass_name(deg), deg));
         }
     }
