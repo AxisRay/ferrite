@@ -12,7 +12,7 @@ use crate::slot::{band_of, MODES, STEPS};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ufmt::uwrite;
 
@@ -253,7 +253,11 @@ impl View for ScanLists {
                             let _ = uwrite!(v, "{} of 48", p.skips);
                         }
                     }
-                    app.row1(lcd, i, label.as_bytes(), v.as_bytes(), false, i as u8 == row, i == 6);
+                    if const { W > H } {
+                        app.land_row1(lcd, i, LIST_Y + ROW1_H * i as i32, ROW1_H, label.as_bytes(), v.as_bytes(), false, i as u8 == row, i == 6);
+                    } else {
+                        app.row1(lcd, i, label.as_bytes(), v.as_bytes(), false, i as u8 == row, i == 6);
+                    }
                 }
                 // The help, or why this range won't scan (SCAN-14).
                 let text = if crosses_relay(&p) {
@@ -263,6 +267,10 @@ impl View for ScanLists {
                 } else {
                     ROWS[row as usize].1
                 };
+                if const { W > H } {
+                    // landscape: the help beside the rows
+                    return app.land_help(lcd, LIST_Y, super::groups::Help::Note(Some(text)), b"MENU 0 1 4");
+                }
                 // a short screen: the seven rows leave no room for the box
                 if LIST_Y + ROWS.len() as i32 * ROW1_H <= ferrite_ui::widgets::HINT_Y - 38 {
                     app.help_txt(lcd, ferrite_ui::widgets::HINT_Y - 38, 34, text, b"MENU 0 1 4");

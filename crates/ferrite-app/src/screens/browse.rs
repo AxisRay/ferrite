@@ -18,7 +18,7 @@ use crate::slot::{chan_label, shift_text, tone_text, MODES};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -295,7 +295,7 @@ impl View for Browse {
             (Key::Exit, Short, Mode::List) if self.view != PICKER => {
                 // back to the picker, on this view's row
                 let row = if self.view == 0 { self.zone } else { store.zones() + self.view as u16 - 1 };
-                s = Browse { view: PICKER, cur: Cursor { sel: row, top: 0 }.shown(picker_n(store), ROWS1, &|i| picker_keep(store, i)), ..Browse::new() };
+                s = Browse { view: PICKER, cur: Cursor { sel: row, top: 0 }.shown(picker_n(store), PICK_ROWS, &|i| picker_keep(store, i)), ..Browse::new() };
             }
             (Key::Exit, Short, Mode::List) => return app.back(),
             (Key::Exit, Short, Mode::Actions(_)) => s.mode = Mode::List,
@@ -316,7 +316,7 @@ impl View for Browse {
     fn knob(self, app: &mut App, d: i32, store: &impl ChannelStore) {
         let mut s = self;
         match self.mode {
-            Mode::List if self.view == PICKER => s.cur = self.cur.step(d, picker_n(store), ROWS1, &|i| picker_keep(store, i)),
+            Mode::List if self.view == PICKER => s.cur = self.cur.step(d, picker_n(store), PICK_ROWS, &|i| picker_keep(store, i)),
             Mode::List => {
                 let v = view_of(store, &self, app);
                 // an empty view: nothing to move to (each turn searched every record twice, sim/tests/limits.rs)
@@ -515,20 +515,42 @@ fn band_counts(app: &mut App, store: &impl ChannelStore) -> [u16; BAND_VIEWS.len
     app.band_counts.1
 }
 
+/// The picker's rows: as many as fit above its help box; on a landscape screen, with the help beside them, as many
+/// as fit (22 px).
+const PICK_ROWS: u16 = if const { W > H } { ((w::HINT_Y - LIST_Y) / 22) as u16 } else { ROWS1 };
+const PICK_H: i32 = if const { W > H } { 22 } else { ROW1_H };
+
+/// The picker's help for the selected row (landscape).
+#[inline(always)]
+fn picker_help(store: &impl ChannelStore, cur: Cursor) -> crate::text::Txt {
+    let z = store.zones();
+    if cur.sel < z {
+        txt!("A zone's channels, by number")
+    } else {
+        match (cur.sel - z) as u8 + 1 {
+            V_ALL => txt!("Every channel, zoned or not"),
+            V_RECENT => txt!("Channels heard lately, from the event log"),
+            V_NEARBY => txt!("Channels with a position, nearest first"),
+            V_BROADCAST => txt!("Saved FM stations: the FM screen's OK"),
+            _ => txt!("Every channel on this band"),
+        }
+    }
+}
+
 /// C8: the zones and views, with how many channels each holds.
 fn picker(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, cur: Cursor) {
     let mut l = Buf::<24>::new();
     let _ = uwrite!(l, "{} channels", store.count());
     app.list_head(lcd, l.as_bytes(), b"zones and views");
     let z = store.zones();
-    let rows = cur.rows(picker_n(store), ROWS1, &|i| picker_keep(store, i), |row, i| {
+    let rows = cur.rows(picker_n(store), PICK_ROWS, &|i| picker_keep(store, i), |row, i| {
         let mut v = Buf::<12>::new();
         let name: Buf<16> = if i < z {
             // a zone as the zones page shows it: chips and count, dimmed when empty (CHAN-27, CHAN-30)
             let r = super::zones::ZoneRow::of(app, store, i);
             let sel = i == cur.sel;
             if app.dirty(R_ROW + row, Mix::new().h(&2u8).any(&r).h(&sel).get()) {
-                super::zones::zone_row(lcd, LIST_Y + row as i32 * ROW1_H, ROW1_H, &r, sel, app.cue());
+                super::zones::zone_row(lcd, LIST_Y + row as i32 * PICK_H, PICK_H, &r, sel, app.cue());
             }
             return;
         } else {
@@ -544,10 +566,23 @@ fn picker(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, cur: C
             }
             Buf::from(VIEWS[k as usize - 1].as_bytes())
         };
+        if const { W > H } {
+            let r = w::Row { num: None, name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i == cur.sel, grey: false };
+            return app.land_row_at(lcd, row, 0, super::zones::ZW, LIST_Y + row as i32 * PICK_H, PICK_H, &r);
+        }
         app.row1(lcd, row, name.as_bytes(), v.as_bytes(), false, i == cur.sel, false);
     });
+    if const { W > H } {
+        // landscape: rows gone cleared in the list's column, the help beside it
+        for i in rows..PICK_ROWS as usize {
+            if app.dirty(R_ROW + i, 1) {
+                ferrite_ui::gfx::Gfx::fill(lcd, 0, LIST_Y + i as i32 * PICK_H, super::zones::ZW, PICK_H, ferrite_ui::gfx::BG);
+            }
+        }
+        return app.land_help(lcd, LIST_Y, super::groups::Help::Note(Some(picker_help(store, cur))), b"MENU 0 2 1");
+    }
     app.rows_end(lcd, rows, ROWS1, ROW1_H);
-    app.list_cue(lcd, cur, picker_n(store), ROWS1, ROW1_H, rows, &|i| picker_keep(store, i));
+    app.list_cue(lcd, cur, picker_n(store), PICK_ROWS, ROW1_H, rows, &|i| picker_keep(store, i));
     let help = if cur.sel < z { txt!("A zone's channels, by number") } else {
         match (cur.sel - z) as u8 + 1 {
             V_ALL => txt!("Every channel, zoned or not"),
@@ -590,13 +625,21 @@ fn actions(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, b: Br
             }
             _ => (false, v),
         };
-        app.row1(lcd, i, name.as_bytes(), val.as_bytes(), false, sel, false);
+        if const { W > H } {
+            app.land_row1(lcd, i, LIST_Y + 22 * i as i32, 22, name.as_bytes(), val.as_bytes(), false, sel, false);
+        } else {
+            app.row1(lcd, i, name.as_bytes(), val.as_bytes(), false, sel, false);
+        }
     }
     let help = match b.mode {
         Mode::Actions(a) => ACTIONS[a as usize].1,
         Mode::Move => txt!("Knob picks the zone; OK moves it"),
         _ => txt!("Knob steps 1, left and right 10; OK sets it"),
     };
+    if const { W > H } {
+        // landscape: the help beside the actions
+        return app.land_help(lcd, LIST_Y, super::groups::Help::Note(Some(help)), b"");
+    }
     // a short screen: the eight actions leave no room for the box
     if LIST_Y + ACTIONS.len() as i32 * ROW1_H <= w::HINT_Y - 38 {
         app.help_txt(lcd, w::HINT_Y - 38, 34, help, b"");

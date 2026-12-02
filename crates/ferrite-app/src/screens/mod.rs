@@ -67,6 +67,7 @@ pub mod help;
 pub mod hf;
 pub mod home;
 pub(crate) mod home_land;
+mod land;
 pub mod info;
 pub mod keytest;
 pub mod layouts;

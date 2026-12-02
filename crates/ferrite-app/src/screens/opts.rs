@@ -13,7 +13,7 @@ use crate::data::Op;
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::Row;
 
@@ -389,6 +389,14 @@ impl View for Options {
             p.push(b" MENU");
             // under the rows and "0 Full menu": six or seven rows push it down
             let y = opts_help_y(all.len());
+            if const { W > H } {
+                // landscape: the help beside the rows
+                match all[self.row as usize % all.len()].1 {
+                    Act::Open(Dest::AprsTraffic) if bad.0 > 0 => app.land_help_text(lcd, super::land::TOP, bad.2.as_bytes(), p.as_bytes()),
+                    _ => app.land_help(lcd, super::land::TOP, super::groups::Help::Note(Some(help)), p.as_bytes()),
+                }
+                return;
+            }
             match all[self.row as usize % all.len()].1 {
                 Act::Open(Dest::AprsTraffic) if bad.0 > 0 => {
                     if app.dirty(crate::screens::shared::R_HELP, crate::screens::shared::Mix::new().h(&3u8).h(&bad.2).h(&p).get()) {
@@ -437,6 +445,9 @@ pub(crate) const OPTS_HELP_Y: i32 = 140;
 /// An options page's rows (decision 372: the menus' 14 px text in 25 px rows).
 pub(crate) const OPTS_ROW_H: i32 = 25;
 
+/// A landscape options page's rows: up to nine and "0 Full menu" fill the list's column.
+const LAND_ROW_H: i32 = 22;
+
 /// The help box's place under `rows` rows and "0 Full menu".
 pub(crate) fn opts_help_y(rows: usize) -> i32 {
     OPTS_HELP_Y.max(23 + OPTS_ROW_H * (rows as i32 + 1) + 6)
@@ -448,10 +459,18 @@ pub(crate) fn options_page<'a>(app: &mut App, lcd: &mut impl Panel, rows: impl I
     let mut n = 0;
     for (i, (name, value)) in rows.enumerate() {
         let r = Row { num: Some(i as u8 + 1), name, value, dot: false, selected: i as u8 == sel, grey: false };
-        app.menu_row(lcd, i, 23 + OPTS_ROW_H * i as i32, OPTS_ROW_H, &r);
+        if const { W > H } {
+            app.land_row(lcd, i, super::land::TOP + LAND_ROW_H * i as i32, LAND_ROW_H, &r, true);
+        } else {
+            app.menu_row(lcd, i, 23 + OPTS_ROW_H * i as i32, OPTS_ROW_H, &r);
+        }
         n = i + 1;
     }
     let r = Row { num: Some(0), name: b"Full menu", value: b">", dot: false, selected: false, grey: false };
+    if const { W > H } {
+        app.land_row(lcd, n, super::land::TOP + LAND_ROW_H * n as i32, LAND_ROW_H, &r, true);
+        return;
+    }
     app.menu_row(lcd, n, 23 + OPTS_ROW_H * n as i32, OPTS_ROW_H, &r);
 }
 

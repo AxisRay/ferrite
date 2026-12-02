@@ -1633,7 +1633,11 @@ impl App {
 
     fn on_key(&mut self, e: KeyEvent, store: &impl ChannelStore) {
         use Press::*;
-        // The RM-08's front panel and mic keys: the key with that job (decided Dec 1, 2026)
+        // The RM-08's front panel and mic keys: the key with that job (decided Dec 1, 2026); the key test tests the
+        // keys themselves
+        if const { ferrite_ui::panel::W > ferrite_ui::panel::H } && matches!(self.screen, Screen::KeyTest(_)) && !keys::front_name(e.key).is_empty() {
+            return self.screen.key(self, e, store);
+        }
         let e = match keys::logical(e) {
             keys::Mapped::Key(e) => e,
             keys::Mapped::Open(d) => return self.open(d),

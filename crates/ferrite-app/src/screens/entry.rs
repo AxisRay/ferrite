@@ -19,7 +19,7 @@ use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -493,6 +493,25 @@ impl View for Entry {
             });
         }
         let Info { rows, note } = self.info(app, cx.store, cx.dev);
+        if const { W > H } {
+            // landscape: the rows at the left under the number, the note and the tip beside them
+            const RX: i32 = 196;
+            for (i, (label, v, c)) in rows.iter().enumerate() {
+                let y = 116 + 22 * i as i32;
+                if app.dirty(R_ROW + i, Mix::new().h(label).h(&v.as_bytes()).h(c).get()) {
+                    super::land::kv_in(lcd, 2, RX - 10, y, 22, label, v.as_bytes(), *c, false);
+                }
+            }
+            let tip = self.tip();
+            if app.dirty(R_HELP, Mix::new().h(&tip.0).h(&note).get()) {
+                ferrite_ui::canvas::banded(lcd, RX, 114, W - RX, w::HINT_Y - 114, BG, |lcd| {
+                    let n = if note.is_empty() { 0 } else { para(lcd, RX, 118, W - 8 - RX, 3, 15, note, &UI_12, AMBER, BG) };
+                    let y = 118 + 15 * n + if n > 0 { 4 } else { 0 };
+                    para(lcd, RX, y, W - 8 - RX, (w::HINT_Y - 2 - y) / 15, 15, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
+                });
+            }
+            return;
+        }
         for (i, (label, v, c)) in rows.iter().enumerate() {
             app.kv(lcd, i, 116 + 22 * i as i32, 22, &w::KV_STATUS, label, v.as_bytes(), *c, false);
         }

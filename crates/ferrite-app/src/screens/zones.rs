@@ -28,7 +28,7 @@ use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::{ICON_GPS, UI_12, UI_12B};
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -62,14 +62,23 @@ impl Zones {
 /// The list: one-line rows of 21 px from [`LIST_Y`], as many as fit above the preview: seven on the RT-950 (six
 /// zones under the Nearby row).
 pub(crate) const ZROW_H: i32 = 21;
-pub(crate) const ZROWS: u16 = ((w::HINT_Y - PV_FOOT_H - PV_ROWS as i32 * PV_ROW_H - PV_HEAD_H - LIST_Y) / ZROW_H) as u16;
+pub(crate) const ZROWS: u16 = if const { LAND } { 7 } else { ((w::HINT_Y - PV_FOOT_H - PV_ROWS as i32 * PV_ROW_H - PV_HEAD_H - LIST_Y) / ZROW_H) as u16 };
+/// A landscape screen (the RM-08's): the list in a column at the left, seven 25 px rows; the preview beside it.
+const LAND: bool = W > H;
+/// The list's row height and width.
+const ZH: i32 = if const { LAND } { 25 } else { ZROW_H };
+pub(crate) const ZW: i32 = if const { LAND } { 168 } else { W };
+/// The preview's column: x from PV_X, its text from PV_X + 8 to PV_R.
+pub(crate) const PV_X: i32 = if const { LAND } { ZW + 4 } else { 0 };
+pub(crate) const PV_R: i32 = W - 8;
 /// The preview's footer line, down to the hint bar.
 const PV_FOOT_H: i32 = 20;
 /// The preview panel: from under the list (y 188) to the hint bar.
-const PV_Y: i32 = LIST_Y + ZROWS as i32 * ZROW_H;
+pub(crate) const PV_Y: i32 = if const { LAND } { LIST_Y } else { LIST_Y + ZROWS as i32 * ZROW_H };
 pub(crate) const PV_ROWS: usize = 4;
-const PV_ROW_H: i32 = 18;
-const PV_HEAD_H: i32 = 20;
+/// A previewed channel's row: one line, or two on a landscape screen (the name, then the place and frequency).
+pub(crate) const PV_ROW_H: i32 = if const { LAND } { 32 } else { 18 };
+pub(crate) const PV_HEAD_H: i32 = 20;
 /// The preview's header band (CHAN-27, decision 178): LINE, the theme's strongest neutral fill, between the list's
 /// BG and the channels' SURFACE, so the three parts read apart in every theme.
 pub(crate) const PV_BAND: u16 = LINE;
@@ -297,6 +306,8 @@ fn chip(lcd: &mut impl Panel, x: i32, y: i32, c: Chip, selected: bool, bg: u16) 
 /// One zone's line (CHAN-27): name, chips after it, the count at the right; an empty zone dimmed. In bands, with its
 /// part of the scroll cue (DISP-25). The channel browser's zone list draws its zones with it too, `h` tall.
 pub(crate) fn zone_row(lcd: &mut impl Panel, y: i32, h: i32, r: &ZoneRow, selected: bool, cue: w::Cue) {
+    // the list's column (the whole width on the RT-950)
+    const W: i32 = ZW;
     ferrite_ui::canvas::banded(lcd, 0, y, W, h, BG, |b| {
         let bg = if selected { BLUE } else { BG };
         let grey = r.count == 0;
@@ -321,12 +332,15 @@ pub(crate) fn zone_row(lcd: &mut impl Panel, y: i32, h: i32, r: &ZoneRow, select
 
 /// The Nearby row (CHAN-29): the GPS mark in green, "Nearby", and only the nearest channel's place at the right.
 fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, cue: w::Cue) {
+    // the list's column and row height (the whole width, 21 px, on the RT-950)
+    const W: i32 = ZW;
+    const ZROW_H: i32 = ZH;
     ferrite_ui::canvas::banded(lcd, 0, y, W, ZROW_H, BG, |b| {
         let bg = if selected { BLUE } else { BG };
         let (fg, sub, mark) = if selected { (BLUE_FG, BLUE_FG, BLUE_FG) } else { (TEXT, SUB, GREEN) };
         b.fill(0, y, W, ZROW_H, bg);
         let base = y + ZROW_H / 2 + 5;
-        b.mask4(8, y + 4, &ICON_GPS, mark, None, bg);
+        b.mask4(8, y + (ZROW_H - 13) / 2, &ICON_GPS, mark, None, bg);
         b.text4_rows(24, base, b"Nearby", &UI_12, fg, bg, y, y + ZROW_H);
         let pw = text4_width(place, &UI_12);
         b.text4_rows(W - 8 - pw, base, place, &UI_12, sub, bg, y, y + ZROW_H);
@@ -530,13 +544,27 @@ pub(crate) fn preview_nearby(app: &App, store: &impl ChannelStore) -> Preview {
 /// A preview row's columns (CHAN-27): the name from 8 to its end, the place from its x, the frequency from its x to
 /// 232; none overlaps, whatever the name's length (it is clipped) or the frequency's.
 pub(crate) fn pv_columns(r: &PvRow, dist_col: bool) -> (&[u8], i32, i32) {
+    if const { LAND } {
+        return pv_columns_land(r);
+    }
     let fw = text4_width(r.freq.as_bytes(), &UI_12);
     let fx = W - 8 - fw.max(FREQ_W);
     let dx = if dist_col { fx - GAP - DIST_W } else { fx };
     (w::fit(r.name.as_bytes(), &UI_12, dx - GAP - 8), dx, W - 8 - fw)
 }
 
+/// [`pv_columns`] on a landscape screen: the name on its own line across the column, then the place from its left
+/// and the frequency against its right (the place clipped to what the frequency leaves).
+#[inline(always)]
+fn pv_columns_land(r: &PvRow) -> (&[u8], i32, i32) {
+    let fw = text4_width(r.freq.as_bytes(), &UI_12);
+    (w::fit(r.name.as_bytes(), &UI_12, PV_R - PV_X - 8), PV_X + 8, PV_R - fw)
+}
+
 fn pv_row_draw(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>, dist_col: bool) {
+    if const { LAND } {
+        return pv_row_land(lcd, y, r);
+    }
     ferrite_ui::canvas::banded(lcd, 0, y, W, PV_ROW_H, SURFACE, |b| {
         b.fill(0, y, W, PV_ROW_H, SURFACE);
         let Some(r) = r else { return };
@@ -551,19 +579,35 @@ fn pv_row_draw(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>, dist_col: bool) 
     });
 }
 
+/// [`pv_row_draw`] on a landscape screen: two lines in the preview's column.
+#[inline(always)]
+fn pv_row_land(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>) {
+    ferrite_ui::canvas::banded(lcd, PV_X, y, W - PV_X, PV_ROW_H, SURFACE, |b| {
+        b.fill(PV_X, y, W - PV_X, PV_ROW_H, SURFACE);
+        let Some(r) = r else { return };
+        let (name, dx, fx) = pv_columns_land(r);
+        b.text4_rows(PV_X + 8, y + 13, name, &UI_12, TEXT, SURFACE, y, y + 16);
+        if !r.place.is_empty() {
+            let place = w::fit(r.place.as_bytes(), &UI_12, fx - GAP - dx);
+            b.text4_rows(dx, y + 28, place, &UI_12, GREEN, SURFACE, y + 16, y + PV_ROW_H);
+        }
+        b.text4_rows(fx, y + 28, r.freq.as_bytes(), &UI_12, SUB, SURFACE, y + 16, y + PV_ROW_H);
+    });
+}
+
 impl App {
     /// The preview panel (CHAN-27): each part redrawn when it changed.
     fn preview(&mut self, lcd: &mut impl Panel, p: &Preview) {
         if self.dirty(R_PV, Mix::new().h(&p.head).h(&p.state).get()) {
             // A filled band (decision 178): the list (BG) above it and the channels (SURFACE) under it can't be
             // mistaken for each other; a DIM rule on its top edge ends the list.
-            ferrite_ui::canvas::banded(lcd, 0, PV_Y, W, PV_HEAD_H, PV_BAND, |b| {
-                b.fill(0, PV_Y, W, PV_HEAD_H, PV_BAND);
-                b.fill(0, PV_Y, W, 2, DIM);
+            ferrite_ui::canvas::banded(lcd, PV_X, PV_Y, W - PV_X, PV_HEAD_H, PV_BAND, |b| {
+                b.fill(PV_X, PV_Y, W - PV_X, PV_HEAD_H, PV_BAND);
+                b.fill(PV_X, PV_Y, W - PV_X, 2, DIM);
                 let sw = text4_width(p.state.as_bytes(), &UI_12);
                 b.text4_rows(W - 8 - sw, PV_Y + 16, p.state.as_bytes(), &UI_12, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
-                let name = w::fit(p.head.as_bytes(), &UI_12B, W - 8 - sw - 8 - 8);
-                b.text4_rows(8, PV_Y + 16, name, &UI_12B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+                let name = w::fit(p.head.as_bytes(), &UI_12B, W - 8 - sw - 8 - 8 - PV_X);
+                b.text4_rows(PV_X + 8, PV_Y + 16, name, &UI_12B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
             });
         }
         let dist = p.dist_col();
@@ -574,9 +618,18 @@ impl App {
         }
         let fy = PV_Y + PV_HEAD_H + PV_ROWS as i32 * PV_ROW_H;
         if self.dirty(R_PV + 1 + PV_ROWS, Mix::new().h(&p.foot).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, fy, W, w::HINT_Y - fy, SURFACE, |b| {
-                b.fill(0, fy, W, w::HINT_Y - fy, SURFACE);
-                b.text4_rows(8, fy + 14, w::fit(p.foot.as_bytes(), &UI_12, W - 16), &UI_12, DIM, SURFACE, fy, w::HINT_Y);
+            ferrite_ui::canvas::banded(lcd, PV_X, fy, W - PV_X, w::HINT_Y - fy, SURFACE, |b| {
+                b.fill(PV_X, fy, W - PV_X, w::HINT_Y - fy, SURFACE);
+                if const { LAND } {
+                    // two lines in the column: "+N more", then the rest ("★ NAME", "nearest first")
+                    let f = p.foot.as_bytes();
+                    let cut = f.windows(4).position(|x| x == " \u{b7} ".as_bytes()).unwrap_or(f.len());
+                    let rest = f.get(cut + 4..).unwrap_or(&[]);
+                    b.text4_rows(PV_X + 8, fy + 13, w::fit(&f[..cut], &UI_12, PV_R - PV_X - 8), &UI_12, DIM, SURFACE, fy, fy + 15);
+                    b.text4_rows(PV_X + 8, fy + 28, w::fit(rest, &UI_12, PV_R - PV_X - 8), &UI_12, DIM, SURFACE, fy + 15, w::HINT_Y);
+                    return;
+                }
+                b.text4_rows(PV_X + 8, fy + 14, w::fit(p.foot.as_bytes(), &UI_12, W - 16 - PV_X), &UI_12, DIM, SURFACE, fy, w::HINT_Y);
             });
         }
     }
@@ -865,10 +918,17 @@ impl View for Zones {
                 value(store, z, &c, i, &mut v);
                 let mut dv = Buf::<24>::new();
                 value(store, z, &DEFAULT, i, &mut dv);
-                app.row1(lcd, i, label.as_bytes(), v.as_bytes(), i > 0 && v != dv, i as u8 == row, false);
+                if const { LAND } {
+                    app.land_row1(lcd, i, LIST_Y + 22 * i as i32, 22, label.as_bytes(), v.as_bytes(), i > 0 && v != dv, i as u8 == row, false);
+                } else {
+                    app.row1(lcd, i, label.as_bytes(), v.as_bytes(), i > 0 && v != dv, i as u8 == row, false);
+                }
             }
             let mut p = Buf::<16>::new();
             let _ = uwrite!(p, "MENU 0 2 3");
+            if const { LAND } {
+                return app.land_help(lcd, LIST_Y, super::groups::Help::Note(Some(ROWS[row as usize].1)), p.as_bytes());
+            }
             app.help_txt(lcd, w::HINT_Y - 38, 34, ROWS[row as usize].1, p.as_bytes());
             return;
         }
@@ -893,16 +953,28 @@ impl View for Zones {
             let sel = !s.on_nearby() && i == cur.sel;
             let at = first + row;
             if app.dirty(R_ROW + at, Mix::new().h(&2u8).any(&r).h(&sel).get()) {
-                zone_row(lcd, LIST_Y + at as i32 * ZROW_H, ZROW_H, &r, sel, app.cue());
+                zone_row(lcd, LIST_Y + at as i32 * ZH, ZH, &r, sel, app.cue());
             }
         });
         for i in first + rows..ZROWS as usize {
             if app.dirty(R_ROW + i, 1) {
-                lcd.fill(0, LIST_Y + i as i32 * ZROW_H, W, ZROW_H, BG);
+                lcd.fill(0, LIST_Y + i as i32 * ZH, ZW, ZH, BG);
             }
         }
         let more = cur.more(n, vis, rows, &k);
-        app.scroll_cue(lcd, (first, vis as usize), LIST_Y + first as i32 * ZROW_H, vis as i32 * ZROW_H, more, cur.top as u32, vis as u32, n as u32);
+        if const { LAND } {
+            // the cue at the list column's edge, not the screen's (the preview is there)
+            if app.dirty(R_SCROLL, Mix::new().h(&more).h(&cur.top).h(&n).h(&first).get() | 1) {
+                let (y, h) = (LIST_Y + first as i32 * ZH, vis as i32 * ZH);
+                let c = w::Cue::new(y, h, cur.top as u32, vis as u32, n as u32);
+                lcd.fill(ZW, y, 3, h, if more { LINE } else { BG });
+                if more {
+                    lcd.fill(ZW, c.ty as i32, 3, c.th as i32, SUB);
+                }
+            }
+        } else {
+            app.scroll_cue(lcd, (first, vis as usize), LIST_Y + first as i32 * ZROW_H, vis as i32 * ZROW_H, more, cur.top as u32, vis as u32, n as u32);
+        }
         if rows == 0 {
             app.empty(lcd, b"No zones", b"# makes one");
         } else {

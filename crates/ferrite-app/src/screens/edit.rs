@@ -12,7 +12,7 @@ use crate::{App, Screen, EDIT_IDLE_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -87,7 +87,8 @@ impl View for Edit {
         }
         let cfg = *app.slots[a as usize].cfg();
         // three cells across the width from x 7, 5 px apart: 72 px cells on the 240 px screen
-        const CELL_PITCH: i32 = (W - 9) / 3;
+        // landscape: the RT-950's 72 px cells at the left, the other slots beside them
+        const CELL_PITCH: i32 = if const { W > H } { 74 } else { (W - 9) / 3 };
         for (i, item) in GRID.into_iter().enumerate() {
             let mut v = Buf::<16>::new();
             item.text(&cfg, false, &mut v);
@@ -116,6 +117,9 @@ impl View for Edit {
                 None => w::key_line(lcd, 7, W - 7, 202, "Hold 0", "jumps to the home channel", BG),
             }
         }
+        if const { W > H } {
+            return other_slots_in(app, lcd, live, 7 + 3 * CELL_PITCH + 2, 85, 3);
+        }
         other_slots(app, lcd, live);
     }
 
@@ -126,6 +130,47 @@ impl View for Edit {
             Hints::new(&[("Knob", "Change"), ("*", "Undo"), ("BACK", "Done")])
         } else {
             Hints::new(&[(ARROWS_4, "Pick"), ("Knob", "Change"), ("BACK", "Done")])
+        }
+    }
+}
+
+/// [`other_slots`] on a landscape screen: in a column from x (to the screen's right edge), from y, each slot on
+/// `lines` lines (2 or 3): its frequency with its letter, then its channel name and state (3: each on its own).
+#[inline(always)]
+pub(crate) fn other_slots_in(app: &mut App, lcd: &mut impl Panel, live: &ferrite_core::msg::LiveAll, x: i32, y: i32, lines: i32) {
+    let a = app.active;
+    let wd = W - 6 - x;
+    for (k, s) in [(a + 1) % 3, (a + 2) % 3].into_iter().enumerate() {
+        let f = w::freq3(app.label(s, app.shown_freq(s, live)));
+        let sl = &app.slots[s as usize];
+        let lv = &live.slots[s as usize];
+        let (mut t1, mut t2) = (Buf::<32>::new(), Buf::<24>::new());
+        if lv.scanning {
+            let _ = uwrite!(t1, "{}", crate::slot::band_name(lv.freq));
+            let _ = uwrite!(t2, "{} hits", lv.hits);
+        } else {
+            if let Some(c) = sl.ch.filter(|_| sl.on_channel()) {
+                t1.push(c.name());
+            }
+            let (st, _) = app.state(s, live);
+            t2.push(st.as_bytes());
+        }
+        if lines < 3 && !t1.is_empty() {
+            t1.push(" \u{b7} ".as_bytes());
+            t1.push(t2.as_bytes());
+            t2.clear();
+        }
+        if app.dirty(R_LINE + k, Mix::new().h(&s).h(&f).h(&t1).h(&t2).get()) {
+            let lh = if lines < 3 { 15 } else { 16 };
+            let y = y + k as i32 * (lines * lh + 6);
+            ferrite_ui::canvas::banded(lcd, x, y, wd, lines * lh + 2, BG, |lcd| {
+                w::badge(lcd, x, y, s, false, BG);
+                lcd.text4_rows(x + 18, y + 12, w::fit(f.as_bytes(), &UI_12, wd - 18), &UI_12, SUB, BG, y, y + lh);
+                for (i, t) in [t1.as_bytes(), t2.as_bytes()].into_iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+                    let b = y + 12 + lh * (1 + i as i32);
+                    lcd.text4_rows(x, b, w::fit(t, &UI_12, wd), &UI_12, SUB, BG, b - 12, b + 4);
+                }
+            });
         }
     }
 }

@@ -14,7 +14,7 @@ use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -341,7 +341,7 @@ impl View for Text {
             } else {
                 (b"space", MODES[self.next_mode() as usize].as_bytes())
             };
-            keypad(lcd, 104, |d| legend(m, d), star, hash_);
+            keypad(lcd, if const { W > H } { 100 } else { 104 }, |d| legend(m, d), star, hash_);
             let tip = if self.to == TextFor::Clock {
                 txt!("Year, month, day, hour, minute: 202610081430. Local time.")
             } else if self.to == TextFor::Capcode {
@@ -355,7 +355,9 @@ impl View for Text {
             } else {
                 txt!("Tap a key again for its next letter; # changes case, * is a space.")
             };
-            para(lcd, 8, 206, W - 16, ((w::HINT_Y - 206) / 17).clamp(0, 2), 17, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
+            // under the pad: its three rows on a landscape screen, four on the RT-950
+            const TIP_Y: i32 = if const { W > H } { 178 } else { 206 };
+            para(lcd, 8, TIP_Y, W - 16, ((w::HINT_Y - TIP_Y) / 17).clamp(0, 2), 17, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
         }
     }
 

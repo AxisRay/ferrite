@@ -297,13 +297,23 @@ fn preview_footer_fits_a_priority_name() {
     assert!(text4_width(p.foot.as_bytes(), &UI_12) <= 224, "fits: {}", text4_width(p.foot.as_bytes(), &UI_12));
     t.open();
     t.tap(Key::Down);
-    assert!(t.lcd.texts.iter().any(|x| x.4 == s(p.foot.as_bytes())), "drawn whole: {:?}", t.lcd.texts);
+    // whole: on one line, or on a landscape screen on two at its " · "
+    let foot = s(p.foot.as_bytes());
+    let parts: Vec<&str> = if W > H { foot.split(" \u{b7} ").collect() } else { std::vec![foot.as_str()] };
+    for part in parts {
+        assert!(t.lcd.texts.iter().any(|x| x.4 == part), "drawn whole: {part:?} in {:?}", t.lcd.texts);
+    }
     // A full 16-character name, and the most "more" a zone can have (1000 channels, four previewed).
     t.put(11, 1, mhz(443) + 47_500, "WWWWWWWWWWWWWWWW", None);
     let p = preview_zone(&t.app, &t.s, 1);
     assert_eq!(s(p.foot.as_bytes()), "+1 more \u{b7} \u{2605} WWWWWWWWWWWWWWWW");
     let worst = "+996 more \u{b7} \u{2605} WWWWWWWWWWWWWWWW";
     assert!(text4_width(worst.as_bytes(), &UI_12) <= 224, "fits: {worst}");
+    if W > H {
+        for part in worst.split(" \u{b7} ") {
+            assert!(text4_width(part.as_bytes(), &UI_12) <= PV_R - PV_X - 8, "fits the preview's column: {part}");
+        }
+    }
 }
 
 /// CHAN-27: a preview row's name, place and frequency stay in their columns, at 240 px, whatever the name's length
@@ -321,10 +331,10 @@ fn preview_columns_never_overflow() {
     t.tap(Key::Down); // the third zone: "Empty", now these four
     let ui = t.ui();
     assert!(ui.contains(&"preview \"EMPTY\" \"HF +2\"".to_string()) || ui.iter().any(|l| l.starts_with("preview \"EMPTY\"")), "{ui:?}");
-    let pv: Vec<_> = t.lcd.texts.iter().filter(|x| x.1 >= PV_Y + PV_HEAD_H && x.3 < PV_Y + PV_HEAD_H + PV_ROWS as i32 * PV_ROW_H).cloned().collect();
+    let pv: Vec<_> = t.lcd.texts.iter().filter(|x| x.0 >= PV_X && x.1 >= PV_Y + PV_HEAD_H && x.3 < PV_Y + PV_HEAD_H + PV_ROWS as i32 * PV_ROW_H).cloned().collect();
     assert!(pv.len() >= 10, "names, places and frequencies drawn: {pv:?}");
     for a in &pv {
-        assert!(a.0 >= 8 && a.2 < 232, "inside the margins: {a:?}");
+        assert!(a.0 >= PV_X + 8 && a.2 < PV_R, "inside the margins: {a:?}");
         for b in &pv {
             if a != b && a.1 == b.1 {
                 assert!(a.2 < b.0 || b.2 < a.0, "overlap: {a:?} and {b:?}");
@@ -334,7 +344,10 @@ fn preview_columns_never_overflow() {
     assert!(pv.iter().any(|x| x.4 == "NW 23.4km"), "{pv:?}");
     assert!(pv.iter().any(|x| x.4 == "E far"), "{pv:?}");
     assert!(pv.iter().all(|x| x.4.len() <= 16 && !x.4.contains('\n')));
-    assert!(pv.iter().any(|x| x.4.starts_with("WWWW") && x.4.len() < long.len()), "clipped: {pv:?}");
+    // clipped beside its place and frequency (a landscape screen gives the name its own line: whole)
+    if W <= H {
+        assert!(pv.iter().any(|x| x.4.starts_with("WWWW") && x.4.len() < long.len()), "clipped: {pv:?}");
+    }
     // Every combination of the widest texts, by the column rule itself.
     for name in ["", "x", long, "Mmmmmmmmmmmmmmmm"] {
         for f in [1_407_400u32, mhz(146) + 52_000, mhz(439) + 98_750, 129_998_750] {
@@ -344,11 +357,19 @@ fn preview_columns_never_overflow() {
                 for dist_col in [false, true] {
                     let (n, dx, fx) = pv_columns(&r, dist_col);
                     let nw = text4_width(n, &UI_12);
-                    assert!(8 + nw <= dx - GAP || n.is_empty(), "name into the place: {name} {dx}");
-                    if dist_col {
-                        assert!(dx + text4_width(r.place.as_bytes(), &UI_12) <= fx, "place into the frequency: {place} {f}");
+                    if W > H {
+                        // landscape: the name on its own line across the column, the place clipped before the
+                        // frequency on the next
+                        assert!(PV_X + 8 + nw <= PV_R, "name past the column: {name}");
+                        let pw = text4_width(w::fit(r.place.as_bytes(), &UI_12, fx - GAP - dx), &UI_12);
+                        assert!(dx + pw <= fx - GAP || r.place.is_empty(), "place into the frequency: {place} {f}");
+                    } else {
+                        assert!(8 + nw <= dx - GAP || n.is_empty(), "name into the place: {name} {dx}");
+                        if dist_col {
+                            assert!(dx + text4_width(r.place.as_bytes(), &UI_12) <= fx, "place into the frequency: {place} {f}");
+                        }
                     }
-                    assert!(fx >= 8 && fx + text4_width(r.freq.as_bytes(), &UI_12) <= 232);
+                    assert!(fx >= PV_X + 8 && fx + text4_width(r.freq.as_bytes(), &UI_12) <= PV_R);
                 }
             }
         }

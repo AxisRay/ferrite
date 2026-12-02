@@ -20,7 +20,7 @@ use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -347,6 +347,11 @@ impl View for Setup {
                 lcd.fill(0, 19, W, 1, LINE);
             });
         }
+        // Landscape: the pages whose rows don't fit under the text get two columns; the others fit as they are
+        // (the Look and Battery Save pages a little higher).
+        if const { W > H } && matches!(ask, Ask::Region | Ask::Owner | Ask::Summary) {
+            return self.render_land(app, lcd, cx);
+        }
         // Heading and text.
         let (head, text, _) = PAGES[page as usize];
         if app.dirty(R_TOP, Mix::new().h(&page).get()) {
@@ -434,23 +439,23 @@ impl View for Setup {
                 let (layout, theme, row) = (app.set.layout, app.set.theme, self.row);
                 if app.dirty(R_ROW, Mix::new().h(&layout).h(&(row == 0)).get()) {
                     for i in 0..3 {
-                        preview(lcd, (W - 220) / 2 + 75 * i, 100, i as u8, layout == i as u8, row == 0);
+                        preview(lcd, (W - 220) / 2 + 75 * i, 100 + LOOK_DY, i as u8, layout == i as u8, row == 0);
                     }
-                    w::field(lcd, 10, W - 20, 196, 212, 208, LAYOUTS[layout as usize % 3].as_bytes(), const { &w::st(&UI_12, TEXT, BG, Align::Center) });
+                    w::field(lcd, 10, W - 20, 196 + LOOK_DY, 212 + LOOK_DY, 208 + LOOK_DY, LAYOUTS[layout as usize % 3].as_bytes(), const { &w::st(&UI_12, TEXT, BG, Align::Center) });
                 }
                 if app.dirty(R_ROW + 1, Mix::new().h(&theme).h(&(row == 1)).get()) {
-                    choice(lcd, 222, 23, b"Theme", THEMES[theme as usize % THEMES.len()].as_bytes(), row == 1);
+                    choice(lcd, LOOK_THEME_Y, 23, b"Theme", THEMES[theme as usize % THEMES.len()].as_bytes(), row == 1);
                 }
             }
             Ask::BatterySave => {
                 let b = app.bsave;
                 for (i, (name, on, _)) in SAVE.iter().enumerate() {
                     if app.dirty(R_ROW + i, Mix::new().h(&(b as usize == i)).h(&(self.row as usize == i)).get()) {
-                        choice(lcd, 124 + 27 * i as i32, 23, name.as_bytes(), on.as_bytes(), b as usize == i);
+                        choice(lcd, SAVE_Y + SAVE_P * i as i32, 23, name.as_bytes(), on.as_bytes(), b as usize == i);
                     }
                 }
                 if app.dirty(R_ROW + 4, Mix::new().h(&b).get()) {
-                    w::wrap(lcd, 10, W - 20, 236, 280, 250, 14, crate::text::load(SAVE[b as usize % 4].2).as_bytes(), &UI_12, TEXT, BG);
+                    w::wrap(lcd, 10, W - 20, SAVE_NOTE, SAVE_NOTE_END, SAVE_NOTE + 14, 14, crate::text::load(SAVE[b as usize % 4].2).as_bytes(), &UI_12, TEXT, BG);
                 }
             }
             Ask::Summary => {
@@ -482,6 +487,14 @@ impl View for Setup {
     }
 }
 
+/// Landscape: the Look page's previews, name and theme row, 30 px higher (the text above them is one line).
+const LOOK_DY: i32 = if const { W > H } { -30 } else { 0 };
+const LOOK_THEME_Y: i32 = if const { W > H } { 196 } else { 222 };
+/// The Battery Save page's choices and note: closer under the text on a landscape screen.
+const SAVE_Y: i32 = if const { W > H } { 82 } else { 124 };
+const SAVE_P: i32 = if const { W > H } { 25 } else { 27 };
+const SAVE_NOTE: i32 = if const { W > H } { 184 } else { 236 };
+const SAVE_NOTE_END: i32 = if const { W > H } { w::HINT_Y } else { 280 };
 /// The summary's rows (SETUP-10).
 const SUMMARY: [&str; 7] = ["Callsign", "Region", "Extend TX", "Time zone", "Home", "Battery Save", "Channels"];
 
@@ -676,4 +689,109 @@ impl View for ExtendTx {
     fn hints(self, _: &App) -> Hints {
         Hints::new(&[("OK", "Turn on"), ("BACK", "Keep off")])
     }
+}
+
+/// Landscape: the heading and the text in a column at the left (from LX), what the page asks at the right (RX).
+const LX: i32 = 10;
+const RX: i32 = 150;
+const RW: i32 = W - RX - 8;
+/// The summary: its rows at the left (their values are long: "UTC-5, from GPS"), its heading and note right of them.
+const SUM_TX: i32 = 186;
+
+impl Setup {
+    /// Landscape: the region, owner card and summary pages in two columns. Its texts come from the pages' tables
+    /// (a copy of one of the RT-950's literals here moved its read-only data).
+    #[inline(always)]
+    fn render_land(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+        use super::land::{choice_in, kv_in};
+        let (page, ask) = (self.page, self.ask());
+        let (head, text, _) = PAGES[page as usize];
+        let summary_page = ask == Ask::Summary;
+        let (tx, tw) = if summary_page { (SUM_TX, W - 8 - SUM_TX) } else { (LX, RX - LX - 10) };
+        const TOP: i32 = w::SBAR_H + 4;
+        if app.dirty(R_TOP, Mix::new().h(&page).get()) {
+            w::field(lcd, tx, tw, TOP, TOP + 26, TOP + 21, head.as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Left) });
+            let text = crate::text::load(text); // UPD-22: read when the page is drawn
+            if !text.is_empty() {
+                w::wrap(lcd, tx, tw, TOP + 28, w::HINT_Y - 2, TOP + 42, 15, text.as_bytes(), &UI_12, SUB, BG);
+            }
+        }
+        match ask {
+            Ask::Region => {
+                let (region, ext, row) = (app.set.region, app.set.extend_tx, self.row);
+                for i in 0..=REGION_ROWS {
+                    let focused = row == i;
+                    let (name, chosen) = if i < REGION_ROWS {
+                        let r = crate::settings::region_at(i);
+                        (REGION_LIST[r as usize - 1], region == r)
+                    } else {
+                        (SUMMARY[2], ext)
+                    };
+                    if app.dirty(R_ROW + i as usize, Mix::new().h(&focused).h(&chosen).get()) {
+                        // 19 px rows, odd for DISP-20; Extend TX after a gap with its On or Off, the chosen region
+                        // with a dot
+                        let y = TOP + 1 + 21 * i as i32 + if i == REGION_ROWS { 4 } else { 0 };
+                        let note = if i == REGION_ROWS { ON_OFF[ext as usize].as_bytes() } else { &[] };
+                        choice_in(lcd, RX, RW, y, 19, name.as_bytes(), note, focused);
+                        if chosen && i < REGION_ROWS {
+                            lcd.fill_r(RX + RW - 15, y + 6, 7, 7, 3, if focused { BLUE } else { SUB });
+                        }
+                    }
+                }
+                if app.dirty(R_HELP, 1) {
+                    w::wrap(lcd, LX, tw, 140, w::HINT_Y - 2, 154, 15, crate::text::load(txt!("On: transmit outside the amateur bands too. Warns first.")).as_bytes(), &UI_12, SUB, BG);
+                }
+            }
+            Ask::Owner => {
+                for i in 0..3 {
+                    let v = app.set.owner[i];
+                    let f = self.row as usize == i;
+                    if app.dirty(R_ROW + i, Mix::new().h(&v).h(&f).get()) {
+                        text_box_in(lcd, RX, RW, TOP + 2 + 42 * i as i32, 38, OWNER[i].as_bytes(), v.as_bytes(), f, false);
+                    }
+                }
+                // the letters' mode as the text entry shows it (# changes it: the hint bar says so)
+                let mode = self.flags & (LOWER | DIGITS);
+                if app.dirty(R_ROW + 3, Mix::new().h(&mode).get()) {
+                    ferrite_ui::canvas::banded(lcd, RX, TOP + 132, RW, 18, BG, |lcd| {
+                        w::tag(lcd, RX + RW, TOP + 133, super::text::MODES[(mode / 4) as usize % 3].as_bytes(), BLUE, BG);
+                    });
+                }
+            }
+            Ask::Summary => {
+                let n = cx.store.count();
+                let vals = summary(app, n);
+                for (i, (l, v)) in SUMMARY.iter().zip(&vals).enumerate() {
+                    let c = if i == 6 && n == 0 { SUB } else { TEXT };
+                    if app.dirty(R_ROW + i, Mix::new().h(&v).h(&c).get()) {
+                        kv_in(lcd, 2, SUM_TX - 10, TOP + 26 * i as i32, 26, l.as_bytes(), v.as_bytes(), c, false);
+                    }
+                }
+                let no_call = app.set.callsign.is_empty();
+                if app.dirty(R_HELP, Mix::new().h(&no_call).get()) {
+                    ferrite_ui::canvas::banded(lcd, SUM_TX, TOP + 28, tw, w::HINT_Y - TOP - 28, BG, |lcd| {
+                        w::wrap(lcd, SUM_TX, tw, TOP + 28, w::HINT_Y - 2, TOP + 42, 15, summary_note(app).as_bytes(), &UI_12, SUB, BG);
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// [`text_box`] in a column from x, `wd` wide (landscape).
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn text_box_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, label: &[u8], text: &[u8], focused: bool, big: bool) {
+    let edge = if focused { BLUE } else { LINE };
+    ferrite_ui::canvas::banded(lcd, x, y - 1, wd, h + 2, BG, |lcd| {
+        lcd.frame_r(x, y, wd, h, 2, edge);
+        lcd.text4_rows(x + 8, y + 14, label, &UI_12, SUB, BG, y + 1, y + 18);
+        let (f, base) = if big { (&UI_15B, y + 37) } else { (&UI_12, y + 30) };
+        let tw = lcd.text4_rows(x + 8, base, w::fit(text, f, wd - 24), f, TEXT, BG, y + 18, y + h - 1);
+        if focused {
+            let ch = if big { 16 } else { 13 };
+            lcd.fill(x + 9 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
+        }
+    });
 }

@@ -95,15 +95,18 @@ fn manual_qr_is_scannable() {
         t.tap(Key::Right); // System (SELF-9)
         t.tap(Key::Right);
         t.render(&mut fb);
-        let side = (QR_SIZE + 8) * 5;
-        let (x0, y0) = ((240 - side) / 2, 30);
+        let (x0, y0, scale) = crate::screens::help::QR_AT;
+        let side = (QR_SIZE + 8) * scale;
+        if ferrite_ui::panel::W == 240 {
+            assert_eq!((x0, y0, scale), ((240 - side) / 2, 30, 5), "centred at 5 px a module");
+        }
         for i in 0..side {
             for (x, y) in [(x0 + i, y0), (x0 + i, y0 + side - 1), (x0, y0 + i), (x0 + side - 1, y0 + i)] {
                 assert_eq!(fb.at(x, y), map(BG), "quiet zone is the background at {x},{y} (theme {theme})");
             }
         }
         // The top-left finder's corner module, 4 modules in from the quiet zone's edge.
-        assert_eq!(fb.at(x0 + 20 + 2, y0 + 20 + 2), map(TEXT), "dark module in the text colour (theme {theme})");
+        assert_eq!(fb.at(x0 + 4 * scale + 2, y0 + 4 * scale + 2), map(TEXT), "dark module in the text colour (theme {theme})");
         assert_ne!(map(TEXT), map(BG));
     }
 }

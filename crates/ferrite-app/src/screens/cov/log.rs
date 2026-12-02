@@ -173,7 +173,9 @@ fn long_word_wraps() {
     detail(&mut t, &st, 9);
     let s = t.texts_in(&st);
     assert!(s.contains("AVERYLONGWORD"), "{s}");
-    assert!(s.contains(" TCANNOTWRAP"), "the rest on the next line: {s}");
+    // where the line is full: 224 px on the RT-950, 304 on a landscape screen
+    let next = if ferrite_ui::panel::W > ferrite_ui::panel::H { " ATALLONONE" } else { " TCANNOTWRAP" };
+    assert!(s.contains(next), "the rest on the next line: {s}");
 }
 
 /// INBOX-9, INBOX-10: \u{25c0} from every source goes to the last source (none here: "other sources"); in a detail

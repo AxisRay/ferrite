@@ -12,7 +12,7 @@ use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -232,6 +232,33 @@ fn owner_lines(app: &App, lcd: &mut impl Panel) {
     }
 }
 
+/// Landscape: the PIN's column centre (at power on, beside the owner card).
+const LAND_CX: i32 = 90;
+
+/// [`owner_lines`] on a landscape screen: in a column right of the PIN, the heading on two lines.
+#[inline(always)]
+fn owner_lines_land(app: &App, lcd: &mut impl Panel) {
+    const X: i32 = 2 * LAND_CX + 2;
+    const CW: i32 = W - 8 - X;
+    let s = &app.set;
+    lcd.fill(X - 4, 24, W - X + 4, w::HINT_Y - 24, BG);
+    if s.owner.iter().all(|t| t.is_empty()) {
+        return;
+    }
+    lcd.fill(X - 4, 30, 1, 150, LINE);
+    lcd.text4_aligned(X + CW / 2, 50, Align::Center, b"IF FOUND,", &UI_12, SUB, BG);
+    lcd.text4_aligned(X + CW / 2, 66, Align::Center, b"PLEASE CONTACT", &UI_12, SUB, BG);
+    let mut y = 96;
+    for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), s.owner[2].as_bytes()].into_iter().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let (f, step) = if k == 0 { (&UI_15B, 24) } else { (&UI_12B, 20) };
+        lcd.text4_aligned(X + CW / 2, y, Align::Center, w::fit(line, f, CW), f, TEXT, BG);
+        y += step;
+    }
+}
+
 /// A PIN typed over Bluetooth (LINK-31): right, wrong (counted toward the radio's wait), or the wait's seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemotePin {
@@ -395,9 +422,11 @@ impl View for Pin {
             CHANGE | OFF => (b"Current PIN", b"The PIN set on this radio."),
             _ => (b"Enter PIN", b"This radio has a PIN."),
         };
+        // landscape at power on: the PIN at the left, the owner card beside it
+        let (cx, half) = if const { W > H } && self.blocks() { (LAND_CX, LAND_CX - 6) } else { (W / 2, W / 2 - 10) };
         if app.dirty(R_TOP, Mix::new().h(&head).get()) {
-            w::field(lcd, 10, W - 20, 40, 66, 60, head, const { &w::st(&UI_15B, TEXT, BG, Align::Center) });
-            w::field(lcd, 10, W - 20, 70, 88, 84, t, const { &w::st(&UI_12, SUB, BG, Align::Center) });
+            w::field(lcd, cx - half, 2 * half, 40, 66, 60, head, const { &w::st(&UI_15B, TEXT, BG, Align::Center) });
+            w::field(lcd, cx - half, 2 * half, 70, 88, 84, t, const { &w::st(&UI_12, SUB, BG, Align::Center) });
         }
         // Six boxes: a dot per digit typed (PIN-2), the digit itself when setting.
         let n = self.n;
@@ -407,7 +436,7 @@ impl View for Pin {
                 *d = b'0' + self.digit(i);
             }
             for i in 0..MAX as i32 {
-                let (bx, filled) = (W / 2 - 84 + 29 * i, i < n as i32);
+                let (bx, filled) = (cx - 84 + 29 * i, i < n as i32);
                 ferrite_ui::canvas::banded(lcd, bx, 110, 24, 32, BG, |lcd| {
                     lcd.frame_r(bx, 110, 24, 32, 2, if i == n as i32 { BLUE } else { LINE });
                     if filled && set {
@@ -421,11 +450,14 @@ impl View for Pin {
         let (line, amber) = self.note(app);
         let c = if amber { AMBER } else { SUB };
         if app.dirty(R_NOTE, Mix::new().h(&line).h(&c).get()) {
-            w::field(lcd, 10, W - 20, 156, 174, 170, line.as_bytes(), &w::st(&UI_12, c, BG, Align::Center));
+            w::field(lcd, cx - half, 2 * half, 156, 174, 170, line.as_bytes(), &w::st(&UI_12, c, BG, Align::Center));
         }
         // No "forgot it" hint on the screen (Alex, Oct 15, 2026): the way out (hold MENU at power on, PIN-6) is in the
         // manual only.
         if self.blocks() && app.dirty(R_HELP, Mix::new().h(&app.set.owner).h(&app.set.callsign).get()) {
+            if const { W > H } {
+                return owner_lines_land(app, lcd);
+            }
             owner_lines(app, lcd);
         }
     }

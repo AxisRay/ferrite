@@ -11,7 +11,7 @@ use crate::App;
 use ferrite_ui::assets::*;
 use ferrite_ui::font4::Font4;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 
@@ -130,12 +130,14 @@ pub(crate) fn picker(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, rows: i32, r
 /// The keypad legend for multi-tap: a 3 x 4 grid of keys, each with what it types (text entry, callsign).
 /// `legend(k)` gives key k's characters (0-9); * and # get their labels.
 pub(crate) fn keypad(lcd: &mut impl Panel, y: i32, legend: impl Fn(u8) -> &'static [u8], star: &[u8], hash_: &[u8]) {
-    const ORDER: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 11];
+    // landscape: four across, * 0 # down the right, so the pad is three rows
+    const COLS: i32 = if const { W > H } { 4 } else { 3 };
+    const ORDER: [u8; 12] = if const { W > H } { [1, 2, 3, 10, 4, 5, 6, 0, 7, 8, 9, 11] } else { [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 11] };
     // three keys across the width, 8 px margins, 4 px apart: 72 px keys on the 240 px screen
-    const PITCH: i32 = (W - 12) / 3;
+    const PITCH: i32 = (W - 12) / COLS;
     const KW: i32 = PITCH - 4;
     for (i, &k) in ORDER.iter().enumerate() {
-        let (cx, cy) = (8 + (i as i32 % 3) * PITCH, y + (i as i32 / 3) * 24);
+        let (cx, cy) = (8 + (i as i32 % COLS) * PITCH, y + (i as i32 / COLS) * 24);
         ferrite_ui::canvas::banded(lcd, cx, cy, KW, 22, BG, |lcd| {
             lcd.frame_r(cx, cy, KW, 22, 1, LINE);
             let (key, text): (&[u8], &[u8]) = match k {

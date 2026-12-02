@@ -20,7 +20,7 @@ use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row};
 
@@ -195,17 +195,26 @@ impl View for Save {
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let s = self.ready(app, cx.store);
         let f = s.freq_of(app);
+        // landscape: the heading, the frequency and the tip in a column at the left, the rows at the right
         if app.dirty(R_TOP, Mix::new().any(&s.kind).h(&f).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 21, W, 72, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 21, if const { W > H } { LAND_LW } else { W }, if const { W > H } { 80 } else { 72 }, BG, |lcd| {
                 let head: &[u8] = match s.kind {
                     Kind::Repeater => b"Add a repeater",
                     Kind::Hf => b"Save this HF frequency",
                     Kind::Vfo => b"Save this VFO as a channel",
                 };
+                if const { W > H } {
+                    w::wrap(lcd, 8, LAND_LW - 12, 22, 56, 36, 16, head, &UI_12B, TEXT, BG);
+                    w::freq(lcd, 8, LAND_LW - 4, 92, f, &DIG_28, &DIG_17, TEXT, SUB, BG);
+                    return;
+                }
                 w::field(lcd, 8, W - 16, 24, 41, 37, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
                 w::freq(lcd, 8, W - 8, 84, f, &DIG_46, &DIG_28, TEXT, SUB, BG);
                 lcd.fill(0, 92, W, 1, LINE);
             });
+            if const { W > H } {
+                lcd.fill(LAND_LW, 24, 1, w::HINT_Y - 28, LINE);
+            }
         }
         for (i, &r) in s.rows().iter().enumerate() {
             let mut v = Buf::<32>::new();
@@ -228,7 +237,13 @@ impl View for Save {
                 F::Save => v.set(b">"),
             }
             let row = Row { num: None, name: r.label().as_bytes(), value: v.as_bytes(), dot: false, selected: i as u8 == s.row, grey: false };
-            app.list_row(lcd, i, 96 + 24 * i as i32, 24, &row);
+            if const { W > H } {
+                // seven rows fill the column; fewer are taller
+                let h = ((w::HINT_Y - 24) / s.rows().len() as i32).min(30);
+                app.land_row_at(lcd, i, LAND_LW + 4, W - LAND_LW - 4, 23 + h * i as i32, h, &row);
+            } else {
+                app.list_row(lcd, i, 96 + 24 * i as i32, 24, &row);
+            }
         }
         let why = s.refuse(app);
         let tip = match s.at() {
@@ -240,12 +255,12 @@ impl View for Save {
             F::Save => txt!("OK saves it."),
         };
         if app.dirty(R_NOTE, Mix::new().h(&why).h(&tip.0).get()) {
-            let y = 100 + 24 * s.rows().len() as i32;
+            let y = if const { W > H } { 104 } else { 100 + 24 * s.rows().len() as i32 };
             // Add repeater's seven rows leave 28 px: two lines at 14 (at 16 only one, and the notes are two)
             let lh = if s.repeater() { 14 } else { 16 };
             match why {
-                Some(t) => para(lcd, 8, y, W - 16, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, t.as_bytes(), &UI_12, AMBER, BG),
-                None => para(lcd, 8, y, W - 16, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG),
+                Some(t) => para(lcd, 8, y, if const { W > H } { LAND_LW - 14 } else { W - 16 }, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, t.as_bytes(), &UI_12, AMBER, BG),
+                None => para(lcd, 8, y, if const { W > H } { LAND_LW - 14 } else { W - 16 }, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG),
             };
         }
     }
@@ -258,6 +273,9 @@ impl View for Save {
         }
     }
 }
+
+/// Landscape: the left column's width (the heading, frequency and tip); the rows are right of it.
+const LAND_LW: i32 = 150;
 
 /// The knob or ◀▶ on a row.
 fn change(mut s: Save, app: &App, store: &impl ChannelStore, d: i32) -> Save {

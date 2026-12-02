@@ -5,7 +5,7 @@ use super::shared::*;
 use crate::App;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::qr::{MANUAL_URL, QR_SIZE};
 use ferrite_ui::widgets as w;
 
@@ -98,8 +98,42 @@ fn row(lcd: &mut impl Panel, b: i32, (key, action): Row) {
     w::field(lcd, ACTION_X, ACTION_W, b - 13, b + 4, b, action.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
 }
 
+/// Landscape: the rows in two columns, each a key and its action (fitted to the column: the RT-950's key card is
+/// wider than half the screen).
+const COL_W: i32 = (W - 4) / 2;
+const KEY_COL: i32 = 70;
+
+#[inline(always)]
+fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clone, h: i32) {
+    let mut top = 37;
+    if !head.is_empty() {
+        w::field(lcd, 8, W - 16, 22, 40, 36, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+        lcd.fill(0, 41, W, 1, LINE);
+        top = 58;
+    }
+    let n = rows.clone().count() as i32;
+    let per = (n + 1) / 2;
+    for (i, (key, action)) in rows.enumerate() {
+        let (c, r) = (i as i32 / per, i as i32 % per);
+        let (x, b) = (4 + c * COL_W, top + r * h);
+        if b + 4 > w::HINT_Y {
+            break;
+        }
+        if key.is_empty() {
+            w::field(lcd, x + 4, COL_W - 8, b - 13, b + 4, b, w::fit(action.as_bytes(), &UI_12B, COL_W - 8), const { &w::st(&UI_12B, BLUE, BG, Align::Left) });
+            continue;
+        }
+        w::key_label(lcd, x + 4, b, key, "", BG, true);
+        w::field(lcd, x + KEY_COL, COL_W - KEY_COL - 4, b - 13, b + 4, b, w::fit(action.as_bytes(), &UI_12, COL_W - KEY_COL - 4), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+    }
+    lcd.fill(4 + COL_W - 2, 24, 1, w::HINT_Y - 28, LINE);
+}
+
 /// A page of rows from the top of the content area, `h` px apart, with an optional heading line.
-fn rows(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row>, h: i32) {
+fn rows(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clone, h: i32) {
+    if const { W > H } {
+        return rows_land(lcd, head, rows, h);
+    }
     let mut b = 37;
     if !head.is_empty() {
         w::field(lcd, 8, W - 16, 22, 40, 36, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
@@ -132,13 +166,35 @@ pub(crate) const HOLD_KEYS: [Row; 6] = [
     ("#", "Key lock"),
 ];
 
-/// HELP-2: the QR code, centred, and the address under it.
-fn manual(lcd: &mut impl Panel) {
+/// Where the QR code is drawn: x, y and the pixels a module. Centred with the address under it; on a landscape
+/// screen at the left with the address beside it, 5 px a module.
+pub(crate) const QR_AT: (i32, i32, i32) = if const { W > H } {
+    (8, 26, 5)
+} else {
     // 5 px a module, smaller when the code, its gap and the two lines under it wouldn't fit above the hint bar
     const SCALE: i32 = { let s = (w::HINT_Y - 30 - 8 - 36) / (QR_SIZE + 8); if s < 5 { s } else { 5 } };
+    ((W - (QR_SIZE + 8) * SCALE) / 2, 30, SCALE)
+};
+
+/// HELP-2: the QR code, centred, and the address under it.
+fn manual(lcd: &mut impl Panel) {
+    const SCALE: i32 = QR_AT.2;
     let side = (QR_SIZE + 8) * SCALE;
-    let y = 30;
-    w::manual_qr(lcd, (W - side) / 2, y, SCALE);
+    let y = QR_AT.1;
+    w::manual_qr(lcd, QR_AT.0, y, SCALE);
+    if const { W > H } {
+        // beside the code: the heading, then the address on three lines at its slashes
+        let x = QR_AT.0 + side + 8;
+        w::field(lcd, x, W - 8 - x, 60, 77, 73, b"The full manual", const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+        let u = MANUAL_URL.as_bytes();
+        let a = u.iter().position(|&c| c == b'/').map_or(0, |i| i + 2).min(u.len());
+        let b = u[a..].iter().position(|&c| c == b'/').map_or(u.len(), |i| a + i);
+        for (i, part) in [&u[..a], &u[a..b], &u[b..]].into_iter().enumerate() {
+            let t = 100 + 16 * i as i32;
+            w::field(lcd, x, W - 8 - x, t - 13, t + 3, t, part, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        }
+        return;
+    }
     let t = y + side + 8;
     w::field(lcd, 8, W - 16, t, t + 17, t + 13, "The full manual".as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
     w::field(lcd, 8, W - 16, t + 18, t + 35, t + 31, MANUAL_URL.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });

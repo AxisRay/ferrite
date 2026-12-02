@@ -19,7 +19,7 @@ use ferrite_core::msg::{CalState, Device};
 use ferrite_core::VERSION;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::{Buf, Zero};
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -536,6 +536,16 @@ impl View for Info {
                 }
             } else if app.dirty(R_NOTE, 1) {
                 lcd.fill(W / 2 - 60, (w::HINT_Y - 12).min(240), 120, 4, BG); // the writes stopped: no bar left behind
+            }
+            return;
+        }
+        if const { W > H } {
+            // landscape: the rows in a column at the left, on two lines where a value needs it; the note beside
+            // System's note is the long one: its short values give it more room
+            let split = if self.page == Page::System { 160 } else { 196 };
+            app.table_in(lcd, &Table { rows: d.rows, go: &[], y: 22, h: 18, style: w::KV_STATUS }, cx.live, cx.dev, &(), 0, split, 30);
+            if !matches!(d.note, Note::None) && app.dirty(R_HELP, Mix::new().any(&self.page).get()) {
+                super::land::note_in(lcd, split + 6, W - split - 12, 24, note_text(self.page, d.note).as_bytes());
             }
             return;
         }

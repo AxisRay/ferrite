@@ -9,7 +9,7 @@ use crate::keys::{KeyEvent, Press};
 use crate::settings::SAME_CODES;
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::{Buf, Zero};
 use ufmt::uwrite;
 
@@ -124,13 +124,21 @@ impl View for SameCodes {
                     }
                 }
             }
-            app.row1(lcd, k, name.as_bytes(), v.as_bytes(), false, sel, false);
+            if const { W > H } {
+                // landscape: eight 22 px rows in the list's column, the help beside them
+                app.land_row1(lcd, k, super::lists::LIST_Y + 22 * k as i32, 22, name.as_bytes(), v.as_bytes(), false, sel, false);
+            } else {
+                app.row1(lcd, k, name.as_bytes(), v.as_bytes(), false, sel, false);
+            }
         }
         let help = if used == 0 {
             txt!("None set: every warning shows. Six digits each.")
         } else {
             txt!("A warning shows when one of its areas is here.")
         };
+        if const { W > H } {
+            return app.land_help(lcd, super::lists::LIST_Y, super::groups::Help::Note(Some(help)), b"MENU 0 4 5 2");
+        }
         // a short screen: the eight rows leave no room for the box
         use super::lists::{LIST_Y, ROW1_H};
         if LIST_Y + SAME_CODES as i32 * ROW1_H <= ferrite_ui::widgets::HINT_Y - 38 {

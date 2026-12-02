@@ -12,7 +12,7 @@ use crate::App;
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row};
 
@@ -73,7 +73,7 @@ impl View for Shortcut {
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, _: &Cx<impl ChannelStore>) {
-        if app.dirty(R_TOP, 1) {
+        if const { W <= H } && app.dirty(R_TOP, 1) {
             w::field(lcd, 8, W - 16, 22, 40, 36, b"Hold a digit on home", const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
             lcd.fill(0, 41, W, 1, LINE);
         }
@@ -108,11 +108,20 @@ impl View for Shortcut {
             let grey = d == 6 && app.greyed(Item::Step).is_some(); // VFO-8: step is VFO only
             let name = if d == 9 { "Copy" } else { name };
             let r = Row { num: Some(d as u8), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: d == self.sel as usize, grey };
-            app.menu_row(lcd, d, 44 + 22 * d as i32, 22, &r); // ten rows: 22 px, the menus' text
+            if const { W > H } {
+                // landscape: ten 19 px rows fill the list's column; the heading and help go beside them
+                app.land_row(lcd, d, super::land::TOP + 19 * d as i32, 19, &r, true);
+            } else {
+                app.menu_row(lcd, d, 44 + 22 * d as i32, 22, &r); // ten rows: 22 px, the menus' text
+            }
         }
         let mut path = Buf::<16>::new();
         path.push(b"Hold ");
         path.push(&[b'0' + self.sel % 10]);
+        if const { W > H } {
+            app.land_help_text(lcd, super::land::TOP, b"OK runs it now. On home, hold the digit.", path.as_bytes());
+            return;
+        }
         app.help_box(lcd, 268, 28, b"OK runs it. On home:", path.as_bytes());
     }
 

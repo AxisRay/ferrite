@@ -10,6 +10,16 @@ fn page(t: &T) -> u8 {
     }
 }
 
+/// The owner card's letters' mode as drawn: "ABC · # changes", or on a landscape screen its tag beside the boxes.
+fn mode(t: &mut T, m: &str) {
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        let d = t.texts();
+        assert!(d.split("E-mail").nth(1).is_some_and(|r| r.contains(m)), "mode {m} after the boxes: {d}");
+    } else {
+        t.shows(&std::format!("{m} \u{b7} # changes"));
+    }
+}
+
 /// Setup from the menu (MENU 0 9 7 1), on page `n` (0-based).
 fn at(n: u8) -> T {
     let mut t = T::new();
@@ -156,11 +166,11 @@ fn region_page_alone_returns() {
 fn owner_card_typing() {
     let mut t = at(3);
     t.reads("hints \"OK\" \"Next\" \"BACK\" \"Previous\" \"#\" \"Mode\"");
-    t.shows("ABC \u{b7} # changes");
+    mode(&mut t, "ABC");
     t.tap(Key::Digit(2));
     t.tap(Key::Digit(2)); // B
     t.tap(Key::Hash); // abc
-    t.shows("abc \u{b7} # changes");
+    mode(&mut t, "abc");
     assert!(matches!(t.screen(), Screen::Setup(Setup { page: 3, .. })), "# stays on the page");
     t.wait(1100);
     t.tap(Key::Digit(3)); // d
@@ -169,14 +179,14 @@ fn owner_card_typing() {
     t.tap(Key::Digit(4));
     t.reads("\"Name\" \"Bd g\" sel");
     t.tap(Key::Hash); // 123
-    t.shows("123 \u{b7} # changes");
+    mode(&mut t, "123");
     t.tap(Key::Digit(4));
     t.tap(Key::Digit(4));
     t.reads("\"Name\" \"Bd g44\" sel");
     t.tap(Key::Left);
     t.reads("\"Name\" \"Bd g4\" sel");
     t.tap(Key::Hash); // back to ABC
-    t.shows("ABC \u{b7} # changes");
+    mode(&mut t, "ABC");
     t.tap(Key::Down);
     t.tap(Key::Digit(1));
     t.reads("\"Phone\" \".\" sel");

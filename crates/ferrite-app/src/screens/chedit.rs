@@ -20,7 +20,7 @@ use crate::{App, Screen, EDIT_IDLE_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::{Buf, Zero};
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -65,7 +65,11 @@ pub(crate) const OFFSET_CELL: u8 = GRID0 + 3;
 /// Grid geometry: 3 columns of 72 at 77 apart, 4 rows of 29 at 34 apart (HomeEditCh).
 const GX: i32 = 7;
 /// The columns' pitch: the width shared out from x 7 with 2 px to spare (77 on the 240 px screen).
-const GPITCH: i32 = (W - 9) / 3;
+const GPITCH: i32 = (W - 9) / GCOLS;
+/// The grid's columns: four on a landscape screen (three rows fit under the frequency), three on the RT-950.
+const GCOLS: i32 = if const { W > H } { 4 } else { 3 };
+/// Landscape: the name and frequency at the left, the other slots right of them from here.
+const SIDE_X: i32 = W - 100;
 const GY: i32 = 108;
 
 impl Cell {
@@ -155,26 +159,28 @@ impl View for ChEdit {
         }
         let cell = self.cell;
         let to = |c: u8| Screen::ChEdit(ChEdit { cell: c });
-        let (r, col) = if cell >= GRID0 { ((cell - GRID0) / 3, (cell - GRID0) % 3) } else { (0, 0) };
+        // the grid as drawn: three across on the RT-950, four on a landscape screen
+        const GC: u8 = GCOLS as u8;
+        let (r, col) = if cell >= GRID0 { ((cell - GRID0) / GC, (cell - GRID0) % GC) } else { (0, 0) };
         match (e.key, e.press) {
             (Key::Up, Short | Repeat) => {
                 app.screen = to(match cell {
                     ZONE => ZONE,
                     NAME | FREQ => cell - 1,
                     _ if r == 0 => FREQ,
-                    _ => cell - 3,
+                    _ => cell - GC,
                 })
             }
             (Key::Down, Short | Repeat) => {
                 app.screen = to(match cell {
                     ZONE | NAME => cell + 1,
                     FREQ => GRID0,
-                    _ if r == 3 => cell,
-                    _ => cell + 3,
+                    _ if r == CELLS.len() as u8 / GC - 1 => cell,
+                    _ => cell + GC,
                 })
             }
             (Key::Left, Short | Repeat) if cell >= GRID0 && col > 0 => app.screen = to(cell - 1),
-            (Key::Right, Short | Repeat) if cell >= GRID0 && col < 2 => app.screen = to(cell + 1),
+            (Key::Right, Short | Repeat) if cell >= GRID0 && col < GC - 1 => app.screen = to(cell + 1),
             (Key::Left | Key::Right, Short | Repeat) if cell < GRID0 => self.knob(app, if e.key == Key::Right { 1 } else { -1 }, store),
             (Key::Exit | Key::Slot, Short) => app.back(), // EDIT-6: leaves the edit, one level back
             (Key::Star, Short) => {
@@ -247,14 +253,15 @@ impl View for ChEdit {
         }
         if app.dirty(R_NOTE, Mix::new().h(&ch.name).h(&(cell == NAME)).get()) {
             // 20 tall, as the zone box: the 46 px digits reach up to row 68 (ferrite#33: the box touched them)
-            field_box(lcd, 7, 46, W - 14, 20, b"Name", ch.name(), cell == NAME, false);
+            field_box(lcd, 7, 46, if const { W > H } { SIDE_X - 14 } else { W - 14 }, 20, b"Name", ch.name(), cell == NAME, false);
         }
         // Regions: the grid takes 1-12, so the frequency uses R_SUB.
         // VFO-18.2: on the airband with the 8.33 kHz step, the channel name (VFO-18.3: unless 0 7 3 4 says frequency)
         let rx = app.label_step(ch.cfg.step, ch.rx);
         if app.dirty(R_SUB, Mix::new().h(&rx).h(&(cell == FREQ)).get()) {
-            w::freq(lcd, 7, W - 8, 102, rx, &DIG_46, &DIG_28, TEXT, SUB, BG);
-            lcd.fill(7, 104, W - 15, 2, if cell == FREQ { BLUE } else { BG });
+            const FX: i32 = if const { W > H } { SIDE_X - 8 } else { W - 8 };
+            w::freq(lcd, 7, FX, 102, rx, &DIG_46, &DIG_28, TEXT, SUB, BG);
+            lcd.fill(7, 104, FX - 7, 2, if cell == FREQ { BLUE } else { BG });
         }
         for (i, c) in CELLS.into_iter().enumerate() {
             let mut v = Buf::<16>::new();
@@ -270,7 +277,7 @@ impl View for ChEdit {
                     let _ = uwrite!(v, "{}", Zero(ch.num as u32 + 1, 3));
                 }
             }
-            let (x, y) = (GX + (i as i32 % 3) * GPITCH, GY + (i as i32 / 3) * 34);
+            let (x, y) = (GX + (i as i32 % GCOLS) * GPITCH, GY + (i as i32 / GCOLS) * 34);
             app.grid_cell(lcd, i, x, y, GPITCH - 5, 29, c.label().as_bytes(), v.as_bytes(), cell == GRID0 + i as u8, grey);
         }
         // The note: why the focused cell is greyed (EDIT-7), or what the focused field does. One line of 226 px:
@@ -290,6 +297,13 @@ impl View for ChEdit {
             (_, Some(Cell::Number)) => note.set(b"Knob: to the next free number"),
             (_, Some(Cell::F(ChField::Home))) => note.set(b"Hold 0 on home tunes it"),
             _ => {}
+        }
+        if const { W > H } {
+            // landscape: the note under the grid's three rows, the other slots beside the name and frequency
+            if app.dirty(R_HELP, Mix::new().h(&note).h(&col).get()) {
+                w::field(lcd, 7, W - 14, 205, 220, 216, note.as_bytes(), &w::st(&UI_12, col, BG, Align::Left));
+            }
+            return super::edit::other_slots_in(app, lcd, cx.live, SIDE_X, 48, 2);
         }
         if app.dirty(R_HELP, Mix::new().h(&note).h(&col).get()) {
             w::field(lcd, 7, 226, 242, 259, 255, note.as_bytes(), &w::st(&UI_12, col, BG, Align::Left));

@@ -21,7 +21,7 @@ use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{CalState, Device, RadioCmd};
 use ferrite_core::VERSION;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::Row;
 use ufmt::uwrite;
@@ -1505,6 +1505,9 @@ impl Group {
 
     fn draw(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         app.new_page(lcd, Mix::new().h(&self.g).h(&self.sub).get());
+        if const { W > H } {
+            return self.draw_land(app, lcd, cx);
+        }
         for i in 0..self.items().len() {
             let (name, v, dot, grey) = self.row(app, cx.dev, cx.store, i as u8);
             let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot, selected: i as u8 == self.row, grey };
@@ -1512,6 +1515,19 @@ impl Group {
         }
         let (path, help) = self.help(app);
         app.help_note(lcd, 252, 44, help, path.as_bytes());
+    }
+
+    /// A landscape screen: the rows in the list's column, 22 px (nine fill the screen), the help and path in the
+    /// detail column beside them.
+    #[inline(always)]
+    fn draw_land(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+        for i in 0..self.items().len() {
+            let (name, v, dot, grey) = self.row(app, cx.dev, cx.store, i as u8);
+            let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot, selected: i as u8 == self.row, grey };
+            app.land_row(lcd, i, super::land::TOP + 22 * i as i32, 22, &r, true);
+        }
+        let (path, help) = self.help(app);
+        app.land_help(lcd, super::land::TOP, help, path.as_bytes());
     }
 
     /// OK (or its digit) on the highlighted row: its screen, its list, or (OK only) a toggle.
