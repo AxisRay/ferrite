@@ -387,6 +387,7 @@ pub async fn task() {
     // Bring-up: a key pressed during the boot screen opens the key test (the key map isn't trusted yet).
     let mut key_seen = false;
     ferrite_ui::theme::set(set.theme); // the boot screen in the saved theme (0 7 1)
+    ferrite_ui::theme::set_color(set.theme_color);
     let start = Instant::now();
     // BOOT-18 (decision 321): the logo screen animates for its first ANIM_MS, about 30 frames a second, redrawing
     // only the logo and the wordmark, the self-test running underneath; the Radio task plays the boot sound timed

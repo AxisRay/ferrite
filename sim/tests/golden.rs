@@ -95,10 +95,12 @@ fn shot_jump(i: usize) -> Vec<u32> {
     r.sim.screen_rgb()
 }
 
-/// Home in layout `layout` (0-2) and theme `theme` (0 dark, 1 daylight, 2 night red, 3 cyberpunk).
-fn shot_home(layout: u8, theme: u8) -> Vec<u32> {
+/// Home in layout `layout` (0-2) and theme `theme` (0 dark, 1 daylight, 2 night red, 3 cyberpunk, 4 Colour in
+/// colour `color`).
+fn shot_home(layout: u8, theme: u8, color: u8) -> Vec<u32> {
     let mut r = Radio::new();
     r.sim.app_mut().settings_mut().theme = theme;
+    r.sim.app_mut().settings_mut().theme_color = color;
     for _ in 0..layout {
         r.event(Event::Layout);
     }
@@ -125,9 +127,11 @@ fn every_screen_matches_its_golden() {
 fn home_layouts_and_themes_match_their_goldens() {
     let mut failures = Vec::new();
     for layout in 0..3u8 {
-        for (theme, tname) in ["dark", "daylight", "night", "cyber"].iter().enumerate() {
+        // DISP-18.2: the Colour theme (4) in each of its colours
+        let all = [(0, 0, "dark"), (1, 0, "daylight"), (2, 0, "night"), (3, 0, "cyber"), (4, 0, "terminal"), (4, 1, "amber"), (4, 2, "teal"), (4, 3, "ice"), (4, 4, "purple"), (4, 5, "pink"), (4, 6, "white")];
+        for (theme, color, tname) in all {
             let name = format!("home-layout{layout}-{tname}");
-            failures.extend(check(&name, &shot_home(layout, theme as u8)));
+            failures.extend(check(&name, &shot_home(layout, theme, color)));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -146,7 +150,7 @@ fn no_text_is_cut_off() {
         all.extend(ferrite_ui::clipcheck::take().into_iter().map(|c| format!("{n}: {c}")));
     }
     for layout in 0..3u8 {
-        for theme in 0..4u8 {
+        for theme in 0..5u8 {
             let mut r = Radio::new();
             r.sim.app_mut().settings_mut().theme = theme;
             for _ in 0..layout {

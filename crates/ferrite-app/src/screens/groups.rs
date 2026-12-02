@@ -131,7 +131,7 @@ const G6: [Entry; 9] = [
     Entry(concat!("Fixed position|None|", txtc!("Used when there is no fix."))),
 ];
 const G7: [Entry; 9] = [
-    Entry(concat!("Theme|Dark|", txtc!("Dark, daylight, night red or cyberpunk."))),
+    Entry(concat!("Theme|Dark|", txtc!("Dark, daylight, night red, cyberpunk or colour."))),
     Entry(concat!("Layout|Watch|", txtc!("What home shows."))),
     Entry(concat!("Display|Bars|", txtc!("S-meter, power-on message, boot screen."))),
     Entry(concat!("Backlight|15 s|", txtc!("Timeout, brightness, wake."))),
@@ -168,7 +168,7 @@ pub(crate) const GROUP_ITEMS: [&[Entry]; 9] = [&G1, &G2, &G3, &G4, &G5, &G6, &G7
 const SHORT: [&str; 9] = ["Scan", "Channels", "Tools", "Decoders", "APRS", "GPS", "Display", "Transmit", "System"];
 
 /// The third-level lists, by group and item.
-pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
+pub(crate) const SUBS: [((u8, u8), &[Entry]); 23] = [
     ((1, 6), &[
         Entry(concat!("Pause time|1 min|", txtc!("# on home pauses watch this long."))),
         Entry(concat!("Direction|Up|", txtc!("Scan up or down."))),
@@ -232,6 +232,11 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
         Entry(concat!("Shared VHF|APRS first|", txtc!("When A or B shares C's VHF chip: APRS first gives C long turns and A and B short looks; A·B first gives A and B their usual turns, and C misses more packets."))),
         Entry(concat!("Decode log|Off|", txtc!("Packets heard but not decoded (bad checksum) go to the event log, with the sender's best guess. For finding missed packets."))),
         Entry(concat!("Auto reply|Off|", txtc!("Answer messages while you're away: who, after how long, and what. OK opens it."))),
+    ]),
+    // DISP-18.2: the Colour theme's colour beside the theme
+    ((7, 1), &[
+        Entry(concat!("Theme|Dark|", txtc!("Dark, daylight, night red, cyberpunk or colour."))),
+        Entry(concat!("Colour|Terminal|", txtc!("The Colour theme's colour: Terminal green, Amber, Teal, Ice, Purple, Pink or White."))),
     ]),
     ((7, 3), &[
         Entry(concat!("S-meter|Bars|", txtc!("Bars or dBm."))),
@@ -480,7 +485,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 101 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], special),
     field!([1, 2, 0], special),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -547,7 +552,8 @@ static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
     field!([6, 5, 0], tz: u8, Kind::Round(TIME_ZONES.len() as u8, zone_text), Nothing),
     field!([6, 6, 0], special),
     field!([6, 8, 0], gps_rxtx: u8, Kind::Pick(&GPS_RXTX), Nothing),
-    field!([7, 1, 0], theme: u8, Kind::Pick(&THEMES), Nothing),
+    field!([7, 1, 1], theme: u8, Kind::Pick(&THEMES), Nothing),
+    field!([7, 1, 2], theme_color: u8, Kind::Pick(&COLORS), Nothing), // DISP-18.2
     field!([7, 2, 0], layout: u8, Kind::Pick(&LAYOUTS), Nothing),
     field!([7, 3, 1], smeter_dbm: bool, Kind::Flip(&["Bars", "dBm"]), Nothing),
     field!([7, 3, 2], pon: u8, Kind::Pick(&POWER_ON), Nothing),
@@ -936,6 +942,7 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
         // MENU-12.1 (ferrite#135): these showed the table's text whatever the setting
         [3, 1] => return wired(app, dev, &[3, 1, 1], b),
         [4, 5] => return wired(app, dev, &[4, 5, 1], b),
+        [7, 1] => return wired(app, dev, &[7, 1, 1], b), // DISP-18.2: the row shows the theme
         [7, 3] => return wired(app, dev, &[7, 3, 1], b),
         [7, 5] => return wired(app, dev, &[7, 5, 1], b),
         [8, 5] => return wired(app, dev, &[8, 5, 3], b), // Dialer and Memories have no value: the speed
@@ -1055,7 +1062,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
             let v = cycle(s.clock.min(1) * 2 + !s.clock_gps as u8, d, 4);
             (s.clock, s.clock_gps) = (v / 2, v.is_multiple_of(2));
         }
-        [7, 1] => {
+        [7, 1] | [7, 1, 1] => {
             if s.theme != crate::settings::NIGHT_RED {
                 app.day_theme = s.theme; // HOME-17: the quick menu's PTT B comes back to it from night red
             }
@@ -1231,6 +1238,7 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
             *s.brightness_mut() = if night { d.brightness_night } else { d.brightness };
         }
         [8, 2] => reset(app, &[8, 2, 1]),
+        [7, 1] => reset(app, &[7, 1, 1]), // DISP-18.2
         _ => {
             if let Some(r) = row(p).filter(|r| !matches!(r.kind, Kind::Special)) {
                 (r.set)(s, (r.get)(&d));
