@@ -6,6 +6,22 @@ use st7789::St7789;
 
 pub struct Screen(pub St7789<Lcd>);
 
+/// The panel's start-up and mode registers in the radio's orientation (`ferrite_core::model`).
+pub const MADCTL: [u8; 1] = [ferrite_core::model::MODEL.madctl];
+pub const STARTUP: [st7789::Step; 14] = st7789::startup(&MADCTL);
+pub const MODES: [st7789::Step; 3] = st7789::modes(&MADCTL);
+
+/// DISP-32: the mode registers again, in the radio's orientation (the RT-950 Pro's are the driver's own).
+#[inline(always)]
+pub fn modes(p: &mut St7789<Lcd>) {
+    if MADCTL[0] == st7789::MADCTL_RT950 {
+        p.modes()
+    } else {
+        p.modes_with(&MODES)
+    }
+}
+
+
 impl Screen {
     pub fn new() -> Self {
         Screen(St7789::new(Lcd::new(), W as u16, H as u16))

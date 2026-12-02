@@ -19,6 +19,9 @@ pub struct Model {
     pub app_base: u32,
     /// The screen, width x height in pixels as the radio is used.
     pub screen: (u16, u16),
+    /// The ST7789's MADCTL byte for that orientation (stock's: 0xC0 portrait on the RT-950 Pro, 0x60 landscape on
+    /// the RM-08).
+    pub madctl: u8,
     /// What powers it: a battery (a percentage, a low warning, a transmit cut-off) or a fixed supply (volts).
     pub supply: Supply,
 }
@@ -32,6 +35,7 @@ pub const MODEL: Model = Model {
     tag: *b"RT-950      \0\0\0\0",
     app_base: 0x0800_3000,
     screen: (240, 320),
+    madctl: 0xC0,
     supply: Supply::Battery2S,
 };
 
@@ -45,6 +49,7 @@ pub const MODEL: Model = Model {
     tag: *b"C8000       \0\0\0\0",
     app_base: 0x0800_4000,
     screen: (320, 240),
+    madctl: 0x60,
     // Stock reads the supply on PA1 through a divider (analysis/pinmap.md); the thresholds are Ferrite's (Dec 1, 2026).
     supply: Supply::Fixed13v8 { amber_mv: 11_500, red_mv: 11_000 },
 };

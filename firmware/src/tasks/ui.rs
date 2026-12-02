@@ -23,6 +23,7 @@ use ferrite_core::msg::{Device, LiveAll, RadioCmd};
 use ferrite_core::VERSION;
 use ferrite_ui::boot::{self, BootInfo, Check, State};
 use ferrite_ui::gfx::BG;
+use ferrite_ui::panel::{H, W};
 
 /// How often the app is ticked: often while a key is held (long presses fire at 700 ms, repeats every 100 ms:
 /// KEY-3, KEY-4), rarely otherwise (toasts, undo, timeouts, the clock), so the MCU sleeps.
@@ -301,13 +302,15 @@ pub async fn task() {
     ferrite_ui::canvas::set_band_hook(crate::hal::clock::raise_for_audio); // decision 360
     let mut lcd = Screen::new();
     // Start-up as awaited steps (up to 150 ms each), then black, then the panel on.
-    for &s in st7789::STARTUP {
+    // the radio's orientation; the RT-950 Pro's is the driver's own sequence
+    let startup: &[st7789::Step] = if crate::display::MADCTL[0] == st7789::MADCTL_RT950 { st7789::STARTUP } else { &crate::display::STARTUP };
+    for &s in startup {
         if let Some(ms) = lcd.0.step(s) {
             Timer::after_millis(ms as u64).await;
         }
     }
     let c0 = crate::hal::time::cycles();
-    lcd.0.fill(0, 0, 240, 320, BG);
+    lcd.0.fill(0, 0, W as u16, H as u16, BG);
     let fill_us = crate::hal::time::cycles().wrapping_sub(c0) / crate::hal::clock::mhz();
     lcd.0.on(true);
     // The screen and keypad lights by PWM (DISP-22, DISP-23), full until the settings are read.
@@ -546,7 +549,7 @@ pub async fn task() {
     }
 
     // Hand-off: the whole screen cleared, then the app draws everything once (HOME-2).
-    lcd.0.fill(0, 0, 240, 320, BG);
+    lcd.0.fill(0, 0, W as u16, H as u16, BG);
     let mut app = App::new(set, store::last_alert());
     app.sat_attach(crate::sat::data(store)); // chapter 28a: the satellites (the store's, SAT-2) and their passes
     // The slots as they were saved (frequencies, VFO settings, the channel each is on, watch, Battery Save).
@@ -981,7 +984,7 @@ pub async fn task() {
                         if set == ferrite_core::msg::LcdSet::Bus && !panel_asleep {
                             // The panel bus speed: the boot's timed fill again, at the clock draws run at now.
                             let c0 = crate::hal::time::cycles();
-                            lcd.0.fill(0, 0, 240, 320, BG);
+                            lcd.0.fill(0, 0, W as u16, H as u16, BG);
                             let mhz = crate::hal::clock::mhz();
                             new.bus = Some((crate::hal::time::cycles().wrapping_sub(c0) / mhz, mhz as u16));
                             app.redraw_all();
@@ -1144,7 +1147,7 @@ pub async fn task() {
             } else {
                 lcd.0.sleep(false);
                 Timer::after_millis(PANEL_SLEEP_MS as u64).await;
-                lcd.0.modes(); // DISP-32: lost while dark (#182), set again before anything shows
+                crate::display::modes(&mut lcd.0); // DISP-32: lost while dark (#182), set again before anything shows
                 lcd.0.on(true);
                 app.redraw_all();
                 urgent = true;
@@ -1160,7 +1163,7 @@ pub async fn task() {
             // command for 5 ms after sleep out.
             lcd.0.sleep(false);
             Timer::after_millis(PANEL_SLPOUT_MS).await;
-            lcd.0.modes();
+            crate::display::modes(&mut lcd.0);
             lcd.0.on(true);
             modes_at = now_ms();
             panel_at = modes_at; // a sleep in waits 120 ms after a sleep out, as after a wake
