@@ -18,6 +18,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "at32-usbd"
+version = "0.1.0"
+dependencies = [
+ "cortex-m",
+ "cortex-m-rt",
+ "ferrite-core",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

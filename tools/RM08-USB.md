@@ -1,0 +1,212 @@
+# The RM-08's USB link
+
+The RM-08 (also sold as the BT-C8000) talks to a PC over USB HID on its USB-C "DATA" port: the bootloader for
+updates, the stock app for the CPS, and (once an image carries it) Ferrite's console. This note is the protocol as
+far as it is known, where each fact comes from, and the order to try things on the bench.
+
+| Part | Where |
+| --- | --- |
+| Host tool: probe, settings backup, enter bootloader, flash, pack, console | `tools/rm08.py` (tests: `tools/tests/test_rm08.py`, run by `just test`) |
+| Device side: USB driver, descriptors, framing, console pipe | `drivers/at32-usbd` (no_std; host tests with a model of the USB block) |
+| How an image calls it | `drivers/at32-usbd/examples/rm08_console.rs` |
+
+Sources, and how much to trust them:
+
+- **V0.14**: stock firmware V0.14, decoded (`RM08_V0.14_decoded.bin`, load 0x08004000), read in the disassembly.
+  Addresses below are V0.14's. This is the strongest evidence short of a radio.
+- **Flasher**: Radtel's `BT-C8000_HidBootloader.exe` v1.0.0, decompiled earlier (FINDINGS.md "USB update
+  protocol"). The bootloader binary itself is not available, so its side is known only through the flasher.
+- **CPS**: `BT-C8000_CPS.exe` v1.0.7 (FINDINGS.md "App-mode protocol"). Not re-decompiled for this work: the
+  installer is Inno Setup and no unpacker was available here, so the CPS's own request layout for 'R' is not
+  checked against the tool; it is checked against V0.14's code, which is what answers it.
+- **Guess**: inferred, not seen. The tool stops at the first reply that doesn't fit.
+
+## USB identity (V0.14, verbatim)
+
+Stock's descriptors are Artery's "custom HID" demo with Radtel's IDs; `at32-usbd/src/desc.rs` has them byte for byte
+(checked against the image) and the tests check the lengths agree.
+
+| Descriptor | V0.14 address | Content |
+| --- | --- | --- |
+| Device (18) | 0x0806A2A6 | USB 2.00, class 0, EP0 64 bytes, **VID 0x2E3C, PID 0x5745**, bcdDevice 2.00, strings 1/2/3, 1 configuration |
+| Configuration (41) | 0x0806A2B8 | self-powered (0xC0), 100 mA; interface 0: HID, 2 endpoints; HID 1.10, report descriptor 126 bytes; **EP 0x81 IN and EP 0x01 OUT, interrupt, 64 bytes, interval 2 ms** |
+| Report (126) | 0x0806A2E1 | vendor page 0xFF00; reports 2, 3, 4, 5 (Artery's demo, unused); **report 0xF0: 63 bytes output (usage 6), 63 bytes input (usage 7)** |
+| String 0 | 0x0806A35F | 0x0409 |
+| String 1 | 0x0806A363 | "USBHID " padded with NULs to 36 bytes |
+| String 2 | 0x0806A387 | "Custom HID" padded with NULs to 30 bytes |
+| String 3 | RAM 0x20000DC1 | 12 hex digits from the chip UID (0x08016E88): `uid[0] + uid[2]` (8 digits), then the top 4 digits of `uid[1]`; "KD32" if the sum is 0 |
+
+So **the report ID is 0xF0**: the "header byte 0xF0" of the PC tools is the report ID HidLibrary puts in byte 0. A
+report on the wire is 64 bytes with the ID. With hidapi: write 64 bytes starting with 0xF0; reads return 64 bytes
+starting with 0xF0 (`rm08.py` puts the ID back if a backend drops it).
+
+The bootloader's own descriptors are unknown (no bootloader binary). The flasher opens the same VID/PID, so they are
+probably the same; `probe` prints what it finds.
+
+## Report layout (V0.14 code; the same in the flasher)
+
+```
+[0] 0xF0   [1] len = 3 + n + 2   [2] cmd   [3..4] arg, big-endian   [5..5+n) data   [5+n..7+n) CRC, big-endian   padding
+CRC-16/XMODEM (poly 0x1021, init 0) over [2 .. len), i.e. cmd, arg and data
+```
+
+- Parser (V0.14 0x0800C790): checks `[0] == 0xF0`, then the CRC at `[len]`, `[len+1]`; over USB at most 56 data
+  bytes (`len - 2 < 60`). Commands 0x05 and 0x06 (picture sub-packets) skip this check.
+- CRC routine 0x0800D714: exactly CRC-16/XMODEM.
+- Replies (builder 0x0801D7B0): `[2]` = the request's command echoed, `[3]` = 0, **`[4]` = status** (0x06 ACK,
+  0xE3 wrong command for the state, 0xE4 bad frame / CRC), then the data, then the CRC over `[2 .. 5+n)`; the rest
+  of the report 0x00 (the PC tools pad with 0xFF). So a reply's `arg` is its status.
+- Test vector (both test suites): 'R' at 0x1240 = `F0 05 52 12 40 1D 7B` then padding.
+
+## The stock app (V0.14 code)
+
+**Normal mode** (0x0800C4C4, polled from the main loop): a valid report whose data is `PROGRAMC8000U` (13 bytes;
+the command byte isn't checked) puts the radio in CPS mode and is answered `cmd 0x01, status 0x06`, no data. Any
+other report is answered `0x01, 0xE4`.
+
+**CPS mode** (0x08010E74, a loop that owns the radio until it ends), states:
+
+| State | Accepts | Reply | Next |
+| --- | --- | --- | --- |
+| 1 | 0x02 | ACK, data `Ver0.14SVer1.00` (`"%sS%s"` of `Ver0.14`, `Ver1.00`) | 2 |
+| 2 | 'F' (0x46) | ACK, 32 bytes (a settings block, 0x0801CFA0) | 3 |
+| 2 | 'U' (0x55) | ACK, then interrupts off, MSP and reset vector from 0x08000000: **the bootloader** (0x08010F76) | – |
+| 2 | 0x10 | ACK, picture mode (never sent by `rm08.py`) | 4 |
+| 3 | 'R' (0x52) | ACK + 32 bytes (below) | 3 |
+| 3 | 'W', 'T', 'X' | writes / other records (never sent by `rm08.py`) | 3 |
+| 3 | 'E' (0x45) | ACK | ends CPS mode |
+| any | a wrong command for the state | 0xE3 (states 1, 2); **no reply at all** (state 3) | same |
+| any | bad frame | 0xE4 | same |
+
+Every reply that isn't an ACK counts; five in a row end CPS mode. Each request also reloads a 2000-tick counter
+(0x08010EFC; probably an idle timeout, its countdown not traced), so a host should keep requests coming and finish
+with 'E'.
+
+**'R' (read)**: `arg` = address (big-endian), no data. Handler 0x0801CFB0 (read when its argument is 0):
+
+- 0x8000, 0x8020, 0x9000, 0x9020, 0xB000, 0xB020, 0xB040, 0xB060: 32 bytes of a **RAM structure**, not flash.
+- 0x9040: 6 bytes of a RAM structure; the other 26 are whatever the request left in the buffer.
+- Any other address: **32 bytes of SPI flash at that address** (0x08024BB8). Nothing is written.
+
+Over USB the answer is 32 bytes (with the mode flag at +0x95 set, a non-USB path, 'R' answers 128 bytes from
+another handler).
+
+`rm08.py backup` therefore sends: `01 "PROGRAMC8000U"`, `02`, `'F'`, then `'R'` at 0x0000, 0x0020, ... 0xFFE0
+(2,048 requests), then `'E'`. It checks every reply (cmd 'R', status 0x06, 32 bytes) and stops at the first one that
+isn't; silence is resent twice (a read is harmless to repeat). Output: the 64 KB image plus a `.json` beside it
+listing the nine windows that are RAM, not flash (their bytes stay in the image as returned), the version string,
+the 'F' block and a SHA-256.
+
+## The bootloader (flasher; the reply layout is a guess)
+
+From the flasher (FINDINGS.md): handshake `0x01 "BOOTLOADER"` (any valid reply), `0x04` with the packet count
+(2 bytes BE, `ceil(size / 56)`), `0x03` per packet (arg = packet index, 56 bytes of the file as it is on disk, the
+last zero-padded), `0x45` finish. Each waits for 0x06; errors 0xE1 handshake, 0xE2 data, 0xE3 address, 0xE4
+write. A reply within 5 ticks of 200 ms or a resend; 3 resends.
+
+**Guess**: the status sits in `[4]` as in the app's replies (the same Radtel code, and the RT-950 bootloader's
+replies have their result in the same place, `AA cmd 00 result ...`). `rm08.py flash`:
+
+- refuses a file without `C8000       ` at 0x3E0 and 0x7E0, a stack pointer outside SRAM, a reset vector outside
+  the image or not Thumb, or a file bigger than the 1008 KB app area;
+- prints the plan (size, SHA-256, packet count) and sends nothing without `--yes`;
+- stop-and-wait: 1 s per reply, 4 sends at most per packet; 0xE2 is resent; 0xE1 / 0xE3 / 0xE4 or anything
+  unexpected stops at once. If the layout guess is wrong it stops at the handshake or the count, before any data.
+- The stock V0.14 `.binX` (435,064 bytes) goes as **7,769 data packets** (tested).
+
+`rm08.py` never sends `BOOTLOADER` outside `flash`; `probe` tells the bootloader by its not answering the CPS
+handshake with an ACK (it is sent `PROGRAMC8000U` only).
+
+`rm08.py pack` makes a `.binX` from our flat image (load 0x08004000): the tags checked, 1 KB or more of 0xFF added
+(the XOR never changes 0xFF, so the unknown plain-tail rule doesn't matter: FINDINGS open question 2), length a
+multiple of 56, then the "KDHT" / "RBGI" XOR. Decoding the V0.14 `.binX` with the same code reproduces
+`RM08_V0.14_decoded.bin` (tested when the files are present).
+
+## Ferrite's console over USB (ours)
+
+The same IDs, descriptors and framing as stock, so one host tool talks to all three:
+
+- Host `0x01 "PROGRAMC8000U"` → our image answers ACK with data `FERRITE` (stock's ACK has no data).
+- `'c'` (0x63) reports carry console bytes, either way; `arg` counts reports in each direction so a gap shows.
+  Up to 57 bytes each. The reader's line console (`sys`, `flash`, `fdump`, `flashcrc`, `mdump`) and `fdump`'s
+  binary frames and ACK/NAK bytes ride in them unchanged; `fdump`'s baud argument means nothing on USB.
+- Anything else: 0xE3; a bad frame: 0xE4 (as stock).
+- No bytes are lost on the radio side: an OUT report stays NAKed in the endpoint until the console has room.
+- Throughput: one 57-byte report per 2 ms interval (stock's descriptor) is about 28 KB/s: a 4 MB `fdump` in about
+  2.5 minutes. A 1 ms interval would double it, at the cost of no longer matching stock's descriptor.
+
+`rm08.py console sys flash` sends lines and prints the answers.
+
+## The USB block and its clock (V0.14 code)
+
+**Register-compatible with the STM32F103's USB device**, as assumed: stock is built on ST's usb_lib.
+
+- IRQ 20 (USB_LP / CAN1_RX0, 0x08026308 → 0x08026248) is the whole USB interrupt routine: ISTR 0x40005C44; RESET,
+  ERR, WKUP cleared by writing 0xFBFF, 0xDFFF, 0xEFFF. IRQ 19 (USB_HP) is an empty handler. IRQ 42 (USB wake-up)
+  clears EXINT line 18. IRQ 72 is the **ACC** (0x40015800): it only clears its flags.
+- Power-on (0x0801CC90): CNTR = FRES, CNTR = 0, ISTR = 0, mask 0x1C00, later 0xBF00 (CTR, ERR, WKUP, SUSP, RESET,
+  SOF, ESOF).
+- Bus reset (0x0800D880): BTABLE 0; EP0 control, RX at 0x18, TX at 0x58, 64 bytes; EP1 interrupt, TX 0x100,
+  RX 0x180, 64 bytes. `at32-usbd` uses the same layout.
+- Endpoint registers changed by the toggle-on-write rules (EP0 handler 0x0800AD9E: STAT_RX by XOR 0x1000 / 0x2000,
+  STAT_TX by 0x10 / 0x20, CTR bits written 1).
+- Packet memory at 0x40006000 (RAM pointer 0x20000EE8), **16 bits in each 32-bit word**: buffer address `a` at
+  0x40006000 + 2a (0x080236E8).
+- No write to 0x40005C60 (Artery's extra configuration register) anywhere in the image.
+
+**The clock: stock uses the PLL, not HICK + ACC.** `usb_clock48m_select` (0x08023604) is called with 1 (0x08009C6C):
+USBDIV from `SystemCoreClock` (120 MHz in `.data`) → /2.5 (CRM_CFG 0x0080_0000). The PLL is the 8 MHz crystal
+x 15 (0x08023548: HEXTEN, up to 0x3000 polls for HEXTSTBL, CFG 0x8035_0000), so **stock's USB only works if the
+crystal runs**; CPS working on real radios is strong (indirect) evidence that HEXT is present. The HICK 48 MHz +
+ACC branch (0x08023680: ACC clock, C1 7990 / C2 8000 / C3 8010, CALON | ENTRIM, CRM_MISC1 bit 25, CRM_MISC2 bit 8,
+USB clock on) exists in the image but **V0.14 never takes it**. (This corrects pinmap.md's USB row, which says HICK
++ ACC.)
+
+`at32-usbd::at32` offers both: `clock_pll(USBDIV_120MHZ)` (stock's, for an image on stock's 120 MHz tree) and
+`clock_hick48_acc()` (no crystal, core clock untouched: for the explore image, which stays on HICK 8 MHz).
+
+## What is confirmed, read, or guessed
+
+| Fact | Status |
+| --- | --- |
+| VID/PID, descriptors, report ID 0xF0, 63 + 1 bytes each way, EP1 IN/OUT interrupt 2 ms | V0.14 (byte for byte) |
+| Report layout, CRC-16/XMODEM, reply = cmd echo + status in `[4]` | V0.14 (app); flasher (requests) |
+| Handshake `PROGRAMC8000U`, 0x02 → version, 'F' → 32 bytes, 'R' → 32 bytes of SPI flash or RAM, 'E', 'U' | V0.14 |
+| 'R' request carries the address in `arg`, no data | V0.14 (handler reads `[3]`, `[4]`); CPS not re-checked |
+| Bootloader commands, packet size 56, count, finish, error codes, timing | flasher |
+| Bootloader reply layout (status in `[4]`) | **guess** (app and RT-950 analogy) |
+| What the bootloader does on handshake / count (erase? SPI flash?) | **unknown** (FINDINGS open question 1) |
+| USB block = STM32F103 USB, 2 x 16-bit packet memory | V0.14 |
+| Stock's USB clock: PLL 120 MHz / 2.5; HEXT 8 MHz crystal | V0.14 (the crystal itself: inferred) |
+| HICK 48 MHz + ACC works for USB on this board | **unverified** (code path exists, unused by stock) |
+
+## Bench order
+
+Nothing has been sent to a radio. In order, stopping at the first surprise:
+
+1. **Probe, passive**: `rm08.py probe --no-handshake` with the stock app running. Expect one 2E3C:5745 device,
+   strings "USBHID " / "Custom HID" / 12 hex digits, report 0xF0 63 bytes each way (Linux reads the descriptor from
+   sysfs without talking to the radio).
+2. **Probe**: `rm08.py probe`. Expect "stock app: version 'Ver0.14SVer1.00'". The radio briefly enters and leaves
+   CPS mode.
+3. **Backup with stock**: `rm08.py backup rm08-<serial>-spi0000.bin`, twice; the two SHA-256 must agree. Keep both
+   files and the `.json`. This is the settings (and probably calibration) area: before anything else touches the
+   radio.
+4. **Bootloader entry**: `rm08.py enter-bootloader --yes`, then `rm08.py probe` (expect "no CPS answer"). Power-cycle
+   and probe again (expect the stock app). Also try Radtel's flasher with the stock V0.14 `.binX` once, to prove the
+   round trip, and note the boot picture (FINDINGS: updates may wipe it).
+5. **Flash the explore image**: `rm08.py pack`, then `enter-bootloader --yes`, `flash explore.binX` (read the plan),
+   `flash explore.binX --yes`. Recovery is Radtel's flasher and V0.14.
+6. Later, an image with `at32-usbd`: `rm08.py probe` should say "Ferrite image", then `rm08.py console sys`.
+
+## Unverified until a radio is on the bench
+
+- The bootloader's reply layout and descriptors; whether it accepts our stop-and-wait pace.
+- HICK 48 MHz to USB with HICK_TO_SCLK clear leaving SCLK at 8 MHz (CRM_MISC1 bit 25 HICKDIV, CRM_MISC2 (0x54)
+  bit 8 HICK_TO_USB; from Artery's library as stock carries it). And the ACC keeping HICK inside USB's tolerance
+  (C1-C3 7990/8000/8010 as stock's dormant branch).
+- USB with APB1 at 8 MHz (the explore image's HICK clock); the STM32F1 asks for at least 8 MHz on APB1 when USB
+  is used, so this is at the edge: if enumeration is flaky, run the PLL from HICK (48 MHz) instead.
+- The D+ pull-up: stock never writes the AT32's USB configuration register (0x40005C60), so the pull-up is assumed
+  to come on with the block as stock's does; PA12 is pulsed low for a host-visible disconnect first.
+- Windows HidLibrary writes via WriteFile (interrupt OUT); SET_REPORT through EP0 is handled too, untested.
