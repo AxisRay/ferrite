@@ -350,6 +350,9 @@ pub struct Settings {
     /// ACARS-4.2 (on trial): the ACARS list shows only messages with text (* on the list). A bit of its own after
     /// scan_tx's: an older record reads all shown.
     pub acars_text: bool,
+    /// 0 4 2 6 Named only (DEC-24.2, decision 514): the pager keeps only the named capcodes' pages (DEC-24). A bit of
+    /// its own after acars_text's: an older record reads Off.
+    pub pocsag_named: bool,
     /// 0.9.4's 0 9 5 (`sq_chip`, true = the chip), kept in its stored place so the fields after it stay put; read
     /// and ignored.
     pub sq_chip_old: bool,
@@ -616,6 +619,7 @@ impl Settings {
         mic_v2: true,
         acars_freq: 0,
         acars_text: false,
+        pocsag_named: false,
         sq_chip_old: false,
         aprs_mute: true,
         dtmf_rx: true,
