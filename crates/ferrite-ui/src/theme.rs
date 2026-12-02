@@ -5,8 +5,8 @@
 //! - **Daylight**: the dark tokens swapped for the look-review's daylight palette (HomeADay, MenuQuickDay,
 //!   TransmitDay, ScopeDay). A colour that isn't a token passes through (the scope's waterfall stays dark, as drawn).
 //! - **Colour** (DISP-18.2): one colour on black, like a monochrome terminal, in the colour picked at
-//!   0 7 1 2 ([`COLORS`]: Terminal's phosphor green, Amber's vintage CRT #FFB000, Teal, Ice, Purple, Pink or
-//!   White). Every token is that colour at a level of its own ([`mono`]): text, receive and transmit at full, the
+//!   0 7 1 2 ([`COLORS`]: Phosphor's green, Amber's vintage CRT #FFB000, Aurora's
+//!   blue-green, Ice, Plasma's violet, Neon's pink, Xenon's white, Sodium's orange or Radium's yellow-green). Every token is that colour at a level of its own ([`mono`]): text, receive and transmit at full, the
 //!   accent and the slot letters a step or two down, secondary text mid, lines dim, the ground and the cards black.
 //!   A colour that isn't a token (the scope's spectrum and waterfall) is the colour at its own brightness. As in
 //!   night red, hue can't carry meaning; DISP-10 gives every state a shape and a word. Red is left to night red.
@@ -30,14 +30,16 @@ pub const COLOR: u8 = 4;
 
 /// The Colour theme's colours (0 7 1 2), each at full level, its brightest channel at 0xFF so a level reads
 /// straight off the brightest channel ([`ink_on`]). Red is left to night red.
-pub const COLORS: [(u8, u8, u8); 7] = [
-    (0x00, 0xFF, 0x00), // Terminal: phosphor green
+pub const COLORS: [(u8, u8, u8); 9] = [
+    (0x00, 0xFF, 0x00), // Phosphor: a green-screen terminal's phosphor
     (0xFF, 0xB0, 0x00), // Amber: a vintage CRT's #FFB000
-    (0x00, 0xFF, 0xD0), // Teal
+    (0x00, 0xFF, 0xD0), // Aurora: the northern lights' blue-green
     (0x00, 0xA0, 0xFF), // Ice
-    (0xB8, 0x50, 0xFF), // Purple: as deep as text 4.5:1 on black allows (#A000FF reaches 4.0)
-    (0xFF, 0x00, 0xA0), // Pink
-    (0xFF, 0xFF, 0xFF), // White: a paper-white monitor
+    (0xB8, 0x50, 0xFF), // Plasma: a plasma globe's violet, as deep as text 4.5:1 on black allows (#A000FF reaches 4.0)
+    (0xFF, 0x00, 0xA0), // Neon: a neon sign's pink
+    (0xFF, 0xFF, 0xFF), // Xenon: a xenon arc lamp's white
+    (0xFF, 0x84, 0x00), // Sodium: a sodium-vapour lamp's orange
+    (0xC8, 0xFF, 0x00), // Radium: an old radium dial's yellow-green
 ];
 pub const TERMINAL_GREEN: u8 = 0;
 pub const AMBER_CRT: u8 = 1;
@@ -58,7 +60,7 @@ std::thread_local! {
     static HUE: core::cell::Cell<u8> = const { core::cell::Cell::new(TERMINAL_GREEN) };
 }
 
-/// The Colour theme's colour every following draw uses, an index into [`COLORS`] (out of range: Terminal).
+/// The Colour theme's colour every following draw uses, an index into [`COLORS`] (out of range: Phosphor).
 pub fn set_color(i: u8) {
     let i = if (i as usize) < COLORS.len() { i } else { TERMINAL_GREEN };
     #[cfg(not(any(test, feature = "std")))]
@@ -251,7 +253,7 @@ fn mono(c: u16) -> u8 {
 }
 
 /// The lowest level each colour of [`COLORS`] draws secondary text (SUB) and AMBER at: a dark colour (Ice,
-/// Purple, Pink) needs them brighter to keep 4.5:1 on black (DISP-8); the others keep [`mono`]'s levels.
+/// Plasma, Neon) needs them brighter to keep 4.5:1 on black (DISP-8); the others keep [`mono`]'s levels.
 const SUB_FLOOR: [u8; 7] = [0, 0, 0, 0xC0, 0xE0, 0xE0, 0];
 
 /// The Colour theme in colour `i` of [`COLORS`]: that colour on black only, each token at its own level.
@@ -341,12 +343,12 @@ mod tests {
             assert_eq!(ink_on(map(TEXT), map(FOCUS)), map(TEXT), "colour {i}");
         }
         set_color(COLORS.len() as u8);
-        assert_eq!(color(), TERMINAL_GREEN, "a damaged index draws Terminal");
+        assert_eq!(color(), TERMINAL_GREEN, "a damaged index draws Phosphor");
         set_color(TERMINAL_GREEN);
         set(DARK);
     }
 
-    /// DISP-18.2: Terminal is pure green and Amber #FFB000 with no blue, at the same levels.
+    /// DISP-18.2: Phosphor is pure green and Amber #FFB000 with no blue, at the same levels.
     #[test]
     fn terminal_and_amber() {
         for c in ALL {
@@ -450,7 +452,7 @@ mod tests {
             }
             assert!(contrast(f(ALERT_TONE), f(ALERT_BG)) >= 3.0, "{name}: the alert's tone");
         }
-        // Terminal and Amber too; another colour's dim level can round onto one of dark's tints in RGB565 (Pink's
+        // Phosphor and Amber too; another colour's dim level can round onto one of dark's tints in RGB565 (Neon's
         // alert ground is dark's), and `color_is_its_colour_or_black` already holds each to its own colour
         for f in [day as fn(u16) -> u16, cyber, HUES[0], HUES[1]] {
             assert!([ALERT_BG, ALERT_TONE, PASS_FILL, DIM, LINE, TOAST].iter().all(|&c| f(c) != c), "a colour of its own");

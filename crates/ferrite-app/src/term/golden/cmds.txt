@@ -704,7 +704,7 @@
   | set 0 6 6 24 h, GPS               # Clock
   | set 0 6 8 Never                   # GPS off during
   | set 0 7 1 1 Night red             # Theme
-  | set 0 7 1 2 Terminal              # Colour
+  | set 0 7 1 2 Phosphor              # Colour
   | set 0 7 2 Watch                   # Layout
   | set 0 7 3 1 Bars                  # S-meter
   | set 0 7 3 2 Callsign              # Power-on text
@@ -968,7 +968,7 @@
   | set 0 6 6 24 h, GPS               # Clock
   | set 0 6 8 Never                   # GPS off during
   | set 0 7 1 1 Dark                  # Theme
-  | set 0 7 1 2 Terminal              # Colour
+  | set 0 7 1 2 Phosphor              # Colour
   | set 0 7 2 Watch                   # Layout
   | set 0 7 3 1 Bars                  # S-meter
   | set 0 7 3 2 Callsign              # Power-on text
