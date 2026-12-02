@@ -403,6 +403,9 @@ pub struct LiveAll {
     /// MODE-3: counts the exclusive modes the Radio task stopped itself because the UI's lease ran out; the UI
     /// takes a change as "nothing runs" and starts again whatever it still wants.
     pub lease_drops: u8,
+    /// SAFE-22.1 (decision 510): counts the relay switches the guard refused since power-on (wrapping); the UI
+    /// says "Relay: wait a moment" when it moves on.
+    pub relay_held: u8,
     /// BCR-24: the broadcast plays on the speaker now (no amateur slot heard). Apart from [`ModeLive::Fm`], which
     /// home's strip replaces with its bars while it sweeps beside a broadcast (MODE-5).
     pub bcast_heard: bool,
@@ -1243,8 +1246,9 @@ mod tests {
         // PTT bits (SAFE-14.1, one byte, 4 with alignment) to 328; a scan's held flag and its step's and last hit's
         // channel numbers (SCAN-19.1, HOME-4.1: 5 bytes a slot, 4 more with the padding, 22 in 24) to 340; the
         // DTMF heard (DEC-6.1: 7 bytes a slot, 12 digits a nibble each) to 364; the slots the watch leaves out
-        // (WATCH-16.2) and the APRS squelch's counts (SQL-19.4) to 372.
-        assert!(core::mem::size_of::<LiveAll>() <= 372, "{}", core::mem::size_of::<LiveAll>());
+        // (WATCH-16.2) and the APRS squelch's counts (SQL-19.4) to 372; the relay guard's refusals (SAFE-22.1, one
+        // byte, 4 with alignment) to 376.
+        assert!(core::mem::size_of::<LiveAll>() <= 376, "{}", core::mem::size_of::<LiveAll>());
         // Each reader of the GPS watch keeps a copy of the fix; the sky list only the UI.
         assert!(core::mem::size_of::<GpsFix>() <= 32);
         assert!(core::mem::size_of::<GpsSky>() <= 81);

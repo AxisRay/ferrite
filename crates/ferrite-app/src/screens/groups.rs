@@ -195,6 +195,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
         Entry(concat!("Frequency|439.9875|", txtc!("The pager channel, any baud; OK types it."))),
         Entry(concat!("Capcode filter|None|", txtc!("Only this capcode: OK types it, # clears it."))),
         Entry(concat!("Speed|1200|", txtc!("The channel's baud: ham paging is 1200."))),
+        Entry(concat!("Named only|Off|", txtc!("Only pages from capcodes with a name."))),
     ]),
     ((4, 5), &[
         Entry(concat!("SAME|On|", txtc!("Decode weather alerts."))),
@@ -479,7 +480,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 99 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], special),
     field!([1, 2, 0], special),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -502,6 +503,7 @@ static SETTINGS: [Setting; 99 + cfg!(feature = "bench") as usize] = [
     field!([4, 2, 3], special),
     field!([4, 2, 4], special),
     field!([4, 2, 5], pocsag_fast: u8, Kind::Pick(&crate::settings::PAGER_SPEEDS), Nothing), // DEC-23
+    field!([4, 2, 6], pocsag_named: bool, Kind::Flip(&ON_OFF), Nothing), // DEC-24.2
     field!([4, 3, 0], dtmf_rx: bool, Kind::Flip(&ON_OFF), Nothing), // DEC-6
     field!([4, 4, 0], popups: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([4, 5, 1], same: bool, Kind::Flip(&ON_OFF), Nothing),

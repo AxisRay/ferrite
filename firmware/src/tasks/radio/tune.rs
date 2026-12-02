@@ -39,6 +39,11 @@ impl Radio {
     /// host-tested on a recording mock through [`ferrite_radio::Hw`] below).
     pub(super) async fn run(&mut self, steps: &Steps) {
         ferrite_radio::run(self, steps).await;
+        if self.path.take_alarm() {
+            // SAFE-22.1: the screen says so (the UI's "Relay: wait a moment"); nothing retries on its own. No event
+            // log entry (decision 519).
+            self.live.relay_held = self.live.relay_held.wrapping_add(1);
+        }
     }
 
     /// The receive path for `f`. `ActiveSlot` (tuning or switching the active slot) may move the relay

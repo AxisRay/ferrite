@@ -782,13 +782,40 @@ fn aprs_card_pager() {
     assert_eq!((k.holder, k.right.as_bytes(), k.line.as_bytes()), (Holder::Pager, &b"No pages yet"[..], &b"Listening for pages"[..]));
     let mut p = ferrite_core::decoders::Page { capcode: 1_234_570, baud: 512, function: 0, numeric: true, len: 7, text: [0; ferrite_core::decoders::PAGE_TEXT] };
     p.text[..7].copy_from_slice(b"5551234");
-    a.app.pager_hit(&p, &ferrite_core::msg::LiveAll::default());
+    a.app.pager_hit(&p, &ferrite_core::msg::LiveAll::default(), &crate::sample::Sample::new());
     let k = a.app.aprs_card_as(&a.s, false).unwrap();
     assert_eq!(k.right.as_bytes(), b"1 page");
     assert!(k.line.as_bytes().starts_with(b"1234570 \xc2\xb7 "), "{:?}", core::str::from_utf8(k.line.as_bytes()));
     assert_eq!((k.bottom.as_bytes(), k.power), (&b"Every capcode"[..], ""));
     let l = a.card_line();
     assert!(l.contains("holder=pager") && l.contains("pages=1"), "{l}");
+}
+
+/// DEC-24.1, DEC-24.2 (decision 514): a named capcode's page shows its name on the card's line in the capcode's
+/// place (the longest name and age fit); with Named only on, the bottom line says "Named capcodes".
+#[test]
+fn dec_24_pager_card_names() {
+    use crate::data::Op;
+    use crate::pager::PagerName;
+    use ferrite_ui::assets::UI_12;
+    use ferrite_ui::gfx::text4_width;
+    let mut a = A::new();
+    a.app.set_pager(true);
+    a.tick();
+    assert!(a.s.data().request(Op::PagerName(0, PagerName::check(1_234_570, b"WWWWWWWWWWWW").ok())));
+    let mut p = ferrite_core::decoders::Page { capcode: 1_234_570, baud: 1200, function: 3, numeric: false, len: 5, text: [0; ferrite_core::decoders::PAGE_TEXT] };
+    p.text[..5].copy_from_slice(b"STN 4");
+    assert!(a.app.pager_hit(&p, &ferrite_core::msg::LiveAll::default(), a.s.data()).is_some());
+    a.app.pages_hidden = 12;
+    a.app.now = 3_599_000;
+    let k = a.app.aprs_card_as(&a.s, false).unwrap();
+    assert!(k.line.as_bytes().starts_with("WWWWWWWWWWWW \u{b7} ".as_bytes()), "{:?}", core::str::from_utf8(k.line.as_bytes()));
+    assert!(text4_width(k.line.as_bytes(), &UI_12) <= crate::aprs_card::PAGER_LINE_W, "{:?}", core::str::from_utf8(k.line.as_bytes()));
+    assert_eq!(k.bottom.as_bytes(), b"Every capcode");
+    a.app.set.pocsag_named = true;
+    let k = a.app.aprs_card_as(&a.s, true).unwrap();
+    assert!(k.line.as_bytes().starts_with(b"WWWWWWWWWWWW \xc2\xb7 "), "{:?}", core::str::from_utf8(k.line.as_bytes()));
+    assert_eq!(k.bottom.as_bytes(), b"Named capcodes");
 }
 
 /// DEC-20.1: pages hidden (DEC-4.2, DEC-4.3) count on C's pager card, so a busy tone-only area doesn't look silent:
@@ -809,13 +836,13 @@ fn dec_20_1_pager_card_counts_hidden_pages() {
     };
     let k = a.app.aprs_card_as(&a.s, false).unwrap();
     assert_eq!(k.line.as_bytes(), b"Listening for pages", "nothing hidden: as before");
-    assert!(a.app.pager_hit(&page(460_292, b""), &live).is_none());
-    assert!(a.app.pager_hit(&page(460_293, b""), &live).is_none());
+    assert!(a.app.pager_hit(&page(460_292, b""), &live, &crate::sample::Sample::new()).is_none());
+    assert!(a.app.pager_hit(&page(460_293, b""), &live, &crate::sample::Sample::new()).is_none());
     let k = a.app.aprs_card_as(&a.s, false).unwrap();
     assert_eq!((k.right.as_bytes(), k.line.as_bytes()), (&b"No pages yet"[..], "Listening \u{b7} 2 hidden".as_bytes()));
     let k = a.app.aprs_card_as(&a.s, true).unwrap();
     assert_eq!((k.line.as_bytes(), k.fate.as_bytes()), (&b"Listening for pages"[..], &b"2 hidden: empty or repeats"[..]));
-    assert!(a.app.pager_hit(&page(1_234_570, b"STN 4"), &live).is_some());
+    assert!(a.app.pager_hit(&page(1_234_570, b"STN 4"), &live, &crate::sample::Sample::new()).is_some());
     let k = a.app.aprs_card_as(&a.s, false).unwrap();
     assert!(k.line.as_bytes().starts_with(b"1234570 \xc2\xb7 ") && k.line.as_bytes().ends_with(b" \xc2\xb7 2 hidden"), "{:?}", core::str::from_utf8(k.line.as_bytes()));
     // the widest: every count fits its row (UI-RULES 8), the small line dropping the count rather than clipping

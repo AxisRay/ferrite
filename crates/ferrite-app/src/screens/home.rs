@@ -1267,10 +1267,20 @@ pub(crate) fn group(app: &mut App, d: i32, store: &impl ChannelStore) {
     let region = app.set.region();
     if app.slots[a].on_channel() {
         let from = app.slots[a].zone;
-        let zones = store.zones() as i32;
+        // CHAN-37: with no zones, the implicit one ("No zone") stands in their place, so Local and it take turns
+        let implicit = crate::chan::implicit_zone(store);
+        let zones = if implicit { 1 } else { store.zones() as i32 };
         let ring = zones + crate::local::on(app) as i32;
-        let zone = |r: i32| if r == zones { LOCAL } else { r as ZoneId };
-        let mut r = if from == LOCAL { zones } else { from as i32 };
+        let zone = |r: i32| match r {
+            _ if r == zones => LOCAL,
+            0 if implicit => crate::chan::NO_ZONE,
+            _ => r as ZoneId,
+        };
+        let mut r = match from {
+            LOCAL => zones,
+            crate::chan::NO_ZONE if implicit => 0,
+            _ => from as i32,
+        };
         for _ in 0..ring {
             r = (r + d).rem_euclid(ring);
             if first_slot_channel(app, store, zone(r)).is_some() {
@@ -1358,7 +1368,9 @@ pub(crate) fn first_slot_channel(app: &App, store: &impl ChannelStore, z: ZoneId
 fn toggle_vfo(app: &mut App, store: &impl ChannelStore) {
     let a = app.active as usize;
     let need = app.slots[a].vfo_mode && app.slots[a].ch.is_none();
-    let first = if need { (0..store.zones()).find_map(|z| Some(z).zip(first_slot_channel(app, store, z))) } else { None };
+    // CHAN-37: with no zones, the implicit one ("No zone") holds every channel
+    let implicit = crate::chan::implicit_zone(store).then_some(crate::chan::NO_ZONE);
+    let first = if need { (0..store.zones()).chain(implicit).find_map(|z| Some(z).zip(first_slot_channel(app, store, z))) } else { None };
     let s = &mut app.slots[a];
     if s.vfo_mode {
         if s.ch.is_none() {
