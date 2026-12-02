@@ -35,7 +35,7 @@ impl Probe {
     }
     /// The most writes any pixel of rows y0..y1 got since [`Probe::reset`].
     fn most(&self, y0: i32, y1: i32) -> u16 {
-        self.fb.writes[(y0 * 240) as usize..(y1 * 240) as usize].iter().copied().max().unwrap_or(0)
+        self.fb.writes[(y0 * ferrite_ui::panel::W) as usize..(y1 * ferrite_ui::panel::W) as usize].iter().copied().max().unwrap_or(0)
     }
     fn sent(&mut self, n: u64) {
         if let Some(y) = self.open.take() {
@@ -153,17 +153,23 @@ fn slot_draws_the_large_card_first_and_once() {
         new.tap(Key::Slot);
         let runs = frame(&mut new, &mut pn);
         let a = new.app.active();
-        let (y, h) = crate::screens::home::card(a, a);
+        // (landscape: the active slot's row)
+        let (y, h) = if ferrite_ui::panel::W > ferrite_ui::panel::H { crate::screens::home_land::place(a, a) } else { crate::screens::home::card(a, a) };
         assert!((y..y + h).contains(&pn.order[0]), "the large card first: rows {:?}", &pn.order[..4]);
         assert!(runs <= 4, "each card's drawing once (and the hint bar's): {runs}");
-        assert!(pn.most(21, 300) <= 1, "a pixel written twice");
+        assert!(pn.most(21, w::HINT_Y) <= 1, "a pixel written twice");
         set_single_pass(false);
         old.tap(Key::Slot);
         let old_runs = frame(&mut old, &mut po);
         set_single_pass(true);
-        assert!(old_runs > 30, "before: once per band ({old_runs})");
+        // (landscape: two rows' bands, six rows of 320 px each, and the hint bar's)
+        let bands = if ferrite_ui::panel::W > ferrite_ui::panel::H { 15 } else { 30 };
+        assert!(old_runs > bands, "before: once per band ({old_runs})");
         assert!(po.fb.px == pn.fb.px, "the same picture");
-        assert!(pn.bytes() <= po.bytes() + 100, "no more bytes: {} vs {}", pn.bytes(), po.bytes());
+        // (landscape: a row's recording takes more of the band buffer at 320 px a row, so its bands are a row
+        // shorter: a few more address windows, 11 bytes each, in some 120 KB)
+        let slack = if ferrite_ui::panel::W > ferrite_ui::panel::H { 200 } else { 100 };
+        assert!(pn.bytes() <= po.bytes() + slack, "no more bytes: {} vs {}", pn.bytes(), po.bytes());
     }
 }
 
@@ -190,7 +196,7 @@ fn new_screens_drop_the_clear() {
         set_single_pass(true);
         let (new, old) = (&runs[0], &runs[1]);
         assert!(new.0 == old.0, "{dest:?}: not the picture clearing first gives");
-        let area = (w::SBAR_H * 240) as usize..(w::HINT_Y * 240) as usize;
+        let area = (w::SBAR_H * ferrite_ui::panel::W) as usize..(w::HINT_Y * ferrite_ui::panel::W) as usize;
         // each pixel: as before, or one write fewer (never none); outside the content area as before
         assert!(new.1.iter().zip(&old.1).all(|(&n, &o)| n <= o && n >= o.saturating_sub(1).max(1).min(o)), "{dest:?}: writes");
         assert!(new.1[..area.start] == old.1[..area.start] && new.1[area.end..] == old.1[area.end..], "{dest:?}: outside");
@@ -210,7 +216,7 @@ fn new_screens_drop_the_clear() {
     for _ in 0..2 {
         t.app.redraw_all();
         frame(&mut t, &mut p);
-        assert!(p.most(0, 320) <= 1, "woken: a pixel of home written twice");
+        assert!(p.most(0, ferrite_ui::panel::H) <= 1, "woken: a pixel of home written twice");
         t.tap(Key::Menu);
         frame(&mut t, &mut p);
         t.tap(Key::Exit);

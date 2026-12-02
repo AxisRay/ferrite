@@ -1916,8 +1916,10 @@ fn input_first_on_the_scope() {
     assert!(!t.cmds().contains(&RadioCmd::SweepHold), "no sweep: no hold");
     // The drawing: the scope screen, then home's strip, with bars from the Radio task.
     let dev = Device::default();
-    // The scope's graph stands on WF_BASE (y 122 on the RT-950) with the waterfall on (the default, SCOPE-6.1).
-    for (m, rows) in [(Mode::Scope, crate::screens::scope::TOP..crate::screens::scope::WF_BASE), (Mode::Strip, 200..234)] {
+    // The scope's graph stands on WF_BASE (y 122 on the RT-950) with the waterfall on (the default, SCOPE-6.1);
+    // (landscape: home's strip on the single page from 148)
+    let strip_rows = if ferrite_ui::panel::W > ferrite_ui::panel::H { 148..182 } else { 200..234 };
+    for (m, rows) in [(Mode::Scope, crate::screens::scope::TOP..crate::screens::scope::WF_BASE), (Mode::Strip, strip_rows)] {
         let mut t = ready();
         start(&mut t, m);
         let mut bars = [0u8; ferrite_core::msg::SCOPE_BARS];
@@ -1988,7 +1990,11 @@ fn knob_holds_the_heavier_redraws() {
         }
     }
     // per layout: the active slot's rows (the frequency and what goes with it) and where the held parts start
-    for (layout, live_end, held_from) in [(0u8, 150, 155), (1, 200, 200), (2, 87, 87)] {
+    // landscape (the RM-08): A's row (22..109, the gap under it), then B's row and the strip; the single page's
+    // strip from 148
+    let parts = if ferrite_ui::panel::W > ferrite_ui::panel::H { [(0u8, 111, 111), (1, 148, 148), (2, 111, 111)] } else { [(0u8, 150, 155), (1, 200, 200), (2, 87, 87)] };
+    let end = ferrite_ui::widgets::HINT_Y;
+    for (layout, live_end, held_from) in parts {
         let mut t = ready();
         let dev = Device { clock_min: Some(600), ..Default::default() };
         let mut lcd = Count(FrameBuffer::new(), Vec::new());
@@ -2007,13 +2013,13 @@ fn knob_holds_the_heavier_redraws() {
         t.knob(1);
         assert_ne!(t.freq(), f0);
         t.app.render(&mut lcd, &t.live, &dev, &store());
-        let held: Vec<_> = lcd.1.iter().filter(|r| r.1 >= 21 && r.1 < 300 && !(r.1 < live_end)).collect();
+        let held: Vec<_> = lcd.1.iter().filter(|r| r.1 >= 21 && r.1 < end && !(r.1 < live_end)).collect();
         assert!(lcd.1.iter().any(|r| r.1 >= 21 && r.1 < live_end), "layout {layout}: the frequency redrew at once");
         assert!(held.is_empty(), "layout {layout}: held parts drew while the knob turned: {held:?}");
         t.wait(500);
         lcd.1.clear();
         t.app.render(&mut lcd, &t.live, &dev, &store());
-        assert!(lcd.1.iter().any(|r| r.1 >= held_from && r.1 < 300), "layout {layout}: the held parts drew once it rested");
+        assert!(lcd.1.iter().any(|r| r.1 >= held_from && r.1 < end), "layout {layout}: the held parts drew once it rested");
         let after = lcd.0.px.clone();
         t.app.redraw_all();
         t.app.render(&mut lcd, &t.live, &dev, &store());
@@ -2378,7 +2384,8 @@ fn bar_callsign_without_a_clock() {
     // drawn centred where the clock goes
     let mut fb = FrameBuffer::new();
     t.app.status_bar(&t.live, &none).draw(&mut fb, None);
-    let lit = (98..142).filter(|&x| (2..18).any(|y| fb.at(x, y) == ferrite_ui::theme::map(ferrite_ui::gfx::TEXT))).count();
+    const W: i32 = ferrite_ui::panel::W;
+    let lit = (W / 2 - 22..W / 2 + 22).filter(|&x| (2..18).any(|y| fb.at(x, y) == ferrite_ui::theme::map(ferrite_ui::gfx::TEXT))).count();
     assert!(lit > 20, "the callsign drawn in the clock's slot ({lit} columns)");
 }
 
@@ -2615,7 +2622,9 @@ fn bluetooth_icon_on_and_connected() {
         let mut fb = FrameBuffer::new();
         t.app.status_bar(&t.live, dev).draw(&mut fb, None);
         let bg = ferrite_ui::theme::map(BG);
-        (194..210)
+        // left of the battery (W - 28): 194..210 on the RT-950
+        const W: i32 = ferrite_ui::panel::W;
+        (W - 46..W - 30)
             .flat_map(|x| (2..18).map(move |y| (x, y)))
             .filter(|&(x, y)| c.map_or(fb.at(x, y) != bg, |c| fb.at(x, y) == ferrite_ui::theme::map(c)))
             .count()

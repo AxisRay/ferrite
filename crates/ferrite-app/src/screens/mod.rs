@@ -66,7 +66,7 @@ pub mod groups;
 pub mod help;
 pub mod hf;
 pub mod home;
-mod home_land;
+pub(crate) mod home_land;
 pub mod info;
 pub mod keytest;
 pub mod layouts;

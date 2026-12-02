@@ -49,7 +49,7 @@ fn bar_clock() {
     let clock = bar(&mut r).into_iter().find(|t| t.s.contains(':')).expect("a clock");
     assert_eq!(clock.s, "19:06Z", "UTC by default (decision 71)");
     let mid = (clock.x0 + clock.x1) / 2;
-    assert!((mid - 120).abs() <= 3, "centred: {mid}");
+    assert!((mid - ferrite_ui::panel::W / 2).abs() <= 3, "centred: {mid}");
     r.sim.app_mut().settings_mut().tz = 9; // UTC-4
     r.wait(1500);
     assert!(bar(&mut r).iter().any(|t| t.s == "15:06"), "local time, no Z: {:?}", bar(&mut r).iter().map(|t| &t.s).collect::<Vec<_>>());
@@ -127,7 +127,7 @@ fn toast_replaces_the_hint_bar() {
     r.press(Key::Menu);
     let items = r.sim.screen_texts();
     let toast = items.iter().find(|t| t.s.contains("Copied")).expect("the toast");
-    assert!(toast.y0 >= 300, "the toast is in the hint bar's rows: {}", toast.y0);
+    assert!(toast.y0 >= ferrite_ui::widgets::HINT_Y, "the toast is in the hint bar's rows: {}", toast.y0);
     assert!(items.iter().any(|t| t.s.contains("443.475") || t.s.contains("146.520")), "frequencies still shown");
     r.wait(3200);
     r.expect_no_text("Copied").expect_text("Hold ABC"); // the hint bar back
@@ -163,7 +163,9 @@ fn quick_menu_on_hold_star() {
         r.expect_text(t);
     }
     let rows = |r: &mut Radio| {
-        let mut v: Vec<_> = r.sim.screen_texts().into_iter().filter(|t| t.y0 > 100 && t.y1 < 220 && t.x0 >= 170 && t.x1 <= 200).collect();
+        // the box's state column (170..200 by 100..220 on the RT-950's 240 x 320), from the screen's size
+        let (w, h) = (ferrite_ui::panel::W, ferrite_ui::panel::H);
+        let mut v: Vec<_> = r.sim.screen_texts().into_iter().filter(|t| t.y0 > h / 2 - 60 && t.y1 < h / 2 + 60 && t.x0 >= w - 70 && t.x1 <= w - 40).collect();
         v.sort_by_key(|t| t.y0);
         v.into_iter().map(|t| t.s).collect::<Vec<_>>()
     };

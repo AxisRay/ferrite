@@ -348,13 +348,13 @@ fn strip_off_while_broadcast() {
     let mut r = Radio::new();
     r.event(Event::Layout);
     r.home().wait(1500);
-    r.expect_text("+112k");
+    r.expect_text(&edge("+"));
     r.event(Event::FmStation).wait(2500);
     assert_eq!(r.sim.app().bcast_slot(), Some(0));
-    assert!(!r.text().contains("112k"), "no strip labels while broadcast plays:\n{}", r.text());
+    assert!(!r.text().contains(&edge("")), "no strip labels while broadcast plays:\n{}", r.text());
     r.run("type 1460; press OK; expect screen \"Home\"; wait 1500ms");
     assert_eq!(r.sim.app().bcast_slot(), None);
-    r.expect_text("+112k");
+    r.expect_text(&edge("+"));
 }
 
 /// HOME-15, HOME-15.1, HOME-15.3: \* on home mutes the active slot: its card says Muted, then Muted with the RX tag
@@ -395,4 +395,10 @@ fn quick_mute() {
         assert!(!heard, "muted broadcast heard at {} ms", r.t);
     }
     r.expect_text("Muted");
+}
+
+/// The scope strip's edge label ("+112k" on the RT-950's 240 px, "+152k" on the RM-08's 320): (W - 16) / 4 bars of
+/// 4 kHz, half each side of the centre.
+fn edge(sign: &str) -> String {
+    format!("{sign}{}k", (ferrite_ui::panel::W - 16) / 4 / 2 * 4)
 }

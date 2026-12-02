@@ -748,14 +748,17 @@ fn screens_draw() {
     t.live.slots[0] = SlotLive { freq: t.freq(), squelch_open: true, carrier: true, rssi: -85, ..Default::default() };
     t.wait(100);
     t.render(&mut fb);
-    // Home: a blue-bordered big card, a green meter (receiving), a hint bar.
-    assert_eq!(fb.at(6, 80), BLUE);
-    assert!(count_px(&fb, 134, 142, |c| c == GREEN) > 100, "meter lit green");
-    assert!(count_px(&fb, 301, 320, |c| c != BG) > 50, "hint bar text");
+    // Home: a blue-bordered big card, a green meter (receiving), a hint bar. (Landscape: A's row, its meter along
+    // the bottom.)
+    let land = ferrite_ui::panel::W > ferrite_ui::panel::H;
+    let (edge, meter) = if land { (4, crate::screens::home_land::place(0, 0).0 + crate::screens::home_land::METER_Y) } else { (6, 134) };
+    assert_eq!(fb.at(edge, 80), BLUE);
+    assert!(count_px(&fb, meter, meter + 8, |c| c == GREEN) > 100, "meter lit green");
+    assert!(count_px(&fb, ferrite_ui::widgets::HINT_Y + 1, ferrite_ui::panel::H, |c| c != BG) > 50, "hint bar text");
     for (k, hold) in [(Key::Slot, 800), (Key::Exit, 100), (Key::Menu, 100), (Key::Digit(0), 100), (Key::Exit, 100)] {
         t.press(k, hold);
         t.render(&mut fb);
-        assert!(count_px(&fb, 20, 300, |c| c != BG) > 1000, "{:?} drew its content", t.app.screen());
+        assert!(count_px(&fb, 20, ferrite_ui::widgets::HINT_Y, |c| c != BG) > 1000, "{:?} drew its content", t.app.screen());
         assert!(count_px(&fb, 0, 19, |c| c != BG) > 50, "status bar");
     }
     t.tap(Key::Exit);
@@ -795,6 +798,19 @@ fn redraws_only_what_changed() {
     assert_eq!(lcd.2, 0, "nothing changed, nothing drawn");
     t.live.slots[0].rssi = -90;
     t.app.render(&mut lcd, &t.live, &dev, &store());
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // landscape: A's row; the reading is on the state's tag at the header's right, its own box
+        use crate::screens::home_land::{place, METER_Y};
+        let (y, h) = place(0, 0);
+        assert!(lcd.2 > 0 && lcd.2 < 1500 + 80 * 19, "meter and tag only: {} px", lcd.2);
+        assert!(lcd.1.iter().all(|r| r.1 >= y + METER_Y || r.1 < y + 23 && r.0 >= ferrite_ui::panel::W - 100), "the meter and the tag: {:?}", lcd.1);
+        lcd.1.clear();
+        lcd.2 = 0;
+        t.tap(Key::Up);
+        t.app.render(&mut lcd, &t.live, &dev, &store());
+        assert!(lcd.1.iter().all(|r| r.1 >= y + 23 && r.3 < y + h), "frequency only: {:?}", lcd.1);
+        return;
+    }
     assert!(lcd.2 > 0 && lcd.2 < 1500, "meter only: {} px", lcd.2);
     assert!(lcd.1.iter().all(|r| r.1 >= 110), "nothing above the meter row: {:?}", lcd.1);
     lcd.1.clear();
@@ -928,10 +944,13 @@ fn slot_change_leaves_no_trace() {
     // A is large (25..149). After SLOT, B is large: A shrinks to 25..92 and the gap 92..98 must be background.
     t.tap(Key::Slot);
     t.render(&mut fb);
-    let (ya, ha) = crate::screens::home::card(0, 1);
-    let (yb, _) = crate::screens::home::card(1, 1);
-    for y in ya + ha + 1..yb - 1 {
-        for x in 10..230 {
+    // (landscape: the rows keep their places; the gap between A's and B's rows)
+    let card = |s, a| if ferrite_ui::panel::W > ferrite_ui::panel::H { crate::screens::home_land::place(s, a) } else { crate::screens::home::card(s, a) };
+    let (ya, ha) = card(0, 1);
+    let (yb, _) = card(1, 1);
+    let gap = if ferrite_ui::panel::W > ferrite_ui::panel::H { ya + ha..yb } else { ya + ha + 1..yb - 1 };
+    for y in gap {
+        for x in 10..ferrite_ui::panel::W - 10 {
             assert_eq!(fb.at(x, y), BG, "stale pixel at {x},{y} between A and B");
         }
     }
@@ -1278,18 +1297,19 @@ fn theme_change_redraws_everything() {
     let mut t = T::new();
     let mut fb = FrameBuffer::new();
     t.render(&mut fb);
-    assert_eq!(fb.at(1, 318), BG, "dark: the hint bar's ground");
+    let foot = ferrite_ui::panel::H - 2; // the hint bar's last rows (318 on the RT-950)
+    assert_eq!(fb.at(1, foot), BG, "dark: the hint bar's ground");
     t.app.settings_mut().theme = ferrite_ui::theme::NIGHT_RED;
     t.render(&mut fb);
-    for (x, y) in [(5, 5), (120, 150), (1, 318), (60, 60)] {
+    for (x, y) in [(5, 5), (120, 150), (1, foot), (60, 60)] {
         assert_eq!(fb.at(x, y) & 0x07FF, 0, "({x}, {y}) is red only");
     }
     t.app.settings_mut().theme = ferrite_ui::theme::DAYLIGHT;
     t.render(&mut fb);
-    assert_eq!(fb.at(1, 318), ferrite_ui::gfx::WHITE, "daylight: white ground");
+    assert_eq!(fb.at(1, foot), ferrite_ui::gfx::WHITE, "daylight: white ground");
     t.app.settings_mut().theme = ferrite_ui::theme::DARK;
     t.render(&mut fb);
-    assert_eq!(fb.at(1, 318), BG);
+    assert_eq!(fb.at(1, foot), BG);
 }
 
 /// DISP-18 (strict night red): home is red or black only, nothing between but text's anti-aliasing (no dim fills,

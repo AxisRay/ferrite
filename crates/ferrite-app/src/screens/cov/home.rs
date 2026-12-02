@@ -296,14 +296,25 @@ fn peak_held(layout: u8) -> (T, i32, i32) {
     t.wait(100);
     t.live.slots[a as usize].rssi = -100;
     t.wait(100);
-    let (x, y) = if layout == 0 { (10, crate::screens::home::card(a, a).0 + 109) } else { (8, 170) };
+    use crate::screens::home_land as land;
+    let (x, y) = if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // the landscape rows' meter along the row's bottom; the single layout's under its settings
+        if layout == 0 { (land::METER_X, land::place(a, a).0 + land::METER_Y) } else { land::SINGLE_METER }
+    } else if layout == 0 {
+        (10, crate::screens::home::card(a, a).0 + 109)
+    } else {
+        (8, 170)
+    };
     (t, x, y)
 }
 
-/// Segment `i`'s look on the meter at (x, y): 0 empty, 1 lit (open), 2 the held peak.
+/// Segment `i`'s look on the meter at (x, y): 0 empty, 1 lit (open), 2 the held peak. (Landscape: the watch rows'
+/// meter is sized for the row, 6 px segments on an 8 px pitch.)
 fn seg(t: &T, x: i32, y: i32, i: i32) -> u8 {
     use ferrite_ui::gfx::{AMBER, GREEN};
-    match t.fb.at(x + 10 * i + 4, y + 4) {
+    let land_row = ferrite_ui::panel::W > ferrite_ui::panel::H && x == crate::screens::home_land::METER_X;
+    let (pitch, mid) = if land_row { (crate::screens::home_land::METER_SEG + 2, crate::screens::home_land::METER_SEG / 2) } else { (10, 4) };
+    match t.fb.at(x + pitch * i + mid, y + 4) {
         GREEN => 1,
         AMBER => 2,
         _ => 0,

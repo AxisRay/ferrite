@@ -524,12 +524,12 @@ fn strip_beside_broadcast() {
     r.event(Event::Layout); // single + scope
     r.press(Key::Slot).event(Event::FmStation).wait(3000); // B to 100.5 MHz
     r.expect_text("100.500").expect_text("SNR").expect_text("dBuV").expect_text("STEREO");
-    r.expect_no_text("+112k");
+    r.expect_no_text(&edge("+"));
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Fm { .. }), "B active: the broadcast alone");
     r.press(Key::Slot).press(Key::Slot).wait(1000); // C, then A
     assert_eq!(r.sim.app().active(), 0);
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Scope { centre, .. } if centre == mhz(146) + 52_000), "the strip sweeps around A");
-    r.expect_text("-112k").expect_text("+112k").expect_no_text("SNR").expect_text("100.500");
+    r.expect_text(&edge("-")).expect_text(&edge("+")).expect_no_text("SNR").expect_text("100.500");
 }
 
 /// APRS-46: the Messages options mark every message read (the mail badge empties, INBOX-3.1) and delete them all
@@ -597,4 +597,10 @@ fn vfo_fm_survives_slot_switch_and_power_cycle() {
     assert_eq!(r.sim.app().slot(0).vfo, mhz(145) + 50_000);
     r.run("press RIGHT; wait 300ms; press LEFT; wait 500ms");
     assert_eq!(mode(&r), (true, 1), "a band change brings the band's NFM (NAV-2)");
+}
+
+/// The scope strip's edge label ("+112k" on the RT-950's 240 px, "+152k" on the RM-08's 320): (W - 16) / 4 bars of
+/// 4 kHz, half each side of the centre.
+fn edge(sign: &str) -> String {
+    format!("{sign}{}k", (ferrite_ui::panel::W - 16) / 4 / 2 * 4)
 }

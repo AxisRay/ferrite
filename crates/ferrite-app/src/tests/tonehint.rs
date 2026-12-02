@@ -56,7 +56,9 @@ fn hint_shows_on_the_card() {
     let amber = |t: &mut T| {
         let mut fb = FrameBuffer::new();
         t.render(&mut fb);
-        (20..80).flat_map(|y| (146..232).map(move |x| (x, y))).filter(|&(x, y)| fb.at(x, y) == map(AMBER)).count()
+        // (landscape: the header's rows of A's row; mode and power sit under it, at the right)
+        let rows = if ferrite_ui::panel::W > ferrite_ui::panel::H { 20..46 } else { 20..80 };
+        rows.flat_map(|y| (ferrite_ui::panel::W - 94..ferrite_ui::panel::W - 8).map(move |x| (x, y))).filter(|&(x, y)| fb.at(x, y) == map(AMBER)).count()
     };
     for layout in 0..3 {
         let mut t = T::new();
