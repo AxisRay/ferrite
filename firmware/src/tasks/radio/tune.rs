@@ -39,12 +39,6 @@ impl Radio {
     /// host-tested on a recording mock through [`ferrite_radio::Hw`] below).
     pub(super) async fn run(&mut self, steps: &Steps) {
         ferrite_radio::run(self, steps).await;
-        if self.path.take_alarm() {
-            // SAFE-22: the event log's "Relay switching too often".
-            let mut e = Event::new(Kind::Fault, Source::Radio);
-            e.payload = *b"relay switch";
-            EVENTS.immediate_publisher().publish_immediate(e);
-        }
     }
 
     /// The receive path for `f`. `ActiveSlot` (tuning or switching the active slot) may move the relay

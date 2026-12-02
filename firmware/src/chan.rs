@@ -1,16 +1,15 @@
-//! The channels between the tasks (types in ferrite_core::msg): a command channel per owner, one event bus,
-//! and the snapshots the UI draws from. All static; senders wait when a channel is full, nothing is dropped.
+//! The channels between the tasks (types in ferrite_core::msg): a command channel per owner and the snapshots
+//! the UI draws from. All static; senders wait when a channel is full, nothing is dropped.
 
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex as M;
 use embassy_sync::channel::Channel;
-use embassy_sync::pubsub::PubSubChannel;
 use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
 use crate::ring::Ring;
 use core::sync::atomic::{AtomicBool, AtomicI16, AtomicU16, AtomicU32, AtomicU8};
 #[cfg(feature = "bench")]
 use ferrite_core::msg::{DebugAns, DebugReq};
-use ferrite_core::msg::{GGA_MAX, DspCmd, Event, GpsFix, GpsSky, LiveAll, RadioCmd, SameDecoded, StorageCmd};
+use ferrite_core::msg::{GGA_MAX, DspCmd, GpsFix, GpsSky, LiveAll, RadioCmd, SameDecoded, StorageCmd};
 
 pub static RADIO: Channel<M, RadioCmd, 8> = Channel::new();
 pub static STORAGE: Channel<M, StorageCmd, 8> = Channel::new();
@@ -30,9 +29,6 @@ pub enum Input {
     Knob(i8),
 }
 pub static INPUT: Channel<M, Input, 16> = Channel::new();
-
-/// Everything that happened: 16 deep, 4 subscribers (UI, Link, Storage, spare), 6 publishers (one per task).
-pub static EVENTS: PubSubChannel<M, Event, 16, 4, 6> = PubSubChannel::new();
 
 /// Alerts the decoders heard (SAME headers), to the UI task: it raises the alert screen (`App::same_alert`).
 /// Two deep: a second header (SAME repeats each three times) waits while the first is shown.
