@@ -221,7 +221,14 @@ fn bluetooth_state() {
     r.sim.bt_feed(b"\r");
     r.wait(500);
     assert!(r.sim.device().bt, "connected once the device talks");
-    r.run("menu 0 0; expect text \"Bluetooth\"");
+    r.run("menu 0 0");
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // a landscape screen shows fewer rows: down to Bluetooth's
+        for _ in 0..12 {
+            r.press(ferrite_core::keys::Key::Down);
+        }
+    }
+    r.run("expect text \"Bluetooth\"");
     let t = r.text();
     assert!(t.contains("Connected") || t.contains("On"), "Status shows the state:\n{t}");
 }

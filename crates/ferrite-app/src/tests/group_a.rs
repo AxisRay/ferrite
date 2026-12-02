@@ -197,7 +197,13 @@ fn channel_editor() {
     assert_eq!(t.app.screen(), Screen::ChEdit(ChEdit { cell: 0 }), "EDIT-2: the channel version");
     t.writes();
     // Down to the grid, then to Number (row 4, col 1) and renumber: the next free number up is CH 003.
-    for k in [Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right] {
+    // the grid as drawn: three across (row 4, col 1), or four on a landscape screen (row 2, col 2)
+    let keys: &[Key] = if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right, Key::Right]
+    } else {
+        &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right]
+    };
+    for &k in keys {
         t.tap(k);
     }
     assert_eq!(t.app.screen(), Screen::ChEdit(ChEdit { cell: 13 }));
@@ -214,14 +220,23 @@ fn channel_editor() {
     assert_eq!(t.app.settings().home_ch, None);
     assert!(matches!(t.writes()[..], [ChanWrite::Put { ch, from: Some(2) }] if ch.num == 0));
     // A flag: Skip.
+    let land = ferrite_ui::panel::W > ferrite_ui::panel::H; // the grid four across
     t.tap(Key::Up);
-    t.tap(Key::Left); // Skip
+    if !land {
+        t.tap(Key::Left); // Skip
+    }
     assert_eq!(t.app.screen(), Screen::ChEdit(ChEdit { cell: 10 }));
     t.knob(1);
     assert_ne!(t.app.slot(0).ch.unwrap().flags & FLAG_SKIP, 0);
     // A setting saves the channel too (EDIT-4).
     t.tap(Key::Up);
-    t.tap(Key::Up); // RX tone
+    if land {
+        t.tap(Key::Left);
+        t.tap(Key::Left);
+    } else {
+        t.tap(Key::Up); // RX tone
+    }
+    assert_eq!(t.app.screen(), Screen::ChEdit(ChEdit { cell: 4 }));
     t.writes();
     let rx0 = t.app.slot(0).cfg().rx_tone;
     t.knob(1);

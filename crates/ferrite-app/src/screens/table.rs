@@ -78,7 +78,8 @@ impl App {
         // (h 0: rows size themselves, and such a table doesn't scroll)
         let fit = if t.h == 0 { n } else { ((TABLE_END - t.y as i32) / t.h as i32).max(1) as usize };
         let top = match sel {
-            Some(s) if n > fit => (s as usize + 1).saturating_sub(fit).min(n - fit),
+            // a landscape screen shows fewer rows: the one after the selection stays in view too
+            Some(s) if n > fit => (s as usize + 1 + if const { W > ferrite_ui::panel::H } { 1 } else { 0 }).saturating_sub(fit).min(n - fit),
             _ => 0,
         };
         let shown = if sel.is_some() { fit.min(n) } else { n };

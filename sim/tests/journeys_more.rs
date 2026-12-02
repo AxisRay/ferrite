@@ -32,7 +32,8 @@ fn course_stopped_when_still() {
 fn hf_channels() {
     let mut r = Radio::new();
     r.run("menu 0 3 3; wait 9s; expect screen \"HF mode\"; expect text \"9.580\"");
-    r.run("hold 9; expect text \"Save this HF frequency\"; expect text \"CH 005\"; press OK; wait 500ms");
+    r.run("hold 9").expect_wrapped("Save this HF frequency"); // wrapped in its column on a landscape screen
+    r.run("expect text \"CH 005\"; press OK; wait 500ms");
     r.home();
     r.press(Key::VfoMem).wait(300); // A to channel mode
     r.run("type 5; press OK; wait 9s; expect screen \"HF mode\"; expect text \"9.580\"");

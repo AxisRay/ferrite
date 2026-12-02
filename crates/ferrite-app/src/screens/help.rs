@@ -101,7 +101,6 @@ fn row(lcd: &mut impl Panel, b: i32, (key, action): Row) {
 /// Landscape: the rows in two columns, each a key and its action (fitted to the column: the RT-950's key card is
 /// wider than half the screen).
 const COL_W: i32 = (W - 4) / 2;
-const KEY_COL: i32 = 70;
 
 #[inline(always)]
 fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clone, h: i32) {
@@ -113,6 +112,8 @@ fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> 
     }
     let n = rows.clone().count() as i32;
     let per = (n + 1) / 2;
+    // the actions start after the page's widest key, so they keep what room the column has
+    let kc = rows.clone().filter(|r| !r.0.is_empty()).map(|r| w::key_label(lcd, 0, 0, r.0, "", BG, false)).max().unwrap_or(0) + 12;
     for (i, (key, action)) in rows.enumerate() {
         let (c, r) = (i as i32 / per, i as i32 % per);
         let (x, b) = (4 + c * COL_W, top + r * h);
@@ -124,7 +125,7 @@ fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> 
             continue;
         }
         w::key_label(lcd, x + 4, b, key, "", BG, true);
-        w::field(lcd, x + KEY_COL, COL_W - KEY_COL - 4, b - 13, b + 4, b, w::fit(action.as_bytes(), &UI_12, COL_W - KEY_COL - 4), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        w::field(lcd, x + 4 + kc, COL_W - kc - 8, b - 13, b + 4, b, w::fit(action.as_bytes(), &UI_12, COL_W - kc - 8), &w::st(&UI_12, SUB, BG, Align::Left));
     }
     lcd.fill(4 + COL_W - 2, 24, 1, w::HINT_Y - 28, LINE);
 }

@@ -161,14 +161,15 @@ pub(crate) fn other_slots_in(app: &mut App, lcd: &mut impl Panel, live: &ferrite
             t2.clear();
         }
         if app.dirty(R_LINE + k, Mix::new().h(&s).h(&f).h(&t1).h(&t2).get()) {
-            let lh = if lines < 3 { 15 } else { 16 };
-            let y = y + k as i32 * (lines * lh + 6);
+            // two lines: tight, so both slots fit beside the channel editor's name and frequency
+            let (lh, gap) = if lines < 3 { (14, 2) } else { (16, 6) };
+            let y = y + k as i32 * (lines * lh + gap);
             ferrite_ui::canvas::banded(lcd, x, y, wd, lines * lh + 2, BG, |lcd| {
                 w::badge(lcd, x, y, s, false, BG);
                 lcd.text4_rows(x + 18, y + 12, w::fit(f.as_bytes(), &UI_12, wd - 18), &UI_12, SUB, BG, y, y + lh);
                 for (i, t) in [t1.as_bytes(), t2.as_bytes()].into_iter().enumerate().filter(|(_, t)| !t.is_empty()) {
                     let b = y + 12 + lh * (1 + i as i32);
-                    lcd.text4_rows(x, b, w::fit(t, &UI_12, wd), &UI_12, SUB, BG, b - 12, b + 4);
+                    lcd.text4_rows(x, b, w::fit(t, &UI_12, wd), &UI_12, SUB, BG, b - 12, b + lh - 12);
                 }
             });
         }
