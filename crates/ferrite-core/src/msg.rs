@@ -1,6 +1,6 @@
 //! What the six tasks say to each other (`docs/firmware-design.md`, "Messages"). Each piece of hardware has one
-//! owning task; others send it a command on its channel, and owners announce what happened as [`Event`]s on one
-//! bus. Live values the UI draws every frame ([`Live`]) are published as a snapshot, never queued.
+//! owning task; others send it a command on its channel. Live values the UI draws every frame ([`Live`]) are
+//! published as a snapshot, never queued.
 //!
 //! The channels themselves are statics in the firmware; these are the types, so the logic and the simulator can
 //! use them without an executor.
@@ -283,7 +283,6 @@ pub enum BroadcastCmd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StorageCmd {
     SaveSettings,
-    Log(Event),
 }
 
 /// A SAME header the decoder heard (DSP task to the UI task, which raises the alert: WX-4, WX-5).
@@ -331,45 +330,6 @@ pub enum DecoderKind {
     Off,
     Afsk,
     Dsc,
-}
-
-/// Who announced it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
-    Radio,
-    Dsp,
-    Link,
-    Storage,
-    Gps,
-    Ui,
-}
-
-/// What happened.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    /// Boot check result: payload[0] = check index, payload[1] = 1 passed / 0 failed.
-    Check,
-    SquelchOpen,
-    SquelchClose,
-    /// A decoder found something; the payload is the start of it, the full record goes to the event log.
-    Decoded,
-    GpsFix,
-    LinkConnected,
-    Fault,
-}
-
-/// One event: small and fixed-size, so the bus is a static array.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Event {
-    pub kind: Kind,
-    pub source: Source,
-    pub payload: [u8; 12],
-}
-
-impl Event {
-    pub const fn new(kind: Kind, source: Source) -> Self {
-        Event { kind, source, payload: [0; 12] }
-    }
 }
 
 /// The receiver's state now, published by the Radio task, drawn by the UI.
@@ -1278,8 +1238,6 @@ mod tests {
 
     #[test]
     fn small() {
-        // The bus holds a few dozen of these; keep them small.
-        assert!(core::mem::size_of::<Event>() <= 16);
         assert!(core::mem::size_of::<RadioCmd>() <= 8);
         // The snapshot isn't queued (one copy in the watch, the Radio task's and the UI's); the exclusive
         // modes share one slot in it, the largest being the band scope's 240 bars (SCOPE-9: 308 bytes, about
@@ -1294,12 +1252,6 @@ mod tests {
         // Each reader of the GPS watch keeps a copy of the fix; the sky list only the UI.
         assert!(core::mem::size_of::<GpsFix>() <= 32);
         assert!(core::mem::size_of::<GpsSky>() <= 81);
-    }
-
-    #[test]
-    fn event_starts_with_an_empty_payload() {
-        let e = Event::new(Kind::GpsFix, Source::Gps);
-        assert_eq!((e.kind, e.source, e.payload), (Kind::GpsFix, Source::Gps, [0; 12]));
     }
 
     /// BCR-32, HF-35: the fixed AGC scale maps 1 to index 0 (the most gain) and 10 to the chip's top; 0 is

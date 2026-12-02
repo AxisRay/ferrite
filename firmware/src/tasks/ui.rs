@@ -19,7 +19,7 @@ use ferrite_app::term::Sink;
 use ferrite_app::App;
 use ferrite_core::chipid;
 use ferrite_core::keys;
-use ferrite_core::msg::{Device, LiveAll, RadioCmd, Source};
+use ferrite_core::msg::{Device, LiveAll, RadioCmd};
 use ferrite_core::VERSION;
 use ferrite_ui::boot::{self, BootInfo, Check, State};
 use ferrite_ui::gfx::BG;
@@ -322,7 +322,7 @@ pub async fn task() {
     // The MCU check is ours to make: transmit (in the tx build) needs the expected part (TX-15); receive runs
     // regardless.
     let mcu_ok = crate::hal::sys::idcode() == chipid::EXPECTED_PID;
-    check(Source::Ui, CHECK_MCU, mcu_ok);
+    check(CHECK_MCU, mcu_ok);
     let mut checks = [
         Check { label: "MCU", value: "", state: State::Pending },
         Check { label: "SPI flash", value: "", state: State::Pending },
@@ -355,14 +355,14 @@ pub async fn task() {
             let _ = ufmt::uwrite!(l, "spi parts: {} of {} for this build", ok.count_ones(), ferrite_core::part::KINDS.len());
         });
     }
-    check(Source::Storage, CHECK_FLASH, flash.is_some());
+    check(CHECK_FLASH, flash.is_some());
     // Calibration present: the factory sector isn't blank (read only, CAL-1). Its CRC check comes with 1b.
     let mut cal = [0u8; 32];
     let cal_ok = flash.is_some()
         && ferrite_store::Nor::read(&mut *store.nor(), ferrite_core::layout::CALIBRATION.start, &mut cal).is_ok()
         && cal.iter().any(|&b| b != 0xFF)
         && cal.iter().any(|&b| b != 0);
-    check(Source::Storage, CHECK_CAL, cal_ok);
+    check(CHECK_CAL, cal_ok);
     // CAL-7: the sector's CRC against the one the layout header recorded (recorded on the first boot that checks).
     let cal_crc = if cal_ok && !cfg!(feature = "bringup") { own_frame(store.check_cal()).await } else { ferrite_core::txcal::CalCrc::Unknown };
     bringup::line(match cal_crc {
