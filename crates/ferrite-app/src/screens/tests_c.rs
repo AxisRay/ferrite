@@ -523,7 +523,7 @@ fn hint_overflow(t: &mut T) -> Option<std::string::String> {
     let h = t.app.screen().hints(&t.app);
     let items = h.as_slice();
     let total = ferrite_ui::widgets::hint_width(&mut t.fb, items);
-    (items.len() > ferrite_ui::widgets::HINT_MAX || total > 224).then(|| std::format!("{}: {} hints, {} px: {:?}", t.name(), items.len(), total, items))
+    (items.len() > ferrite_ui::widgets::HINT_MAX || total > ferrite_ui::panel::W - 16).then(|| std::format!("{}: {} hints, {} px: {:?}", t.name(), items.len(), total, items))
 }
 
 /// KEY-9: every screen's hint bar, rendered, fits: each destination in the manual, opened from home, and the

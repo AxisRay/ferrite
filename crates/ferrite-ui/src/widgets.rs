@@ -441,6 +441,7 @@ pub fn key_label(lcd: &mut impl Panel, x: i32, baseline: i32, key: &str, label: 
 /// [`key_label`] in other colours: the key's, the label's and the background (Low Power Mode's amber band).
 #[allow(clippy::too_many_arguments)]
 pub fn key_label_in(lcd: &mut impl Panel, x: i32, baseline: i32, key: &str, label: &str, (kc, lc, bg): (u16, u16, u16), draw: bool) -> i32 {
+    let key = shown_key(key);
     let (y0, y1) = (baseline - 13, baseline + 4);
     let mut px = x;
     for part in key.as_bytes().split_inclusive(|&c| (0x18..=0x1b).contains(&c)) {
@@ -1253,6 +1254,37 @@ fn sat_icon(lcd: &mut impl Panel, x: i32, y: i32, c: u16) {
     lcd.fill(x + 5, y + 2, 5, 4, c);
     lcd.fill(x + 1, y + 3, 3, 2, c);
     lcd.fill(x + 11, y + 3, 3, 2, c);
+}
+
+/// A hint's key as this radio prints it: the hints name the RT-950's keys, and the RM-08 prints some
+/// differently ([`rm08_key`]). A constant check, so the RT-950's build has none of it. Tests expect hint text through
+/// this too.
+#[inline(always)]
+pub fn shown_key(k: &str) -> &str {
+    if const { ferrite_core::model::MODEL.id == 2 } {
+        rm08_key(k)
+    } else {
+        k
+    }
+}
+
+/// A hint's key as the RM-08 prints it (decided Dec 1, 2026): OK is the knob's Push (MENU too), BACK is EXIT, this
+/// screen's options are hold Push, home is hold EXIT on the mic, the slot key is the mic's A/B, the side keys the
+/// mic's P1 and P2, and the only sideways key is BAND (right). Every other key is printed as the RT-950's.
+#[inline(always)]
+fn rm08_key(k: &str) -> &str {
+    match k {
+        "OK" => "Push",
+        "BACK" => "EXIT",
+        "Hold MENU" => "Hold Push",
+        "Hold BACK" => "Hold mic EXIT",
+        "ABC" => "A/B",
+        "Hold ABC" => "Hold A/B",
+        "SIDE1" | "PF1" => "P1",
+        "SIDE2" | "PF2" => "P2",
+        "\x1b\x1a" => "BAND",
+        _ => k,
+    }
 }
 
 #[cfg(test)]

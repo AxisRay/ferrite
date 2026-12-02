@@ -13,7 +13,7 @@ use ferrite_ui::widgets as w;
 pub(crate) type Row = (&'static str, &'static str);
 
 /// Where the action column starts; keys are drawn in bold from x = 8, as in the hint bar.
-pub(crate) const ACTION_X: i32 = 80;
+pub(crate) const ACTION_X: i32 = if W > ferrite_ui::panel::H { 120 } else { 80 }; // the RM-08's key names are longer ("Hold mic EXIT")
 /// The action column's width (to an 8 px right margin).
 pub(crate) const ACTION_W: i32 = W - 8 - ACTION_X;
 const ROW_H: i32 = 18;

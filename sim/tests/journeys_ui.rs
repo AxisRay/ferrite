@@ -138,7 +138,7 @@ fn toast_replaces_the_hint_bar() {
     assert!(toast.y0 >= ferrite_ui::widgets::HINT_Y, "the toast is in the hint bar's rows: {}", toast.y0);
     assert!(items.iter().any(|t| t.s.contains("443.475") || t.s.contains("146.520")), "frequencies still shown");
     r.wait(3200);
-    r.expect_no_text("Copied").expect_text("Hold ABC"); // the hint bar back
+    r.expect_no_text("Copied").expect_text(ferrite_ui::widgets::shown_key("Hold ABC")); // the hint bar back
 }
 
 /// A short press fires on release before 700 ms; a long press fires while held at 700 ms, and its release does

@@ -449,7 +449,7 @@ fn pager_card_ok_and_ptt_open_pages() {
     while r.sim.app().active() != 2 {
         r.press(Key::Slot).wait(300);
     }
-    r.expect_text("OK Pages");
+    r.expect_text(&format!("{} Pages", ferrite_ui::widgets::shown_key("OK")));
     r.run("press OK; expect text \"Pager slot\"; press OK; expect screen \"Event log\"; expect text \"NET TONIGHT\"");
     r.run("home; wait 500ms");
     r.run("down PTT; wait 300ms; expect screen \"Event log\"; up PTT");
