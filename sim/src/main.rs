@@ -434,6 +434,9 @@ fn main() {
     press(&mut app, Key::Hash, 100, &mut t);
     shot!(14_000, "xb-ready");
     shot!(21_000, "xb-passing");
+    // A key while the repeater runs only stops it (XB-20.5), so the hold home comes after it has stopped.
+    press(&mut app, Key::Exit, 100, &mut t);
+    run(&mut app, &mut fb, t + 500, &mut t);
     home(&mut app, &mut t);
     // Home's other layouts (MENU 0 7 2).
     app.set_layout(1);
