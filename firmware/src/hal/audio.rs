@@ -98,15 +98,6 @@ pub static DAC_BUF: [AtomicU16; 2 * BLOCK_DAC] = [const { AtomicU16::new(0) }; 2
 /// Which half is ready (0 first, 1 second): captured, or played and free to refill.
 pub static ADC_HALF: Signal<M, u8> = Signal::new();
 pub static DAC_HALF: Signal<M, u8> = Signal::new();
-/// SSTV-5.6: DAC1 playing from [`DAC_BUF`] (an SSTV picture, an APRS frame, a test signal), between
-/// [`play_start`] and [`play_stop`]. A beep reprograms TMR6 and DAC1 and stops them after: the playback's DMA
-/// stalls and its task waits for a half that never comes, so the beeps wait for it (`Radio::dac_taken`).
-static PLAYING: AtomicBool = AtomicBool::new(false);
-
-/// DAC1 is the playback's now ([`PLAYING`]).
-pub fn playing() -> bool {
-    PLAYING.load(Relaxed)
-}
 /// Halves the DSP task didn't take in time (it was busy): a capture overrun, a block of audio lost (APRS-56.4: the
 /// readback's `decode` line, `late`).
 pub static ADC_LATE: AtomicU32 = AtomicU32::new(0);
@@ -201,7 +192,6 @@ pub(super) fn dma2_use(user: u8, on: bool) {
 /// Playback on: PA4 analog, DAC1 on TMR6's update at the DAC rate, DMA2 channel 3 circular from [`DAC_BUF`]
 /// (the caller has filled both halves), PC12 high.
 pub fn play_start() {
-    PLAYING.store(true, Relaxed);
     pin(GPIOA, 4).config(Mode::Analog);
     dma2_use(DMA2_PLAY, true);
     modify(CRM_APB1EN, 0, CRM_APB1_TMR6 | CRM_APB1_DAC);
@@ -238,7 +228,6 @@ pub fn play_stop() {
     modify(DAC_CTRL, DAC_CTRL_D1DMAEN | DAC_CTRL_TEN1 | DAC_CTRL_EN1, 0);
     dma2_use(DMA2_PLAY, false);
     modify(CRM_APB1EN, CRM_APB1_TMR6, 0);
-    PLAYING.store(false, Relaxed);
 }
 
 /// DMA2 channel 3: a playback half has gone out and may be refilled.

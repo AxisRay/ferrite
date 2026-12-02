@@ -3,10 +3,10 @@
 use super::*;
 
 impl Radio {
-    /// DAC1 isn't free for a beep: keyed, or the DSP task playing from it (SSTV-5.6: a refusal beep during an SSTV
-    /// picture stopped the playback's timer and DMA, and the DSP task waited for ever).
+    /// DAC1 isn't free for a beep while keyed (an SSTV picture plays from it then: SSTV-5.6, a refusal beep during
+    /// one stopped the playback's timer and DMA; the refused PTT no longer beeps at all).
     pub(super) fn dac_taken(&self) -> bool {
-        self.path.keyed().is_some() || crate::hal::audio::playing()
+        self.path.keyed().is_some()
     }
 
     /// SND-11: a local beep from the MCU's DAC1 into the speaker amp, as stock's key beeps. The chips keep

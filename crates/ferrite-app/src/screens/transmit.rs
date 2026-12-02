@@ -180,7 +180,11 @@ fn key_as(app: &mut App, slot: u8, confirmed: bool) {
 /// The refused screen (TX-20) and the refusal beep (SND-4), over the screen BACK returns to: a PTT's refusal and
 /// a remote key-up's alike (LINK-20.3).
 pub fn refuse(app: &mut App, slot: u8, why: Refusal) {
-    app.beep_refused();
+    // SSTV-5.6: a PTT refused while a data transmission (an SSTV picture, an APRS frame) is under way doesn't beep:
+    // DAC1 is playing it. The screen still says why.
+    if !(why == Refusal::InProgress && app.radio.data_keyed) {
+        app.beep_refused();
+    }
     app.open(Dest::TxRefused);
     app.screen = Screen::TxRefused(TxRefused { why, slot });
 }

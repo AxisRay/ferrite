@@ -230,7 +230,7 @@ fn dictionary_is_small() {
 /// TONE-12, SND-11: tones that go on air come from the BK4829's generator; only local beeps use DAC1, as stock's
 /// key beeps do (decision 100). The DAC tone (`hal::tone`) is used by the board's reset, the bring-up build and
 /// the Radio task's `beep`, `dac_notes` (the chime, TONE-8.1's end tone) and `boot_sound` only; the tone code (`ferrite_core::tonegen`) never touches the DAC,
-/// and the Radio task never uses the audio DAC's DMA path (`audio::`; it may only ask `audio::playing()`, SSTV-5.6). BOOT-18.2 (decision 321): the boot sound is a
+/// and the Radio task never uses the audio DAC's DMA path (`audio::`). BOOT-18.2 (decision 321): the boot sound is a
 /// local sound like the key beeps, played once at power-on before anything can key, so it joins them; it is the Radio
 /// task's (not the UI's boot path's) because that task owns the speaker amp, which its tick switches every pass.
 #[test]
@@ -240,10 +240,7 @@ fn tones_never_use_the_dac() {
     assert!(!tonegen.contains("hal::tone") && !tonegen.contains("audio::"), "tonegen must not use the DAC");
     let radio: String = rs_files(RADIO).iter().map(|p| code(p)).collect();
     assert!(!radio.is_empty(), "the Radio task's sources");
-    // SSTV-5.6 (decision 523): it may ask whether DAC1 is playing (`audio::playing()`, a read of a flag), so a beep
-    // waits for a picture's playback; nothing else of the DMA path
-    let radio_paths = radio.replace("hal::audio::playing()", "");
-    assert!(!radio_paths.contains("audio::"), "the Radio task must not use the audio DAC path");
+    assert!(!radio.contains("audio::"), "the Radio task must not use the audio DAC path");
     let uses: Vec<_> = radio.match_indices("hal::tone::").map(|(i, _)| i).collect();
     let span = |name: &str| {
         let at = radio.find(name).expect(name);

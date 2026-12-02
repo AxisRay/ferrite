@@ -73,6 +73,7 @@ fn ptt_during_a_data_key_up_is_refused_before_the_radio() {
     assert_eq!(t.app.radio.keyed, None);
     let c = t.cmds();
     assert!(!transmits(&c), "{c:?}");
+    assert!(!c.iter().any(|x| matches!(x, RadioCmd::Beep { .. })), "no refusal beep while DAC1 plays the picture: {c:?}");
     // the picture's end: PTT keys again
     data_unkey(&mut t.app, 0);
     t.app.sstv_sent(true);
