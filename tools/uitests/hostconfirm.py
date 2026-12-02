@@ -49,7 +49,7 @@ def installed_image(t):
     import sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import btf
-    u = t.keys("MENU 0 9 8")
+    u = t.keys("OK 0 9 8")
     version = (u.row("Version") or {}).get("value", "")
     m = re.search(r"([0-9a-f]{7,})", version)
     if not m:
@@ -301,7 +301,7 @@ def channel_squelch_override(t):
         u = t.ui()
         if u.active.get("head", "").startswith("VFO"):
             t.keys("VM")
-        t.keys(" ".join(str(SQ_CH)) + " MENU")
+        t.keys(" ".join(str(SQ_CH)) + " OK")
         u = t.home()
         t.eq(u.active.get("name"), "UITEST SQL", f"A on channel {SQ_CH}")
         time.sleep(0.4)
@@ -309,7 +309,7 @@ def channel_squelch_override(t):
         t.cmd(f'ch {SQ_CH} "UITEST SQL" {QUIET_VHF} squelch=global')
         t.home()
         t.keys("VM")
-        t.keys(" ".join(str(SQ_CH)) + " MENU")
+        t.keys(" ".join(str(SQ_CH)) + " OK")
         u = t.home()
         time.sleep(0.4)
         t.has(t.cmd(f"ch {SQ_CH}"), "squelch=global", "the channel at Global")

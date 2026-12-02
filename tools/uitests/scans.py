@@ -12,10 +12,10 @@ def delete_preset(t, n):
     """A range preset deleted by keys (the terminal has no delete): * on it in MENU 0 1 4, then OK."""
     have = presets(t)
     t.home()
-    t.keys("MENU 0 1 4")
+    t.keys("OK 0 1 4")
     u = t.keys(" ".join(["DOWN"] * have.index(n) + ["STAR"]))
     t.eq(u.id, "Confirm", f"* on preset {n}: delete it?")
-    t.keys("MENU")
+    t.keys("OK")
     t.check(n not in presets(t), f"preset {n} deleted", presets(t))
 
 
@@ -30,8 +30,8 @@ def preset_editor_refuses_a_span_across_64(t):
     t.cmd(f'preset {n} "UT 6 m" 60.0 64.0')
     try:
         t.home()
-        t.keys("MENU 0 1 4")
-        u = t.keys(" ".join(["DOWN"] * (n - 1) + ["MENU"]))
+        t.keys("OK 0 1 4")
+        u = t.keys(" ".join(["DOWN"] * (n - 1) + ["OK"]))
         t.eq(u.id, "ScanLists", "OK on the preset: its editor")
         u = t.keys("DOWN DOWN")  # Name, Start, End
         u = t.knob(1)  # 64.0 + 0.1 MHz: across 64
@@ -58,7 +58,7 @@ def range_scan_fast_pass_rate(t):
         t.cmd("slot A vfo 433.0")
         t.cmd("slot A active")
         u = t.home()
-        step = t.keys("MENU").row("Step")["value"]
+        step = t.keys("OK").row("Step")["value"]
         t.home()
         khz = float(step.split()[0]) * (1000 if step.endswith("MHz") else 1)
         t.keys("SIDE2")
@@ -97,7 +97,7 @@ def scope_trigger_monitor_and_log(t):
         t.cmd("slot A active")
         for trig in ("Monitor", "Log"):
             t.home()
-            u = t.keys("MENU 0 3 1 4")
+            u = t.keys("OK 0 3 1 4")
             for _ in range(3):
                 if u.sel["value"] == trig:
                     break

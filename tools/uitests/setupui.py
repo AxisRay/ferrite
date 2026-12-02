@@ -33,7 +33,7 @@ def ok_through(t, u, region=None):
             want = names.index(region)
             if want != cur:
                 u = t.keys(" ".join(["DOWN" if want > cur else "UP"] * abs(want - cur)))
-        u = t.keys("MENU")
+        u = t.keys("OK")
     t.fail("setup didn't reach its summary")
 
 
@@ -44,7 +44,7 @@ def setup_again_ok_through(t):
     Extend TX, callsign), the channels and how to add them; OK there goes home with every setting as it was."""
     before = [x for x in t.cmd("dump").splitlines() if not x.startswith("#")]
     region = t.get("0 9 4")
-    u = t.keys("MENU 0 9 7 1")
+    u = t.keys("OK 0 9 7 1")
     t.eq(u.id, "Setup", "MENU 0 9 7 1")
     t.eq((setup_line(u)["page"], setup_line(u)["of"]), (1, 8), "page 1 of 8")
     pages = []
@@ -59,7 +59,7 @@ def setup_again_ok_through(t):
             t.eq(chosen, [region], "the radio's region is the one chosen")
         if s["page"] == s["of"]:
             break
-        u = t.keys("MENU")
+        u = t.keys("OK")
     t.eq(pages, ["Welcome to Ferrite", "Your callsign", "Region", "Owner card", "Time", "Look", "Battery Save",
                  "All set"], "the eight pages")
     rows = {r["name"]: r["value"] for r in u.rows}
@@ -70,7 +70,7 @@ def setup_again_ok_through(t):
     t.check("Add channels" in note and "MENU 0 9 7 1" in note, "how to add channels, and how to run it again", note)
     if rows["Callsign"] == "none":
         t.check("No callsign" in note, "no callsign: automatic transmissions stay off", note)
-    u = t.keys("MENU")
+    u = t.keys("OK")
     t.eq(u.id, "Home", "OK on the summary: home")
     after = [x for x in t.cmd("dump").splitlines() if not x.startswith("#")]
     t.eq(after, before, "every setting as it was")
@@ -78,13 +78,13 @@ def setup_again_ok_through(t):
 
 def about_rows(t):
     t.home()
-    u = t.keys("MENU 0 9 8")
+    u = t.keys("OK 0 9 8")
     a = {r["name"]: r["value"] for r in u.rows}
     t.home()
-    u = t.keys("MENU 0 9 9 2 MENU")
+    u = t.keys("OK 0 9 9 2 OK")
     a.update({"cal " + r["name"]: r["value"] for r in u.rows})
     t.home()
-    u = t.keys("MENU 0 9 6 MENU")
+    u = t.keys("OK 0 9 6 OK")
     a.update({"ssb " + r["name"]: r["value"] for r in u.rows})
     t.home()
     return a
@@ -160,20 +160,20 @@ def reset_then_setup(t):
     path, lines = save_dump(t, d0)
     region = t.get("0 9 4")
     a0 = about_rows(t)
-    t.keys("MENU 0 9 7 2")
+    t.keys("OK 0 9 7 2")
     u = t.ui()
     t.eq(u.id, "Confirm", "MENU 0 9 7 2: the reset's question")
     reset = False
     done = False
     try:
-        t.keys("MENU")
+        t.keys("OK")
         reset = True
-        t.r.down("HASH")
+        t.down("HASH")
         try:
             time.sleep(3.4)
         finally:
             try:
-                t.r.up("HASH")
+                t.up("HASH")
             except (TimeoutError, OSError):
                 pass  # the radio restarting: the key went with it
         t.resync(timeout=40, what="the radio after the reset")
@@ -182,7 +182,7 @@ def reset_then_setup(t):
         t.check(t.get("0 9 4") in ("None", "Not set", "-", ""), "no region until setup picks one", t.get("0 9 4"))
         for p, name in (("0 8 2 1", "VOX"), ("0 5 3", "APRS mode and KISS"), ("0 5 7 1", "digipeater")):
             t.eq(t.get(p), "Off", f"{name} off after the reset (SAFE-14.5)")
-        u = t.keys("MENU MENU")
+        u = t.keys("OK OK")
         t.eq(setup_line(u)["head"], "Region", "the region page")
         t.eq([r["name"] for r in u.rows if r["value"] == "chosen"], [], "none chosen until OK on one (SETUP-3)")
         u = ok_through(t, u, region=region)
@@ -190,7 +190,7 @@ def reset_then_setup(t):
         # KeyError 'Region' on the radio after the region page).
         got = {r["name"]: r["value"] for r in u.rows}.get("Region") or t.get("0 9 4")
         t.eq(got, region, "the region picked")
-        t.keys("MENU")
+        t.keys("OK")
         t.home()
         a1 = about_rows(t)
         for k in ("Calibration", "cal Status", "cal CRC at install", "SSB patch", "ssb State"):
@@ -213,11 +213,11 @@ def reset_then_setup(t):
     presets = [int(x.split()[1]) for x in t.cmd("dump").splitlines() if x.startswith("preset ")]
     for kind, n in sorted((e for e in extra if e[0] == "preset"), key=lambda e: -int(e[1])):
         t.home()
-        t.keys("MENU 0 1 4")
+        t.keys("OK 0 1 4")
         i = presets.index(int(n))
         u = t.keys(" ".join(["DOWN"] * i + ["STAR"]))
         t.eq(u.id, "Confirm", f"* on preset {n}: delete it?")
-        t.keys("MENU")
+        t.keys("OK")
         presets.remove(int(n))
         t.check(f"preset {n} " not in t.cmd("dump"), f"preset {n} (seeded by the reset) deleted", n)
     t.put_back([])
@@ -237,7 +237,7 @@ def restore(t, d0, path, lines, region, done):
                 if u.id != "Setup":
                     break
                 u = ok_through(t, u, region=region)
-                u = t.keys("MENU")
+                u = t.keys("OK")
             t.home()
         bad = write_back(t, d0)
         if bad:

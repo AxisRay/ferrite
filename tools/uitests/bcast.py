@@ -57,7 +57,7 @@ def one_broadcast_slot_and_handover(t):
     t.eq(u.cards["A"]["kind"], "slot", "A tuned out")
     t.check(u.cards["B"]["state"] in ("WFM", "muted"), "B, still in the band, takes the broadcast back",
             u.cards["B"]["state"])
-    u = t.keys("MENU 0 0")
+    u = t.keys("OK 0 0")
     t.eq(u.row("Broadcast")["value"], "WFM 100.1 on B", "Status: the broadcast and its slot")
 
 
@@ -95,7 +95,7 @@ def knob_tunes_and_arrows_seek_the_broadcast_card(t):
     t.cmd("slot A vfo 98.5")
     u = t.home()
     t.eq(u.active["kind"], "broadcast", "A in the band")
-    t.eq(u.hint("<>"), "Seek", "the hint bar: ◀▶ seek")
+    t.eq(u.hint(t.hk("LEFT_RIGHT")), "Seek", "the hint bar: ◀▶ seek")
     f0 = mhz_of_slot(t, "A")
     t.knob(+1)
     t.check(abs(mhz_of_slot(t, "A") - (f0 + khz / 1000)) < 1e-4, f"knob +1: one {step} step up", t.slot("A"))
@@ -119,11 +119,11 @@ def no_volume_setting(t):
     t.eq(found, [("0 7 5 2", "Beep volume"), ("0 7 5 6", "Message volume")], "the only volume settings are the local sounds' (beep, message sound)")
     for g in range(1, 10):
         t.home()
-        u = t.keys(f"MENU 0 {g}")
+        u = t.keys(f"OK 0 {g}")
         t.check(not any("volume" in r["name"].lower() for r in u.rows), f"group {g}: no volume row", u.names())
     t.home()
     t.cmd("slot A vfo 98.1")
     u = t.home()
-    u = t.press("MENU", long=True)
+    u = t.press("OPTIONS")
     t.check(u.id in ("More", "Options"), "hold MENU on a broadcast card", u.id)
     t.check(not any("volume" in r["name"].lower() for r in u.rows), "no volume there either", u.names())

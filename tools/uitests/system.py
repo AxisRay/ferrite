@@ -31,13 +31,13 @@ def info_and_terminal_over_the_link(t):
     chans, zones, presets, slen, region = struct.unpack("<HHBHB", rest[:8])  # protocol 3: zones are 2 bytes
     call, tail = fl.text(rest[8:])
     t.eq(fl.build_name(tail), t.r.build, "INFO's build is HELLO's")
-    u = t.keys("MENU 0 9 8")
+    u = t.keys("OK 0 9 8")
     t.check(u.row("Version")["value"].startswith("v" + ver.lstrip("v")), "INFO's version is About's",
             (ver, u.row("Version")["value"]))
     t.check(slen > 16, "the settings record's size", slen)
     t.eq(call, t.get("0 8 6 1") if call else "", "the callsign")
     t.home()
-    u = t.keys("MENU 0 7 1")
+    u = t.keys("OK 0 7 1")
     t.eq(t.get("0 7 1"), u.sel["value"], "CMD get 0 7 1 is the menu's Theme")
     ok, out = t.cmd_err("nosuchcommand")
     t.check(not ok and out, "an unknown command is refused with a reason", out)

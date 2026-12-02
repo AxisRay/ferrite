@@ -11,7 +11,7 @@ CPU_KEYS = {"cpu", "cpu24", "cpu120", "at24"}  # SELF-9.1, SELF-9.3: once measur
 def status_page_lists_states(t):
     """The Status page lists the states in words and follows them (Battery Save, GPS, VOX, Key lock); Battery
     Save shows there and never in the status bar."""
-    u = t.keys("MENU 0 0")
+    u = t.keys("OK 0 0")
     for name in ("Transmit", "Region", "Watch", "Scan", "Battery Save", "GPS", "Bluetooth", "Battery", "Key lock",
                  "VOX", "Weather alerts"):
         t.check(u.row(name) is not None, f"a {name} row", u.names())
@@ -39,9 +39,9 @@ def status_rows_open_their_setting(t):
     """OK on a Status row opens that row's setting: Battery Save, VOX, GPS; BACK returns to the row."""
     for name, want in (("Battery Save", "Battery Save"), ("GPS", "GPS"), ("VOX", "VOX")):
         t.home()
-        u = t.keys("MENU 0 0")
+        u = t.keys("OK 0 0")
         i = u.names().index(name)
-        u = t.keys(" ".join(["DOWN"] * i) + " MENU" if i else "MENU")
+        u = t.keys(" ".join(["DOWN"] * i) + " OK" if i else "OK")
         t.check(u.id in ("Group", "Quick", "Value", "Gps"), f"{name}: a setting opens", u.id)
         if u.id != "Gps":  # the GPS row opens the GPS page (on/off, fix, position)
             t.eq(u.sel["name"] if u.sel else (u["value"] or {}).get("args", [None])[0], want, f"{name}: on its setting")
@@ -73,12 +73,12 @@ def battery_icon_status_about(t):
     anywhere in Display."""
     u = t.ui()
     t.check(isinstance(u.bar.get("battery"), int), "the bar always has the battery", u.bar)
-    u = t.keys("MENU 0 0")
+    u = t.keys("OK 0 0")
     t.check(u.row("Battery")["value"].endswith("%"), "Status: %", u.row("Battery"))
     t.home()
-    u = t.keys("MENU 0 9 8 RIGHT")
+    u = t.keys("OK 0 9 8 RIGHT")
     t.check(u.row("Battery")["value"].endswith("V"), "System: volts", u.row("Battery"))
-    for path in ("MENU 0 7", "MENU 0 7 3"):
+    for path in ("OK 0 7", "OK 0 7 3"):
         t.home()
         u = t.keys(path)
         t.check(not any("Battery as" in n for n in u.names()), f"{path}: no Battery as", u.names())
@@ -88,7 +88,7 @@ def battery_icon_status_about(t):
 def about_pages_go_round(t):
     """◀▶ on About go round its pages: About, System, Manual, Keys, Side+PTT, Holds, Menu nos, LEDs (HELP-6), Self-test; the hint
     bar names the page ▶ goes to; every name fits 8 characters; BACK leaves."""
-    u = t.keys("MENU 0 9 8")
+    u = t.keys("OK 0 9 8")
     pages = [u]
     for _ in range(9):
         pages.append(t.keys("RIGHT"))
@@ -97,7 +97,7 @@ def about_pages_go_round(t):
     t.check(all(len(x) <= 8 for x in titles), "names fit 8 characters", titles)
     odd = []
     for cur, nxt in zip(pages, pages[1:]):
-        label = cur.hint("<>")
+        label = cur.hint(t.hk("LEFT_RIGHT"))
         if label is None and cur.hint("#"):
             continue  # a help page's hint names #'s next help page (HOME-10)
         if label not in (nxt.name, nxt.title):
@@ -114,7 +114,7 @@ def about_rows(t):
     """About: version, MCU, the unique ID (one row, base32), SPI flash, calibration, the transmit state, self-test, the
     SI4732's revisions, SSB patch (installed or the path to install it); System (▶): CPU, RAM, stack free, MCU temp,
     battery, uptime."""
-    u = t.keys("MENU 0 9 8")
+    u = t.keys("OK 0 9 8")
     want = ["Version", "MCU", "ID", "SPI flash", "Calibration", "Transmit", "Self-test", "SI4732", "SSB patch"]
     t.eq(u.names(), want, "the About rows")
     t.check(re.fullmatch(r"(?:[0-9A-HJKMNP-TV-Z]{5} ){3}[0-9A-HJKMNP-TV-Z]{5}|Not read", u.row("ID")["value"] or ""),
@@ -134,7 +134,7 @@ def about_rows(t):
 def gps_icon_follows_the_fix(t):
     """The GPS icon shows only with GPS on: outline (gps=searching) while it searches, solid (gps=fix) with a
     fix, none (gps=off) with GPS off; the Status page's GPS row says the same."""
-    u = t.keys("MENU 0 0")
+    u = t.keys("OK 0 0")
     row = u.row("GPS")["value"]
     gps = u.bar["gps"]
     want = "off" if row.startswith("Off") else "fix" if row.startswith("Fix") else "searching"
@@ -157,7 +157,7 @@ def gps_icon_follows_the_fix(t):
 def transmit_lock_follows_the_checks(t):
     """Transmit is Ready only when the MCU and calibration checks pass (Self-test page), and About and Status say
     the same; the calibration page's CRC at install matches while it reads Valid, and a lock names its reason."""
-    u = t.keys("MENU 0 9 8")
+    u = t.keys("OK 0 9 8")
     tx = u.row("Transmit")["value"]
     cal = u.row("Calibration")["value"]
     u = t.keys("LEFT")
@@ -172,10 +172,10 @@ def transmit_lock_follows_the_checks(t):
     if not passed:
         t.check(tx != "Ready", "a failed MCU or calibration check locks transmit", (tx, checks))
     t.home()
-    u = t.keys("MENU 0 0")
+    u = t.keys("OK 0 0")
     t.eq(u.row("Transmit")["value"], tx, "Status says what About says")
     t.home()
-    u = t.keys("MENU 0 9 9 2 MENU")
+    u = t.keys("OK 0 9 9 2 OK")
     t.eq(u.id, "Info", "OK on 0 9 9 2: the calibration page")
     page = {r["name"]: r["value"] for r in u.rows}
     t.eq(page.get("Status"), cal, "its status is About's")
@@ -188,11 +188,11 @@ def transmit_lock_follows_the_checks(t):
 def no_pending_update_on_a_clean_radio(t):
     """About on a radio with nothing at 0x300000: no "pending stock update" line; there is no update screen in
     the menus (System has no update row)."""
-    u = t.keys("MENU 0 9 8")
+    u = t.keys("OK 0 9 8")
     t.check(not any("pending" in (r["name"] + r["value"]).lower() or "update" in r["name"].lower() for r in u.rows),
             "no pending-update line", [(r["name"], r["value"]) for r in u.rows])
     t.home()
-    u = t.keys("MENU 0 9")
+    u = t.keys("OK 0 9")
     t.check(not any("update" in r["name"].lower() for r in u.rows), "System: no update row", u.names())
 
 
@@ -203,7 +203,7 @@ def gps_screen_keeps_the_module_running(t):
     t.need(t.get("0 6 1") != "Off", "GPS is off")
     import re
     import time
-    u = t.keys("MENU 0 6 2")
+    u = t.keys("OK 0 6 2")
     t.eq(u.id, "Gps", "MENU 0 6 2")
     worst = 0
     end = time.time() + 120

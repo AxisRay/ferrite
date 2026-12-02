@@ -83,6 +83,9 @@ fn main() {
             None => termport::Port::pty(),
         }
         .expect("a cable");
+        // The radio this simulator is (ferrite_core::model): the link has no model field (`Model::id`, not on the
+        // wire), so tools/uitest.py reads it here to pick its keys by job (tools/uitests/jobs.py).
+        println!("radio {}", ferrite_core::model::MODEL.slug);
         println!("{}", cable.describe());
         // `--bt-tcp PORT`: Bluetooth's serial side on a second TCP port (a phone's link or terminal).
         let mut bt = arg("--bt-tcp").and_then(|s| s.parse::<u16>().ok()).map(|p| termport::Port::tcp_bt(p).expect("a Bluetooth port"));

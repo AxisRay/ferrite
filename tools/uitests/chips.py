@@ -147,14 +147,14 @@ def sq_regs(cal, mhz10, level):
 
 
 def squelch_level(t):
-    u = t.keys("MENU")
+    u = t.keys("OK")
     return int(u.row("Squelch")["value"].split()[0])
 
 
 def set_squelch(t, level):
     """The active slot's squelch by the quick menu's row (the knob), back home."""
     t.home()
-    u = t.keys("MENU")
+    u = t.keys("OK")
     now = int(u.row("Squelch")["value"].split()[0])
     if u.sel["name"] != "Squelch":
         t.keys("1")
@@ -404,7 +404,7 @@ def modes_never_move_the_relay(t):
             t.home()
             time.sleep(0.4)
             t.eq(t.pin("PC4"), want, f"{f}: PC4 {want} at home")
-            for keys in ("MENU 0 3 2", "1:long"):
+            for keys in ("OK 0 3 2", "1:long"):
                 t.home()
                 t.keys(keys, settle=0.5)
                 seen = {t.pin("PC4") for _ in range(6)}
@@ -605,7 +605,7 @@ def rx_both_selects(t):
         ok, out = t.cmd_err("rx both")
         t.check(not ok or "relay" in out.lower(), "an HF slot active: refused, saying why", out)
         t.cmd(f"slot A vfo {QUIET_VHF}")
-        t.keys("MENU 0 3 3")
+        t.keys("OK 0 3 3")
         t.wait(lambda u: "freq" in (u["hf"] or {}), timeout=20, what="HF mode")
         ok, out = t.cmd_err("rx both")
         t.check(not ok or "hf" in out.lower(), "HF mode: refused, saying why", out)
