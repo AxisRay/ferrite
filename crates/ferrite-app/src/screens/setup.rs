@@ -42,7 +42,7 @@ enum Ask {
 const PAGES: [(&str, crate::text::Txt, Ask); 8] = [
     (
         "Welcome to Ferrite",
-        txt!("A few questions, one per page. Each has a default, so OK on every page gives a working radio. OK goes on, BACK goes back, # skips the rest (where you type, # changes the letters)."),
+        txt!("A few questions, one per page. Each has a default, so OK on every page gives a working radio. OK goes on, BACK goes back, # skips the rest (where you type, # changes the letters).", rm08 = "A few questions, one per page. Each has a default, so Push on every page gives a working radio. Push goes on, EXIT goes back, # skips the rest (where you type, # changes the letters)."),
         Ask::Nothing,
     ),
     (
@@ -377,7 +377,9 @@ impl View for Setup {
                         "digits type \u{b7} # letters/digits".as_bytes()
                     };
                     w::field(lcd, 10, W - 20, 170, 186, 182, tip, &w::st(&UI_12, if long { AMBER } else { SUB }, BG, Align::Left));
-                    w::key_line(lcd, 10, W - 10, 200, "\x1b", "delete", BG);
+                    if !const { ferrite_core::model::MODEL.id == 2 } {
+                        w::key_line(lcd, 10, W - 10, 200, "\x1b", "delete", BG); // the RM-08 has no ◀
+                    }
                 }
             }
             Ask::Region => {

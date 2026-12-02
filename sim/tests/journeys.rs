@@ -469,7 +469,9 @@ fn crossband_refuses_one_chip() {
 #[test]
 fn link_write_shows_progress() {
     let mut r = Radio::new();
-    r.run("event linkwrite; expect screen \"Writing\"; expect text \"BACK cancels\"");
+    // (the RM-08 names its EXIT)
+    let cancels = if ferrite_core::model::MODEL.id == 2 { "EXIT cancels" } else { "BACK cancels" };
+    r.run(&format!("event linkwrite; expect screen \"Writing\"; expect text \"{cancels}\""));
     r.run("press BACK; wait 300ms");
     assert_ne!(r.screen(), "Writing");
 }

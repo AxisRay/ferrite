@@ -49,7 +49,7 @@ fn channel_numbers() {
     entry(&mut t, EntryFor::Channel);
     assert_eq!(t.name(), "Channel entry");
     t.reads("title=\"Channel\"");
-    t.shows("Type the channel number, then OK.");
+    t.shows(by_radio!("Type the channel number, then OK.", rm08 = "Type the channel number, then Push."));
     t.tap(Key::Digit(0));
     t.shows("Channels are 1 to 4000");
     t.tap(Key::Exit);
@@ -115,7 +115,7 @@ fn headings() {
         t.shows(head);
     }
     entry(&mut t, EntryFor::SplitTx);
-    t.shows("BACK keeps the old shift.");
+    t.shows(by_radio!("BACK keeps the old shift.", rm08 = "EXIT keeps the old shift."));
 }
 
 /// CHAN-26: a channel's frequency below 64 MHz is refused here: it is saved in HF mode.

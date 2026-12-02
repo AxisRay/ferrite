@@ -36,7 +36,7 @@ fn repeater_rows() {
     t.tap(Key::Hash);
     assert_eq!(form(&t).tone, 0);
     t.tap(Key::Down); // name
-    t.shows("OK: type the name. It can stay empty.");
+    t.shows(by_radio!("OK: type the name. It can stay empty.", rm08 = "Push: type the name. It can stay empty."));
     t.tap(Key::Hash); // nothing to reset
     t.tap(Key::Down); // number
     let n = form(&t).num;
@@ -49,7 +49,7 @@ fn repeater_rows() {
     t.knob(-1);
     assert_ne!(form(&t).zone, NO_ZONE, "back from none: the last zone");
     t.tap(Key::Down); // save
-    t.shows("OK saves it.");
+    t.shows(by_radio!("OK saves it.", rm08 = "Push saves it."));
     t.reads("hints \"^v\" \"Move\" \"OK\" \"Save\" \"BACK\" \"Cancel\"");
     t.tap(Key::Slot); // nothing
     assert_eq!(t.name(), form(&t).kind_name());

@@ -540,7 +540,7 @@ fn hit_list(s: Scan, app: &mut App, lcd: &mut impl Panel, store: &impl ChannelSt
         }
         app.row1(lcd, k as usize, name.as_bytes(), v.as_bytes(), false, h.what != 0 && i == s.sel as usize, false);
     }
-    let help = if app.slot(s.slot).on_channel() { txt!("OK goes to that channel.") } else { txt!("OK tunes the VFO there; hold 9 saves it.") };
+    let help = if app.slot(s.slot).on_channel() { txt!("OK goes to that channel.", rm08 = "Push goes to that channel.") } else { txt!("OK tunes the VFO there; hold 9 saves it.", rm08 = "Push tunes the VFO there; hold 9 saves it.") };
     app.help_txt(lcd, w::HINT_Y - 38, 34, help, b"");
 }
 

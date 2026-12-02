@@ -286,8 +286,8 @@ impl View for ChEdit {
         let mut col = SUB;
         match (cell, self.at()) {
             (ZONE, _) => note.set(b"Knob: move it to another zone"),
-            (NAME, _) => note.set(b"OK: type the name, 16 at most"),
-            (FREQ, _) => note.set("Knob: step \u{b7} OK: type it".as_bytes()),
+            (NAME, _) => note.set(by_radio!(b"OK: type the name, 16 at most", rm08 = b"Push: type the name, 16 at most")),
+            (FREQ, _) => note.set(by_radio!("Knob: step \u{b7} OK: type it", rm08 = "Knob: step \u{b7} Push: type it").as_bytes()),
             (_, Some(Cell::F(ChField::It(it)))) if app.greyed(it).is_some() => {
                 note.set(it.label().as_bytes());
                 note.push(b": ");

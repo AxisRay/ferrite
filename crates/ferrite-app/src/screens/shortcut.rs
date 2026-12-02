@@ -119,7 +119,7 @@ impl View for Shortcut {
         path.push(b"Hold ");
         path.push(&[b'0' + self.sel % 10]);
         if const { W > H } {
-            app.land_help_text(lcd, super::land::TOP, b"OK runs it now. On home, hold the digit.", path.as_bytes());
+            app.land_help_text(lcd, super::land::TOP, b"Push runs it now. On home, hold the digit.", path.as_bytes());
             return;
         }
         app.help_box(lcd, 268, 28, b"OK runs it. On home:", path.as_bytes());

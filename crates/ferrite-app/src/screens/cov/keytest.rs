@@ -8,7 +8,7 @@ fn open() -> T {
     t.open(Dest::KeyTest);
     assert_eq!(t.name(), "Key test");
     t.shows("Press a key");
-    t.shows("Hold BACK to leave");
+    t.shows(by_radio!("Hold BACK to leave", rm08 = "Hold mic EXIT to leave"));
     t
 }
 
@@ -79,7 +79,7 @@ fn long_repeat_and_unmapped() {
 }
 
 /// The RM-08's key test: its front panel's keys are tested as themselves (MENU is not OK here, APRS doesn't open
-/// the messages), its mic's as the keys they are; with the knob, 28.
+/// the messages), its mic's as the keys they are, named as printed (EXIT, A/B, P1, P2); with the knob, 28.
 fn every_rm08_key_named() {
     let mut t = open();
     for (k, name) in [
@@ -90,15 +90,15 @@ fn every_rm08_key_named() {
         (Key::Dash, "-"),
         (Key::Aprs, "APRS"),
         (Key::Menu, "MENU/OK"),
-        (Key::Exit, "BACK"),
+        (Key::Exit, "EXIT"),
         (Key::Up, "Up"),
         (Key::Down, "Down"),
-        (Key::Slot, "SLOT"),
+        (Key::Slot, "A/B"),
         (Key::VfoMem, "V/M"),
         (Key::Star, "*"),
         (Key::Hash, "#"),
-        (Key::Side(1), "SIDE1"),
-        (Key::Side(2), "SIDE2"),
+        (Key::Side(1), "P1"),
+        (Key::Side(2), "P2"),
     ] {
         t.tap(k);
         assert_eq!(t.name(), "Key test", "{name}: still the key test");

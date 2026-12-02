@@ -324,9 +324,9 @@ impl View for PosEntry {
         }
         app.row1(lcd, 4, b"From GPS", f.as_bytes(), false, self.row == 4, false);
         let note = if self.row == 4 {
-            txt!("OK keeps the current GPS fix as the fixed position.")
+            txt!("OK keeps the current GPS fix as the fixed position.", rm08 = "Push keeps the current GPS fix as the fixed position.")
         } else if self.row == 3 {
-            txt!("OK types a grid square: its centre is used. # clears it.")
+            txt!("OK types a grid square: its centre is used. # clears it.", rm08 = "Push types a grid square: its centre is used. # clears it.")
         } else {
             txt!("Used when there is no GPS fix (APRS, Nearby). # clears it.")
         };

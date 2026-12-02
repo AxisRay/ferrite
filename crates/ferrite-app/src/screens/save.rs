@@ -247,12 +247,12 @@ impl View for Save {
         }
         let why = s.refuse(app);
         let tip = match s.at() {
-            F::Name => txt!("OK: type the name. It can stay empty."),
-            F::Freq => txt!("OK: type it. The shift follows the band."),
+            F::Name => txt!("OK: type the name. It can stay empty.", rm08 = "Push: type the name. It can stay empty."),
+            F::Freq => txt!("OK: type it. The shift follows the band.", rm08 = "Push: type it. The shift follows the band."),
             F::Number => txt!("Knob: the next free number."),
             F::Zone => txt!("Knob: another zone, or none."),
             F::Shift | F::Tone => txt!("Knob: change it. #: back to the usual one."),
-            F::Save => txt!("OK saves it."),
+            F::Save => txt!("OK saves it.", rm08 = "Push saves it."),
         };
         if app.dirty(R_NOTE, Mix::new().h(&why).h(&tip.0).get()) {
             let y = if const { W > H } { 104 } else { 100 + 24 * s.rows().len() as i32 };

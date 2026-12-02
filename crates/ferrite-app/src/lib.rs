@@ -22,6 +22,15 @@ extern crate std;
 // `txt!` and `txtc!` (the text pack, build.rs): before the modules, which use them.
 include!(concat!(env!("OUT_DIR"), "/txt_macros.rs"));
 
+/// Words outside the text pack that name the RT-950's keys, and the RM-08's own for them (its keys: UI-RULES.md
+/// rule 1): `by_radio!(b"BACK cancels", rm08 = b"EXIT cancels")`. A constant choice, so the RT-950's build never
+/// holds the RM-08's words (the pack's texts say theirs with `txt!("...", rm08 = "...")`).
+macro_rules! by_radio {
+    ($rt950:expr, rm08 = $rm08:expr $(,)?) => {
+        if const { ferrite_core::model::MODEL.id == 2 } { $rm08 } else { $rt950 }
+    };
+}
+
 pub mod aprs;
 pub mod aprs_card;
 pub mod bcast;
@@ -1922,9 +1931,9 @@ impl App {
                 self.out.push(RadioCmd::Monitor { slot: a, on });
                 if self.sat_open() {
                     // SAT-25: on the satellite screen the latch is the downlink's squelch, open to start
-                    self.show_toast(b"Squelch", if on { b"off: downlink open" } else { b"on: SIDE1 opens" }, false);
+                    self.show_toast(b"Squelch", if on { b"off: downlink open" } else { by_radio!(b"on: SIDE1 opens", rm08 = b"on: P1 opens") }, false);
                 } else {
-                    self.show_toast(b"Monitor", if on { b"on: tap SIDE1 again" } else { b"off" }, false);
+                    self.show_toast(b"Monitor", if on { by_radio!(b"on: tap SIDE1 again", rm08 = b"on: tap P1 again") } else { b"off" }, false);
                 }
             }
             keys::Press::Long if self.monitor & 1 << a == 0 => {
@@ -2249,7 +2258,7 @@ impl App {
                     // knob can go on past it.
                     let tx = if c.split { c.offset.max(0) as Freq10 } else { (rx as i64 + c.offset as i64).max(0) as Freq10 };
                     if self.set_split(tx) {
-                        self.show_toast(b"Split:", b"OK sets the TX frequency", false);
+                        self.show_toast(b"Split:", by_radio!(b"OK sets the TX frequency", rm08 = b"Push sets TX frequency"), false);
                     }
                     return;
                 }

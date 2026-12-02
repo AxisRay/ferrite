@@ -186,7 +186,7 @@ fn filter_step_and_go() {
     t.open(Dest::EventLog);
     t.tap(Key::Left); // the last source: GPS
     assert!(matches!(t.screen(), Screen::Log(l) if l.filter == Src::ALL.len() as u8));
-    t.shows("Left and right: other sources");
+    t.shows(by_radio!("Left and right: other sources", rm08 = "BAND: other sources"));
     t.tap(Key::Right); // every source again
     t.tap(Key::Menu); // the newest's detail
     t.tap(Key::Right);

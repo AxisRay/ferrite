@@ -827,7 +827,7 @@ impl View for TxRefused {
                     ),
                     (_, CalState::CrcMismatch) => (
                         Buf::from(b"Transmit is locked: the calibration changed since Ferrite first read it.".as_slice()),
-                        b"OK on About uses it as it is, if it checks out:".as_slice(),
+                        by_radio!(b"OK on About uses it as it is, if it checks out:".as_slice(), rm08 = b"Push on About uses it as it is, if it checks out:".as_slice()),
                     ),
                     _ => (Buf::from(b"Transmit is locked: a calibration or hardware check failed.".as_slice()), b"Which check failed:".as_slice()),
                 };
@@ -835,7 +835,7 @@ impl View for TxRefused {
             Refusal::InProgress => a.set(b"Another transmission is in progress."),
             Refusal::NoCallsign => {
                 a.set(b"Automatic transmit needs a callsign.");
-                more = b"OK sets it, on its own page:";
+                more = by_radio!(b"OK sets it, on its own page:", rm08 = b"Push sets it, on its own page:");
             }
             Refusal::RxOnlyBuild => {
                 a.set(b"This build of Ferrite has no transmit code.");

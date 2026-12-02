@@ -1,5 +1,5 @@
 //! TERM-11, TERM-16, TERM-47: every page's bytes on the wire for a script of keys through all of them (plain and in
-//! colour, 80 x 24 and larger), kept in `term/golden/pages.txt`: the pages drawn from templates (decision 342) send
+//! colour, 80 x 24 and larger), kept in `term/golden/pages.txt` (the RM-08's in `term/golden/rm08/`): the pages drawn from templates (decision 342) send
 //! what the hand-written pages sent. `UPDATE_GOLDEN=1` writes the file again (look at the diff).
 
 use super::*;
@@ -48,8 +48,12 @@ fn pages_golden() {
         r.poll();
         out.push_str(&std::format!("> refresh\n  {}\n", r.vt.raw[seen..].escape_ascii()));
     }
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/term/golden/pages.txt");
+    // each radio's own (the RM-08's help texts name its own keys)
+    let m = ferrite_core::model::MODEL;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/term/golden");
+    let path = if m.slug == "rt950" { dir.join("pages.txt") } else { dir.join(m.slug).join("pages.txt") };
     if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, &out).unwrap();
     }
     let want = std::fs::read_to_string(&path).expect("the golden file (UPDATE_GOLDEN=1 writes it)");

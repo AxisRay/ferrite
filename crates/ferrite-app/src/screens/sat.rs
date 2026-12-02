@@ -483,7 +483,7 @@ pub(crate) const OPT_ROWS: [(&str, crate::text::Txt); 6] = [
     ("Uplink power", txt!("Low to start: a Yagi needs little")),
     ("Duplex", txt!("Half mutes the downlink while you talk")),
     ("Transponder", txt!("Which mode PTT and the page use")),
-    ("Trim", txt!("Downlink fine tune; OK sets it to 0")),
+    ("Trim", txt!("Downlink fine tune; OK sets it to 0", rm08 = "Downlink fine tune; Push sets it to 0")),
     ("Lowest pass", txt!("Every satellite: passes peaking lower aren't listed")),
 ];
 const OPT_TRIM: u8 = 5;
@@ -849,7 +849,7 @@ fn plot(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32, g: (i32, i32, i
 fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
     let Some((p, sat, t, pr)) = app.sat_cur() else {
         if app.dirty(15, 1) {
-            app.empty(lcd, b"Pass gone", b"BACK for the list");
+            app.empty(lcd, b"Pass gone", by_radio!(b"BACK for the list", rm08 = b"EXIT for the list"));
         }
         return;
     };
@@ -1290,7 +1290,7 @@ fn point(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
     }
     let Some((p, _, t, pr)) = app.sat_cur() else {
         if app.dirty(15, 1) {
-            app.empty(lcd, b"Pass gone", b"BACK for the list");
+            app.empty(lcd, b"Pass gone", by_radio!(b"BACK for the list", rm08 = b"EXIT for the list"));
         }
         return;
     };

@@ -167,7 +167,9 @@ fn quick_menu_on_hold_star() {
     r.home();
     let keyed = |r: &mut Radio| r.take_cmds().iter().any(|c| matches!(c, RadioCmd::Transmit { on: true, .. }));
     r.hold(Key::Star);
-    for t in ["PTT A", "Reverse", "PTT B", "Night/day", "PF1", "GPS", "PF2", "Bluetooth", "Knob", "Brightness"] {
+    // the RM-08 names its own keys: one PTT (PTT A's), no PTT B, P1 and P2
+    let keys = if ferrite_core::model::MODEL.id == 2 { ["PTT", "Night/day", "P1", "P2"] } else { ["PTT A", "PTT B", "PF1", "PF2"] };
+    for t in keys.into_iter().chain(["Reverse", "Night/day", "GPS", "Bluetooth", "Knob", "Brightness"]) {
         r.expect_text(t);
     }
     let rows = |r: &mut Radio| {

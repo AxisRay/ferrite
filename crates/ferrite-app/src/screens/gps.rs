@@ -217,7 +217,7 @@ fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fi
         w::field(lcd, W - 8 - aw, aw, HEAD_Y, HEAD_Y + 20, HEAD_Y + 14, age.as_bytes(), &w::st(&UI_12, if stale { AMBER } else { SUB }, BG, Align::Right));
     }
     // Between a fix and none, the page's layout changes: clear it and redraw every part.
-    let none: (&[u8], &[u8]) = if gps == GpsState::Off { (b"GPS is off", b"MENU 0 6 1 turns it on") } else { (b"No fix yet", b"Left or right: the satellites") };
+    let none: (&[u8], &[u8]) = if gps == GpsState::Off { (b"GPS is off", b"MENU 0 6 1 turns it on") } else { (b"No fix yet", by_radio!(b"Left or right: the satellites", rm08 = b"BAND: the satellites")) };
     if app.dirty(R_HELP, Mix::new().h(&fix.is_some()).get()) {
         app.drawn.hash[R_ROW..R_ROW + 8].fill(0);
         app.drawn.hash[R_NOTE] = 0;

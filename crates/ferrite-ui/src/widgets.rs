@@ -1270,7 +1270,8 @@ pub fn shown_key(k: &str) -> &str {
 
 /// A hint's key as the RM-08 prints it (decided Dec 1, 2026): OK is the knob's Push (MENU too), BACK is EXIT, this
 /// screen's options are hold Push, home is hold EXIT on the mic, the slot key is the mic's A/B, the side keys the
-/// mic's P1 and P2, and the only sideways key is BAND (right). Every other key is printed as the RT-950's.
+/// mic's P1 and P2, the mic's PTT is PTT A and there is no PTT B, and the only sideways key is BAND (right). Every
+/// other key is printed as the RT-950's.
 #[inline(always)]
 fn rm08_key(k: &str) -> &str {
     match k {
@@ -1282,6 +1283,8 @@ fn rm08_key(k: &str) -> &str {
         "Hold ABC" => "Hold A/B",
         "SIDE1" | "PF1" => "P1",
         "SIDE2" | "PF2" => "P2",
+        "PTT A" => "PTT", // one PTT, the mic's: the RT-950's PTT A
+        "PTT B" => "",    // no key on the RM-08
         "\x1b\x1a" => "BAND",
         _ => k,
     }

@@ -404,7 +404,7 @@ impl App {
         lcd.frame_r(16, y, W - 32, h, 3, RED);
         w::field(lcd, 24, W - 48, y + 12, y + 30, y + 26, what, const { &w::st(&UI_12B, TEXT, SURFACE, Align::Center) });
         w::field(lcd, 24, W - 48, y + 34, y + 52, y + 48, name, const { &w::st(&UI_12, TEXT, SURFACE, Align::Center) });
-        w::field(lcd, 24, W - 48, y + 62, y + 80, y + 76, "OK confirms \u{b7} BACK keeps it".as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Center) });
+        w::field(lcd, 24, W - 48, y + 62, y + 80, y + 76, by_radio!("OK confirms \u{b7} BACK keeps it", rm08 = "Push confirms \u{b7} EXIT keeps it").as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Center) });
     }
 }
 

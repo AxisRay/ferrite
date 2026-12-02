@@ -124,7 +124,7 @@ impl View for Link {
             }
             LinkPage::Progress => {
                 let pct = dev.link.write_pct.unwrap_or(100);
-                app.message(lcd, b"Writing", b"from Ferrite Console", b"Keys are ignored while Console writes. BACK cancels.", TEXT);
+                app.message(lcd, b"Writing", b"from Ferrite Console", by_radio!(b"Keys are ignored while Console writes. BACK cancels.", rm08 = b"Keys are ignored while Console writes. EXIT cancels."), TEXT);
                 if app.dirty(R_NOTE, Mix::new().h(&pct).get()) {
                     let mut t = Buf::<8>::new();
                     let _ = uwrite!(t, "{} %", pct);

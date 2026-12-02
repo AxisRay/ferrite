@@ -353,7 +353,11 @@ pub(crate) fn def(p: Page) -> PageDef {
             title: "About",
             rows: &ABOUT,
             // SELF-10: the licence and the copyright holder, with the update hint.
-            note: Note::Fixed("Copyright 2026 Alex Harvey. Free for any noncommercial use: PolyForm Noncommercial 1.0.0. To update, hold PF1 + PF2 while switching on."),
+            // (the RM-08 updates over USB, with its own bootloader)
+            note: Note::Fixed(by_radio!(
+                "Copyright 2026 Alex Harvey. Free for any noncommercial use: PolyForm Noncommercial 1.0.0. To update, hold PF1 + PF2 while switching on.",
+                rm08 = "Copyright 2026 Alex Harvey. Free for any noncommercial use: PolyForm Noncommercial 1.0.0. Updates go over USB."
+            )),
             hints: &[(ARROWS_LR, "System"), ("BACK", "Back")], // HELP-1: the page ▶ goes to
         },
         Page::System => PageDef {
@@ -373,8 +377,8 @@ pub(crate) fn def(p: Page) -> PageDef {
             // HOME-10: # names the help page it goes to; ◀▶ still go round About's pages
             let (title, hints): (_, &'static [(&str, &str)]) = match h {
                 Help::Digits => ("Holds", &[("#", "Home keys"), ("BACK", "Back")]),
-                Help::HomeKeys => ("Home keys", &[("#", "Side keys"), ("BACK", "Back")]),
-                Help::SideKeys => ("Side keys", &[("#", "Menu numbers"), ("BACK", "Back")]),
+                Help::HomeKeys => ("Home keys", &[("#", SIDE_KEYS_TITLE), ("BACK", "Back")]),
+                Help::SideKeys => (SIDE_KEYS_TITLE, &[("#", "Menu numbers"), ("BACK", "Back")]),
                 Help::MenuNos => ("Menu numbers", &[("#", "LEDs"), ("BACK", "Back")]),
                 Help::Leds => ("LEDs", &[("#", "Manual"), ("BACK", "Back")]),
                 Help::Manual => ("Manual", &[("#", "Holds"), ("BACK", "Back")]),
@@ -571,3 +575,6 @@ impl View for Info {
         Hints::new(def(self.page).hints)
     }
 }
+
+/// The second key card's name: the RT-950's side keys; the RM-08's are on its mic (P1, P2, PTT, APRS).
+const SIDE_KEYS_TITLE: &str = by_radio!("Side keys", rm08 = "Mic keys");

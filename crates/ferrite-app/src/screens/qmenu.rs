@@ -189,6 +189,7 @@ fn row_box(i: usize) -> (i32, i32) {
 }
 
 fn row(lcd: &mut impl Panel, i: usize, (key, name, val, fg, _): &Line) {
+    let key = by_radio!(*key, rm08 = w::shown_key(key)); // the RM-08's PTT, P1 and P2 (and no PTT B)
     let (y, h) = row_box(i);
     let b = y + 15;
     w::field(lcd, KEY_X, NAME_X - KEY_X, y, y + h, b, key.as_bytes(), const { &w::st(&UI_12B, TEXT, TOAST, Align::Left) });

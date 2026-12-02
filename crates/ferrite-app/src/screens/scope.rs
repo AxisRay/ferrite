@@ -315,7 +315,7 @@ impl View for Scope {
             app.send_slot(app.active); // the transmit's way home stops the scope (MODE-1)
             super::nav::transmit(app);
         } else {
-            app.show_toast(b"Listen first", b"SIDE1 at the marker", false);
+            app.show_toast(b"Listen first", by_radio!(b"SIDE1 at the marker", rm08 = b"P1 at the marker"), false);
         }
     }
 

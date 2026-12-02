@@ -135,7 +135,7 @@ fn short_keys(lcd: &mut impl Panel) {
     ferrite_ui::canvas::banded(lcd, 0, 201, W, 18, BG, |lcd| {
         let mut x = 12;
         for (k, what) in &KEY_GRID[..4] {
-            x += lcd.text4(x, 214, k.as_bytes(), &UI_12, DIM, BG) + 4;
+            x += lcd.text4(x, 214, w::shown_key(k).as_bytes(), &UI_12, DIM, BG) + 4; // the RM-08's P1 and P2
             x += lcd.text4(x, 214, what.as_bytes(), &UI_12B, TEXT, BG) + 8;
         }
     });
@@ -223,7 +223,7 @@ fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
     ferrite_ui::canvas::banded(lcd, 0, 120, W, 62, BG, |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
-        lcd.text4(16, 136, b"MODE   SIDE2 next", &UI_12, SUB, SURFACE);
+        lcd.text4(16, 136, by_radio!(b"MODE   SIDE2 next", rm08 = b"MODE   P2 next"), &UI_12, SUB, SURFACE);
         let modes = MODE_ORDER.iter().copied().filter(|&m| h.allowed(m, patch));
         let n = modes.clone().count().max(1) as i32;
         let bw = (W - 32 - 4 * (n - 1)) / n;

@@ -757,10 +757,10 @@ match self.to {
     pub fn tip(self) -> crate::text::Txt {
         match self.to {
             EntryFor::Vfo => txt!("After three digits the point comes by itself; * types it, and * again enters (52*525*)."),
-            EntryFor::Channel => txt!("Type the channel number, then OK."),
-            EntryFor::OffsetAmount => txt!("The repeater offset in MHz: 7*6 is 7.6. Up makes it +, Down -; OK keeps it."),
-            EntryFor::SplitTx => txt!("Transmit here whatever RX is on. OK or * keeps it; BACK keeps the old shift."),
-            _ => txt!("* is the point, then * or OK keeps it. BACK deletes."),
+            EntryFor::Channel => txt!("Type the channel number, then OK.", rm08 = "Type the channel number, then Push."),
+            EntryFor::OffsetAmount => txt!("The repeater offset in MHz: 7*6 is 7.6. Up makes it +, Down -; OK keeps it.", rm08 = "The repeater offset in MHz: 7*6 is 7.6. Up makes it +, Down -; Push keeps it."),
+            EntryFor::SplitTx => txt!("Transmit here whatever RX is on. OK or * keeps it; BACK keeps the old shift.", rm08 = "Transmit here whatever RX is on. Push or * keeps it; EXIT keeps the old shift."),
+            _ => txt!("* is the point, then * or OK keeps it. BACK deletes.", rm08 = "* is the point, then * or Push keeps it. EXIT deletes."),
         }
     }
 }

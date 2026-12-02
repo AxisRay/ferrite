@@ -78,7 +78,7 @@ pub(crate) fn words(ask: Ask) -> (&'static str, Option<Txt>, Txt, &'static str) 
         Ask::DeletePreset(_) => ("Delete this range?", Some(txt!("Its skipped frequencies too.")), txt!("Every other range preset, and the channels."), "Delete"),
         Ask::ClearSkips => ("Clear the skip list?", None, txt!("The channels and frequencies themselves, and the range presets."), "Clear"),
         Ask::ClearRecent => ("Clear the recent list?", None, txt!("The HF VFOs and your channels."), "Clear"),
-        Ask::ToneTx(_) => ("Set the TX tone too?", None, txt!("The RX tone is already set. BACK leaves TX as it is."), "Set"),
+        Ask::ToneTx(_) => ("Set the TX tone too?", None, txt!("The RX tone is already set. BACK leaves TX as it is.", rm08 = "The RX tone is already set. EXIT leaves TX as it is."), "Set"),
         Ask::AcceptCal => (
             "Use the calibration as it is?",
             Some(txt!("Ferrite's record of it. It changed since Ferrite first read it: another firmware may have written it.")),

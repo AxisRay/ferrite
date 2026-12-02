@@ -2,7 +2,7 @@
 //! key card's rows fitting one line each.
 
 use super::T;
-use crate::screens::help::{Help, ACTION_W, ACTION_X, HOLD_KEYS, HOME_KEYS, LEDS, MENU_NOS, SIDE_KEYS};
+use crate::screens::help::{Help, ACTION_W, ACTION_X, CARD_HOLDS, CARD_HOME, CARD_SIDE, HOLD_KEYS, HOME_KEYS, LEDS, MENU_NOS, SIDE_KEYS};
 use crate::screens::info::{Info, Page};
 use crate::screens::nav::Dest;
 use crate::screens::shortcut::SHORTCUTS;
@@ -115,13 +115,35 @@ fn manual_qr_is_scannable() {
 #[test]
 fn key_rows_fit_one_line() {
     let mut fb = FrameBuffer::new();
-    for (key, action) in HOME_KEYS.iter().chain(SIDE_KEYS.iter()).chain(MENU_NOS.iter()).chain(LEDS.iter()) {
+    for (key, action) in HOME_KEYS.iter().chain(SIDE_KEYS.iter()).chain(CARD_HOME.iter()).chain(CARD_SIDE.iter()).chain(MENU_NOS.iter()).chain(LEDS.iter()) {
         if key.is_empty() {
             assert!(text4_width(action.as_bytes(), &UI_12B) <= 224, "heading {action}");
             continue;
         }
         assert!(key_label(&mut fb, 0, 0, key, "", 0, false) <= ACTION_X - 8 - 4, "key {key:?} reaches the action column");
         assert!(text4_width(action.as_bytes(), &UI_12) <= ACTION_W, "{key:?}: {action} is too long");
+    }
+}
+
+/// Landscape (the RM-08): every row of its own key card fits its column whole, as drawn in two columns.
+#[test]
+fn land_key_rows_fit_their_columns() {
+    use crate::screens::help::{land_keys, COL_W};
+    if ferrite_ui::panel::W <= ferrite_ui::panel::H {
+        return;
+    }
+    let mut fb = FrameBuffer::new();
+    for card in [&CARD_HOME[..], &CARD_SIDE[..]] {
+        let kcs = land_keys(&mut fb, card.iter().copied());
+        let per = card.len().div_ceil(2);
+        for (i, (key, action)) in card.iter().enumerate() {
+            let room = if key.is_empty() {
+                COL_W - 8
+            } else {
+                COL_W - kcs[(i / per).min(1)].max(key_label(&mut fb, 0, 0, key, "", 0, false)) - 12 - 8
+            };
+            assert!(text4_width(action.as_bytes(), if key.is_empty() { &UI_12B } else { &UI_12 }) <= room, "{key:?}: {action} is cut");
+        }
     }
 }
 
@@ -142,7 +164,10 @@ fn help_digits_are_the_shortcut_table() {
     }
     assert_eq!(SHORTCUTS.len(), 10);
     assert_eq!(HOLD_KEYS.map(|r| r.0), ["ABC", "V/M", "MENU", "BACK", "*", "#"], "the key holds (decision 376)");
-    for (_, a) in HOLD_KEYS {
+    // the RM-08's: its mic's A/B, V/M and EXIT, the knob's push (its front panel keeps the holds printed on it)
+    let holds = if ferrite_core::model::MODEL.id == 2 { ["A/B", "V/M", "Push", "mic EXIT", "*", "#"] } else { HOLD_KEYS.map(|r| r.0) };
+    assert_eq!(CARD_HOLDS.map(|r| r.0), holds, "this radio's key holds");
+    for (_, a) in HOLD_KEYS.iter().chain(CARD_HOLDS.iter()) {
         assert!(text4_width(a.as_bytes(), &UI_12) <= ACTION_W, "{a} fits");
     }
     assert_eq!(crate::screens::short_title("Holds"), "Holds");

@@ -91,6 +91,18 @@ const KNOB_RT: usize = 8;
 
 /// The key's name as the manual writes it.
 pub fn key_name(key: Key, b: &mut Buf<16>) {
+    if const { ferrite_core::model::MODEL.id == 2 } {
+        // the RM-08's mic prints EXIT, A/B, P1 and P2 on the keys the RT-950 calls BACK, SLOT, SIDE1 and SIDE2
+        match key {
+            Key::Exit => return b.set(crate::keys::front_name(Key::FrontExit)),
+            Key::Slot => return b.set(b"A/B"),
+            Key::Side(n) => {
+                let _ = uwrite!(b, "P{}", n);
+                return;
+            }
+            _ => {}
+        }
+    }
     match key {
         Key::Menu => b.set(b"MENU/OK"),
         Key::Exit => b.set(b"BACK"),
@@ -196,7 +208,7 @@ impl View for KeyTest {
         }
         let mut line = Buf::<32>::new();
         match self.got {
-            Got::Nothing => line.set(b"Hold BACK to leave"),
+            Got::Nothing => line.set(by_radio!(b"Hold BACK to leave", rm08 = b"Hold mic EXIT to leave")),
             Got::KnobUp => line.set(b"Clockwise"),
             Got::KnobDown => line.set(b"Anticlockwise"),
             g => {

@@ -204,7 +204,7 @@ impl Sstv {
             let frames = ferrite_core::usstv::Mode::by_vis(t.vis).map_or(1, |m| m.frames);
             let left = mode_secs(t.vis).saturating_sub(app.now.wrapping_sub(t.at_ms) / 1000);
             let _ = ufmt::uwrite!(l2, "Line {} of {}, {}:{}{} left", app.sstv.frame + 1, frames, left / 60, if left % 60 < 10 { "0" } else { "" }, left % 60);
-            l3.set(b"BACK stops");
+            l3.set(by_radio!(b"BACK stops", rm08 = b"EXIT stops"));
             return;
         }
         if app.sstv.send.is_some() {
@@ -217,7 +217,7 @@ impl Sstv {
             let s = mode_secs(vis);
             let f = w::freq3(app.tuned_freq(app.active));
             let _ = ufmt::uwrite!(l2, "{}:{}{} on {}, {}", s / 60, if s % 60 < 10 { "0" } else { "" }, s % 60, ["A", "B", "C"][app.active as usize % 3], Bytes(f.as_bytes()));
-            l3.set(b"OK sends, BACK goes back");
+            l3.set(by_radio!(b"OK sends, BACK goes back", rm08 = b"Push sends, EXIT goes back"));
             return;
         }
         let listening = |l: &mut Buf<40>| {

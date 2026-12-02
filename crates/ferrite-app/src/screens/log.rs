@@ -192,7 +192,7 @@ impl View for Log {
         app.rows_end(lcd, rows, ROWS2, ROW2_H);
         app.list_cue(lcd, self.cur, n, ROWS2, ROW2_H, rows, &k);
         if rows == 0 {
-            app.empty(lcd, b"Nothing logged", if self.filter == 0 { b"Decodes and alerts land here" } else { b"Left and right: other sources" });
+            app.empty(lcd, b"Nothing logged", if self.filter == 0 { b"Decodes and alerts land here" } else { by_radio!(b"Left and right: other sources", rm08 = b"BAND: other sources") });
         } else {
             app.drawn.hash[R_NOTE] = 0;
         }

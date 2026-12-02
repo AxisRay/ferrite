@@ -249,7 +249,7 @@ impl View for ToneSearch {
         if app.slot(self.slot).on_channel() && app.dirty(11, 1) {
             // landscape: across the screen under the result and the hits
             const Y: i32 = if const { W > H } { 200 } else { 266 };
-            w::field(lcd, 8, W - 16, Y, Y + 18, Y + 13, b"On a channel: OK loads, # saves", const { &w::st(&UI_12, DIM, BG, Align::Left) });
+            w::field(lcd, 8, W - 16, Y, Y + 18, Y + 13, by_radio!(b"On a channel: OK loads, # saves", rm08 = b"On a channel: Push loads, # saves"), const { &w::st(&UI_12, DIM, BG, Align::Left) });
         }
     }
 

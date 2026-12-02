@@ -100,7 +100,7 @@ fn row(lcd: &mut impl Panel, b: i32, (key, action): Row) {
 
 /// Landscape: the rows in two columns, each a key and its action (fitted to the column: the RT-950's key card is
 /// wider than half the screen).
-const COL_W: i32 = (W - 4) / 2;
+pub(crate) const COL_W: i32 = (W - 4) / 2;
 
 #[inline(always)]
 fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clone, h: i32) {
@@ -112,11 +112,11 @@ fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> 
     }
     let n = rows.clone().count() as i32;
     let per = (n + 1) / 2;
-    // the actions start after the page's widest key, so they keep what room the column has
-    let kc = rows.clone().filter(|r| !r.0.is_empty()).map(|r| w::key_label(lcd, 0, 0, r.0, "", BG, false)).max().unwrap_or(0) + 12;
+    let kcs = land_keys(lcd, rows.clone());
     for (i, (key, action)) in rows.enumerate() {
         let (c, r) = (i as i32 / per, i as i32 % per);
         let (x, b) = (4 + c * COL_W, top + r * h);
+        let kc = (kcs[c.min(1) as usize]).max(w::key_label(lcd, 0, 0, key, "", BG, false)) + 12;
         if b + 4 > w::HINT_Y {
             break;
         }
@@ -219,17 +219,17 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, h: Help) {
     lcd.fill(0, 21, W, w::HINT_Y - 21, BG);
     match h {
         Help::Manual => manual(lcd),
-        Help::HomeKeys => rows(lcd, b"", HOME_KEYS.iter().copied(), ROW_H),
-        Help::SideKeys => rows(lcd, b"", SIDE_KEYS.iter().copied(), ROW_H),
+        Help::HomeKeys => rows(lcd, b"", CARD_HOME.iter().copied(), ROW_H),
+        Help::SideKeys => rows(lcd, b"", CARD_SIDE.iter().copied(), ROW_H),
         Help::Digits => {
             // a plain array: core's iterator adapters (a zip) would land in fast flash; the heading a row of its own
-            const N: usize = 1 + HOLD_KEYS.len() + 10;
+            const N: usize = 1 + CARD_HOLDS.len() + 10;
             let mut all: [Row; N] = [("", ""); N];
             for (i, r) in all.iter_mut().enumerate() {
                 *r = match i {
                     0 => ("", "Shortcuts - long press (hold)"),
-                    i if i <= HOLD_KEYS.len() => HOLD_KEYS[i - 1],
-                    i => (DIGITS[i - 1 - HOLD_KEYS.len()], super::shortcut::SHORTCUTS[i - 1 - HOLD_KEYS.len()]),
+                    i if i <= CARD_HOLDS.len() => CARD_HOLDS[i - 1],
+                    i => (DIGITS[i - 1 - CARD_HOLDS.len()], super::shortcut::SHORTCUTS[i - 1 - CARD_HOLDS.len()]),
                 };
             }
             rows(lcd, b"", all.iter().copied(), HOLD_ROW_H)
@@ -237,4 +237,76 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, h: Help) {
         Help::MenuNos => rows(lcd, "MENU, then the number".as_bytes(), MENU_NOS.iter().copied(), ROW_H),
         Help::Leds => rows(lcd, b"", LEDS.iter().copied(), ROW_H),
     }
+}
+
+/// The RM-08's key card (HELP-3, HELP-4; its keys: UI-RULES.md rule 1), drawn in two columns: home's taps, then
+/// its holds (BAND for ◀▶; the mic's A/B, V/M and EXIT, the knob's push). Menu numbers have their own page.
+const RM08_HOME_KEYS: [Row; 15] = [
+    ("Knob \x18\x19", "Tune or step"),
+    ("BAND", "Band, or zone"),
+    ("0-9", "Freq or channel"),
+    ("*", "Mute; point"),
+    ("A/B", "Next slot"),
+    ("V/M", "VFO or channel"),
+    ("MENU", "Quick settings"),
+    ("#", "This help"),
+    ("", "Hold"),
+    ("A/B", "Edit the slot"),
+    ("V/M", "Zones"),
+    ("Push", "More settings"),
+    ("#", "Key lock"),
+    ("*", "Quick menu"),
+    ("mic EXIT", "Home"),
+];
+
+/// The RM-08's keys in place of the side keys: the mic's P1 (the front panel's "-" taps as it does), P2 and PTT.
+const RM08_SIDE_KEYS: [Row; 13] = [
+    ("", "P1 on the mic"),
+    ("Tap", "Monitor on/off"),
+    ("Hold", "Open while held"),
+    ("+ Knob", "Squelch"),
+    ("", "- on the front"),
+    ("Tap", "Monitor on/off"),
+    ("Hold", "GPS position"),
+    ("", "P2 on the mic"),
+    ("Tap", "Scan on or off"),
+    ("Hold", "Freq counter"),
+    ("+ Knob", "1 MHz, 10 ch"),
+    ("", "PTT"),
+    ("+ P2", "Tone burst"),
+];
+
+/// The RM-08's key holds: the mic's A/B, V/M and EXIT, the knob's push (the front panel's MENU and EXIT keep the
+/// holds printed on them).
+const RM08_HOLD_KEYS: [Row; 6] = [
+    ("A/B", "Edit the slot"),
+    ("V/M", "Zones"),
+    ("Push", "More settings"),
+    ("mic EXIT", "Home"),
+    ("*", "Quick menu"),
+    ("#", "Key lock"),
+];
+
+/// This radio's key card.
+pub(crate) const CARD_HOME: [Row; 15] = by_radio!(HOME_KEYS, rm08 = RM08_HOME_KEYS);
+pub(crate) const CARD_SIDE: [Row; 13] = by_radio!(SIDE_KEYS, rm08 = RM08_SIDE_KEYS);
+pub(crate) const CARD_HOLDS: [Row; 6] = by_radio!(HOLD_KEYS, rm08 = RM08_HOLD_KEYS);
+
+/// Landscape: the widest key that sets where its column's actions start.
+const KEY_CAP: i32 = 40; // five characters: "Knob ▲▼" and "+ Knob" push their own
+
+/// Landscape: where each column's actions start, after its widest key: the actions keep what room the column has,
+/// and a key wider than [`KEY_CAP`] pushes only its own action along.
+#[inline(always)]
+pub(crate) fn land_keys(lcd: &mut impl Panel, rows: impl Iterator<Item = Row> + Clone) -> [i32; 2] {
+    let per = (rows.clone().count() as i32 + 1) / 2;
+    let mut kcs = [0; 2];
+    for (i, r) in rows.enumerate() {
+        let kw = if r.0.is_empty() { 0 } else { w::key_label(lcd, 0, 0, r.0, "", BG, false) };
+        let c = (i as i32 / per).min(1) as usize;
+        if kw <= KEY_CAP {
+            kcs[c] = kcs[c].max(kw);
+        }
+    }
+    kcs
 }

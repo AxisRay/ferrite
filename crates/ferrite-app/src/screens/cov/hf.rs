@@ -54,7 +54,7 @@ fn ssb_modes() {
         t.tap(Key::Side(2));
         assert_eq!(hf::mode_name(t.app.set.hf.mode), m);
         t.shows(m);
-        t.shows("MODE   SIDE2 next");
+        t.shows(by_radio!("MODE   SIDE2 next", rm08 = "MODE   P2 next"));
         t.shows(step);
         t.shows("3 kHz");
         t.reads(m);

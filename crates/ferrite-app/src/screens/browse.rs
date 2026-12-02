@@ -531,7 +531,7 @@ fn picker_help(store: &impl ChannelStore, cur: Cursor) -> crate::text::Txt {
             V_ALL => txt!("Every channel, zoned or not"),
             V_RECENT => txt!("Channels heard lately, from the event log"),
             V_NEARBY => txt!("Channels with a position, nearest first"),
-            V_BROADCAST => txt!("Saved FM stations: the FM screen's OK"),
+            V_BROADCAST => txt!("Saved FM stations: the FM screen's OK", rm08 = "Saved FM stations: Push on the FM screen"),
             _ => txt!("Every channel on this band"),
         }
     }
@@ -588,7 +588,7 @@ fn picker(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, cur: C
             V_ALL => txt!("Every channel, zoned or not"),
             V_RECENT => txt!("Channels heard lately, from the event log"),
             V_NEARBY => txt!("Channels with a position, nearest first"),
-            V_BROADCAST => txt!("Saved FM stations: the FM screen's OK"),
+            V_BROADCAST => txt!("Saved FM stations: the FM screen's OK", rm08 = "Saved FM stations: Push on the FM screen"),
             _ => txt!("Every channel on this band"),
         }
     };
@@ -633,8 +633,8 @@ fn actions(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, b: Br
     }
     let help = match b.mode {
         Mode::Actions(a) => ACTIONS[a as usize].1,
-        Mode::Move => txt!("Knob picks the zone; OK moves it"),
-        _ => txt!("Knob steps 1, left and right 10; OK sets it"),
+        Mode::Move => txt!("Knob picks the zone; OK moves it", rm08 = "Knob picks the zone; Push moves it"),
+        _ => txt!("Knob steps 1, left and right 10; OK sets it", rm08 = "Knob steps 1, BAND 10 up; Push sets it"),
     };
     if const { W > H } {
         // landscape: the help beside the actions

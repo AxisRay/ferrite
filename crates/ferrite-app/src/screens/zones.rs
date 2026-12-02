@@ -657,7 +657,7 @@ pub(crate) fn zone_rows(near: bool) -> u16 {
 const ROWS: [(&str, crate::text::Txt); 8] = [
     ("Name", txt!("Up to 16 characters")),
     ("Scan all", txt!("In the set \"zones in scan all\" scans")),
-    ("Shown on home", txt!("Home's left and right stop on it (CHAN-11)")),
+    ("Shown on home", txt!("Home's left and right stop on it (CHAN-11)", rm08 = "Home's BAND key stops on it")),
     ("Sort by distance", txt!("Nearest channel first, with a GPS fix")),
     ("Resume", txt!("After a hit; the radio's rule unless set")),
     ("Dwell", txt!("Wait before resuming")),

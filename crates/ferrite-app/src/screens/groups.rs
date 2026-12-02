@@ -111,7 +111,7 @@ const G5: [Entry; 9] = [
     Entry(concat!("Heard||", txtc!("Stations heard, newest first."))),
     Entry(concat!("Messages||", txtc!("Messages sent to you and by you."))),
     Entry(concat!("APRS mode|Off|", txtc!("Off, Tracker (beacons only), On, KISS or Pager."))),
-    Entry(concat!("Frequency|144.390|", txtc!("OK types it; # the region's."))),
+    Entry(concat!("Frequency|144.390|", txtc!("OK types it; # the region's.", rm08 = "Push types it; # the region's."))),
     Entry(concat!("My station|SSID 9|", txtc!("SSID, symbol, comment, position."))),
     Entry(concat!("Beacon|Off|", txtc!("When to beacon: manual, timed, smart."))),
     Entry(concat!("Digipeat|Off|", txtc!("Relay others' packets."))),
@@ -125,7 +125,7 @@ const G6: [Entry; 9] = [
     Entry(concat!("Coordinates|DDM|", txtc!("Decimal, DDM, DMS or grid square."))),
     Entry(concat!("Units|Metric|", txtc!("Distance, altitude and speed units."))),
     Entry(concat!("Time zone|UTC|", txtc!("The clock's offset from UTC."))),
-    Entry(concat!("Clock|24 h|", txtc!("12 or 24 h, from GPS; OK sets it by hand."))),
+    Entry(concat!("Clock|24 h|", txtc!("12 or 24 h, from GPS; OK sets it by hand.", rm08 = "12 or 24 h, from GPS; Push sets it by hand."))),
     Entry(concat!("Waypoints||", txtc!("Marked places; go to one."))),
     Entry(concat!("GPS off during|Never|", txtc!("Turn the GPS off while receiving, transmitting or both."))),
     Entry(concat!("Fixed position|None|", txtc!("Used when there is no fix."))),
@@ -192,8 +192,8 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 23] = [
     ((4, 2), &[
         Entry(concat!("Pages||", txtc!("Pages heard, newest first."))),
         Entry(concat!("Decode|Off|", txtc!("Pager mode: takes slot C from APRS."))),
-        Entry(concat!("Frequency|439.9875|", txtc!("The pager channel, any baud; OK types it."))),
-        Entry(concat!("Capcode filter|None|", txtc!("Only this capcode: OK types it, # clears it."))),
+        Entry(concat!("Frequency|439.9875|", txtc!("The pager channel, any baud; OK types it.", rm08 = "The pager channel, any baud; Push types it."))),
+        Entry(concat!("Capcode filter|None|", txtc!("Only this capcode: OK types it, # clears it.", rm08 = "Only this capcode: Push types it, # clears it."))),
         Entry(concat!("Speed|1200|", txtc!("The channel's baud: ham paging is 1200."))),
         Entry(concat!("Named only|Off|", txtc!("Only pages from capcodes with a name."))),
     ]),
@@ -224,14 +224,14 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 23] = [
     ]),
     ((5, 9), &[
         Entry(concat!("Path|WIDE1-1,WIDE2-1|", txtc!("The digipeater path; most use WIDE1-1,WIDE2-1."))),
-        Entry(concat!("Custom path|None|", txtc!("Your own path, like WIDE2-2: OK types it."))),
+        Entry(concat!("Custom path|None|", txtc!("Your own path, like WIDE2-2: OK types it.", rm08 = "Your own path, like WIDE2-2: Push types it."))),
         Entry(concat!("TX delay|300 ms|", txtc!("Carrier before data."))),
         Entry(concat!("TX level|Mid|", txtc!("Modulation level."))),
         Entry(concat!("FX.25 on TX|16 bytes|", txtc!("Error correction on what you send."))),
         Entry(concat!("Mute speaker|On|", txtc!("Mute packets on the speaker."))),
         Entry(concat!("Shared VHF|APRS first|", txtc!("When A or B shares C's VHF chip: APRS first gives C long turns and A and B short looks; A·B first gives A and B their usual turns, and C misses more packets."))),
         Entry(concat!("Decode log|Off|", txtc!("Packets heard but not decoded (bad checksum) go to the event log, with the sender's best guess. For finding missed packets."))),
-        Entry(concat!("Auto reply|Off|", txtc!("Answer messages while you're away: who, after how long, and what. OK opens it."))),
+        Entry(concat!("Auto reply|Off|", txtc!("Answer messages while you're away: who, after how long, and what. OK opens it.", rm08 = "Answer messages while you're away: who, after how long, and what. Push opens it."))),
     ]),
     // DISP-18.2: the Colour theme's colour beside the theme
     ((7, 1), &[
@@ -263,7 +263,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 23] = [
     ]),
     ((7, 7), &[
         Entry(concat!("Battery Save|Level 1|", txtc!("Receiver sleep: longer life, slower."))),
-        Entry(concat!("Low Power Mode|Off|", txtc!("One VFO, everything else off. SIDE1+SIDE2 hold: leave."))),
+        Entry(concat!("Low Power Mode|Off|", txtc!("One VFO, everything else off. SIDE1+SIDE2 hold: leave.", rm08 = "One VFO, everything else off. P1+P2 hold: leave."))),
         Entry(concat!("Auto below|20 %|", txtc!("Auto turns it on below this battery."))),
     ]),
     ((8, 2), &[
