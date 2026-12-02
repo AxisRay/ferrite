@@ -101,8 +101,8 @@ fn count(fb: &FrameBuffer, x: i32, y: i32, w: i32, h: i32, c: u16) -> usize {
 }
 
 /// APRS-17.1 – APRS-17.4 (decision 181): APRS mode's card: the header "APRS Mode · VHF" with the holder in C's colour, the
-/// stations heard right of the frequency, the last station at the bottom with the beacon power; OK leads to the
-/// heard list (the APRS page on its "Heard list" row: one more OK opens it). APRS-17.10: "Nothing since power-on"
+/// stations heard right of the frequency, the last station at the bottom with the beacon power; OK opens the
+/// heard list at once, hold MENU the APRS list on its Heard row (APRS-17.3.1). APRS-17.10: "Nothing since power-on"
 /// while the list holds only restored stations.
 #[test]
 fn aprs_card_mode() {
@@ -127,13 +127,14 @@ fn aprs_card_mode() {
     let (y, _) = crate::screens::home::card(APRS_SLOT, a.app.active());
     let fb = a.fb();
     assert!(count(&fb, 34, y + 5, 80, 17, VIOLET) > 20, "the holder word in C's colour");
-    // C active: OK Heard, and OK opens the APRS page on its Heard list row.
+    // C active: OK Heard, and OK opens the heard list at once (APRS-17.3.1); hold MENU the APRS list on Heard.
     a.c_active();
     assert_eq!(a.hints()[1], ("OK", "Heard"));
     a.press(Key::Menu, 100);
-    assert!(matches!(a.app.screen(), Screen::Options(o) if o.of == crate::screens::opts::Of::AprsCard && o.row == crate::screens::opts::APRS_ROW_HEARD));
-    a.press(Key::Menu, 100);
     assert!(matches!(a.app.screen(), Screen::Aprs(_)), "the heard list: {:?}", a.app.screen().name());
+    a.press(Key::Exit, 100);
+    a.press(Key::Menu, 800);
+    assert!(matches!(a.app.screen(), Screen::Options(o) if o.of == crate::screens::opts::Of::AprsCard && o.row == crate::screens::opts::APRS_ROW_HEARD));
 }
 
 /// APRS-17.1 – APRS-17.4, KISS-9 (decision 181): KISS's card: "APRS KISS", the port, the frames sent and heard.
@@ -413,12 +414,12 @@ fn one_aprs_list_from_c_and_heard() {
     a.app.set_aprs_mode(true);
     a.tick();
     a.c_active();
-    a.press(Key::Menu, 100);
+    a.press(Key::Menu, 800); // hold MENU: the APRS list (APRS-17.3.1)
     a.press(Key::Digit(1), 100);
-    assert!(matches!(a.app.screen(), Screen::Msgs(_)), "OK 1: the messages, not {}", a.app.screen().name());
+    assert!(matches!(a.app.screen(), Screen::Msgs(_)), "hold MENU, 1: the messages, not {}", a.app.screen().name());
     a.press(Key::Exit, 800);
     a.press(Key::Menu, 800);
-    assert!(matches!(a.app.screen(), Screen::Options(o) if o.of == Of::AprsCard && o.row == crate::screens::opts::APRS_ROW_HEARD), "hold MENU: as OK");
+    assert!(matches!(a.app.screen(), Screen::Options(o) if o.of == Of::AprsCard && o.row == crate::screens::opts::APRS_ROW_HEARD), "hold MENU: the APRS list on Heard");
     a.press(Key::Digit(4), 100);
     assert!(matches!(a.app.screen(), Screen::Options(o) if o.row == 3), "4: on Beacon now, nothing sent");
     // From the heard list: the same list; its Heard row returns to it.
@@ -523,7 +524,7 @@ fn sent_page_lists_our_beacons() {
     a.app.set_aprs_mode(true);
     a.tick();
     a.c_active();
-    a.press(Key::Menu, 100);
+    a.press(Key::Menu, 800); // hold MENU: the APRS list (APRS-17.3.1)
     a.press(Key::Digit(3), 100);
     assert!(matches!(a.app.screen(), Screen::AprsSent(_)), "3: the Sent page, not {}", a.app.screen().name());
     let rows = |a: &A| {
@@ -562,7 +563,7 @@ fn traffic_page_lists_every_packet() {
     a.app.set_aprs_mode(true);
     a.tick();
     a.c_active();
-    a.press(Key::Menu, 100);
+    a.press(Key::Menu, 800); // hold MENU: the APRS list (APRS-17.3.1)
     a.press(Key::Digit(8), 100);
     assert!(matches!(a.app.screen(), Screen::AprsTraffic(_)), "8: Traffic, not {}", a.app.screen().name());
     let rows = |a: &A| {
@@ -608,7 +609,7 @@ fn traffic_and_heard_follow_the_packet_picked() {
     a.app.set_aprs_mode(true);
     a.tick();
     a.c_active();
-    a.press(Key::Menu, 100);
+    a.press(Key::Menu, 800); // hold MENU: the APRS list (APRS-17.3.1)
     a.press(Key::Digit(8), 100);
     a.press(Key::Down, 100);
     a.press(Key::Down, 100);
@@ -677,7 +678,7 @@ fn mic_e_status_in_traffic_and_on_the_station() {
         assert!(now < 1000);
     }
     let call = a.s.station(0).unwrap().call;
-    a.press(Key::Menu, 100);
+    a.press(Key::Menu, 800); // hold MENU: the APRS list (APRS-17.3.1)
     a.press(Key::Digit(8), 100);
     let lines = |a: &A| {
         let dev = Device::default();
@@ -709,7 +710,7 @@ fn aprs_59_10_malformed_on_the_aprs_list() {
     a.app.set_aprs_mode(true);
     a.tick();
     a.c_active();
-    a.press(Key::Menu, 100);
+    a.press(Key::Menu, 800); // hold MENU: the APRS list (APRS-17.3.1)
     let lines = |a: &A| {
         let dev = Device::default();
         let mut l = crate::term::cmd::Line::new();
