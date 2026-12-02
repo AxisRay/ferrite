@@ -134,8 +134,12 @@ fn zone_scan_screen_and_order() {
 fn scope_screen_and_go() {
     let mut r = Radio::new();
     r.run("hold 1; expect screen \"Scope\"; expect text \"VHF\"; expect text \"centre\"; expect text \"Marker\"");
+    // the shortcut's name pops up over the middle at first: on the RM-08 over the MHz labels, so they're read after
+    r.run("wait 3s");
     let texts = r.sim.screen_texts();
-    let labels = texts.iter().filter(|t| t.y0 > 200 && t.y1 < 300 && t.s.contains('.')).count();
+    // under the graph, above the hint bar: the RM-08's graph ends higher (its waterfall and box under it too)
+    let (top, bot) = if ferrite_ui::panel::W > ferrite_ui::panel::H { (100, 140) } else { (200, 300) };
+    let labels = texts.iter().filter(|t| t.y0 > top && t.y1 < bot && t.s.contains('.')).count();
     assert!(labels >= 2, "MHz labels under the graph");
     r.knob(3);
     let marker = r.text();

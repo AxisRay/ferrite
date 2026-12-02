@@ -35,9 +35,13 @@ fn list_shows_states() {
     t.shows("new");
     t.shows("acked");
     t.shows("try 2/5");
-    t.shows("failed");
     t.reads("title=\"Messages\"");
     t.reads("hints \"OK\" \"Open\" \"#\" \"New\" \"Hold MENU\" \"More\"");
+    // below the RM-08's five rows: the selection on the last brings it into view
+    for _ in 0..7 {
+        t.tap(Key::Down);
+    }
+    t.shows("failed");
     t.tap(Key::Digit(5)); // nothing
     assert_eq!(t.name(), "APRS messages");
     t.tap(Key::Exit);

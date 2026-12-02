@@ -118,6 +118,29 @@ const KEY_GRID: [(&str, &str); 8] = [
     ("hold 7", "Recent"),
     ("hold 9", "Save"),
 ];
+/// The short screen's held keys' column, right of the frequency.
+const KEYS_X: i32 = W - 100;
+
+/// [`KEY_GRID`] on the short screen: the held four in a column right of the frequency ("hold" over them), the
+/// others along the foot, each its key dim and what it does.
+#[inline(always)]
+fn short_keys(lcd: &mut impl Panel) {
+    ferrite_ui::canvas::banded(lcd, KEYS_X, 43, W - 8 - KEYS_X, 52, BG, |lcd| {
+        for (i, (k, what)) in KEY_GRID[4..].iter().enumerate() {
+            let base = 54 + 13 * i as i32;
+            let x = KEYS_X + lcd.text4(KEYS_X, base, k.as_bytes(), &UI_12, DIM, BG) + 4;
+            lcd.text4(x, base, what.as_bytes(), &UI_12B, TEXT, BG);
+        }
+    });
+    ferrite_ui::canvas::banded(lcd, 0, 201, W, 18, BG, |lcd| {
+        let mut x = 12;
+        for (k, what) in &KEY_GRID[..4] {
+            x += lcd.text4(x, 214, k.as_bytes(), &UI_12, DIM, BG) + 4;
+            x += lcd.text4(x, 214, what.as_bytes(), &UI_12B, TEXT, BG) + 8;
+        }
+    });
+}
+
 /// HF-12: how long SIDE2's mode row shows.
 const PICK_MS: u32 = 1_500;
 
@@ -975,7 +998,8 @@ impl View for Hf {
         }
         // The frequency, and its tuning digit underlined (HF-12).
         if app.dirty(R_FREQ, Mix::new().h(&h.freq).get()) {
-            w::freq(lcd, 12, W - 8, 92, h.freq, &DIG_46, &DIG_28, TEXT, SUB, BG);
+            // (on the short screen the held keys sit to its right)
+            w::freq(lcd, 12, if w::SHORT { KEYS_X - 8 } else { W - 8 }, 92, h.freq, &DIG_46, &DIG_28, TEXT, SUB, BG);
         }
         let (ux, uw) = digit_under(h.freq, h.step());
         if app.dirty(R_LINE, Mix::new().h(&h.freq).h(&h.step).get()) {
@@ -1063,11 +1087,15 @@ impl View for Hf {
                 }
             });
         }
-        // Every key, in a grid of eight (HF-15): none hidden.
+        // Every key, in a grid of eight (HF-15): none hidden. On the short screen the four plain keys in a line
+        // under the recent ones and the four held ones beside the frequency.
+        if w::SHORT && app.dirty(R_HELP, 1) {
+            return short_keys(lcd);
+        }
         if app.dirty(R_HELP, 1) {
             // only when it fits whole above the hint bar (always on the RT-950)
             const KW: i32 = (W - 8) / 4;
-            ferrite_ui::canvas::banded(lcd, 0, 204, W, if 204 + 92 <= w::HINT_Y - 4 { 92 } else { 0 }, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 204, W, 92, BG, |lcd| {
                 for (i, (k, what)) in KEY_GRID.iter().enumerate() {
                     let (x, y) = (5 + (i as i32 % 4) * KW, 206 + (i as i32 / 4) * 45);
                     lcd.fill_r(x, y, KW - 2, 42, 3, LINE);

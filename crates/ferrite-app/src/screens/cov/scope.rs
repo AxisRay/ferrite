@@ -115,8 +115,8 @@ fn waterfall_rows() {
     const { assert!(Settings::DEFAULT.scope_wf, "on by default") };
     t.app.set.scope_wf = true;
     sweep(&mut t, 3, 200, 1, false);
-    assert!(t.px(144, 222, scope::heat(40)) > 0, "the noise's colour");
-    assert!(t.px(144, 222, scope::heat(200)) > 0, "the peak's colour");
+    assert!(t.px(scope::WF_Y, scope::BOX_Y - 2, scope::heat(40)) > 0, "the noise's colour");
+    assert!(t.px(scope::WF_Y, scope::BOX_Y - 2, scope::heat(200)) > 0, "the peak's colour");
     sweep(&mut t, 3, 200, 2, false);
     let colours: std::collections::BTreeSet<u16> = (0..=255u8).step_by(8).map(scope::heat).collect();
     assert!(colours.len() >= 5, "dark blue through teal and green to amber: {colours:?}");
@@ -124,28 +124,33 @@ fn waterfall_rows() {
 
 /// SCOPE-6.1: with the waterfall on the graph stands on y 122 and the waterfall has 26 rows of 3 px (144..222);
 /// off, the graph is full height (base 162) and the band is cleared; on again, the shorter graph comes back.
-/// The trigger line counts on the full graph either way (SCOPE-10).
+/// (RT-950 numbers; the short screen's from the same constants.) The trigger line counts on the full graph either
+/// way (SCOPE-10).
 #[test]
 fn waterfall_layout() {
+    use scope::{BASE, BOX_Y, WF_BASE, WF_ROW_H as RH, WF_Y};
+    const N: i32 = (BOX_Y - 2 - WF_Y) / RH;
+    const { assert!(ferrite_ui::widgets::SHORT || (WF_BASE == 122 && WF_Y == 144 && N == 26 && BASE == 162)) };
     let mut t = open();
     let line = |t: &T, y: i32| t.px(y, y + 1, LINE);
     t.app.set.scope_wf = true;
-    for k in 1..=27 {
+    for k in 1..=N as u8 + 1 {
         sweep(&mut t, 3, 200, k, false);
     }
-    assert!(line(&t, 122) >= 200, "the graph's base line at 122");
-    assert!(t.px(216, 219, scope::heat(40)) > 0, "row 26 (the last) painted");
-    assert!(t.px(219, 222, scope::heat(40)) > 0 || t.px(144, 147, scope::heat(40)) > 0, "the band wraps");
-    assert_eq!(t.px(222, 224, scope::heat(40)), 0, "nothing under the 26th row");
+    let (last, end) = (WF_Y + (N - 2) * RH, WF_Y + N * RH);
+    assert!(line(&t, WF_BASE) >= 200, "the graph's base line at {WF_BASE}");
+    assert!(t.px(last, last + RH, scope::heat(40)) > 0, "row {N} (the last) painted");
+    assert!(t.px(end - RH, end, scope::heat(40)) > 0 || t.px(WF_Y, WF_Y + RH, scope::heat(40)) > 0, "the band wraps");
+    assert_eq!(t.px(end, BOX_Y, scope::heat(40)), 0, "nothing under the last row");
     t.app.set.scope_wf = false;
-    sweep(&mut t, 3, 200, 28, false);
-    assert!(line(&t, 162) >= 200, "off: the full graph's base at 162");
-    assert_eq!(line(&t, 122), 0, "the short graph's base cleared");
-    assert_eq!(t.px(166, 224, scope::heat(40)), 0, "the waterfall's band cleared");
+    sweep(&mut t, 3, 200, N as u8 + 2, false);
+    assert!(line(&t, BASE) >= 200, "off: the full graph's base at {BASE}");
+    assert_eq!(line(&t, WF_BASE), 0, "the short graph's base cleared");
+    assert_eq!(t.px(BASE + 4, BOX_Y, scope::heat(40)), 0, "the waterfall's band cleared");
     t.app.set.scope_wf = true;
-    sweep(&mut t, 3, 200, 29, false);
-    assert!(line(&t, 122) >= 200, "on again: base at 122");
-    assert_eq!(line(&t, 162), 0, "the full graph's base cleared");
+    sweep(&mut t, 3, 200, N as u8 + 3, false);
+    assert!(line(&t, WF_BASE) >= 200, "on again: base at {WF_BASE}");
+    assert_eq!(line(&t, BASE), 0, "the full graph's base cleared");
 }
 
 /// SCOPE-2: the step label, short: hundreds of kHz in M, fractions kept.

@@ -482,7 +482,8 @@ impl View for Transmit {
         let s = self.slot;
         let hf = s == super::transmit::HF_SLOT;
         let secs = if app.radio.keyed.is_some() { app.now.wrapping_sub(app.radio.t0) / 1000 } else { 0 };
-        let (y, h) = place(s, s);
+        // (on the short screen the card on top, the other slots in one row under it: place_short)
+        let (y, h) = if w::SHORT { (TOP, CARD_H) } else { place(s, s) };
         let remote = app.remote_keyed();
         if app.dirty(1, 1 + remote as u32) {
             parts::card(lcd, 6, y, W - 12, h, RED);
@@ -622,6 +623,9 @@ impl View for Transmit {
         for o in (0..SLOTS as u8).filter(|&o| o != s) {
             key = key.b(row(app, o).as_bytes());
         }
+        if w::SHORT && app.dirty(9, key.get()) {
+            return short_rows(app, lcd, s);
+        }
         if app.dirty(9, key.get()) {
             for o in (0..SLOTS as u8).filter(|&o| o != s) {
                 let (by, bh) = place(s, o);
@@ -662,6 +666,54 @@ pub(crate) fn place(s: u8, o: u8) -> (i32, i32) {
     }
     let top = if s == HF_SLOT { TOP + CARD_H + GAP } else { TOP };
     (top + (0..o).map(|i| h(i) + GAP).sum::<i32>(), h(o))
+}
+
+/// The short screen's row under the card: the `k`th other slot's x and width (two, or three side by side when the
+/// card isn't a slot's: HF mode, a satellite), at y [`SHORT_Y`].
+#[inline(always)]
+pub(crate) fn place_short(s: u8, k: usize) -> (i32, i32) {
+    let n = if (s as usize) < SLOTS { SLOTS as i32 - 1 } else { SLOTS as i32 };
+    let bw = (W - 12 - GAP * (n - 1)) / n;
+    (6 + k as i32 * (bw + GAP), bw)
+}
+
+/// Where the short screen's row of other slots sits.
+pub(crate) const SHORT_Y: i32 = TOP + CARD_H + GAP;
+
+/// The short screen's row of the other slots under the card: a channel by its name alone (half the width), a
+/// VFO by frequency and band. (Its own function, so the RT-950's build of the render stays as it was.)
+#[inline(always)]
+fn short_rows(app: &App, lcd: &mut impl Panel, s: u8) {
+    for (k, o) in (0..SLOTS as u8).filter(|&o| o != s).enumerate() {
+        let (bx, bw) = place_short(s, k);
+        let sl = app.slot(o);
+        let mut t = Buf::<40>::new();
+        match sl.ch.filter(|_| sl.on_channel()) {
+            Some(c) => t.push(c.name()),
+            None => {
+                t.push(w::freq3(sl.freq()).as_bytes());
+                t.push(" \u{b7} ".as_bytes());
+                t.push(band_name(sl.freq()).as_bytes());
+            }
+        }
+        let watched = app.watch_mask() & 1 << o != 0;
+        short_row(lcd, bx, bw, o, t.as_bytes(), if watched { b"paused" } else { b"off" });
+    }
+}
+
+/// One other slot in the short screen's row: its letter, the frequency and name (fitted), paused or off.
+#[inline(always)]
+fn short_row(lcd: &mut impl Panel, bx: i32, bw: i32, o: u8, t: &[u8], st: &[u8]) {
+    const BY: i32 = SHORT_Y;
+    ferrite_ui::canvas::banded(lcd, bx, BY, bw, ROW_H, BG, |lcd| {
+        lcd.frame_r(bx, BY, bw, ROW_H, 3, LINE);
+        let ry = BY + 3;
+        w::badge(lcd, bx + 5, ry + 2, o, false, BG);
+        let sw = text4_width(st, &UI_12) + 4;
+        let tw = bw - 26 - sw;
+        w::field(lcd, bx + 22, tw, ry, ry + 17, ry + 13, w::fit(t, &UI_12, tw), const { &w::st(&UI_12, DIM, BG, Align::Left) });
+        w::field(lcd, bx + bw - 4 - sw, sw, ry, ry + 17, ry + 13, st, const { &w::st(&UI_12, DIM, BG, Align::Right) });
+    });
 }
 
 // ---- Refused ----

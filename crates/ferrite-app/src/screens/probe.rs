@@ -90,7 +90,35 @@ fn hit_rows(app: &mut App, lcd: &mut impl Panel, y: i32, region: usize, what: im
     }
 }
 
+/// [`hit_rows`] on the short screen: in a column `wd` wide from x, 17 px rows.
+#[inline(always)]
+fn hit_rows_short(app: &mut App, lcd: &mut impl Panel, x: i32, wd: i32, y: i32, region: usize, what: impl Fn(&Hit, &mut Buf<32>)) {
+    if app.dirty(region, 1) {
+        w::field(lcd, x, wd, y, y + 16, y + 12, b"Last hits", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
+    }
+    for i in 0..HITS {
+        let hit = app.radio.hits[i];
+        let (mut a, mut t, mut sig) = (Buf::<16>::new(), Buf::<32>::new(), Buf::<4>::new());
+        if hit.what != 0 {
+            ago(hit.age_ms(app.now), &mut a);
+            what(&hit, &mut t);
+            sig = w::s_text(hit.rssi());
+        } else if i == 0 {
+            t.set(b"None yet");
+        }
+        let ry = y + 17 + 17 * i as i32;
+        if app.dirty(region + 1 + i, Mix::new().h(&a).h(&t).h(&sig).get()) {
+            w::field(lcd, x, 44, ry, ry + 17, ry + 13, a.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, x + 46, wd - 46 - 34, ry, ry + 17, ry + 13, t.as_bytes(), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
+            w::field(lcd, x + wd - 34, 34, ry, ry + 17, ry + 13, sig.as_bytes(), const { &w::st(&UI_12B, GREEN, BG, Align::Right) });
+        }
+    }
+}
+
 // ---- Tone search ----
+
+/// The short screen's hits column, right of the result.
+const TS_HX: i32 = W - 150;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ToneSearch {
@@ -192,12 +220,27 @@ impl View for ToneSearch {
             kind.push(m.as_bytes());
         }
         if app.dirty(4, Mix::new().h(&d).h(&kind).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 100, W, 60, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 100, if w::SHORT { TS_HX - 4 } else { W }, if w::SHORT { 74 } else { 60 }, BG, |lcd| {
                 if t != 0 {
                     w::field(lcd, 8, W - 16, 102, 118, 114, b"Found", const { &w::st(&UI_12, SUB, BG, Align::Left) });
                     lcd.text4_rows(8, 152, d.as_bytes(), &DIG_46, GREEN, BG, 118, 154);
+                    if w::SHORT {
+                        // the hits' column at the right: what it is beside the digits only when it fits
+                        let x = 8 + text4_width(d.as_bytes(), &DIG_46) + 8;
+                        if x + text4_width(kind.as_bytes(), &UI_12) <= TS_HX - 8 {
+                            w::field(lcd, x, TS_HX - 8 - x, 138, 155, 151, kind.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                        } else {
+                            w::field(lcd, 8, TS_HX - 16, 155, 172, 168, kind.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                        }
+                        return;
+                    }
                     let x = 8 + text4_width(d.as_bytes(), &DIG_46) + 8;
                     w::field(lcd, x, W - 8 - x, 138, 155, 151, kind.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                } else if w::SHORT {
+                    // left of the hits' column: on two lines
+                    w::field(lcd, 8, TS_HX - 16, 120, 140, 134, kind.as_bytes(), const { &w::st(&UI_12B, AMBER, BG, Align::Left) });
+                    w::field(lcd, 8, TS_HX - 16, 140, 156, 152, b"Listening for", const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                    w::field(lcd, 8, TS_HX - 16, 156, 172, 168, b"CTCSS and DCS", const { &w::st(&UI_12, SUB, BG, Align::Left) });
                 } else {
                     w::field(lcd, 8, W - 16, 120, 140, 134, kind.as_bytes(), const { &w::st(&UI_12B, AMBER, BG, Align::Left) });
                     w::field(lcd, 8, W - 16, 140, 156, 152, b"Listening for CTCSS and DCS", const { &w::st(&UI_12, SUB, BG, Align::Left) });
@@ -214,6 +257,25 @@ impl View for ToneSearch {
             now.set(b"RX set. Set the TX tone too?"); // 224 px: 32 characters
         } else {
             let _ = uwrite!(now, "Now: RX {} \u{b7} TX {}", or_none(&rx), or_none(&tx));
+        }
+        if w::SHORT && app.dirty(5, Mix::new().h(&now).get()) {
+            // on the short screen under the result and the hits, the channel's note under it
+            let c = if self.ask_tx { AMBER } else { SUB };
+            lcd.fill(0, 176, W, 1, LINE);
+            w::field(lcd, 8, W - 16, 180, 198, 193, now.as_bytes(), &w::st(&UI_12, c, BG, Align::Left));
+        }
+        if w::SHORT && app.radio.hits[1].what != 0 {
+            hit_rows_short(app, lcd, TS_HX, W - 8 - TS_HX, 102, 6, |h, b| {
+                let mut t = Buf::<16>::new();
+                tone_text(h.what as u16, &mut t);
+                b.set(t.as_bytes());
+            });
+        }
+        if w::SHORT {
+            if app.slot(self.slot).on_channel() && app.dirty(11, 1) {
+                w::field(lcd, 8, W - 16, 200, 218, 213, b"On a channel: OK loads, # saves", const { &w::st(&UI_12, DIM, BG, Align::Left) });
+            }
+            return;
         }
         if app.dirty(5, Mix::new().h(&now).get()) {
             let c = if self.ask_tx { AMBER } else { SUB };
@@ -373,14 +435,20 @@ impl View for Counter {
         let lit = if f == 0 { 0 } else { w::meter_level(rssi) };
         // DISP-31: the level's text and colour as well as its bars (the text stayed "+30" over a "+20" reading)
         let st = if f == 0 { Buf::new() } else { w::s_text(rssi) };
+        // (on the short screen each part from the meter down CDY higher, the hits' rows 17 px)
+        const CDY: i32 = if w::SHORT { 6 } else { 0 };
         if app.dirty(3, Mix::new().h(&lit).h(&st).h(&live).get()) {
-            w::meter(lcd, 8, 104, None, lit, if live { GREEN } else { DIM }, BG);
-            w::field(lcd, W - 32, 24, 98, 116, 112, st.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
+            w::meter(lcd, 8, 104 - CDY, None, lit, if live { GREEN } else { DIM }, BG);
+            w::field(lcd, W - 32, 24, 98 - CDY, 116 - CDY, 112 - CDY, st.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
         }
         if app.dirty(4, 1) {
-            w::field(lcd, 8, W - 16, 122, 140, 135, b"Key the other radio close by.", const { &w::st(&UI_12, SUB, BG, Align::Left) });
-            w::field(lcd, 8, W - 16, 140, 158, 153, b"Receive only: never transmits.", const { &w::st(&UI_12, DIM, BG, Align::Left) });
-            lcd.fill(0, 164, W, 1, LINE);
+            const NDY: i32 = if w::SHORT { 12 } else { 0 };
+            w::field(lcd, 8, W - 16, 122 - NDY, 140 - NDY, 135 - NDY, b"Key the other radio close by.", const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 8, W - 16, 140 - NDY, 158 - NDY, 153 - NDY, b"Receive only: never transmits.", const { &w::st(&UI_12, DIM, BG, Align::Left) });
+            lcd.fill(0, if w::SHORT { 150 } else { 164 }, W, 1, LINE);
+        }
+        if w::SHORT {
+            return hit_rows_short(app, lcd, 8, W - 16, 152, 5, |h, b| b.set(w::freq3(h.what).as_bytes()));
         }
         hit_rows(app, lcd, 170, 5, |h, b| b.set(w::freq3(h.what).as_bytes()));
     }

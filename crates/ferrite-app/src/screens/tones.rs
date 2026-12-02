@@ -272,21 +272,21 @@ impl View for Tones {
         for (i, (label, t)) in [("RX tone", rx), ("TX tone", tx)].into_iter().enumerate() {
             let f = self.row as usize == i;
             if app.dirty(R_ROW + i, Mix::new().h(&page).h(&t).h(&f).get()) {
-                let y = 46 + i as i32 * 36;
+                let y = RY0 + i as i32 * RDY;
                 let (bg, border) = if f { (FOCUS, BLUE) } else { (BG, LINE) };
                 // 33 px: the 9 px capitals centre (DISP-19)
-                ferrite_ui::canvas::banded(lcd, 6, y, W - 12, 33, BG, |lcd| {
-                    lcd.fill_r(6, y, W - 12, 33, 2, bg);
+                ferrite_ui::canvas::banded(lcd, 6, y, W - 12, RH, BG, |lcd| {
+                    lcd.fill_r(6, y, W - 12, RH, 2, bg);
                     let mut b = Buf::<16>::new();
                     text(t, &mut b);
-                    w::field(lcd, 14, 70, y + 2, y + 30, y + 21, label.as_bytes(), &w::st(&UI_12, if f { BLUE } else { SUB }, bg, Align::Left));
+                    w::field(lcd, 14, 70, y + 2, y + RH - 3, y + RH / 2 + 5, label.as_bytes(), &w::st(&UI_12, if f { BLUE } else { SUB }, bg, Align::Left));
                     // the value is 49 px at most ("T 123.4"); the kind takes the rest: "CTCSS custom" is 84 px
-                    w::field(lcd, 84, 54, y + 2, y + 30, y + 21, b.as_bytes(), &w::st(&UI_12B, TEXT, bg, Align::Left));
-                    w::field(lcd, W - 102, 88, y + 2, y + 30, y + 21, kind(t).as_bytes(), &w::st(&UI_12, SUB, bg, Align::Right));
+                    w::field(lcd, 84, 54, y + 2, y + RH - 3, y + RH / 2 + 5, b.as_bytes(), &w::st(&UI_12B, TEXT, bg, Align::Left));
+                    w::field(lcd, W - 102, 88, y + 2, y + RH - 3, y + RH / 2 + 5, kind(t).as_bytes(), &w::st(&UI_12, SUB, bg, Align::Right));
                     if f {
-                        w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &UI_12) + 4, y + 9, BLUE, bg);
+                        w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &UI_12) + 4, y + RH / 2 - 7, BLUE, bg);
                     }
-                    lcd.frame_r(6, y, W - 12, 33, 2, border);
+                    lcd.frame_r(6, y, W - 12, RH, 2, border);
                 });
             }
         }
@@ -294,17 +294,18 @@ impl View for Tones {
         // TONE-2.1: the modes (◀▶) over the values in this one (the knob). Each drawn off screen, in one pass (DISP-25);
         // the value box reaches down to 212, where the second page's taller picker ends.
         let m = mode_of(t);
+        // (on the short screen the values at the left, the note beside them)
         if app.dirty(R_INFO, Mix::new().h(&page).h(&m).get()) {
             let names: [&[u8]; 4] = MODE_NAMES.map(|n| n.as_bytes());
-            ferrite_ui::canvas::banded(lcd, 8, 122, W - 16, 17, BG, |lcd| w::chips_sel(lcd, 8, 122, W - 16, &names, Some(m as usize), BG));
+            ferrite_ui::canvas::banded(lcd, 8, CY, W - 16, 17, BG, |lcd| w::chips_sel(lcd, 8, CY, W - 16, &names, Some(m as usize), BG));
         }
         if app.dirty(R_SUB, Mix::new().h(&page).h(&t).get()) {
-            ferrite_ui::canvas::banded(lcd, W / 2 - 80, 140, 160, 72, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, PX, PY - 6, 160, if w::SHORT { 62 } else { 72 }, BG, |lcd| {
                 if m == 0 {
-                    w::field(lcd, W / 2 - 80, 160, 146, 200, 177, b"No tone", const { &w::st(&UI_12, DIM, BG, Align::Center) });
+                    w::field(lcd, PX, 160, PY, PY + 54, PY + 31, b"No tone", const { &w::st(&UI_12, DIM, BG, Align::Center) });
                 } else {
                     let (lo, n) = mode_range(m);
-                    picker(lcd, W / 2 - 80, 146, 160, 3, 18, tone_index(t) - lo, n, |i, b| text(tone_at(lo + i), b), BG);
+                    picker(lcd, PX, PY, 160, 3, 18, tone_index(t) - lo, n, |i, b| text(tone_at(lo + i), b), BG);
                 }
             });
         }
@@ -314,10 +315,14 @@ impl View for Tones {
         }
         if app.dirty(R_NOTE, Mix::new().h(&typed).get()) {
             let s: &[u8] = if typed.is_empty() { b"885 is 88.5 Hz; any 60-260 Hz" } else { typed.as_bytes() };
-            w::field(lcd, 8, W - 16, 216, 233, 229, s, &w::st(&UI_12, if typed.is_empty() { DIM } else { TEXT }, BG, Align::Center));
+            if w::SHORT {
+                side_note(lcd, s, if typed.is_empty() { DIM } else { TEXT });
+            } else {
+                w::field(lcd, 8, W - 16, 216, 233, 229, s, &w::st(&UI_12, if typed.is_empty() { DIM } else { TEXT }, BG, Align::Center));
+            }
         }
         let help = if rows(app) == 4 { txt!("RX and TX apart; further down, end tone and tail.") } else { txt!("RX and TX are set apart: any cross mode is a pair.") };
-        app.help_txt(lcd, 250, 46, help, b"MENU 4");
+        app.help_txt(lcd, HELP.0, HELP.1, help, b"MENU 4");
     }
 
     fn hints(self, app: &App) -> Hints {
@@ -342,29 +347,53 @@ impl Tones {
             let label = if row == 2 { "End tone" } else { "Tail" };
             let name = if row == 2 { END_TONES[v as usize] } else { TAILS[v as usize] };
             if app.dirty(R_ROW + i, Mix::new().h(&1u8).h(&v).h(&f).get()) {
-                let y = 46 + i as i32 * 36;
+                let y = RY0 + i as i32 * RDY;
                 let (bg, border) = if f { (FOCUS, BLUE) } else { (BG, LINE) };
-                ferrite_ui::canvas::banded(lcd, 6, y, W - 12, 33, BG, |lcd| {
-                    lcd.fill_r(6, y, W - 12, 33, 2, bg);
-                    w::field(lcd, 14, 70, y + 2, y + 30, y + 21, label.as_bytes(), &w::st(&UI_12, if f { BLUE } else { SUB }, bg, Align::Left));
-                    w::field(lcd, 84, W - 90, y + 2, y + 30, y + 21, name.as_bytes(), &w::st(&UI_12B, TEXT, bg, Align::Left));
+                ferrite_ui::canvas::banded(lcd, 6, y, W - 12, RH, BG, |lcd| {
+                    lcd.fill_r(6, y, W - 12, RH, 2, bg);
+                    w::field(lcd, 14, 70, y + 2, y + RH - 3, y + RH / 2 + 5, label.as_bytes(), &w::st(&UI_12, if f { BLUE } else { SUB }, bg, Align::Left));
+                    w::field(lcd, 84, W - 90, y + 2, y + RH - 3, y + RH / 2 + 5, name.as_bytes(), &w::st(&UI_12B, TEXT, bg, Align::Left));
                     if f {
-                        w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &UI_12) + 4, y + 9, BLUE, bg);
+                        w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &UI_12) + 4, y + RH / 2 - 7, BLUE, bg);
                     }
-                    lcd.frame_r(6, y, W - 12, 33, 2, border);
+                    lcd.frame_r(6, y, W - 12, RH, 2, border);
                 });
             }
         }
         let (v, n) = ch_value(app, self.row);
         let end = self.row == 2;
         if app.dirty(R_SUB, Mix::new().h(&1u8).h(&self.row).h(&v).get()) {
-            picker(lcd, W / 2 - 80, 122, 160, 5, 18, v as i32, n as i32, |i, b| b.set(if end { END_TONES[i as usize] } else { TAILS[i as usize] }.as_bytes()), BG);
+            picker(lcd, PX, CY, 160, if w::SHORT { 3 } else { 5 }, 18, v as i32, n as i32, |i, b| b.set(if end { END_TONES[i as usize] } else { TAILS[i as usize] }.as_bytes()), BG);
         }
         if app.dirty(R_NOTE, Mix::new().h(&1u8).h(&end).get()) {
             // the radio's own setting for this row: End tone 0 8 4, Tail removal 0 8 8 2
             let note: &[u8] = if end { b"Global: the radio's, MENU 0 8 4" } else { b"Global: radio's, MENU 0 8 8 2" };
-            w::field(lcd, 8, W - 16, 216, 233, 229, note, const { &w::st(&UI_12, DIM, BG, Align::Center) });
+            if w::SHORT {
+                side_note(lcd, note, DIM);
+            } else {
+                w::field(lcd, 8, W - 16, 216, 233, 229, note, const { &w::st(&UI_12, DIM, BG, Align::Center) });
+            }
         }
-        app.help_txt(lcd, 250, 46, txt!("This channel's end tone and tail removal."), b"MENU 4");
+        app.help_txt(lcd, HELP.0, HELP.1, txt!("This channel's end tone and tail removal."), b"MENU 4");
     }
+}
+
+/// The layout: the rows' top, step and height; the modes' row; the value picker's left edge and top; the help
+/// box's top and height. The short screen's rows are lower and closer, the picker at the left with the note beside
+/// it ([`SIDE_X`]), the help box under them.
+const RY0: i32 = if w::SHORT { 44 } else { 46 };
+const RDY: i32 = if w::SHORT { 31 } else { 36 };
+const RH: i32 = if w::SHORT { 28 } else { 33 };
+const CY: i32 = if w::SHORT { 108 } else { 122 };
+const PX: i32 = if w::SHORT { 8 } else { W / 2 - 80 };
+const PY: i32 = if w::SHORT { 128 } else { 146 };
+const HELP: (i32, i32) = if w::SHORT { (w::HINT_Y - 36, 34) } else { (250, 46) };
+const SIDE_X: i32 = 180;
+
+/// The short screen's note (what typing does, or the Global setting) beside the picker.
+#[inline(always)]
+fn side_note(lcd: &mut impl Panel, s: &[u8], c: u16) {
+    ferrite_ui::canvas::banded(lcd, SIDE_X, PY - 2, W - 8 - SIDE_X, 50, BG, |lcd| {
+        super::parts::wrap(lcd, SIDE_X, W - 8 - SIDE_X, PY + 12, 16, 3, s, &UI_12, c, BG);
+    });
 }

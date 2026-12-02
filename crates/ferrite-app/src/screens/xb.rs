@@ -422,11 +422,17 @@ const CARD2_X: i32 = W / 2 + 10;
 
 fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
     let c = app.set.xb;
+    // the short screen has no heading (the status bar names the screen) and no button (the hints say # Start): the
+    // cards (without their last line), the grid and the checks move up, the checks at 12 px a line, the button
+    // under them
+    const SDY: i32 = if w::SHORT { 29 } else { 0 };
     if app.dirty(1, 1) {
-        w::field(lcd, 8, 160, 21, 39, 34, b"Crossband repeater", const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-        w::field(lcd, W - 72, 64, 21, 39, 34, b"Transmit", const { &w::st(&UI_12, SUB, BG, Align::Right) });
-        lcd.fill(0, 40, W, 1, LINE);
-        parts::arrow2(lcd, W / 2 - 9, 81, 18, SUB);
+        if !w::SHORT {
+            w::field(lcd, 8, 160, 21, 39, 34, b"Crossband repeater", const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+            w::field(lcd, W - 72, 64, 21, 39, 34, b"Transmit", const { &w::st(&UI_12, SUB, BG, Align::Right) });
+            lcd.fill(0, 40, W, 1, LINE);
+        }
+        parts::arrow2(lcd, W / 2 - 9, 81 - SDY, 18, SUB);
     }
     // The two sides; the knob picks the focused side's slot.
     for side in 0..2u8 {
@@ -443,6 +449,10 @@ fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
                 let _ = uwrite!(last, "slot {}", w::LETTERS[slot as usize] as char);
             }
             let (border, fill, tc) = if foc { (BLUE, FOCUS, BLUE) } else { (LINE, SURFACE, SUB) };
+            if w::SHORT {
+                side_card_short(app, lcd, 6 + side as i32 * (CARD2_X - 6), 24, slot, border, (label.as_bytes(), tc), fill);
+                continue;
+            }
             side_card(app, lcd, 6 + side as i32 * (CARD2_X - 6), 46, slot, side, border, (label.as_bytes(), tc), last.as_bytes(), fill);
         }
     }
@@ -453,14 +463,17 @@ fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
         let (col, row) = (i as i32 % 3, i as i32 / 3);
         let cw = (W - 9) / 3;
         let x = 6 + col * cw;
-        app.grid_cell(lcd, 3 + i, x, 121 + row * 32, cw - 3, 29, label.as_bytes(), v.as_bytes(), s.cell as usize == 2 + i, false);
+        app.grid_cell(lcd, 3 + i, x, if w::SHORT { 84 + row * 31 } else { 121 + row * 32 }, cw - 3, 29, label.as_bytes(), v.as_bytes(), s.cell as usize == 2 + i, false);
     }
     // XB-2's pre-flight checks, then the button.
     let mut out = [(Check::Ok, Buf::new()); 4];
     let fail = checks(app, batt, &mut out);
+    if w::SHORT && app.dirty(10, Mix::new().any(&out).get()) {
+        return short_checks(lcd, &out, fail.is_some());
+    }
     if app.dirty(10, Mix::new().any(&out).get()) {
-        // above the button (all of it on the RT-950)
-        ferrite_ui::canvas::banded(lcd, 6, 187, W - 12, 74.min(w::HINT_Y - 34 - 5 - 187), BG, |lcd| {
+        // above the button
+        ferrite_ui::canvas::banded(lcd, 6, 187, W - 12, 74, BG, |lcd| {
             lcd.fill_r(6, 187, W - 12, 74, 3, SURFACE);
             for (i, (k, t)) in out.iter().enumerate() {
                 let y = 190 + 17 * i as i32;
@@ -484,6 +497,58 @@ fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
             w::field(lcd, 16, W - 32, Y + 2, Y + 22, Y + 17, t, &w::st(&UI_12B, fg, bg, Align::Center));
         });
     }
+}
+
+/// A side's card on the short screen's start page: [`side_card`] without its last line (the tag says the side,
+/// the hints the knob).
+#[inline(always)]
+fn side_card_short(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, border: u16, tag: (&[u8], u16), fill: u16) {
+    let (wd, h) = (CARD_W, 57);
+    ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
+        lcd.fill_r(x, y, wd, h, 3, fill);
+        lcd.frame_r(x, y, wd, h, 3, border);
+        let f = app.slot(slot).freq();
+        w::badge(lcd, x + 6, y + 7, slot, true, fill);
+        lcd.text4_rows(x + 24, y + 18, band_name(f).as_bytes(), &UI_12, SUB, fill, y + 4, y + 22);
+        w::field(lcd, x + (CARD_W - 54), 48, y + 4, y + 22, y + 18, tag.0, &w::st(&UI_12B, tag.1, fill, Align::Right));
+        let fq = w::freq3(f);
+        w::field(lcd, x + 6, wd - 10, y + 20, y + 42, y + 40, fq.as_bytes(), &w::st(&DIG_26, TEXT, fill, Align::Left));
+        let mut t = Buf::<16>::new();
+        tone_text(app.slot(slot).cfg().tx_tone, &mut t);
+        if t.is_empty() {
+            t.set(b"no tone");
+        }
+        w::field(lcd, x + 6, wd - 10, y + 42, y + 55, y + 53, t.as_bytes(), &w::st(&UI_12, TEXT, fill, Align::Left));
+    });
+}
+
+/// XB-2's checks on the short screen: under the grid, 12 px a line; the button under them.
+#[inline(always)]
+fn short_checks(lcd: &mut impl Panel, out: &[(Check, Buf<40>); 4], fail: bool) {
+    const Y: i32 = 84 + 62 + 1;
+    const BH: i32 = 52;
+    ferrite_ui::canvas::banded(lcd, 6, Y, W - 12, BH, BG, |lcd| {
+        lcd.fill_r(6, Y, W - 12, BH, 3, SURFACE);
+        for (i, (k, t)) in out.iter().enumerate() {
+            let base = Y + 12 + 12 * i as i32;
+            match k {
+                Check::Ok => parts::tick(lcd, 13, base - 8, GREEN),
+                Check::Warn => {
+                    lcd.text4(15, base, b"!", &UI_12B, AMBER, SURFACE);
+                }
+                Check::Fail => {
+                    lcd.text4(14, base, b"x", &UI_12B, RED, SURFACE);
+                }
+            }
+            lcd.text4(26, base, t.as_bytes(), &UI_12, if *k == Check::Fail { RED } else { TEXT }, SURFACE);
+        }
+    });
+    let (bg, fg, t): (u16, u16, &[u8]) = if fail { (LINE, SUB, b"Can't start yet") } else { (GREEN, BLUE_FG, b"# Start") };
+    const BY: i32 = Y + BH + 2;
+    ferrite_ui::canvas::banded(lcd, 6, BY, W - 12, w::HINT_Y - 1 - BY, BG, |lcd| {
+        lcd.fill_r(6, BY, W - 12, w::HINT_Y - 1 - BY, 2, bg);
+        w::field(lcd, 16, W - 32, BY + 1, w::HINT_Y - 2, BY + 14, t, &w::st(&UI_12B, fg, bg, Align::Center));
+    });
 }
 
 fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
@@ -621,11 +686,19 @@ fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
     let v = cells(&c, x);
     let cells = CELLS.iter().zip(v.iter().map(|b| b.as_bytes()));
     for (i, (l, val)) in cells.enumerate() {
+        if w::SHORT {
+            // on the short screen four label + value lines beside the strip
+            if app.dirty(R_ROW + 7 + i, Mix::new().h(l).h(&val).get()) {
+                let y = STRIP.1 + 18 * i as i32;
+                let lw = text4_width(l, &UI_12) + 6;
+                w::field(lcd, STRIP.2 + 10, lw, y, y + 17, y + 13, l, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                w::field(lcd, STRIP.2 + 10 + lw, W - 16 - STRIP.2 - lw, y, y + 17, y + 13, val, const { &w::st(&UI_12, TEXT, BG, Align::Right) });
+                lcd.fill(STRIP.2 + 10, y + 17, W - 6 - STRIP.2 - 10, 1, LINE);
+            }
+            continue;
+        }
         let (col, row) = (i as i32 % 2, i as i32 / 2);
         let (cw, y) = ((W - 8) / 2, 210 + row * 34);
-        if w::SHORT && y + 30 > w::HINT_Y {
-            continue; // a row the screen hasn't room for above the hint bar (both fit on the RT-950)
-        }
         app.grid_cell(lcd, 7 + i, 6 + col * cw, y, cw - 4, 30, l, val, false, false);
     }
 }
@@ -687,26 +760,31 @@ fn dir_label(lcd: &mut impl Panel, x: i32, base: i32, from: u8, to: u8, c: u16, 
     px - x
 }
 
+/// The strip's height, its top, its right edge: under the last line, the screen's width (RT-950); on the short
+/// screen to the hint bar, the cells beside it.
+const STRIP: (i32, i32, i32) = if w::SHORT { (w::HINT_Y - 2 - 146, 146, W - 176) } else { (60, 146, W - 6) };
+
 /// The last 30 minutes (XB-16): side 1 → 2 above the line, 2 → 1 below, each in the colour of the slot it was heard
 /// on; the current pass red.
 fn strip(app: &mut App, lcd: &mut impl Panel, region: usize, x: &XbLive, s1: u8, s2: u8, passing: bool) {
     if !app.dirty(region, Mix::new().h(&x.strip).h(&passing).h(&s1).h(&s2).get()) {
         return;
     }
-    let (y, h) = (146, 60);
-    ferrite_ui::canvas::banded(lcd, 6, y, W - 12, h, BG, |lcd| {
-        lcd.fill_r(6, y, W - 12, h, 3, SURFACE);
+    let (y, h) = (146, STRIP.0);
+    const R: i32 = STRIP.2; // the strip's right edge
+    ferrite_ui::canvas::banded(lcd, 6, y, R - 6, h, BG, |lcd| {
+        lcd.fill_r(6, y, R - 6, h, 3, SURFACE);
         dir_label(lcd, 12, y + 13, s1, s2, SUB, SURFACE);
-        w::field(lcd, W - 90, 78, y + 2, y + 16, y + 13, b"Last 30 min", const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
+        w::field(lcd, R - 84, 78, y + 2, y + 16, y + 13, b"Last 30 min", const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
         dir_label(lcd, 12, y + h - 4, s2, s1, SUB, SURFACE);
-        w::field(lcd, W - 90, 78, y + h - 16, y + h - 1, y + h - 4, b"now", const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
+        w::field(lcd, R - 84, 78, y + h - 16, y + h - 1, y + h - 4, b"now", const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
         let mid = y + h / 2;
-        lcd.fill(12, mid, W - 24, 1, LINE);
+        lcd.fill(12, mid, R - 18, 1, LINE);
         for (i, &v) in x.strip.iter().enumerate() {
             if v == 0 {
                 continue;
             }
-            let bx = 13 + i as i32 * (W - 24) / XB_COLS as i32;
+            let bx = 13 + i as i32 * (R - 18) / XB_COLS as i32;
             let bh = (v.unsigned_abs() as i32 * 14 / 30).clamp(3, 14);
             let now = i == XB_COLS - 1 && passing;
             if v > 0 {

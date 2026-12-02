@@ -913,7 +913,7 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
     let mut sh = Buf::<12>::new();
     khz(down as i32 - t.down as i32 - pr.trim as i32, &mut sh);
     if app.dirty(3, Mix::new().b(f.as_bytes()).b(sh.as_bytes()).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 149, W, 34, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, 149, if w::SHORT { TL_X - 4 } else { W }, 34, BG, |lcd| {
             arrow(lcd, 8, 162, false, GREEN);
             let wd = lcd.text4(26, 178, f.as_bytes(), &DIG_26, FREQ, BG);
             lcd.text4(32 + wd, 176, sh.as_bytes(), &UI_12, SUB, BG);
@@ -921,12 +921,13 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
     }
     let (su, open) = s_level(live);
     if app.dirty(4, Mix::new().n(up as u32 | (open as u32) << 1).n(su as u32).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 183, W, 10, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, 183, if w::SHORT { TL_X - 4 } else { W }, 10, BG, |lcd| {
             if up {
-                bars(lcd, 26, 184, W - 72, 7, 7, (su as i32 * 7 + 8) / 9, if open { GREEN } else { DIM });
+                // (on the short screen it ends before the timeline's column, TL_X)
+                bars(lcd, 26, 184, if w::SHORT { TL_X - 72 } else { W - 72 }, 7, 7, (su as i32 * 7 + 8) / 9, if open { GREEN } else { DIM });
                 let mut sb = Buf::<4>::new();
                 let _ = uwrite!(sb, "S{}", su);
-                lcd.text4_rows(W - 40, 193, sb.as_bytes(), &UI_12B, TEXT, BG, 183, 193);
+                lcd.text4_rows(if w::SHORT { TL_X - 40 } else { W - 40 }, 193, sb.as_bytes(), &UI_12B, TEXT, BG, 183, 193);
             }
         });
     }
@@ -945,13 +946,18 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
         }
     }
     if app.dirty(5, Mix::new().b(uf.as_bytes()).b(us.as_bytes()).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 194, W, 24, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, 194, if w::SHORT { TL_X - 4 } else { W }, 24, BG, |lcd| {
             if t.up == 0 {
                 lcd.text4(26, 211, b"Receive only", &UI_12, SUB, BG);
                 return;
             }
             arrow(lcd, 8, 198, true, BLUE);
             let wd = lcd.text4(26, 213, uf.as_bytes(), &DIG_17, TEXT, BG);
+            if w::SHORT {
+                // short of the timeline's column
+                lcd.text4(32 + wd, 212, w::fit(us.as_bytes(), &UI_12, TL_X - 40 - wd), &UI_12, SUB, BG);
+                return;
+            }
             lcd.text4(32 + wd, 212, us.as_bytes(), &UI_12, SUB, BG);
         });
     }
@@ -969,8 +975,14 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
     }
     let age = sat.el.age_days(now);
     let lvl = sat.age_level(now);
+    if w::SHORT && app.dirty(6, Mix::new().b(info.as_bytes()).n(pr.hd as u32 | (lvl as u32) << 1 | (pr.power as u32) << 3).n(age).get()) {
+        short_info(lcd, &t, &info, pr.hd, pr.power, age, lvl);
+    }
+    if w::SHORT {
+        return short_timeline(app, lcd, &p, now);
+    }
     if app.dirty(6, Mix::new().b(info.as_bytes()).n(pr.hd as u32 | (lvl as u32) << 1 | (pr.power as u32) << 3).n(age).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 219, W, 18.min(w::HINT_Y - 219 - 1), BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, 219, W, 18, BG, |lcd| {
             let wd = lcd.text4(8, 232, info.as_bytes(), &UI_12, SUB, BG);
             let mut x = lcd.text4(14 + wd, 232, if pr.hd { b"* HD" } else { b"* FD" }, &UI_12B, TEXT, BG) + 14 + wd;
             let mut a = Buf::<8>::new();
@@ -986,6 +998,77 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
         });
     }
     timeline(app, lcd, &p, now, 244);
+}
+
+/// The short screen's timeline column, right of the frequencies.
+const TL_X: i32 = W - 106;
+
+/// The short screen's info (SAT-9 to SAT-11), in the room between the plot and the countdown: the transponder,
+/// the arming tone or trim, duplex and the uplink power, the elements' age.
+#[inline(always)]
+fn short_info(lcd: &mut impl Panel, t: &ferrite_core::sat::Transponder, info: &Buf<48>, hd: bool, power: u8, age: u32, lvl: u8) {
+    const X: i32 = PLOT.0 + PLOT.2 + 8;
+    const IW: i32 = W - 108 - 6 - X;
+    ferrite_ui::canvas::banded(lcd, X, 24, IW, 120, BG, |lcd| {
+        let name = t.kind.name().as_bytes();
+        lcd.text4(X, 38, w::fit(name, &UI_12, IW), &UI_12, SUB, BG);
+        // the arming tone or trim, after the name's " · "
+        let rest = info.as_bytes().get(name.len() + 4..).unwrap_or(b"");
+        let n = super::parts::wrap(lcd, X, IW, 55, 15, 2, rest, &UI_12, SUB, BG);
+        let y = 55 + 15 * n;
+        let pw: &[u8] = [&b"Low"[..], b"Mid", b"High"][power as usize % 3];
+        let x = X + lcd.text4(X, y, if hd { b"* HD" } else { b"* FD" }, &UI_12B, TEXT, BG) + 8;
+        let k = lcd.text4(x, y, b"2", &UI_12B, TEXT, BG);
+        lcd.text4(x + k + 4, y, pw, &UI_12, SUB, BG);
+        let mut a = Buf::<12>::new();
+        let _ = uwrite!(a, "{} d", age);
+        lcd.text4(X, y + 17, a.as_bytes(), &UI_12, [DIM, AMBER, RED][lvl as usize % 3], BG);
+    });
+}
+
+/// The short screen's timeline (SAT-16), right of the frequencies: the bar with now, rise and set under its ends,
+/// the top's time and elevation, the next pass.
+#[inline(always)]
+fn short_timeline(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32) {
+    let frac = if now <= p.aos { 0 } else { ((now - p.aos) * 1000 / (p.dur as u32).max(1)).min(1000) as i32 };
+    let up = p.up(now);
+    let (mut a, mut m, mut z) = (Buf::<8>::new(), Buf::<8>::new(), Buf::<8>::new());
+    hhmm(app, p.aos, &mut a);
+    hhmm(app, p.aos + p.tmax as u32, &mut m);
+    hhmm(app, p.los(), &mut z);
+    let mut mid = Buf::<16>::new();
+    let _ = uwrite!(mid, "Top {} {}\u{b0}", crate::screens::lists::Txt(m.as_bytes()), p.max_el);
+    let d = app.sat_data();
+    let next = (0..d.passes()).filter_map(|i| d.pass(i)).find(|q| q.sat == p.sat && q.aos > p.aos);
+    let mut nl = Buf::<24>::new();
+    if let Some(q) = next {
+        let mut t = Buf::<8>::new();
+        hhmm(app, q.aos, &mut t);
+        let _ = uwrite!(nl, "{} {}\u{b0}", crate::screens::lists::Txt(t.as_bytes()), q.max_el);
+    }
+    if !app.dirty(7, Mix::new().n(frac as u32).n(up as u32).b(a.as_bytes()).b(mid.as_bytes()).b(z.as_bytes()).b(nl.as_bytes()).get()) {
+        return;
+    }
+    let c = if up { GREEN } else { AMBER };
+    const X: i32 = TL_X;
+    const TW: i32 = W - 6 - X;
+    ferrite_ui::canvas::banded(lcd, X - 4, 148, W - X + 4, w::HINT_Y - 1 - 148, BG, |lcd| {
+        lcd.fill(X - 4, 150, 1, w::HINT_Y - 152, LINE);
+        let (x0, wd) = (X + 4, TW - 8);
+        lcd.fill_r(x0, 157, wd, 3, 1, LINE);
+        let fx = x0 + wd * frac / 1000;
+        lcd.fill_r(x0, 157, fx - x0, 3, 1, c);
+        let mx = x0 + wd * p.tmax as i32 / (p.dur as i32).max(1);
+        lcd.fill(mx, 152, 2, 13, SUB);
+        lcd.fill_r(fx - 6, 152, 13, 13, 6, c);
+        lcd.text4(X, 180, a.as_bytes(), &UI_12, SUB, BG);
+        w::field(lcd, X + TW / 2, TW - TW / 2, 168, 184, 180, z.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
+        lcd.text4(X, 197, mid.as_bytes(), &UI_12, SUB, BG);
+        if !nl.is_empty() {
+            let wd = lcd.text4(X, 214, b"Next ", &UI_12, c, BG);
+            lcd.text4(X + wd, 214, w::fit(nl.as_bytes(), &UI_12, TW - wd), &UI_12, c, BG);
+        }
+    });
 }
 
 fn lcd_rule(app: &mut App, lcd: &mut impl Panel, y: i32) {
@@ -1022,7 +1105,7 @@ fn timeline(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32, y: i32) {
     }
     let c = if up { GREEN } else { AMBER };
     // only where it fits above the hint bar (always on the RT-950)
-    ferrite_ui::canvas::banded(lcd, 0, y, W, if w::SHORT { 54.min(w::HINT_Y - 2 - y) } else { 54 }, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, y, W, 54, BG, |lcd| {
         let (x0, wd) = (12, W - 24);
         lcd.fill_r(x0, y + 7, wd, 3, 1, LINE);
         let fx = x0 + wd * frac / 1000;
@@ -1061,7 +1144,10 @@ fn keyed_page(app: &mut App, lcd: &mut impl Panel, p: &Pass, sat: &ferrite_core:
     let mut a = Buf::<24>::new();
     let _ = uwrite!(a, "Az {}\u{b0} \u{b7} El {}\u{b0}", (l.az + 0.5) as u32 % 360, l.el.max(0.0) as u32);
     let left = p.los().saturating_sub(now);
-    if app.dirty(2, Mix::new().b(a.as_bytes()).n(left).get()) {
+    if w::SHORT {
+        keyed_box_short(app, lcd, secs, left, &a);
+    }
+    if !w::SHORT && app.dirty(2, Mix::new().b(a.as_bytes()).n(left).get()) {
         ferrite_ui::canvas::banded(lcd, W - 144, 24, 140, 86, BG, |lcd| {
             lcd.text4(W - 140, 38, b"Sets in", &UI_12, SUB, BG);
             big_time(lcd, W - 140, 62, left, &DIG_17, GREEN);
@@ -1098,9 +1184,15 @@ fn keyed_page(app: &mut App, lcd: &mut impl Panel, p: &Pass, sat: &ferrite_core:
     mhz(down, true, &mut df);
     let mut ds = Buf::<12>::new();
     khz(down as i32 - t.down as i32 - pr.trim as i32, &mut ds);
+    if w::SHORT && app.dirty(5, Mix::new().b(df.as_bytes()).b(ds.as_bytes()).n(su as u32 | (open as u32) << 8 | (pr.hd as u32) << 9).get()) {
+        return keyed_down_short(lcd, &df, &ds, su, open, pr.hd);
+    }
+    if w::SHORT {
+        return;
+    }
     if app.dirty(5, Mix::new().b(df.as_bytes()).b(ds.as_bytes()).n(su as u32 | (open as u32) << 8 | (pr.hd as u32) << 9).get()) {
-        // above the Doppler line (all of it on the RT-950)
-        ferrite_ui::canvas::banded(lcd, 4, 172, W - 8, 64.min(w::HINT_Y - 22 - 172), BG, |lcd| {
+        // above the Doppler line
+        ferrite_ui::canvas::banded(lcd, 4, 172, W - 8, 64, BG, |lcd| {
             arrow(lcd, 12, 178, false, if pr.hd { DIM } else { GREEN });
             let wd = lcd.text4(30, 192, df.as_bytes(), &DIG_17, if pr.hd { DIM } else { TEXT }, BG);
             lcd.text4(36 + wd, 191, ds.as_bytes(), &UI_12, SUB, BG);
@@ -1126,6 +1218,47 @@ fn keyed_page(app: &mut App, lcd: &mut impl Panel, p: &Pass, sat: &ferrite_core:
     }
 }
 
+/// The keyed page's box on the short screen: the width the plot leaves, the Doppler line in it. (These short-screen
+/// parts are functions of their own, so the RT-950's build of [`keyed_page`] stays as it was.)
+#[inline(always)]
+fn keyed_box_short(app: &mut App, lcd: &mut impl Panel, secs: u32, left: u32, a: &Buf<24>) {
+    let to = app.settings().tx_timeout_s().saturating_sub(secs);
+    let mut b = Buf::<48>::new();
+    b.set("Doppler on \u{b7} timeout ".as_bytes());
+    mmss_after(&mut b, to);
+    if app.dirty(2, Mix::new().b(a.as_bytes()).n(left).b(b.as_bytes()).get()) {
+        const X: i32 = PLOT_TX.0 + PLOT_TX.2 + 10;
+        ferrite_ui::canvas::banded(lcd, X, 24, W - 4 - X, 86, BG, |lcd| {
+            lcd.text4(X + 4, 38, b"Sets in", &UI_12, SUB, BG);
+            big_time(lcd, X + 4, 62, left, &DIG_17, GREEN);
+            lcd.text4(X + 4, 84, a.as_bytes(), &UI_12, TEXT, BG);
+            lcd.text4(X + 4, 104, b.as_bytes(), &UI_12, SUB, BG);
+        });
+    }
+}
+
+/// The keyed page's downlink on the short screen: the "you" meter beside the frequency, what it means under them.
+#[inline(always)]
+fn keyed_down_short(lcd: &mut impl Panel, df: &Buf<12>, ds: &Buf<12>, su: i16, open: bool, hd: bool) {
+    ferrite_ui::canvas::banded(lcd, 4, 172, W - 8, w::HINT_Y - 1 - 172, BG, |lcd| {
+        arrow(lcd, 12, 178, false, if hd { DIM } else { GREEN });
+        let wd = lcd.text4(30, 192, df.as_bytes(), &DIG_17, if hd { DIM } else { TEXT }, BG);
+        lcd.text4(36 + wd, 191, ds.as_bytes(), &UI_12, SUB, BG);
+        if hd {
+            lcd.text4(30, 212, b"Muted while you talk (HD)", &UI_12, SUB, BG);
+            return;
+        }
+        const MX: i32 = W - 136;
+        lcd.text4(MX, 191, b"you", &UI_12, GREEN, BG);
+        bars(lcd, MX + 30, 184, W - 40 - MX - 34, 6, 6, (su as i32 * 6 + 8) / 9, GREEN);
+        let mut sb = Buf::<4>::new();
+        let _ = uwrite!(sb, "S{}", su);
+        lcd.text4(W - 34, 191, sb.as_bytes(), &UI_12B, TEXT, BG);
+        let say: &[u8] = if open { b"Hearing yourself through it" } else { b"Listening for yourself" };
+        lcd.text4(30, 212, say, &UI_12, GREEN, BG);
+    });
+}
+
 // ---- the pointing page (B24, SAT-17 to SAT-19) ----
 
 /// One of the pointing page's two blocks from `y` (azimuth at 24, 86 high; elevation at 112, 84 high): its label,
@@ -1133,8 +1266,8 @@ fn keyed_page(app: &mut App, lcd: &mut impl Panel, p: &Pass, sat: &ferrite_core:
 #[inline(never)]
 fn big_angle(lcd: &mut impl Panel, y: i32, label: &[u8], deg: u32, side: &[u8], under: &[u8]) {
     let h = if y == 24 { 86 } else { 84 };
-    // above the frequency's row: without the line under the angle where it doesn't fit (all of it on the RT-950)
-    ferrite_ui::canvas::banded(lcd, 0, y, W, if !w::SHORT || y + h <= w::HINT_Y - 34 { h } else { 70 }, BG, |lcd| {
+    // (on the short screen the left column: the compass, the sun and the frequency in the right one, from PT_X)
+    ferrite_ui::canvas::banded(lcd, 0, y, if w::SHORT { PT_X - 4 } else { W }, h, BG, |lcd| {
         lcd.text4(16, y + 16, label, &UI_12, SUB, BG);
         let mut b = Buf::<4>::new();
         let _ = uwrite!(b, "{}", deg);
@@ -1146,6 +1279,9 @@ fn big_angle(lcd: &mut impl Panel, y: i32, label: &[u8], deg: u32, side: &[u8], 
         lcd.text4(16, y + 82, under, &UI_12, GREEN, BG);
     });
 }
+
+/// The short screen's right column on the pointing page.
+const PT_X: i32 = W - 112;
 
 #[inline(never)]
 fn point(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
@@ -1223,9 +1359,12 @@ fn point(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
             s2.set(b"sun too low");
         }
     }
-    if app.dirty(3, Mix::new().b(c1.as_bytes()).b(c2.as_bytes()).b(s1.as_bytes()).b(s2.as_bytes()).get()) {
-        // above the frequency's row (always on the RT-950)
-        ferrite_ui::canvas::banded(lcd, 0, 200, W, 62.min(w::HINT_Y - 34 - 200), BG, |lcd| {
+    if w::SHORT && app.dirty(3, Mix::new().b(c1.as_bytes()).b(c2.as_bytes()).b(s1.as_bytes()).b(s2.as_bytes()).get()) {
+        point_boxes_short(lcd, [(&c1, &c2), (&s1, &s2)]);
+    }
+    if !w::SHORT && app.dirty(3, Mix::new().b(c1.as_bytes()).b(c2.as_bytes()).b(s1.as_bytes()).b(s2.as_bytes()).get()) {
+        // above the frequency's row
+        ferrite_ui::canvas::banded(lcd, 0, 200, W, 62, BG, |lcd| {
             const BW: i32 = (W - 20) / 2;
             for (i, (h, a, b, c)) in [(&b"On a compass"[..], &c1, &c2, TEXT), (b"From the sun", &s1, &s2, AMBER)].into_iter().enumerate() {
                 let x = 8 + i as i32 * (BW + 4);
@@ -1249,6 +1388,9 @@ fn point(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
         r.set(b"rises ");
         mmss_after(&mut r, p.aos - now);
     }
+    if w::SHORT && app.dirty(4, Mix::new().b(f.as_bytes()).b(r.as_bytes()).get()) {
+        return point_freq_short(lcd, &f, &r, if p.up(now) { GREEN } else { AMBER });
+    }
     if app.dirty(4, Mix::new().b(f.as_bytes()).b(r.as_bytes()).get()) {
         const Y: i32 = w::HINT_Y - 34;
         ferrite_ui::canvas::banded(lcd, 0, Y, W, 32, BG, |lcd| {
@@ -1258,6 +1400,34 @@ fn point(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
             w::field(lcd, W - 112, 100, Y + 6, Y + 30, Y + 23, r.as_bytes(), &w::st(&UI_15B, if p.up(now) { GREEN } else { AMBER }, BG, Align::Right));
         });
     }
+}
+
+/// The pointing page's compass and sun boxes on the short screen: the right column, one over the other. (These
+/// short-screen parts are functions of their own, so the RT-950's build of [`point`] stays as it was.)
+#[inline(always)]
+fn point_boxes_short(lcd: &mut impl Panel, v: [(&Buf<12>, &Buf<24>); 2]) {
+    const BW: i32 = W - 6 - PT_X;
+    ferrite_ui::canvas::banded(lcd, PT_X, 24, BW, 120, BG, |lcd| {
+        for (i, (h, (a, b), c)) in [(&b"On a compass"[..], v[0], TEXT), (b"From the sun", v[1], AMBER)].into_iter().enumerate() {
+            let y = 24 + i as i32 * 60;
+            lcd.frame_r(PT_X, y, BW, 56, 4, LINE);
+            lcd.text4(PT_X + 6, y + 15, h, &UI_12, SUB, BG);
+            lcd.text4(PT_X + 6, y + 35, a.as_bytes(), &UI_15B, c, BG);
+            w::field(lcd, PT_X + 6, BW - 10, y + 39, y + 53, y + 50, b.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        }
+    });
+}
+
+/// The pointing page's frequency on the short screen: the right column under the boxes, over the time.
+#[inline(always)]
+fn point_freq_short(lcd: &mut impl Panel, f: &Buf<16>, r: &Buf<16>, c: u16) {
+    const Y: i32 = 150;
+    ferrite_ui::canvas::banded(lcd, PT_X, Y, W - 6 - PT_X, w::HINT_Y - 2 - Y, BG, |lcd| {
+        lcd.fill(PT_X, Y, W - 6 - PT_X, 2, LINE);
+        arrow(lcd, PT_X + 4, Y + 12, false, GREEN);
+        lcd.text4(PT_X + 20, Y + 25, f.as_bytes(), &UI_15B, TEXT, BG);
+        lcd.text4(PT_X + 4, Y + 52, r.as_bytes(), &UI_15B, c, BG);
+    });
 }
 
 /// The readback (LINK-19): what the page shows, as values. `page`, the source's state (SAT-6) and progress, the

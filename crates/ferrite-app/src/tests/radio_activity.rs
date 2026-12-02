@@ -1054,6 +1054,17 @@ fn transmit_keeps_slot_order() {
     assert_eq!(place(HF_SLOT, HF_SLOT), (25, 164));
     assert_eq!(place(HF_SLOT, 0), (195, 23));
     assert!(place(2, 2).0 + 164 <= 300 && place(HF_SLOT, 2).0 + 23 <= 300);
+    // The short screen (the RM-08): the card on top, the others in slot order in one row under it, above the hint bar.
+    if ferrite_ui::widgets::SHORT {
+        use crate::screens::transmit::{place_short, SHORT_Y};
+        const { assert!(SHORT_Y + 23 <= ferrite_ui::widgets::HINT_Y) };
+        for s in [0, 1, 2, HF_SLOT] {
+            let n = if s == HF_SLOT { 3 } else { 2 };
+            let cells: std::vec::Vec<_> = (0..n).map(|k| place_short(s, k)).collect();
+            assert!(cells.windows(2).all(|p| p[0].0 + p[0].1 < p[1].0), "{cells:?}");
+            assert!(cells.last().is_some_and(|c| c.0 + c.1 <= ferrite_ui::panel::W - 6), "{cells:?}");
+        }
+    }
 }
 
 /// KEY-11, VFO-26.3, VFO-26.4: hold 7 opens the shift's options and hold 8 the amount entry, on a VFO and a channel alike.
@@ -1633,7 +1644,7 @@ fn popups_setting() {
 
 /// SCOPE-7, HOME-3: the scope screen and home's scope strip redraw their bars in place (no blank first: it
 /// flickered on the radio, Oct 12, 2026) and end up exactly as a fresh full redraw, through changing sweeps. The
-/// scope screen's waterfall band (y 144..222, on by default) is left out: its older rows are history a fresh
+/// scope screen's waterfall band (y 144..222 on the RT-950, on by default) is left out: its older rows are history a fresh
 /// redraw can't have (SCOPE-6.2).
 #[test]
 fn scope_bars_redraw_in_place() {
@@ -1643,9 +1654,9 @@ fn scope_bars_redraw_in_place() {
         let mut fresh = FrameBuffer::new();
         t.app.redraw_all();
         t.render(&mut fresh);
-        let wf = matches!(t.app.screen(), Screen::Scope(_)) && t.app.set.scope_wf;
+        let wf = if matches!(t.app.screen(), Screen::Scope(_)) { crate::screens::scope::history_rows(&t.app) } else { None };
         for y in 0..320 {
-            if wf && (144..222).contains(&y) {
+            if wf.is_some_and(|(a, b)| (a..b).contains(&y)) {
                 continue;
             }
             for x in 0..240 {
@@ -1905,8 +1916,8 @@ fn input_first_on_the_scope() {
     assert!(!t.cmds().contains(&RadioCmd::SweepHold), "no sweep: no hold");
     // The drawing: the scope screen, then home's strip, with bars from the Radio task.
     let dev = Device::default();
-    // The scope's graph stands on y 122 with the waterfall on (the default, SCOPE-6.1).
-    for (m, rows) in [(Mode::Scope, 50..122), (Mode::Strip, 200..234)] {
+    // The scope's graph stands on WF_BASE (y 122 on the RT-950) with the waterfall on (the default, SCOPE-6.1).
+    for (m, rows) in [(Mode::Scope, crate::screens::scope::TOP..crate::screens::scope::WF_BASE), (Mode::Strip, 200..234)] {
         let mut t = ready();
         start(&mut t, m);
         let mut bars = [0u8; ferrite_core::msg::SCOPE_BARS];

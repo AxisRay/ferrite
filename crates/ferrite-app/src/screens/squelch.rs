@@ -94,7 +94,12 @@ impl View for Squelch {
         let a = app.active;
         let sq = app.sq_level(a);
         let lv = cx.live.slots[a as usize];
-        if app.dirty(1, Mix::new().h(&a).h(&sq).get()) {
+        // On the short screen the level's digit beside its segments, and the rest DY higher.
+        const DY: i32 = if w::SHORT { 66 } else { 0 };
+        if w::SHORT && app.dirty(1, Mix::new().h(&a).h(&sq).get()) {
+            short_level(lcd, a, sq);
+        }
+        if !w::SHORT && app.dirty(1, Mix::new().h(&a).h(&sq).get()) {
             w::badge(lcd, 8, 30, a, true, BG);
             w::field(lcd, 28, W - 40, 28, 46, 41, b"Squelch, active slot", const { &w::st(&UI_12, SUB, BG, Align::Left) });
             ferrite_ui::canvas::banded(lcd, 0, 52, W, 60, BG, |lcd| {
@@ -111,25 +116,45 @@ impl View for Squelch {
         // The live signal: what the level lets through (SQL-7).
         let lit = w::meter_level(lv.rssi_raw); // SQL-12.1: the signal under the threshold too
         if app.dirty(2, Mix::new().h(&lit).h(&lv.squelch_open).get()) {
-            lcd.fill(0, 170, W, 1, LINE);
+            lcd.fill(0, 170 - DY, W, 1, LINE);
             let (t, c): (&[u8], u16) = if lv.squelch_open { (b"Open: you hear it", GREEN) } else { (b"Closed", SUB) };
-            w::field(lcd, 8, 160, 178, 196, 191, t, &w::st(&UI_12B, c, BG, Align::Left));
-            w::field(lcd, W - 72, 64, 178, 196, 191, w::s_text(lv.rssi).as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
-            w::meter(lcd, W / 2 - 100, 204, None, lit, if lv.squelch_open { GREEN } else { DIM }, BG);
+            w::field(lcd, 8, 160, 178 - DY, 196 - DY, 191 - DY, t, &w::st(&UI_12B, c, BG, Align::Left));
+            w::field(lcd, W - 72, 64, 178 - DY, 196 - DY, 191 - DY, w::s_text(lv.rssi).as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
+            w::meter(lcd, W / 2 - 100, 204 - DY, None, lit, if lv.squelch_open { GREEN } else { DIM }, BG);
         }
         // SQL-12: the floor and how far the signal is above it
         let fl = self.floor_text(lv.rssi, lv.squelch_open);
         if app.dirty(4, Mix::new().h(&fl).get()) {
-            w::field(lcd, 8, W - 16, 216, 234, 229, fl.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            // (the short screen's last two lines spread over the room under the meter)
+            const FDY: i32 = if w::SHORT { 58 } else { 0 };
+            w::field(lcd, 8, W - 16, 216 - FDY, 234 - FDY, 229 - FDY, fl.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
         }
         if app.dirty(3, 1) {
             let mut b = Buf::<40>::new();
             b.push(b"Per band: MENU 0 9 9 1");
-            parts::wrap(lcd, 8, W - 16, 240, 17, 1, b.as_bytes(), &UI_12, DIM, BG);
+            parts::wrap(lcd, 8, W - 16, if w::SHORT { 196 } else { 240 }, 17, 1, b.as_bytes(), &UI_12, DIM, BG);
         }
     }
 
     fn hints(self, _: &App) -> Hints {
         Hints::new(&[("Knob", "Level"), ("SIDE1", "Release: done")])
     }
+}
+
+/// The short screen's level: the slot and heading on top, the digit large at the left, the segments beside it with
+/// "open" and "tight" under their ends.
+#[inline(always)]
+fn short_level(lcd: &mut impl Panel, a: u8, sq: u8) {
+    const SX: i32 = W - 8 - 196; // the segments' left edge
+    w::badge(lcd, 8, 26, a, true, BG);
+    w::field(lcd, 28, W - 40, 24, 42, 37, b"Squelch, active slot", const { &w::st(&UI_12, SUB, BG, Align::Left) });
+    ferrite_ui::canvas::banded(lcd, 0, 46, W, 56, BG, |lcd| {
+        lcd.text4_rows(30, 96, &[b'0' + sq], &DIG_46, TEXT, BG, 48, 98);
+        for i in 0..10 {
+            let c = if i < sq { BLUE } else { LINE };
+            lcd.fill_r(SX + i as i32 * 20, 62, 16, 10, 1, c);
+        }
+        w::field(lcd, SX, 40, 78, 94, 90, b"open", const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        w::field(lcd, W - 68, 60, 78, 94, 90, b"tight", const { &w::st(&UI_12, SUB, BG, Align::Right) });
+    });
 }

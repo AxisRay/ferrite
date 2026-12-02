@@ -28,11 +28,15 @@ const TOP: i32 = 22;
 const H: i32 = 192;
 /// The picture's width (320 columns at three quarters), centred across the screen.
 const PIC_W: i32 = 240;
-const PIC_X: i32 = (W - PIC_W) / 2;
+/// (On the short screen the picture at the left, what it is in a column beside it: [`SIDE_X`].)
+const PIC_X: i32 = if w::SHORT { 0 } else { (W - PIC_W) / 2 };
+/// The picture's band: the screen's width, or the picture's on the short screen.
+const PIC_BW: i32 = if w::SHORT { PIC_W } else { W };
+const SIDE_X: i32 = PIC_W + 6;
 /// SSTV-5.5: the picture while sending, half size: 160 x 128 at x 40.
 const TX_W: i32 = 160;
 const TX_H: i32 = 128;
-const TX_X: i32 = (W - TX_W) / 2;
+const TX_X: i32 = if w::SHORT { 8 } else { (W - TX_W) / 2 };
 /// A picture coming in: the source rows drawn again each time more arrive (more than come between two passes).
 const RECENT: i32 = 16;
 
@@ -149,7 +153,8 @@ impl Sstv {
         let (_, total) = Self::avail(app, st);
         let height = (total as i32 / 2).min(TX_H);
         if app.dirty(R_FRAME, Mix::new().h(&0x55u8).h(&app.sstv.view).h(&app.sstv.ver).h(&total).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, TOP, W, w::HINT_Y - 4 - TOP, BG, |b| Self::draw_small(app, b, st, 0, height));
+            // (on the short screen only the picture's rows: the progress is under it, the title beside it)
+            ferrite_ui::canvas::banded(lcd, 0, TOP, if w::SHORT { TX_X + TX_W } else { W }, if w::SHORT { TX_H } else { w::HINT_Y - 4 - TOP }, BG, |b| Self::draw_small(app, b, st, 0, height));
             app.dirty(R_HEAD, 0);
         }
         let f = app.tuned_freq(app.active);
@@ -159,7 +164,10 @@ impl Sstv {
         let _ = ufmt::uwrite!(side, "{} \u{b7} {}", ["A", "B", "C"][app.active as usize % 3], Bytes(pw.as_bytes()));
         let mut title = Buf::<40>::new();
         let _ = ufmt::uwrite!(title, "Sending {}", sstv::mode_name(t.vis));
-        if app.dirty(R_INFO, Mix::new().h(&0x55u8).h(&title).h(&f).h(&side).get()) {
+        if w::SHORT && app.dirty(R_INFO, Mix::new().h(&0x55u8).h(&title).h(&f).h(&side).get()) {
+            tx_info_short(lcd, &title, &side, f);
+        }
+        if !w::SHORT && app.dirty(R_INFO, Mix::new().h(&0x55u8).h(&title).h(&f).h(&side).get()) {
             ferrite_ui::canvas::banded(lcd, 0, TOP + TX_H + 4, W, 62, BG, |lcd| {
                 let y = TOP + TX_H + 4;
                 lcd.text4(8, y + 18, title.as_bytes(), &UI_15B, TEXT, BG);
@@ -172,7 +180,7 @@ impl Sstv {
         let line = (app.sstv.frame + 1).min(frames);
         let left = mode_secs(t.vis).saturating_sub(app.now.wrapping_sub(t.at_ms) / 1000);
         if app.dirty(R_SUB, Mix::new().h(&line).h(&frames).h(&left).get()) {
-            let y = TOP + TX_H + 70;
+            let y = if w::SHORT { TOP + TX_H + 8 } else { TOP + TX_H + 70 };
             ferrite_ui::canvas::banded(lcd, 0, y, W, 40, BG, |lcd| {
                 lcd.fill_r(8, y + 2, W - 16, 8, 4, LINE);
                 let wd = ((W - 16) * line as i32 / frames as i32).clamp(8, W - 16);
@@ -344,23 +352,26 @@ impl View for Sstv {
         let height = (total as i32 * 3 / 4).min(H);
         let target = (avail as i32 * 3 / 4).min(height);
         if app.dirty(R_FRAME, key) {
-            ferrite_ui::canvas::banded(lcd, 0, TOP, W, target, BG, |b| Self::draw_rows(app, b, st, 0, target));
+            ferrite_ui::canvas::banded(lcd, 0, TOP, PIC_BW, target, BG, |b| Self::draw_rows(app, b, st, 0, target));
             // what a shorter picture (or none) leaves, cleared
             if height < H || target < height {
                 let top = if total == 0 { 0 } else { target };
-                ferrite_ui::canvas::banded(lcd, 0, TOP + top, W, H - top, BG, |lcd| {
+                ferrite_ui::canvas::banded(lcd, 0, TOP + top, PIC_BW, H - top, BG, |lcd| {
                     if total == 0 {
-                        w::field(lcd, 8, W - 16, TOP + 80, TOP + 104, TOP + 97, b"No picture", const { &w::st(&UI_12, DIM, BG, Align::Center) });
+                        w::field(lcd, 8, PIC_BW - 16, TOP + 80, TOP + 104, TOP + 97, b"No picture", const { &w::st(&UI_12, DIM, BG, Align::Center) });
                     }
                 });
             }
             app.dirty(R_HEAD, Mix::new().h(&key).h(&avail).get());
         } else if app.dirty(R_HEAD, Mix::new().h(&key).h(&avail).get()) {
             let from = ((avail as i32 - RECENT).max(0) * 3 / 4).min(target);
-            ferrite_ui::canvas::banded(lcd, 0, TOP + from, W, target - from, BG, |b| Self::draw_rows(app, b, st, from, target));
+            ferrite_ui::canvas::banded(lcd, 0, TOP + from, PIC_BW, target - from, BG, |b| Self::draw_rows(app, b, st, from, target));
         }
         let (mut l1, mut l2, mut l3) = (Buf::<40>::new(), Buf::<40>::new(), Buf::<40>::new());
         Self::info(app, st, self.send, &mut l1, &mut l2, &mut l3);
+        if w::SHORT {
+            return info_short(app, lcd, [&l1, &l2, &l3], self.send.is_some());
+        }
         if app.dirty(R_INFO, Mix::new().h(&l1).h(&self.send.is_some()).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 218, W, 24, BG, |lcd| {
                 w::field(lcd, 8, W - 16, 220, 240, 235, l1.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
@@ -385,6 +396,32 @@ impl View for Sstv {
             Hints::new(&[("Knob", "Mode"), ("OK", "Send"), ("BACK", "Back")])
         } else {
             Hints::new(&[(ARROWS_LR, "Picture"), ("OK", "Send"), ("#", "Mode")])
+        }
+    }
+}
+
+/// A picture going out, on the short screen: beside the picture the title over the slot and power, the frequency.
+/// (The short-screen parts are functions of their own, so the RT-950's build of the screen stays as it was.)
+#[inline(always)]
+fn tx_info_short(lcd: &mut impl Panel, title: &Buf<40>, side: &Buf<24>, f: ferrite_core::freq::Freq10) {
+    const X: i32 = TX_X + TX_W + 8;
+    ferrite_ui::canvas::banded(lcd, X, TOP, W - X, TX_H, BG, |lcd| {
+        super::parts::wrap(lcd, X, W - 8 - X, TOP + 18, 18, 2, title.as_bytes(), &UI_15B, TEXT, BG);
+        lcd.text4(X, TOP + 62, side.as_bytes(), &UI_12, SUB, BG);
+        w::freq(lcd, X, W - 8, TOP + 100, f, &DIG_28, &DIG_17, TEXT, SUB, BG);
+    });
+}
+
+/// The three lines on the short screen: beside the picture, each on up to three lines.
+#[inline(always)]
+fn info_short(app: &mut App, lcd: &mut impl Panel, l: [&Buf<40>; 3], send: bool) {
+    for (i, (l, f, c)) in [(l[0], &UI_12B, TEXT), (l[1], &UI_12, SUB), (l[2], &UI_12, DIM)].into_iter().enumerate() {
+        let key = if i == 0 { Mix::new().h(l).h(&send).get() } else { Mix::new().h(l).get() };
+        if app.dirty([R_INFO, R_SUB, R_NOTE][i], key) {
+            let y = TOP + 2 + 56 * i as i32;
+            ferrite_ui::canvas::banded(lcd, SIDE_X, y, W - SIDE_X, 54, BG, |lcd| {
+                super::parts::wrap(lcd, SIDE_X, W - 6 - SIDE_X, y + 14, 16, 3, l.as_bytes(), f, c, BG);
+            });
         }
     }
 }

@@ -420,11 +420,21 @@ impl View for Scan {
             (b"Skips", skips.as_bytes()),
         ];
         for (i, (l, v)) in rows.iter().enumerate() {
-            app.kv(lcd, 4 + i, 122 + 18 * i as i32, 18, &w::KV_STATUS, l, v, TEXT, false);
+            if w::SHORT {
+                // on the short screen the left half, the last hits beside them
+                let y = 121 + 19 * i as i32;
+                if app.dirty(R_ROW + 4 + i, Mix::new().h(l).h(v).get()) {
+                    half_kv(lcd, y, l, v);
+                }
+            } else {
+                app.kv(lcd, 4 + i, 122 + 18 * i as i32, 18, &w::KV_STATUS, l, v, TEXT, false);
+            }
         }
         // The last hits: how long ago, what (a channel scan's by name), how long it lasted (SCAN-23.1), how strong.
-        // the rows that fit above the hint bar (all three on the RT-950)
-        if 230 <= w::HINT_Y && app.dirty(10, 1) {
+        if w::SHORT && app.dirty(10, 1) {
+            w::field(lcd, HX, W - 8 - HX, 119, 134, 131, b"Last hits", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
+        }
+        if !w::SHORT && app.dirty(10, 1) {
             w::field(lcd, 8, W - 16, 214, 230, 226, b"Last hits", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
         }
         for i in 0..super::activity::HITS {
@@ -447,7 +457,11 @@ impl View for Scan {
                 what.set(b"None yet");
             }
             let y = 232 + 18 * i as i32;
-            if (!w::SHORT || y + 18 <= w::HINT_Y) && app.dirty(11 + i, Mix::new().h(&a).h(&what).h(&len).h(&sig).get()) {
+            if w::SHORT && app.dirty(11 + i, Mix::new().h(&a).h(&what).h(&len).h(&sig).get()) {
+                half_hit(lcd, 135 + 28 * i as i32, a.as_bytes(), what.as_bytes(), len.as_bytes(), sig.as_bytes());
+                continue;
+            }
+            if !w::SHORT && app.dirty(11 + i, Mix::new().h(&a).h(&what).h(&len).h(&sig).get()) {
                 w::field(lcd, 8, 46, y, y + 18, y + 13, a.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
                 w::field(lcd, 54, W - 136, y, y + 18, y + 13, w::fit(what.as_bytes(), &UI_12, W - 136), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
                 w::field(lcd, W - 82, 40, y, y + 18, y + 13, len.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
@@ -471,6 +485,28 @@ impl View for Scan {
             Hints::new(&[(ARROWS_UD, "Direction"), ("OK", "Hits"), ("SIDE2", "Stop")])
         }
     }
+}
+
+/// The short screen's right half, for the last hits.
+const HX: i32 = W / 2 + 16;
+
+/// A label + value row in the short screen's left half, 19 px, a line under it.
+#[inline(always)]
+fn half_kv(lcd: &mut impl Panel, y: i32, l: &[u8], v: &[u8]) {
+    const VW: i32 = HX - 8 - 60;
+    w::field(lcd, 0, 60, y, y + 18, y + 13, l, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+    w::field(lcd, 60, VW, y, y + 18, y + 13, w::fit(v, &UI_12, VW), const { &w::st(&UI_12, TEXT, BG, Align::Right) });
+    lcd.fill(0, y + 18, HX - 6, 1, LINE);
+}
+
+/// A last hit in the short screen's right half, on two lines: what and how strong; how long ago and how long.
+#[inline(always)]
+fn half_hit(lcd: &mut impl Panel, y: i32, a: &[u8], what: &[u8], len: &[u8], sig: &[u8]) {
+    const CW: i32 = W - 8 - HX;
+    w::field(lcd, HX, CW - 34, y, y + 15, y + 12, w::fit(what, &UI_12, CW - 34), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
+    w::field(lcd, W - 42, 34, y, y + 15, y + 12, sig, const { &w::st(&UI_12B, GREEN, BG, Align::Right) });
+    w::field(lcd, HX, CW / 2, y + 15, y + 28, y + 26, a, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+    w::field(lcd, HX + CW / 2, CW - CW / 2, y + 15, y + 28, y + 26, len, const { &w::st(&UI_12, SUB, BG, Align::Right) });
 }
 
 /// SCAN-23: the hits, newest first, each with how often it stopped the scan, how long its last stop lasted

@@ -30,8 +30,9 @@ use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
 /// The graph's rows: bars stand on BASE. The graph takes the height the parts under it leave.
-const TOP: i32 = 50;
-const BASE: i32 = w::HINT_Y - 138;
+pub(crate) const TOP: i32 = 50;
+/// (On the short screen the waterfall's rows are 2 px and the parts under the graph closer, so it keeps 60 px.)
+pub(crate) const BASE: i32 = if w::SHORT { w::HINT_Y - 110 } else { w::HINT_Y - 138 };
 const H: i32 = BASE - TOP;
 /// Bars are drawn this many pixels per dB above the floor (SCOPE-8).
 const PX_PER_DB: i32 = 2;
@@ -40,14 +41,16 @@ const GROUPS: usize = 6;
 /// A group's width: the screen in GROUPS (40 px on the RT-950).
 const GW: i32 = W / GROUPS as i32;
 /// The marker box, the info line: up from the hint bar.
-const BOX_Y: i32 = w::HINT_Y - 76;
-const INFO_Y: i32 = w::HINT_Y - 28;
-/// Each waterfall row's height.
-const WF_ROW_H: i32 = 3;
+pub(crate) const BOX_Y: i32 = if w::SHORT { w::HINT_Y - 64 } else { w::HINT_Y - 76 };
+const INFO_Y: i32 = if w::SHORT { w::HINT_Y - 18 } else { w::HINT_Y - 28 };
+const BOX_W: i32 = W - 12;
+/// Each waterfall row's height (2 px on the short screen).
+pub(crate) const WF_ROW_H: i32 = if w::SHORT { 2 } else { 3 };
 /// With the waterfall on: the graph's base and the waterfall's top. The graph keeps 72 px on the RT-950 (36 dB at
-/// full scale), the waterfall gets 26 rows of 3 px, down to just above the marker box.
-const WF_BASE: i32 = BASE - 40;
-const WF_Y: i32 = WF_BASE + 22;
+/// full scale) and the waterfall gets 26 rows of 3 px, down to just above the marker box; on the short screen the
+/// graph keeps 44 px and the waterfall 19 rows of 2 px.
+pub(crate) const WF_BASE: i32 = BASE - if w::SHORT { 16 } else { 40 };
+pub(crate) const WF_Y: i32 = WF_BASE + 22;
 
 /// Where the graph and the waterfall sit: the graph full height without the waterfall, shorter with it.
 #[derive(Clone, Copy)]
@@ -481,16 +484,17 @@ impl View for Scope {
         if app.dirty(11, Mix::new().h(&label).h(&f).h(&st.as_bytes()).get()) {
             // The box whole in bands, with the line under the marker (DISP-25).
             let y = BOX_Y;
-            ferrite_ui::canvas::banded(lcd, 6, y, W - 12, 44, BG, |lcd| {
-                lcd.fill_r(6, y, W - 12, 44, 3, SURFACE);
-                lcd.frame_r(6, y, W - 12, 44, 3, lab_c);
+            const R: i32 = 6 + BOX_W; // the box's right edge
+            ferrite_ui::canvas::banded(lcd, 6, y, BOX_W, 44, BG, |lcd| {
+                lcd.fill_r(6, y, BOX_W, 44, 3, SURFACE);
+                lcd.frame_r(6, y, BOX_W, 44, 3, lab_c);
                 lcd.text4_rows(15, y + 20, label, &UI_12, lab_c, SURFACE, y + 4, y + 24);
-                w::freq(lcd, 66, W - 60, y + 21, f, &DIG_17, &DIG_17, TEXT, SUB, SURFACE);
-                w::field(lcd, W - 60, 46, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&UI_12B, TEXT, SURFACE, Align::Right) });
-                w::field(lcd, 15, W - 29, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+                w::freq(lcd, 66, R - 54, y + 21, f, &DIG_17, &DIG_17, TEXT, SUB, SURFACE);
+                w::field(lcd, R - 54, 46, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&UI_12B, TEXT, SURFACE, Align::Right) });
+                w::field(lcd, 15, BOX_W - 17, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
             });
         } else if line {
-            w::field(lcd, 15, W - 29, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 15, BOX_W - 17, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
         }
         // Bars, step, speed, trigger (SCOPE-2).
         let mut t = Buf::<40>::new();

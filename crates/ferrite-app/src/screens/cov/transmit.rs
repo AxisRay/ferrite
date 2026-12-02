@@ -413,7 +413,10 @@ fn automatic_transmissions_checks() {
     assert_eq!(tx::refusal(&t.app, a), Some(Refusal::Crossband));
     assert_eq!(tx::ptt_refusal(&t.app, a), None, "XB-14: a person's PTT isn't refused");
     assert!(!tx::auto_tx(&mut t.app, a, b"Beacon"));
-    assert_eq!(t.toast(), "Beacon: / repeater running", "too long after \"Beacon not sent:\": the head shortened");
+    // too long after "Beacon not sent:" on the RT-950: the head shortened; the wider RM-08 has room for it
+    let head = if ferrite_ui::widgets::toast_fits(b"Beacon not sent:", tx::short(Refusal::Crossband).as_bytes(), false) { "Beacon not sent:" } else { "Beacon:" };
+    assert_eq!(t.toast(), std::format!("{head} / repeater running"), "the head shortened only when it doesn't fit");
+    assert_eq!(head == "Beacon:", ferrite_ui::panel::W == 240, "shortened on the RT-950's 240 px");
     t.app.radio.mode = crate::screens::activity::Mode::Off;
     t.app.radio.keyed = Some(1);
     assert_eq!(tx::ptt_refusal(&t.app, a), Some(Refusal::InProgress));

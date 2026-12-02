@@ -183,19 +183,17 @@ const MOVING_KMH: u16 = 3;
 
 // ---- the position page (C16, GPS-15) ----
 
-/// Tiles: two columns of three, 112 x 41 (on the RT-950).
-const TILE_W: i32 = (W - 16) / 2;
+/// Tiles: two columns of three, 112 x 41 (on the RT-950); on the short screen three columns of two, 100 wide, and
+/// the nearest waypoint as one line under them.
+const TILE_W: i32 = if w::SHORT { (W - 16) / 3 } else { (W - 16) / 2 };
 const TILE_H: i32 = 41;
 const TILE_Y: i32 = 108;
 const TILE_DY: i32 = 45;
-const NEAR_Y: i32 = 246;
+const NEAR_Y: i32 = if w::SHORT { TILE_Y + 2 * TILE_DY - 2 } else { 246 };
 
 /// A labelled value in a box: the label small, the value in 15 px bold.
 fn tile(lcd: &mut impl Panel, k: i32, label: &[u8], value: &[u8], c: u16) {
-    let (x, y) = (if k % 2 == 0 { 6 } else { W / 2 + 2 }, TILE_Y + k / 2 * TILE_DY);
-    if w::SHORT && y + TILE_H > w::HINT_Y {
-        return; // a row the screen hasn't room for above the hint bar (all fit on the RT-950)
-    }
+    let (x, y) = if w::SHORT { (6 + k % 3 * (TILE_W + 2), TILE_Y + k / 3 * TILE_DY) } else { (if k % 2 == 0 { 6 } else { W / 2 + 2 }, TILE_Y + k / 2 * TILE_DY) };
     ferrite_ui::canvas::banded(lcd, x, y, TILE_W, TILE_H, BG, |lcd| {
         lcd.text4_rows(x + 8, y + 15, label, &UI_12, SUB, BG, y + 1, y + 18);
         lcd.text4_rows(x + 8, y + 35, w::fit(value, &UI_15B, TILE_W - 14), &UI_15B, c, BG, y + 18, y + TILE_H - 1);
@@ -264,7 +262,10 @@ fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fi
     let key = near.map(|((m, d), wp)| (m, d, wp.name));
     if app.dirty(R_NOTE, Mix::new().h(&key).h(&units).get()) {
         let y = NEAR_Y;
-        ferrite_ui::canvas::banded(lcd, 6, y, W - 12, if w::SHORT { 47.min(w::HINT_Y - y) } else { 47 }, BG, |lcd| {
+        if w::SHORT {
+            return near_line(lcd, near, units);
+        }
+        ferrite_ui::canvas::banded(lcd, 6, y, W - 12, 47, BG, |lcd| {
             lcd.text4_rows(14, y + 15, b"Nearest waypoint", &UI_12, SUB, BG, y + 1, y + 18);
             match near {
                 Some(((m, deg), wp)) => {
@@ -282,6 +283,32 @@ fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fi
             lcd.frame_r(6, y, W - 12, 47, 2, LINE);
         });
     }
+}
+
+/// The short screen's nearest waypoint (GPS-15): one framed line under the tiles, label, name, "1.2 km NE" and the
+/// arrow.
+#[inline(always)]
+fn near_line(lcd: &mut impl Panel, near: Option<((u32, u16), crate::data::Waypoint)>, units: u8) {
+    const Y: i32 = NEAR_Y;
+    const NH: i32 = w::HINT_Y - 2 - Y;
+    ferrite_ui::canvas::banded(lcd, 6, Y, W - 12, NH, BG, |lcd| {
+        let base = Y + NH / 2 + 5;
+        let lw = lcd.text4_rows(14, base, b"Nearest", &UI_12, SUB, BG, Y + 1, Y + NH - 1);
+        let x = 14 + lw + 10;
+        match near {
+            Some(((m, deg), wp)) => {
+                let d = near_text(m, deg, units);
+                let dw = text4_width(d.as_bytes(), &UI_12B);
+                lcd.text4_rows(x, base, w::fit(wp.name.as_bytes(), &UI_15B, W - 44 - dw - 8 - x), &UI_15B, TEXT, BG, Y + 1, Y + NH - 1);
+                lcd.text4_rows(W - 36 - dw, base, d.as_bytes(), &UI_12B, TEXT, BG, Y + 1, Y + NH - 1);
+                arrow(lcd, W - 21, Y + NH / 2, 7, deg as i32, BLUE, BG);
+            }
+            None => {
+                lcd.text4_rows(x, base, b"None: # marks one here", &UI_12, DIM, BG, Y + 1, Y + NH - 1);
+            }
+        }
+        lcd.frame_r(6, Y, W - 12, NH, 2, LINE);
+    });
 }
 
 /// The status line (GPS-15) and the fix's age.
@@ -392,7 +419,10 @@ pub(crate) fn tile_names() -> impl Iterator<Item = &'static [u8]> {
 // ---- the satellites page (C17, GPS-18) ----
 
 /// The sky plot's centre and radius (the horizon); rings at 30 and 60 degrees of elevation.
-const SKY: (i32, i32, i32) = (W / 2, 117, 70);
+/// On the short screen the plot sits at the left and the bars beside it.
+const SKY: (i32, i32, i32) = if w::SHORT { (64, 121, 56) } else { (W / 2, 117, 70) };
+/// The signal bars' left edge and width, their top and base (RT-950: under the plot, the screen's width).
+const BARS: (i32, i32, i32, i32) = if w::SHORT { (SKY.0 + SKY.2 + 14, W - 8 - (SKY.0 + SKY.2 + 14), 66, 176) } else { (8, W - 16, 204, 254) };
 
 /// C17: where the satellites are (a sky plot, north up) and how strong (bars), used ones coloured.
 fn satellites(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>) {
@@ -416,7 +446,7 @@ fn satellites(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<
     let sky = (0..n).filter_map(|i| data.sat(i)).fold(0u32, |h, s| h.wrapping_mul(31).wrapping_add(s.prn as u32 * 7 + s.elev as u32 * 3 + s.azim as u32 + s.used as u32));
     if app.dirty(R_ROW, sky) {
         let (cx, cy, rr) = SKY;
-        ferrite_ui::canvas::banded(lcd, 0, cy - rr - 4, W, 2 * rr + 9, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, cy - rr - 4, if w::SHORT { BARS.0 - 4 } else { W }, 2 * rr + 9, BG, |lcd| {
             ring(lcd, cx, cy, rr, 1, LINE);
             ring(lcd, cx, cy, rr * 2 / 3, 1, LINE);
             ring(lcd, cx, cy, rr / 3, 1, LINE);
@@ -450,16 +480,16 @@ fn satellites(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<
         });
     }
     // The signal bars (dB-Hz; 50 fills them).
-    let (top, base) = (204, 254);
-    let bw = (W - 16) / n as i32;
+    let (top, base) = (BARS.2, BARS.3);
+    let bw = BARS.1 / n as i32;
     for i in 0..n {
         let Some(s) = data.sat(i) else { continue };
         if !app.dirty(R_ROW + 1 + i as usize, Mix::new().h(&s.prn).h(&s.snr).h(&s.used).h(&s.beidou).h(&bw).get()) {
             continue;
         }
-        let x = 8 + i as i32 * bw;
+        let x = BARS.0 + i as i32 * bw;
         let h = (s.snr.min(50) as i32 * (base - top) / 50).max(2);
-        ferrite_ui::canvas::banded(lcd, x, top, bw, if w::SHORT { (base - top + 21).min(w::HINT_Y - 22 - top) } else { base - top + 21 }, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, x, top, bw, base - top + 21, BG, |lcd| {
             lcd.fill_r(x + 2, base - h, bw - 4, h, 1, match (s.used, s.beidou) {
                 (false, _) => DIM,
                 (true, false) => BLUE,
@@ -559,7 +589,12 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
         });
     }
     if app.dirty(R_NOTE, Mix::new().h(&where_).h(&course).get()) {
-        dial(lcd, W / 2, 142, 58, course.map(|c| c.0), where_.map(|w| w.1));
+        // on the short screen the dial at the left, the distance beside it (GO_X)
+        if w::SHORT {
+            dial(lcd, 78, 135, 54, course.map(|c| c.0), where_.map(|w| w.1));
+        } else {
+            dial(lcd, W / 2, 142, 58, course.map(|c| c.0), where_.map(|w| w.1));
+        }
         let mut t = Buf::<40>::new();
         match course {
             Some((_, kmh)) => {
@@ -568,21 +603,26 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
             }
             None => t.set(b"North up"),
         }
-        if 221 <= w::HINT_Y {
+        if w::SHORT {
+            go_course_short(lcd, t.as_bytes());
+        } else {
             w::field(lcd, 8, W - 16, 204, 221, 217, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
         }
     }
     if app.dirty(R_HELP, Mix::new().h(&where_).h(&course).h(&units).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 222, W, 76.min(w::HINT_Y - 2 - 222), BG, |lcd| {
+        // the distance and bearing: under the dial, or on the short screen beside it (x GO_X on, y GO_DY higher)
+        const GO_X: i32 = if w::SHORT { 140 } else { 0 };
+        const GO_DY: i32 = if w::SHORT { 112 } else { 0 };
+        ferrite_ui::canvas::banded(lcd, GO_X, 222 - GO_DY, W - GO_X, 76, BG, |lcd| {
             match where_ {
                 Some((m, deg)) => {
                     let mut d = Buf::<16>::new();
                     dist_u(m, units, &mut d);
                     let (num, unit) = d.as_bytes().split_at(d.as_bytes().iter().position(|&c| c == b' ').unwrap_or(d.len()));
                     let wn = text4_width(num, &DIG_46) + 4 + text4_width(unit.trim_ascii_start(), &UI_12B);
-                    let x = W / 2 - wn / 2;
-                    let x2 = x + lcd.text4(x, 270, num, &DIG_46, TEXT, BG);
-                    lcd.text4(x2 + 4, 270, unit.trim_ascii_start(), &UI_12B, TEXT, BG);
+                    let x = (W + GO_X) / 2 - wn / 2;
+                    let x2 = x + lcd.text4(x, 270 - GO_DY, num, &DIG_46, TEXT, BG);
+                    lcd.text4(x2 + 4, 270 - GO_DY, unit.trim_ascii_start(), &UI_12B, TEXT, BG);
                     let mut b = Buf::<40>::new();
                     let _ = uwrite!(b, "{} {}\u{b0}", compass_name(deg), deg);
                     if let Some((_, kmh)) = course {
@@ -590,14 +630,21 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
                         let s = m as u64 * 36 / (kmh as u64 * 10).max(1);
                         let _ = if s < 3600 { uwrite!(b, " \u{b7} ETA {} min", (s / 60).max(1) as u32) } else { uwrite!(b, " \u{b7} ETA {} h {}", (s / 3600) as u32, (s / 60 % 60) as u32) };
                     }
-                    w::field(lcd, 8, W - 16, 277, 296, 292, b.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
+                    w::field(lcd, GO_X + 8, W - 16 - GO_X, 277 - GO_DY, 296 - GO_DY, 292 - GO_DY, b.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
                 }
                 None => {
-                    w::field(lcd, 8, W - 16, 240, 260, 255, b"No GPS fix: no distance", const { &w::st(&UI_12, SUB, BG, Align::Center) });
+                    w::field(lcd, GO_X + 8, W - 16 - GO_X, 240 - GO_DY, 260 - GO_DY, 255 - GO_DY, b"No GPS fix: no distance", const { &w::st(&UI_12, SUB, BG, Align::Center) });
                 }
             }
         });
     }
+}
+
+/// The short screen's "Course up" or "North up" line, under the dial at the left. (Its own function, so the
+/// RT-950's build of [`go`] stays as it was.)
+#[inline(always)]
+fn go_course_short(lcd: &mut impl Panel, t: &[u8]) {
+    w::field(lcd, 8, 140, 199, 216, 212, t, const { &w::st(&UI_12, SUB, BG, Align::Center) });
 }
 
 #[cfg(test)]

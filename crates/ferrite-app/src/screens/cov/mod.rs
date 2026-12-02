@@ -249,7 +249,7 @@ impl T {
 
     /// Pixels of colour `c` drawn between rows `y0` and `y1`.
     pub fn px(&self, y0: i32, y1: i32, c: u16) -> usize {
-        (y0..y1).flat_map(|y| (0..240).map(move |x| (x, y))).filter(|&(x, y)| self.fb.at(x, y) == c).count()
+        (y0..y1).flat_map(|y| (0..ferrite_ui::panel::W).map(move |x| (x, y))).filter(|&(x, y)| self.fb.at(x, y) == c).count()
     }
 }
 

@@ -301,12 +301,14 @@ impl Acars {
         let meaning = if m.is_data() && data_text(&m, text, &mut kind) { kind.as_bytes() } else { lab.meaning.as_bytes() };
         let _ = uwrite!(chip, "{} \u{b7} {}", Txt(&label_text(m.label)), Txt(meaning));
         if app.dirty(R_TOP, Mix::new().h(&title).h(&who).h(&chip).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 20, W, 70, BG, |lcd| {
+            // (on the short screen the left column's: the text has the right one, from TX)
+            const HW: i32 = if w::SHORT { TX - 6 } else { W };
+            ferrite_ui::canvas::banded(lcd, 0, 20, HW, 70, BG, |lcd| {
                 lcd.text4(8, 42, title, &UI_15B, if m.crc_ok() { TEXT } else { RED }, BG);
-                lcd.text4(8, 61, w::fit(who.as_bytes(), &UI_12, W - 16), &UI_12, SUB, BG);
-                lcd.fill(0, 89, W, 1, LINE);
+                lcd.text4(8, 61, w::fit(who.as_bytes(), &UI_12, HW - 16), &UI_12, SUB, BG);
+                lcd.fill(0, 89, HW, 1, LINE);
             });
-            super::parts::path_chip(lcd, 8, 67, w::fit(chip.as_bytes(), &UI_12B, W - 30), BG);
+            super::parts::path_chip(lcd, 8, 67, w::fit(chip.as_bytes(), &UI_12B, HW - 30), BG);
         }
         // the rows: label, value, colour (each a line, two for a long airline name)
         let mut rows: [(&[u8], Buf<40>, u16); 5] = Default::default();
@@ -369,6 +371,9 @@ impl Acars {
                 rows[k].2 = TEXT;
             }
         }
+        if w::SHORT {
+            return short_detail(self, app, lcd, &rows, text);
+        }
         // the text, wrapped, from the line scrolled to; its scroll cue first, so the rows never draw another page's
         let ty = 90 + rows.iter().map(|r| w::kv_h(&w::KV_DETAIL, r.1.as_bytes(), 0)).sum::<i32>() + 6;
         let shown = ((w::HINT_Y - 2 - ty) / 17).max(1);
@@ -395,6 +400,55 @@ impl Acars {
                 });
             });
         }
+    }
+}
+
+/// The short screen's text column: from x TX to the scroll cue, the status bar to the hint bar.
+const TX: i32 = W - 120;
+
+/// The short screen's detail: the heading and the rows in the left column (a value too long for one line on two),
+/// the text in the right one, scrolled.
+#[inline(always)]
+fn short_detail(s: Acars, app: &mut App, lcd: &mut impl Panel, rows: &[(&[u8], Buf<40>, u16); 5], text: &[u8]) {
+    const TW: i32 = W - 10 - TX;
+    const VX: i32 = 62;
+    const VW: i32 = TX - 8 - VX;
+    const TY: i32 = w::SBAR_H + 2;
+    let shown = (w::HINT_Y - 2 - TY) / 17;
+    let total = lines(text, TW, &mut |_, _| {});
+    let max = (total - shown).clamp(0, 255) as u8;
+    if s.line > max {
+        app.screen = Screen::Acars(Acars { line: max, ..s });
+    }
+    app.scroll_cue(lcd, (0, 0), TY, shown * 17, total > shown, s.line.min(max) as u32, shown as u32, total as u32);
+    let mut y = 92;
+    for (k, (l, v, c)) in rows.iter().enumerate() {
+        let two = text4_width(v.as_bytes(), &UI_12) > VW;
+        let h = if two { 31 } else { 17 };
+        if app.dirty(R_ROW + k, Mix::new().h(l).h(&v.as_bytes()).h(c).h(&y).get()) {
+            ferrite_ui::canvas::banded(lcd, 0, y, TX - 6, h, BG, |lcd| {
+                lcd.text4(8, y + 13, l, &UI_12, SUB, BG);
+                super::parts::wrap(lcd, VX, VW, y + 13, 14, 2, v.as_bytes(), &UI_12, *c, BG);
+            });
+        }
+        y += h;
+    }
+    if y < w::HINT_Y && app.dirty(R_HELP, Mix::new().h(&y).get()) {
+        lcd.fill(0, y, TX - 6, w::HINT_Y - y, BG);
+    }
+    let skip = s.line.min(max) as i32;
+    if app.dirty(R_NOTE, Mix::new().h(&text).h(&skip).get()) {
+        ferrite_ui::canvas::banded(lcd, TX - 6, TY - 2, w::CUE_X - TX + 6, w::HINT_Y - TY + 2, BG, |lcd| {
+            lcd.fill(TX - 6, TY - 2, 1, w::HINT_Y - TY + 2, LINE);
+            if text.is_empty() {
+                lcd.text4(TX, TY + 13, b"No text", &UI_12, DIM, BG);
+            }
+            lines(text, TW, &mut |k, t| {
+                if (skip..skip + shown).contains(&k) {
+                    lcd.text4(TX, TY + 13 + (k - skip) * 17, t, &UI_12, TEXT, BG);
+                }
+            });
+        });
     }
 }
 
