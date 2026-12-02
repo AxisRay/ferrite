@@ -259,8 +259,11 @@ fn own_frame<F: core::future::Future>(f: F) -> OwnFrame<F> {
 
 /// DISP-27: the ST7789's wait after sleep out before drawing, and between sleep in and sleep out.
 const PANEL_SLEEP_MS: u32 = 120;
-/// DISP-32: how often an awake panel's mode registers (colour format, orientation, inversion) are sent again.
+/// DISP-32: how often an awake panel's mode registers (colour format, orientation, inversion), with sleep out and
+/// display on (DISP-32.1), are sent again.
 const PANEL_MODES_MS: u32 = 10_000;
+/// DISP-32.1: the ST7789's wait after sleep out before the next command.
+const PANEL_SLPOUT_MS: u64 = 5;
 
 /// PWR-24.5: the shortest gap between redraws for live changes in Low Power Mode.
 const LPM_FRAME_MS: u32 = 1000;
@@ -1150,8 +1153,15 @@ pub async fn task() {
         } else if !panel_asleep && now_ms().wrapping_sub(modes_at) >= PANEL_MODES_MS {
             // DISP-32 (#182: every colour inverted after hours with the APRS tracker on, until a restart): the
             // panel's mode registers again now and then while it is awake. Six bytes, a few microseconds.
+            // DISP-32.1: sleep out and display on with them, so a panel that reset itself (black until a power
+            // cycle, Dec 1, 2026) wakes again; both change nothing on a panel that is awake. The ST7789 takes no
+            // command for 5 ms after sleep out.
+            lcd.0.sleep(false);
+            Timer::after_millis(PANEL_SLPOUT_MS).await;
             lcd.0.modes();
+            lcd.0.on(true);
             modes_at = now_ms();
+            panel_at = modes_at; // a sleep in waits 120 ms after a sleep out, as after a wake
         }
         // PWR-24.9, PWR-26: the MCU clock. In Low Power Mode 24 MHz after LPM_CLOCK_MS (and the boost after
         // input, PWR-24.10; transmit stays at 24 MHz); otherwise the governor: 24 MHz at rest, the build's speed
