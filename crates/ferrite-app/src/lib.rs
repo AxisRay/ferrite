@@ -1681,6 +1681,15 @@ impl App {
 
     /// Home, forgetting where BACK would return (HOME-2).
     pub fn go_home(&mut self) {
+        // PIN-1.1: nothing leaves the power-on PIN but the right PIN (Low Power Mode coming on at the first tick, a
+        // timeout, anything else that goes home), nor a screen that opened over it by itself (an alert, WX-4):
+        // home is the PIN again. The PIN screen goes home itself once it's right.
+        let gate = |s: &Screen| matches!(s, Screen::Pin(p) if p.blocks());
+        if let Some(pin) = core::iter::once(&Some(self.screen)).chain(self.back.iter()).flatten().find(|s| gate(s)).copied() {
+            self.screen = pin;
+            self.back = [None; BACK_DEPTH];
+            return;
+        }
         self.screen = Screen::Home;
         self.back = [None; BACK_DEPTH];
         self.group_rows = [0; screens::groups::MEMO_BYTES]; // MENU-24: remembered for one visit to the menu
