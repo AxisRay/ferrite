@@ -404,7 +404,8 @@ fn dma2_clock_one_owner() {
 #[test]
 fn radio_cfg_stays_in_its_places() {
     // The images' `mod board` lines pick the board's file (firmware, reader and restorer share it).
-    const PLACES: [&str; 7] = [
+    // The firmware's `tasks/mod.rs` picks the RM-08's input and link tasks from `board/` the same way.
+    const PLACES: [&str; 8] = [
         "crates/ferrite-core/src/model.rs",
         "crates/ferrite-ui/src/panel.rs",
         "crates/ferrite-app/src/keys.rs",
@@ -412,6 +413,7 @@ fn radio_cfg_stays_in_its_places() {
         "firmware/src/main.rs",
         "reader/src/main.rs",
         "restorer/src/main.rs",
+        "firmware/src/tasks/mod.rs",
     ];
     for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src", "drivers", "digimodes"] {
         only(files_using(dir, "feature = \"radio-"), &PLACES, "the radio feature");

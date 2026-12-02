@@ -323,3 +323,30 @@ fn take_rx(id: usize, base: u32, sts: u32) {
         }
     }
 }
+
+/// A port that only ever listens ([`listen`]): every transmit path held for good.
+pub const HOLD_NEVER: u8 = 0x80;
+
+/// Receive only, for a line that must never be driven (the RM-08's mic line, ~/Code/rm08/HW.md rule 4): the port reset
+/// (no flag left from before, such as a transmit-complete [`flush`] would wait for), then its receiver at `baud` with
+/// its interrupt. The transmitter is never enabled (CTRL1 TEN stays 0), the TX pin is left as it is (the board keeps it
+/// an input), and the port's transmit is held for good ([`HOLD_NEVER`]) so [`tx_ring`] never arms its interrupt.
+/// Nothing may call [`write`] on it (with the transmitter off it would wait for ever).
+pub fn listen(id: usize, baud: u32) {
+    let u = &HW[id];
+    irq::disable(u.irq);
+    TX_HOLD[id].fetch_or(HOLD_NEVER, Relaxed);
+    modify(u.en_reg, 0, u.en_bit);
+    let rst = u.en_reg - 0x0C; // APB1EN 0x1C -> APB1RST 0x10, APB2EN 0x18 -> APB2RST 0x0C: the same bit
+    modify(rst, 0, u.en_bit);
+    modify(rst, u.en_bit, 0);
+    RX[id].reset();
+    LOST[id].store(false, Relaxed);
+    u.rx.config(Mode::InPu);
+    wr(u.base + USART_BAUDR, clock::tree().baudr(baud));
+    RATE[id].store(baud, Relaxed);
+    rd(u.base + USART_STS);
+    rd(u.base + USART_DT);
+    wr(u.base + USART_CTRL1, USART_CTRL1_UEN | USART_CTRL1_REN | USART_CTRL1_RDBFIEN);
+    irq::enable(u.irq, PRIO);
+}

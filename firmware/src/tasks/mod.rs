@@ -6,7 +6,12 @@ pub mod aprs;
 pub mod decode;
 pub mod dsp;
 pub mod gps;
+// The input sampler and the link are the board's: the RM-08 has no keypad matrix and no cable (its UART4 is the mic),
+// so its own files stand in for them, picked by path as `mod board` is (the module paths stay `tasks::input` and
+// `tasks::link` on every radio).
+#[cfg_attr(feature = "radio-rm08", path = "../board/rm08_input.rs")]
 pub mod input;
+#[cfg_attr(feature = "radio-rm08", path = "../board/rm08_link.rs")]
 pub mod link;
 pub mod radio;
 pub mod restore;

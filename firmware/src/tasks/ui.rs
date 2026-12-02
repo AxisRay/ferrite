@@ -339,7 +339,7 @@ pub async fn task() {
     // The bring-up build never mounts it: nothing on the chip is taken as ours or written, and the settings
     // are the defaults, in RAM for this power-on.
     let (flash, store) = store::make();
-    if !cfg!(feature = "bringup") {
+    if !store::READ_ONLY {
         own_frame(store.mount_async()).await;
         // APRS-4: the heard list from its stored rows (their times unknown until GPS time: the GPS task gives
         // them again then).
@@ -367,7 +367,7 @@ pub async fn task() {
         && cal.iter().any(|&b| b != 0);
     check(CHECK_CAL, cal_ok);
     // CAL-7: the sector's CRC against the one the layout header recorded (recorded on the first boot that checks).
-    let cal_crc = if cal_ok && !cfg!(feature = "bringup") { own_frame(store.check_cal()).await } else { ferrite_core::txcal::CalCrc::Unknown };
+    let cal_crc = if cal_ok && !store::READ_ONLY { own_frame(store.check_cal()).await } else { ferrite_core::txcal::CalCrc::Unknown };
     bringup::line(match cal_crc {
         ferrite_core::txcal::CalCrc::Same => b"calibration crc: same as recorded",
         ferrite_core::txcal::CalCrc::Recorded => b"calibration crc: recorded now",
@@ -504,7 +504,7 @@ pub async fn task() {
     boot_report(flash, &checks, key_seen);
     // HF-18: a patch the flasher bundled goes into SPI flash (normal build; once: the same patch again writes
     // nothing). The bring-up build stores nothing and only says whether one is there.
-    match (ssb_bundle(), cfg!(feature = "bringup")) {
+    match (ssb_bundle(), store::READ_ONLY) {
         (None, _) => bringup::line(b"ssb: no patch bundled with this image"),
         (Some(_), true) => bringup::line(b"ssb: patch bundled; not installed (bring-up build stores nothing)"),
         (Some((p, patch)), false) => {
@@ -528,12 +528,12 @@ pub async fn task() {
             })
         }
     }
-    let ssb_ok = !cfg!(feature = "bringup") && store.ssb_check().is_ok_and(|p| p.is_some());
+    let ssb_ok = !store::READ_ONLY && store.ssb_check().is_ok_and(|p| p.is_some());
     if ssb_ok {
         bringup::line(b"ssb: stored patch verified");
     }
     // The store's state (the first normal boot formats Ferrite's areas: only layout::WRITABLE, never calibration).
-    bringup::line(match (cfg!(feature = "bringup"), store.mounted()) {
+    bringup::line(match (store::READ_ONLY, store.mounted()) {
         (true, _) => b"store: not mounted (bring-up build)",
         (false, ferrite_store::store::Mounted::Ok) => b"store: mounted",
         (false, ferrite_store::store::Mounted::FirstBoot) => b"store: first boot (Ferrite's areas formatted)",
@@ -563,6 +563,10 @@ pub async fn task() {
             app.open(ferrite_app::screens::nav::Dest::KeyTest);
         }
         app.notice(b"Bring-up build", b"nothing is saved");
+    } else if store::READ_ONLY {
+        // A radio whose SPI flash map isn't known yet (the RM-08): the store isn't mounted, so no setup, reset or PIN
+        // either; the settings are the defaults until power off.
+        app.notice(b"Test build", b"nothing is saved");
     } else if store.first_boot() {
         app.first_boot();
     } else if menu_held {
@@ -616,7 +620,7 @@ pub async fn task() {
         t.ssb_patch = ssb_ok;
         // LINK-19.6: the store's mount, for Console's debug info
         t.store = match store.mounted() {
-            _ if cfg!(feature = "bringup") => 0,
+            _ if store::READ_ONLY => 0,
             ferrite_store::store::Mounted::Ok => 1,
             ferrite_store::store::Mounted::FirstBoot => 2,
             ferrite_store::store::Mounted::Failed => 3,
@@ -747,10 +751,18 @@ pub async fn task() {
         // (sampled every 2 s: PWR-26.15's once a second is enough; keyed always, for the hold).
         let shown = if house || live.tx.keyed { battery.update(&gauge, raw, now_ms(), live.tx.keyed) } else { None };
         if let Some(s) = shown {
-            let mv = ferrite_core::txcal::battery_mv(raw) as i32 + dev.selftest.battery_trim as i32 * 10;
-            dev.battery_mv = mv.max(0) as u16;
-            (dev.battery_pct, dev.battery_low, dev.battery_cutoff) = (s.pct, s.low, s.cutoff);
-            app.battery(s.pct); // PWR-24.3: Low Power Mode's Auto
+            if const { ferrite_core::model::FIXED_SUPPLY } {
+                // A fixed supply (the RM-08): its volts on PA1 (`ferrite_core::model::supply_mv`, scale still a guess),
+                // with the user trim; no percentage, low warning or cut-off. Low Power Mode's Auto by volts.
+                let mv = ferrite_core::model::supply_mv(raw) as i32 + dev.selftest.battery_trim as i32 * 10;
+                dev.battery_mv = mv.max(0) as u16;
+                app.supply(dev.battery_mv);
+            } else {
+                let mv = ferrite_core::txcal::battery_mv(raw) as i32 + dev.selftest.battery_trim as i32 * 10;
+                dev.battery_mv = mv.max(0) as u16;
+                (dev.battery_pct, dev.battery_low, dev.battery_cutoff) = (s.pct, s.low, s.cutoff);
+                app.battery(s.pct); // PWR-24.3: Low Power Mode's Auto
+            }
             // The cable log (TERM-28): the battery every 10 s (no charger-detect input is known on this board):
             // the reading now, the averaged one the % comes from, and the %.
             if now_ms().wrapping_sub(bat_logged) >= 10_000 {

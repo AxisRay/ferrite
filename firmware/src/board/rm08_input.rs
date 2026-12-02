@@ -1,0 +1,179 @@
+//! The RM-08's input sampler (in place of the RT-950's `tasks/input.rs`, picked by `tasks/mod.rs`): the channel knob
+//! every 2 ms, the keys every 10 ms, the mic's frames as they come; while the screen is dark, one turn every 25 ms for
+//! all of them (PWR-26.17, as the RT-950's). The UI task owns what the keys mean.
+//!
+//! - Front panel: five keys straight to ground (`board::FRONT_KEYS`, PC0-PC4) and PTT A and B (PE2, PE3), read as one
+//!   word and debounced as stock does, three equal readings in a row (0x080166BC, at its 10 ms scan, L). Press and
+//!   release only: long press and repeat are the UI's (KEY-3, KEY-4), as on the RT-950.
+//! - The power/volume knob's push (PE0, `board::KNOB_SW`) is the power key, not a UI key: held [`POWER_OFF_MS`] (after
+//!   it has been seen released once since power on, as the press that switched the radio on may still be held), it asks
+//!   for the power-off (`board::ask_power_off`), which the UI task carries out as the RT-950's switch-off; the power
+//!   hold (PC15) is then released once the knob is let go, as stock does. A short press does nothing yet (stock's short
+//!   action 0x0D isn't traced).
+//! - The channel knob: PB4/PB5, polled, as the RT-950's (stock 0x08010904, from its 1 kHz tick).
+//! - The hand mic: UART4 receive at 9600 on PC11 (`hal::uart::listen`: the transmitter never on, PC10 an input), its
+//!   4-byte frames through `ferrite_core::mic::Parser`; its keys go to the UI as the RT-950's codes for the same keys
+//!   (`ferrite_core::mic::code`), its knob as knob steps. The mic times its own long presses and repeats; Ferrite
+//!   times them itself from down and up, so the mic's are dropped. The mic's PTT is wired, on PE2/PE3.
+//!
+//! The reply stock sends for every good frame (`ferrite_core::mic::reply`, its state for the mic's light) is built but
+//! not sent: [`MIC_REPLY`] is false until the line's voltage is measured (HW.md rule 4). Stock's half duplex, for when
+//! it is (0x08026420, `putc` 0x0802BB2C; `analysis/keypad.md`): the UART's own single-wire mode (CTRL3 HDSEL) is not
+//! used. The send clears CTRL1.RE, switches PC10 from input pull-up to alternate-function push-pull (0x0802632C, argument
+//! 1), writes each byte and waits for TC (transmit complete) after each, then sets RE again and returns PC10 to input
+//! pull-up (argument 0). PC10 and PC11 are joined on the board (jack pin 6), so while PC10 drives the line the receiver
+//! would hear the radio's own bytes: hence RE off for the send. The radio never speaks first: one reply per good
+//! frame, sent from the parser (0x08026374) when the frame's 10 ms of silence has ended it.
+
+use crate::board::{ask_power_off, ENC_A, ENC_B, FRONT_KEYS, KNOB_SW, MIC_BAUD, PTT_KEYS};
+use crate::chan::{Input, INPUT, RF_BUSY_KEYED, RF_BUSY_RX, RF_STATE, SCREEN_DARK};
+use crate::hal::uart;
+use crate::report::UART_CPS;
+use core::sync::atomic::Ordering::Relaxed;
+use embassy_time::{Duration, Instant, Timer};
+use ferrite_core::mic::{self, Event, Parser, Status};
+use keypad::{Encoder, Keys};
+
+/// Quadrature steps per click: 2, as the RT-950's channel knob (the same pins and stock code; the RM-08's knob's detent
+/// is still to check on a radio).
+const PER_DETENT: i8 = 2;
+/// Stock's debounce: three equal readings in a row (0x080166BC).
+const DEBOUNCE: u8 = 3;
+
+/// PWR-26.17: after a knob step seen in the slow turn, the full speed for this long (ms), whatever the screen.
+const FAST_AFTER_MS: u32 = 1000;
+/// PWR-26.17: the turn: the knob's pins, the keys' scan, and while the screen is dark one turn for all.
+const KNOB_MS: u32 = 2;
+const KEYS_MS: u32 = 10;
+const DARK_MS: u32 = 25;
+
+/// The power knob held this long asks for the power-off. Stock's long press is its 100th scan of a held key (counter
+/// at 0x20000274, L: about 1 s at a 10 ms scan); the power-off itself is stock's (0x08010DB0).
+const POWER_OFF_MS: u32 = 1000;
+
+/// The mic's reply (`ferrite_core::mic::reply`): **not sent** until the line's voltage is measured (HW.md rule 4).
+const MIC_REPLY: bool = false;
+
+/// The mic's wire codes 0x00-0x15 to the codes the UI takes (`ferrite_core::mic::code`; 0xFF none), worked out at
+/// compile time: a named static stays in the fast flash, which interrupt context reads (tools/slowcheck.py).
+static MIC_CODES: [u8; 0x16] = {
+    let mut t = [0xFF; 0x16];
+    let mut w = 0;
+    while w < t.len() {
+        if let Some(c) = mic::code(w as u8) {
+            t[w] = c;
+        }
+        w += 1;
+    }
+    t
+};
+
+/// The mic's wire code as the UI's key code.
+fn mic_code(wire: u8) -> Option<u8> {
+    MIC_CODES.get(wire as usize).copied().filter(|&c| c != 0xFF)
+}
+
+/// The knob switch's bit in the debounced word: a code no key has on either radio (`ferrite_core::keys::key(23)` is
+/// None). Its presses and releases stay here.
+const KNOB_BIT: u8 = 23;
+
+#[embassy_executor::task]
+pub async fn task() {
+    // board::init made every key, PTT and encoder pin an input with its pull-up, and PC10 / PC11 too.
+    uart::listen(UART_CPS, MIC_BAUD);
+    let mut keys = Keys::new(DEBOUNCE, 0, 0);
+    let mut enc = Encoder::new(PER_DETENT);
+    enc.update(ENC_A.read(), ENC_B.read());
+    let mut mic = Parser::new();
+    // The power knob: seen released since power on (the press that switched the radio on doesn't count), and since
+    // when it has been held.
+    let (mut knob_armed, mut knob_since) = (false, None::<u32>);
+    let (mut ms, mut keys_at, mut fast_until) = (0u32, 0u32, 0u32);
+    let mut ab = (ENC_A.read(), ENC_B.read());
+    let mut next = Instant::now();
+    loop {
+        let slow = SCREEN_DARK.load(Relaxed) && ms.wrapping_sub(fast_until) as i32 >= 0;
+        let now_ab = (ENC_A.read(), ENC_B.read());
+        let d = enc.update(now_ab.0, now_ab.1);
+        if slow {
+            if now_ab != ab {
+                let _ = INPUT.try_send(Input::Knob(1));
+                fast_until = ms.wrapping_add(FAST_AFTER_MS);
+            }
+        } else if d != 0 {
+            let _ = INPUT.try_send(Input::Knob(d));
+        }
+        ab = now_ab;
+        mic_poll(&mut mic);
+        if ms.wrapping_sub(keys_at) as i32 >= 0 {
+            keys_at = ms.wrapping_add(if slow { DARK_MS } else { KEYS_MS });
+            let mut raw = 0u32;
+            for (p, code) in FRONT_KEYS.into_iter().chain(PTT_KEYS) {
+                if !p.read() {
+                    raw |= 1 << code;
+                }
+            }
+            if !KNOB_SW.read() {
+                raw |= 1 << KNOB_BIT;
+            }
+            keys.tick(raw, |e| {
+                // The knob's push is the power key only: never sent to the UI.
+                if !matches!(e, keypad::Event::Press(KNOB_BIT) | keypad::Event::Release(KNOB_BIT)) {
+                    let _ = INPUT.try_send(Input::Key(e));
+                }
+            });
+            if keys.down() & 1 << KNOB_BIT == 0 {
+                knob_armed = true;
+                knob_since = None;
+            } else if knob_armed {
+                let since = *knob_since.get_or_insert(ms);
+                if ms.wrapping_sub(since) >= POWER_OFF_MS {
+                    ask_power_off();
+                }
+            }
+        }
+        let step = if slow { DARK_MS } else { KNOB_MS };
+        ms = ms.wrapping_add(step);
+        next += Duration::from_millis(step as u64);
+        if next < Instant::now() {
+            next = Instant::now(); // behind (a long interrupt): no burst of turns to catch up
+        }
+        Timer::at(next).await;
+    }
+}
+
+/// The mic's bytes so far through the parser: each good frame's key down or up, or knob step, to the UI.
+#[inline(never)]
+fn mic_poll(p: &mut Parser) {
+    while let Some(b) = uart::getc(UART_CPS) {
+        let Some((ev, frame)) = p.push(b) else { continue };
+        if MIC_REPLY {
+            send_reply(mic::reply(status()));
+        }
+        let input = match ev {
+            Some(Event::Down(_)) => mic_code(frame[2]).map(|c| Input::Key(keypad::Event::Press(c))),
+            Some(Event::Up(_)) => mic_code(frame[2]).map(|c| Input::Key(keypad::Event::Release(c))),
+            Some(Event::Knob(d)) => Some(Input::Knob(d)),
+            None => None,
+        };
+        if let Some(i) = input {
+            let _ = INPUT.try_send(i);
+        }
+    }
+}
+
+/// The radio's state for the mic's light, as stock's status byte (0 idle, 1 transmitting, 3 receiving).
+fn status() -> Status {
+    let s = RF_STATE.load(Relaxed);
+    if s & RF_BUSY_KEYED != 0 {
+        Status::Transmitting
+    } else if s & RF_BUSY_RX != 0 {
+        Status::Receiving
+    } else {
+        Status::Idle
+    }
+}
+
+/// Where the reply would go out. Empty on purpose: nothing is ever sent on the mic's line until its voltage is
+/// measured (HW.md rule 4); stock's half duplex, to write here then, is in this file's header.
+fn send_reply(_frame: [u8; 3]) {}

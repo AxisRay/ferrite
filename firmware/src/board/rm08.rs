@@ -11,6 +11,11 @@
 //! - PB2 is a third receive path (stock's band 2), PE4 / PE9 switch local and Bluetooth audio.
 use crate::hal::gpio::{pin, Mode, Pin, GPIOA, GPIOB, GPIOC, GPIOD, GPIOE};
 use crate::hal::{clock, gpio, sys, time, tone};
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+// HW.md rule 2: no transmit on the RM-08 until its PA, paths and keying are measured.
+#[cfg(feature = "tx")]
+compile_error!("the RM-08 has no transmit build yet: build `radio-rm08` without `tx` / `tx-bench`");
 
 // RF: active-high path selects, plus the PA drive (DAC2 output, held at 0 V as a GPIO) and the transmit enable.
 // Stock's rf_path (0x0801E0A4): band 0 PB0 / PB1, 1 and 3 PE12 / PE7, 2 PB2 / PB1, 4 (HF / CB) PE13 / PE14.
@@ -25,8 +30,14 @@ pub static RF_PINS: [Pin; 9] = [
     pin(GPIOB, 2),  // the third receive path (stock's band 2)
     TX_EN,
 ];
-/// PE6: high from the start of a transmission to its end (stock 0x0802595E / 0x08025B44). Low in the safe state.
+/// PE6: high from the start of a transmission to its end (stock 0x0802595E / 0x08025B44). Low in the safe state and
+/// never raised: there is no transmit build for the RM-08.
 pub const TX_EN: Pin = pin(GPIOE, 6); // (L)
+/// The RT-950's band relay (PC4, chip 1's HF path): the RM-08 has none, its HF / CB path (PE13 / PE14) is switched by
+/// the selects alone (stock's rf_path drives no other pin for band 4). The path machine's relay steps land here and
+/// move nothing; the state is kept so its log reads what was asked. (PC4 is a front key on the RM-08: never driven.)
+pub const RELAY: NoPin = NoPin(&RELAY_STATE);
+static RELAY_STATE: AtomicBool = AtomicBool::new(false);
 pub static BK_CS: [Pin; 2] = [pin(GPIOE, 8), pin(GPIOE, 15)]; // BK4829 #0, #1
 pub const BK_SCK: Pin = pin(GPIOE, 10);
 pub const BK_SDA: Pin = pin(GPIOE, 11);
@@ -35,16 +46,42 @@ pub const BK_SDA: Pin = pin(GPIOE, 11);
 /// PB8 the amplifier (high = on); PE4 the local audio path (high in receive, low in transmit and with Bluetooth
 /// audio). Both (L).
 pub static AMP_EN: [Pin; 2] = [pin(GPIOB, 8), pin(GPIOE, 4)];
-/// PE1: speaker mute, high = muted (L). Muted in the safe state.
+/// PE1: speaker mute, high = muted. Stock's audio arbiter (0x08023A50) clears it with PB8 set whenever any audio
+/// source is open, and sets it with PB8 cleared when none is (C for the code; "mute" is L). Muted in the safe state;
+/// [`speaker`] moves it with PB8.
 pub const SPK_MUTE: Pin = pin(GPIOE, 1);
-/// PE9: Bluetooth audio path, high while Bluetooth audio is connected (L).
+/// The shared code's name for the RT-950's speaker-mic route (its PE1). The RM-08 has no accessory detect, so the
+/// Radio task's accessory steps never come (only the RT-950's input task sends them) and, in the transmit build that
+/// the RM-08 doesn't have, its PTT routing; the bench's `pin` (TERM-46) drives the RM-08's PE1, the mute, by this name.
+/// A stray accessory step would set it high: muted, the safe side.
+pub const ACC_ROUTE: Pin = SPK_MUTE;
+/// PB3: an audio gate stock's arbiter raises for its audio sources 0 and 2 (2 is the receiver's: opened at 0x0801E7FE,
+/// 0x0801E88C with squelch) and lowers when they close (0x08023B10-0x08023B56) (C for the code; what it gates is L).
+/// Raised with the speaker ([`speaker`]). The RT-950's keypad light pin: here never PWM (`HAS_KEYPAD_LIGHT`).
+pub const AUDIO_GATE: Pin = pin(GPIOB, 3);
+/// PE9: Bluetooth audio path, high while Bluetooth audio is connected (L). Low: Bluetooth is off.
 pub const BT_AUDIO: Pin = pin(GPIOE, 9);
+/// PA15: stock sets it high once at start and never again (role unknown). The shared code's crossband audio select
+/// (the RT-950's PA15): only a transmit build's crossband repeater lowers it, and the RM-08 has none, so it stays as
+/// stock leaves it.
+pub const REPEAT_AUDIO: Pin = pin(GPIOA, 15);
+/// PC12, DAC1's mic-line switch (owned by the audio HAL), for the bench's `pin` (TERM-46), as on the RT-950.
+#[cfg(feature = "bench")]
+pub const MIC_INJECT: Pin = crate::hal::audio::MIC_INJECT;
+/// PC9: stock raises it only while Bluetooth audio is connected; for the bench's `pin` (TERM-46).
+#[cfg(feature = "bench")]
+pub const PC9_AUDIO: Pin = pin(GPIOC, 9);
 
 // Power
-/// PC15: the power hold latch, set at start-up, cleared to switch off (stock 0x0800CA20, 0x08010E4A).
-pub const POWER_HOLD: Pin = pin(GPIOC, 15);
-/// PE0: the power/volume knob's switch, low = on.
-pub const POWER_SW: Pin = pin(GPIOE, 0);
+/// PC15: the power hold latch, set at start-up, cleared to switch off (stock 0x0800CA20, 0x08010E4A) (C).
+pub const HOLD: Pin = pin(GPIOC, 15);
+/// PE0: the power/volume knob's push switch, low = pressed (a momentary switch, where the RT-950's PE0 is an on/off
+/// switch). Holding it is what powers the radio until [`HOLD`] is set.
+pub const KNOB_SW: Pin = pin(GPIOE, 0);
+/// The shared code's power switch ([`PowerSw`]): "off" once the knob has been held for the power-off.
+pub const POWER_SW: PowerSw = PowerSw;
+/// The shared code's power hold ([`PowerHold`]): released only once the knob is let go, as stock does.
+pub const POWER_HOLD: PowerHold = PowerHold;
 
 // SPI flash on SPI2 (PB13 SCK, PB14 MISO, PB15 MOSI). Writes only inside ferrite_core::layout::WRITABLE.
 pub const FLASH_CS: Pin = pin(GPIOB, 12);
@@ -74,35 +111,44 @@ pub const LCD_DATA_PORT: u32 = GPIOD;
 // Indicators
 pub const LED_RED: Pin = pin(GPIOC, 13); // (L) TX / band B
 pub const LED_GREEN: Pin = pin(GPIOC, 14); // (L) RX / band A
-pub const SCREEN_LIGHT: Pin = pin(GPIOC, 6); // the only backlight pin
-pub const BACKLIGHT: [Pin; 1] = [SCREEN_LIGHT];
+pub const SCREEN_LIGHT: Pin = pin(GPIOC, 6); // the only backlight pin (stock 0x08018614)
 pub const LED_ACTIVE_HIGH: bool = true; // (L)
+/// No keypad light: `hal::backlight` leaves TMR2, its remap and PB3 ([`AUDIO_GATE`]) alone.
+pub const HAS_KEYPAD_LIGHT: bool = false;
+/// No programming cable: UART4 is the mic's line ([`MIC_RX`]). No link, terminal or cable log on it, and nothing is
+/// ever sent on it (HW.md rule 4): the fault report isn't printed, the RM-08's link task leaves UART4 alone.
+pub const CABLE: bool = false;
 
-// Keys: five front keys straight to ground (pull-ups), stock's raw codes 0-5; the mic on UART4 (`ferrite_core::mic`)
+// Keys: five front keys straight to ground (pull-ups), stock's raw codes 0-5 (scan 0x08016658, master init 0x08017044:
+// port C mask 0x019F, port E mask 0x000D, both input pull-up) (C); which printed key each is: stock's actions against
+// the manual (L). The mic on UART4 (`ferrite_core::mic`).
 pub const KEY_DASH: Pin = pin(GPIOC, 0); // raw 0, "—"
 pub const KEY_EXIT: Pin = pin(GPIOC, 1); // raw 5
 pub const KEY_MENU: Pin = pin(GPIOC, 2); // raw 4
 pub const KEY_BAND: Pin = pin(GPIOC, 3); // raw 1
 pub const KEY_PUSH: Pin = pin(GPIOC, 4); // raw 3, the channel knob's push
-/// The front keys in the order the input task reads them, with what each is.
-pub static FRONT_KEYS: [(Pin, ferrite_core::keys::Key); 5] = [
-    (KEY_DASH, ferrite_core::keys::Key::Dash),
-    (KEY_EXIT, ferrite_core::keys::Key::FrontExit),
-    (KEY_MENU, ferrite_core::keys::Key::FrontMenu),
-    (KEY_BAND, ferrite_core::keys::Key::Band),
-    (KEY_PUSH, ferrite_core::keys::Key::Push),
-];
+/// The front keys in the order the input task reads them, with the code each goes to the UI as
+/// (`ferrite_core::keys::RM08_CODES`).
+pub static FRONT_KEYS: [(Pin, u8); 5] = [(KEY_DASH, 27), (KEY_BAND, 28), (KEY_PUSH, 29), (KEY_MENU, 30), (KEY_EXIT, 31)];
+/// PTT A and B, plain inputs with pull-up, low = pressed (stock 0x0801D9C4: PE2 keys band index 0, PE3 index 1) (C for
+/// the pins; which jack pin is which is L). They go to the UI as the RT-950's PTT A and B codes.
 pub const KEY_PTT_A: Pin = pin(GPIOE, 2); // (L) jack pin 1
 pub const KEY_PTT_B: Pin = pin(GPIOE, 3); // (L) jack pin 3
+pub static PTT_KEYS: [(Pin, u8); 2] =
+    [(KEY_PTT_A, ferrite_core::keys::CODE_PTT_A), (KEY_PTT_B, ferrite_core::keys::CODE_PTT_B)];
 pub const ENC_A: Pin = pin(GPIOB, 4);
 pub const ENC_B: Pin = pin(GPIOB, 5);
-/// UART4 on the mic jack's pin 6: PC10 TX and PC11 RX joined outside, half duplex, 9600.
+/// UART4 on the mic jack's pin 6: PC10 TX and PC11 RX joined outside, half duplex, 9600 (stock 0x08026608). PC10 is
+/// an input with its pull-up, always (HW.md rule 4: the line's voltage isn't measured); only PC11 is read, by UART4's
+/// receiver (`hal::uart::listen`).
 pub const MIC_TX: Pin = pin(GPIOC, 10);
 pub const MIC_RX: Pin = pin(GPIOC, 11);
+pub const MIC_BAUD: u32 = 9600;
 
-/// Outputs stock leaves low that sit by RF or audio: APRS TX audio PC12, Bluetooth audio PC9 and PE9, the Bluetooth
+/// Outputs stock leaves low that sit by RF or audio: the audio gate PB3, APRS TX audio PC12, Bluetooth audio PC9 and PE9, the Bluetooth
 /// control line PA3, the broadcast input PA7, PC5 and PE5 (no use found), PD4-PD7 (unused, stock drives them low).
-static SAFE_LOW: [Pin; 11] = [
+static SAFE_LOW: [Pin; 12] = [
+    AUDIO_GATE,
     pin(GPIOC, 12),
     pin(GPIOC, 9),
     BT_AUDIO,
@@ -137,8 +183,8 @@ pub fn safe_state() {
     for p in SAFE_LOW {
         p.output(false, Mode::OutPp);
     }
-    POWER_HOLD.output(true, Mode::OutPp);
-    // The mic's wire idles high, as stock's UART4 idle; never driven low here.
+    HOLD.output(true, Mode::OutPp);
+    // The mic's wire idles high through the pull-ups, as stock's UART4 idle; never driven.
     MIC_TX.config(Mode::InPu);
 }
 
@@ -159,17 +205,17 @@ pub fn init() {
     LED_RED.output(!LED_ACTIVE_HIGH, Mode::OutPp);
     LED_GREEN.output(!LED_ACTIVE_HIGH, Mode::OutPp);
     SCREEN_LIGHT.output(false, Mode::OutPp);
-    POWER_SW.config(Mode::InPu);
-    for (p, _) in FRONT_KEYS {
+    KNOB_SW.config(Mode::InPu);
+    for (p, _) in FRONT_KEYS.into_iter().chain(PTT_KEYS) {
         p.config(Mode::InPu);
     }
-    KEY_PTT_A.config(Mode::InPu);
-    KEY_PTT_B.config(Mode::InPu);
     ENC_A.config(Mode::InPu);
     ENC_B.config(Mode::InPu);
     MIC_RX.config(Mode::InPu);
     SI_RST.output(false, Mode::OutPp); // SI4732 held in reset until its driver needs it
-    // GPS and Bluetooth modules start powered down.
+    // GPS and Bluetooth modules start powered down. The Bluetooth module stays off in every RM-08 build: it isn't the
+    // RT-950's BT513 (~/Code/rm08/FINDINGS.md), and nothing in Ferrite drives it yet (the RM-08's link task leaves PB9,
+    // PA3 and USART1 alone).
     GPS_PWR_N.output(true, Mode::OutPp);
     BT_PWR.output(false, Mode::OutPp);
     pin(GPIOB, 10).config(Mode::InFloat);
@@ -196,6 +242,8 @@ pub fn fault_at(pc: Option<u32>) -> ! {
     safe_state();
     LED_RED.output(LED_ACTIVE_HIGH, Mode::OutPp);
     let again = crate::restart::fault(pc);
+    // No fault report on a cable: the RM-08 has none (UART4 is the mic's line, never sent on; `bringup::fault` returns
+    // at once for `CABLE` false). The address is kept for the next start (`restart`), which shows it.
     crate::bringup::fault(pc, again);
     if again {
         sys::reboot();
@@ -208,30 +256,134 @@ pub fn stopped() -> ! {
     cortex_m::interrupt::disable();
     safe_state();
     LED_RED.output(LED_ACTIVE_HIGH, Mode::OutPp);
-    crate::bringup::fault(None, false);
     stop()
 }
 
-/// Stopped until the power switch goes off, as the RT-950's (`rt950.rs`): the switch off releases the power hold.
+/// Stopped (SAFE-8.1): the safe state and the red LED, powered, until the knob is held for the power-off, as the
+/// RT-950's stops until its switch goes off. The RM-08's PE0 is a push button, high whenever it is let go, so the
+/// RT-950's "switch reads off" can't be the signal here: that switched a stopped RM-08 off within a second. Instead,
+/// once the knob has read released (the press that powered the radio on, or that was held through a fault, doesn't
+/// count), held [`STOP_HOLD_READS`] reads in a row asks for the power-off; the hold is released once the knob is let go
+/// again (stock's order, [`PowerHold`]), and if the radio is still powered half a second later (the knob pressed
+/// again), a fresh start. Interrupts are off and the clock may be anything here, so the waits are counted in cycles.
 fn stop() -> ! {
-    POWER_SW.config(Mode::InPu);
-    let mut off = 0u32;
+    KNOB_SW.config(Mode::InPu);
+    let (mut armed, mut held) = (false, 0u32);
     loop {
         crate::hal::wdt::feed();
         cortex_m::asm::delay(STOP_READ_CYCLES);
-        off = if POWER_SW.read() { off + 1 } else { 0 };
-        if off >= STOP_OFF_READS {
-            POWER_HOLD.output(false, Mode::OutPp);
-            for _ in 0..STOP_RELEASE_READS {
-                crate::hal::wdt::feed();
-                cortex_m::asm::delay(STOP_READ_CYCLES);
-            }
-            crate::restart::settled();
-            sys::reboot();
+        if KNOB_SW.read() {
+            armed = true;
+            held = 0;
+            continue;
+        }
+        if !armed {
+            continue;
+        }
+        held += 1;
+        if held < STOP_HOLD_READS {
+            continue;
+        }
+        // Held: now wait for it to be let go (released this many reads in a row), then let the power go.
+        let mut up = 0u32;
+        while up < STOP_OFF_READS {
+            crate::hal::wdt::feed();
+            cortex_m::asm::delay(STOP_READ_CYCLES);
+            up = if KNOB_SW.read() { up + 1 } else { 0 };
+        }
+        HOLD.output(false, Mode::OutPp);
+        for _ in 0..STOP_RELEASE_READS {
+            crate::hal::wdt::feed();
+            cortex_m::asm::delay(STOP_READ_CYCLES);
+        }
+        crate::restart::settled();
+        sys::reboot();
+    }
+}
+
+/// [`stop`]'s pace: 10,000 cycles a read (83 us at 120 MHz, 1.25 ms at the 8 MHz reset clock).
+const STOP_READ_CYCLES: u32 = 10_000;
+/// The knob let go this many reads in a row (50 ms at 120 MHz) before the power hold is released.
+const STOP_OFF_READS: u32 = 600;
+/// The knob held this many reads in a row for the power-off (1 s at 120 MHz, the normal power-off's hold; 15 s at the
+/// 8 MHz reset clock, only for a fault before the clock is set up).
+const STOP_HOLD_READS: u32 = 12_000;
+const STOP_RELEASE_READS: u32 = 6_000;
+
+/// The speaker as the Radio task switches it (with PB8 and PE4, `AMP_EN`): stock's arbiter moves the mute (PE1) and the
+/// audio gate (PB3) with PB8 (0x08023A50, 0x08023AE8): on, PE1 low and PB3 high; off, PE1 high and PB3 low.
+#[inline(always)]
+pub fn speaker(on: bool) {
+    SPK_MUTE.write(!on);
+    AUDIO_GATE.write(on);
+}
+
+/// A pin the RM-08 doesn't have ([`RELAY`]): what is written is kept and read back, and reaches no pin.
+#[derive(Clone, Copy)]
+pub struct NoPin(&'static AtomicBool);
+
+impl NoPin {
+    pub fn write(self, v: bool) {
+        self.0.store(v, Relaxed);
+    }
+    pub fn read(self) -> bool {
+        self.0.load(Relaxed)
+    }
+}
+
+/// Set by the input task when the knob has been held for the power-off ([`ask_power_off`]); never cleared (the
+/// power-off ends in the power going or a restart).
+static OFF_ASKED: AtomicBool = AtomicBool::new(false);
+
+/// The knob held for the power-off (the input task, `tasks::input`): the UI's power switch reads "off" from now on.
+pub fn ask_power_off() {
+    OFF_ASKED.store(true, Relaxed);
+}
+
+/// The shared code's power switch (the RT-950's PE0, high = switched off): on the RM-08, "off" is the knob held for
+/// the power-off ([`ask_power_off`]), which the UI task then carries out as the RT-950's switch-off (PWR-17).
+#[derive(Clone, Copy)]
+pub struct PowerSw;
+
+impl PowerSw {
+    /// True once the power-off has been asked for.
+    pub fn read(self) -> bool {
+        OFF_ASKED.load(Relaxed)
+    }
+}
+
+/// The shared code's power hold. Stock's power-off (0x08010DB0-0x08010E56, C): settings saved, backlight and PE4
+/// off, then it waits, polling every 10 ms, until the knob reads released, then clears PC15, waits 500 ms and restarts.
+/// Released while the knob is still held, the radio would stay powered through the switch and the UI's restart would
+/// start it again, so [`PowerHold::write`]`(false)` waits for the release too (the watchdog fed: the UI task is at
+/// the end of its power-off and nothing else waits on it).
+#[derive(Clone, Copy)]
+pub struct PowerHold;
+
+impl PowerHold {
+    pub fn write(self, on: bool) {
+        if on {
+            HOLD.write(true);
+            return;
+        }
+        let mut up = 0u32;
+        while up < RELEASE_READS {
+            crate::hal::wdt::feed();
+            time::delay_us(1000);
+            up = if KNOB_SW.read() { up + 1 } else { 0 };
+        }
+        HOLD.write(false);
+    }
+    /// As [`Pin::output`]: held is set at once, released as [`PowerHold::write`] releases it. (The reader image's.)
+    #[allow(dead_code)]
+    pub fn output(self, on: bool, m: Mode) {
+        if on {
+            HOLD.output(true, m);
+        } else {
+            self.write(false);
         }
     }
 }
 
-const STOP_READ_CYCLES: u32 = 10_000;
-const STOP_OFF_READS: u32 = 600;
-const STOP_RELEASE_READS: u32 = 6_000;
+/// The knob read released this many ms in a row before the power hold is let go ([`PowerHold`]).
+const RELEASE_READS: u32 = 20;

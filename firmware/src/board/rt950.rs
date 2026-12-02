@@ -238,3 +238,12 @@ const STOP_READ_CYCLES: u32 = 10_000;
 const STOP_OFF_READS: u32 = 600;
 /// After the power hold is released, this many reads (0.5 s at 120 MHz) before deciding the switch came back on.
 const STOP_RELEASE_READS: u32 = 6_000;
+
+/// The programming cable on UART4 (PC10/PC11): the link, the terminal and the cable log run on it.
+pub const CABLE: bool = true;
+/// The keypad light on PB3 (`hal::backlight`'s TMR2 PWM).
+pub const HAS_KEYPAD_LIGHT: bool = true;
+
+/// The speaker as the Radio task switches it: PB8 and PE4 are all there is on the RT-950 (`AMP_EN`).
+#[inline(always)]
+pub fn speaker(_on: bool) {}

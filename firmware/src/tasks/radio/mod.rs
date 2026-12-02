@@ -145,6 +145,7 @@ fn speaker(on: bool) {
     SPEAKER_ON.store(on, core::sync::atomic::Ordering::Relaxed);
     pb8(on);
     AMP_EN[1].write(on);
+    crate::board::speaker(on); // the RM-08's mute and audio gate (nothing on the RT-950)
 }
 
 /// SND-12.7: this key-up uses the radio's own mic with a speaker mic connected (its PTT pressed), so PB8, which
