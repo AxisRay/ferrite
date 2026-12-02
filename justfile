@@ -24,20 +24,35 @@ setup:
 doctor:
     tools/setup.sh --check
 
-# Host tests, then the drivers with every feature and the tools' Python tests (summaries; full log target/just/test.log)
+# More arguments go to nextest. Then the drivers with every feature and the tools' Python tests, which don't depend
+# on the radio. Summaries; full log target/just/test-<radio>.log. Each radio builds in its own target dir.
+# Host tests for one radio: `just test` or `just test rt950` (the RT-950 Pro), `just test rm08`
 test *args:
     #!/usr/bin/env bash
     set -uo pipefail
-    mkdir -p target/just; log=target/just/test.log; : > $log; bad=0
-    cargo nextest run "$@" 2>&1 | tee -a $log | grep -E "^ *Summary|FAIL \[|^error" || bad=1
+    radio=rt950; case "${1:-}" in rt950|rm08) radio=$1; shift ;; esac
+    feat=$({{just_executable()}} _radio_features $radio); export CARGO_TARGET_DIR=$({{just_executable()}} _radio_dir $radio)
+    mkdir -p target/just; log=target/just/test-$radio.log; : > $log; bad=0
+    echo "radio: $radio"
+    cargo nextest run $feat "$@" 2>&1 | tee -a $log | grep -E "^ *Summary|FAIL \[|^error" || bad=1
     if [ $# -eq 0 ]; then
         cargo test -p uradio-bus -p bk4829 -p si4732 -p st7789 -p w25q -p keypad -p nmea --all-features >> $log 2>&1 \
             && echo "drivers: ok" || { echo "drivers: FAILED"; grep -E "FAILED|panicked|^error" $log | tail -n 20; bad=1; }
         {{py}} -m unittest -q tools/test_ffw.py >> $log 2>&1 && {{py}} -m unittest discover -q -s tools/tests >> $log 2>&1 \
             && echo "tools: ok" || { echo "tools: FAILED"; bad=1; }
     fi
-    [ $bad -eq 0 ] || echo "failed: target/just/test.log"
+    [ $bad -eq 0 ] || echo "failed: $log"
     exit $bad
+
+# The cargo features that pick a radio (ferrite_core::model): none for the RT-950 Pro, the default
+[private]
+_radio_features radio:
+    @case "{{radio}}" in rt950) ;; rm08) echo "--features ferrite-core/radio-rm08,ferrite-ui/radio-rm08,ferrite-app/radio-rm08,ferrite-sim/radio-rm08" ;; *) echo "unknown radio {{radio}}: rt950 or rm08" >&2; exit 1 ;; esac
+
+# Each radio's own target dir, so switching radios never rebuilds the other: target/ for the RT-950 Pro
+[private]
+_radio_dir radio:
+    @case "{{radio}}" in rt950) echo target ;; *) echo target/{{radio}} ;; esac
 
 # Clippy on the host crates, the radio's build and the reader, warnings as errors
 lint:
@@ -107,14 +122,15 @@ decoder-reports:
 simweb:
     cargo simweb 2>&1 | tail -n 2
 
-# The RM-08 (radio-rm08, ferrite_core::model) in its own target dir, so switching radios doesn't rebuild the other.
-# Screens: target/sim-rm08/*.png; the window: `just sim-rm08 --window`; its goldens: sim/golden/rm08/.
-sim-rm08 *args:
-    CARGO_TARGET_DIR=target/rm08 cargo run -q -p ferrite-sim --features radio-rm08 -- {{args}}
+# Screens in target/sim/ for the RT-950, target/sim-rm08/ for the RM-08. More arguments go to the simulator.
+# The simulator for a radio: `just sim rm08` renders its screens, `just sim rm08 --window` opens the window
+sim radio="rt950" *args:
+    CARGO_TARGET_DIR=$({{just_executable()}} _radio_dir {{radio}}) cargo run -q -p ferrite-sim $({{just_executable()}} _radio_features {{radio}}) -- {{args}}
 
-# The RM-08's golden test (FERRITE_BLESS=1 to write them)
-golden-rm08:
-    CARGO_TARGET_DIR=target/rm08 cargo test -q -p ferrite-sim --features radio-rm08 --test golden
+# Goldens in sim/golden/, the RM-08's in sim/golden/rm08/; FERRITE_BLESS=1 writes them.
+# A radio's golden test: `just golden` or `just golden rm08`
+golden radio="rt950":
+    CARGO_TARGET_DIR=$({{just_executable()}} _radio_dir {{radio}}) cargo test -q -p ferrite-sim $({{just_executable()}} _radio_features {{radio}}) --test golden
 
 # Size change of the last built image against a saved base: `just size-diff save` first, change, rebuild, `just size-diff`
 size-diff what="diff":
