@@ -195,6 +195,25 @@ fn dry_tx_on_the_transmit_screen() {
     assert!(r.iter().any(|x| x.starts_with("bar") && x.contains(" dry=1")), "{r:?}");
 }
 
+/// DISP-18.3: 0 7 1 2 (the Colour theme's colour) is greyed, "Colour theme only", unless the theme is Colour:
+/// the knob doesn't change it there; with Colour on, it does. The terminal still sets it (its dumps keep the colour).
+#[test]
+fn colour_row_is_greyed_outside_the_colour_theme() {
+    let mut t = T::new();
+    t.app.settings_mut().theme = 0; // Dark
+    assert_eq!(crate::screens::groups::greyed_on_menu(&t.app, &[7, 1, 2]), Some("Colour theme only"));
+    menu0(&mut t, &[7, 1]);
+    t.tap(Key::Down);
+    let before = t.app.settings().theme_color;
+    t.knob(1);
+    assert_eq!(t.app.settings().theme_color, before, "greyed: the knob changes nothing");
+    t.app.settings_mut().theme = ferrite_ui::theme::COLOR;
+    assert_eq!(crate::screens::groups::greyed_on_menu(&t.app, &[7, 1, 2]), None);
+    t.knob(1);
+    assert_ne!(t.app.settings().theme_color, before, "Colour on: the knob picks the colour");
+    assert_eq!(crate::screens::groups::greyed(&t.app, &[7, 1, 2]), None, "never greyed for the terminal");
+}
+
 /// PIN-1.1: Low Power Mode saved as On comes on at the first tick after power on; the PIN stays up until it's
 /// right (it went home: a Discord report, Nov 30, 2026). Auto Low Power Mode on a low battery likewise.
 #[test]

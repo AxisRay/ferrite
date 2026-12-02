@@ -396,6 +396,16 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// [`greyed`], plus what is greyed on the radio's menu only (DISP-18.3: 0 7 1 2, the Colour theme's colour, unless
+/// the theme is Colour). The terminal, its dumps and Console still set and save it, so a dump made in another
+/// theme keeps the colour picked.
+pub(crate) fn greyed_on_menu(app: &App, p: &[u8]) -> Option<&'static str> {
+    match p {
+        [7, 1, 2] if app.set.theme != ferrite_ui::theme::COLOR => Some("Colour theme only"),
+        _ => greyed(app, p),
+    }
+}
+
 /// What the Radio task is told after a setting changes (the knob, #, the terminal).
 #[derive(Clone, Copy)]
 enum Tell {
@@ -1468,7 +1478,7 @@ impl Group {
                 false
             }
         };
-        let grey = greyed(app, &p[..pl]);
+        let grey = greyed_on_menu(app, &p[..pl]);
         if let (Some(why), true) = (grey, i != self.row) {
             v.set(why.as_bytes()); // MENU-14: greyed items say why
         }
@@ -1483,7 +1493,7 @@ impl Group {
         for x in &p[..pl] {
             let _ = uwrite!(path, " {}", x);
         }
-        let h = match greyed(app, &p[..pl]) {
+        let h = match greyed_on_menu(app, &p[..pl]) {
             Some(why) => Help::Why(why),
             None => Help::Note(self.items().get(self.row as usize).and_then(|e| e.help())),
         };
@@ -1511,7 +1521,7 @@ impl Group {
 /// The knob or ◀▶ on setting `p` (named `name` in a toast): change it, or say why it can't. A menu row and a quick
 /// page's cell (MENU-34) both turn this way.
 pub(crate) fn turn_path(app: &mut App, p: &[u8], name: &str, d: i32) {
-    if let Some(why) = greyed(app, p) {
+    if let Some(why) = greyed_on_menu(app, p) {
         app.show_toast(name.as_bytes(), why.as_bytes(), false);
     } else {
         // MENU-22: a radio-wide setting changed here offers "* Undo" (the slot's own items keep theirs).
@@ -1526,7 +1536,7 @@ pub(crate) fn turn_path(app: &mut App, p: &[u8], name: &str, d: i32) {
 /// OK (or its digit) on setting `p`: its screen, its list, or (OK only) a toggle. A menu row and a quick page's
 /// cell (MENU-34) both open this way.
 pub(crate) fn open_path(app: &mut App, p: &[u8], name: &str, ok: bool) {
-    if let Some(why) = greyed(app, p) {
+    if let Some(why) = greyed_on_menu(app, p) {
         return app.show_toast(name.as_bytes(), why.as_bytes(), false);
     }
     match p {
