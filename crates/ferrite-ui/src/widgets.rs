@@ -1239,7 +1239,7 @@ mod tests {
     #[test]
     fn meter_peak_reads_apart_in_every_theme() {
         let row = |fb: &FrameBuffer, seg: i32, y: i32| (0..8).map(|dx| fb.at(10 + seg * 10 + dx, y)).collect::<std::vec::Vec<_>>();
-        for th in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK] {
+        for th in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK, crate::theme::COLOR] {
             crate::theme::set(th);
             let mut fb = FrameBuffer::new();
             // segments 0-2 lit, 3-5 empty, 6 the peak (a level of 7), 7-19 empty
@@ -1345,7 +1345,7 @@ mod tests {
     /// theme; night red stays red or black (DISP-18).
     #[test]
     fn status_bar_dry_mark() {
-        for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK] {
+        for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK, crate::theme::COLOR] {
             crate::theme::set(t);
             let off = StatusBar { gps: GpsState::Fix, bt: true, battery: 4, ..Default::default() };
             let on = StatusBar { dry: true, ..off };
@@ -1387,7 +1387,7 @@ mod tests {
     /// night red stays red or black (DISP-18).
     #[test]
     fn status_bar_vox_mark() {
-        for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK] {
+        for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK, crate::theme::COLOR] {
             crate::theme::set(t);
             let off = StatusBar { scan: true, watch: 3, inbox: 12, battery: 4, ..Default::default() };
             let on = StatusBar { vox: true, ..off };
@@ -1425,7 +1425,7 @@ mod tests {
     /// inside the right half, with DRY beside it too, in every theme.
     #[test]
     fn status_bar_lpm_mark() {
-        for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK] {
+        for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK, crate::theme::COLOR] {
             crate::theme::set(t);
             let off = StatusBar { battery: 2, ..Default::default() };
             for on in [StatusBar { lpm: true, ..off }, StatusBar { lpm: true, dry: true, ..off }] {

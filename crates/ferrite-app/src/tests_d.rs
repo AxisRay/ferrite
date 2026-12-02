@@ -392,8 +392,8 @@ fn alert_screen() {
 #[test]
 fn groups_change_values() {
     let mut t = T::new();
-    menu0(&mut t, &[7, 1]);
-    assert_eq!(t.app.screen(), Screen::Group(Group { g: 7, sub: 0, row: 0 }));
+    menu0(&mut t, &[7, 1]); // DISP-18.2: 0 7 1's list, on Theme
+    assert_eq!(t.app.screen(), Screen::Group(Group { g: 7, sub: 1, row: 0 }));
     t.knob(1);
     assert_eq!(t.app.settings().theme, 1);
     t.tap(Key::Hash);
