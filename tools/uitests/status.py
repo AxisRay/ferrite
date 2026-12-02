@@ -1,7 +1,9 @@
 """The status bar and the Status page (chapter 8, SBAR-*), About and its help pages (HELP-*)."""
 import re
 
+from . import jobs
 from .core import test
+from .restart import self_test_page
 
 BAR_KEYS = {"lock", "scan", "watch", "inbox", "alert", "gps", "bt_on", "bt", "battery", "low", "cutoff", "dry", "lpm", "clock", "utc", "call", "mcu", "switches", "held_us", "why", "vox", "spk"}  # dry: SBAR-22; bt_on: SBAR-8; lpm: SBAR-24; vox: SBAR-25; spk: SBAR-26; mcu ... why: PWR-26.6
 CPU_KEYS = {"cpu", "cpu24", "cpu120", "at24"}  # SELF-9.1, SELF-9.3: once measured, and each speed only if it stayed there
@@ -67,7 +69,7 @@ def bar_shows_lock_and_scan(t):
     t.eq(u.bar["lock"], 0, "unlocked")
 
 
-@test("SBAR-19", "SBAR-9", pages=("Group", "Home", "Info", "Status"))
+@test("SBAR-19", "SBAR-9", needs=("battery",), pages=("Group", "Home", "Info", "Status"))
 def battery_icon_status_about(t):
     """The battery: an icon in the bar (always), the percentage on Status, the volts on System (SELF-9); no "Battery as"
     anywhere in Display."""
@@ -103,8 +105,11 @@ def about_pages_go_round(t):
         if label not in (nxt.name, nxt.title):
             odd.append(f"{cur.title}: hint {label!r}, next {nxt.name!r}")
     t.eq(odd, [], "each hint names the next page")
-    u = t.keys("LEFT")
-    t.eq(u.title, "Checks", "◀ goes back")
+    if t.can("LEFT"):
+        u = t.keys("LEFT")
+        t.eq(u.title, "Checks", "◀ goes back")
+    else:
+        t.note(f"no ◀ on the {jobs.RADIOS[t.radio]}: going back not checked")
     u = t.keys("BACK")
     t.eq((u.id, u.sel and u.sel["name"]), ("Group", "About"), "BACK leaves to System, on About")
 
@@ -160,8 +165,8 @@ def transmit_lock_follows_the_checks(t):
     u = t.keys("OK 0 9 8")
     tx = u.row("Transmit")["value"]
     cal = u.row("Calibration")["value"]
-    u = t.keys("LEFT")
-    t.eq(u.title, "Checks", "◀ from About: the self-test page")
+    u = self_test_page(t)
+    t.eq(u.title, "Checks", "◀ from About (▶ round without ◀): the self-test page")
     checks = {r["name"]: r["value"] for r in u.rows}
     t.check({"MCU", "Calibration"} <= set(checks), "the MCU and calibration checks", checks)
     passed = checks["MCU"] == "OK" and checks["Calibration"] == "OK"

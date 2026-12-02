@@ -170,8 +170,12 @@ def knob_and_arrows_change_live(t):
     t.eq(t.get("0 7 4 2"), str(v0 - 1), "live: the setting changed with no edit step")
     u = t.keys("RIGHT")
     t.eq(int(u.sel["value"]), v0, "▶ one step")
-    u = t.keys("LEFT")
-    t.eq(int(u.sel["value"]), v0 - 1, "◀ one step back")
+    if t.can("LEFT"):
+        u = t.keys("LEFT")
+        t.eq(int(u.sel["value"]), v0 - 1, "◀ one step back")
+    else:
+        u = t.knob(-1)  # no ◀ on the RM-08: the knob back
+        t.eq(int(u.sel["value"]), v0 - 1, "the knob one step back (no ◀)")
     u = t.keys("RIGHT UP")
     t.eq(u.sel["name"], "Timeout", "▲ moves up")
     u = t.keys("DOWN")
@@ -191,8 +195,12 @@ def value_editor_back_restores_ok_keeps(t):
     t.eq(u["value"]["args"][1], str(int(v0) + 1), "knob +1")
     u = t.keys("RIGHT")
     t.eq(u["value"]["args"][1], str(int(v0) + 2), "▶ +1")
-    u = t.keys("LEFT")
-    t.eq(u["value"]["args"][1], str(int(v0) + 1), "◀ -1")
+    if t.can("LEFT"):
+        u = t.keys("LEFT")
+        t.eq(u["value"]["args"][1], str(int(v0) + 1), "◀ -1")
+    else:
+        u = t.knob(-1)  # no ◀ on the RM-08: the knob back
+        t.eq(u["value"]["args"][1], str(int(v0) + 1), "knob -1 (no ◀)")
     u = t.keys("7")
     t.eq(u["value"]["args"][1], "7", "a digit types the value")
     u = t.keys("BACK")

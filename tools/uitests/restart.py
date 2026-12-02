@@ -55,8 +55,7 @@ def restart_checks_calibration(t):
         t.check("Calibration: ok" in text, "the boot report: Calibration: ok", text[-600:])
         t.check("calibration crc: same as recorded" in text, "the CRC as recorded at install", text[-600:])
     t.home()
-    u = t.keys("OK 0 9 8")
-    u = t.keys("LEFT")
+    u = self_test_page(t)
     checks = {r["name"]: r["value"] for r in u.rows}
     t.eq(checks.get("Calibration"), "OK", "the self-test page: calibration OK")
     t.home()
@@ -65,6 +64,15 @@ def restart_checks_calibration(t):
     t.eq(page.get("Status"), "Valid", "the calibration page: valid")
     t.eq(page.get("CRC at install"), "Matches", "the CRC recorded at install matches")
     t.note(f"calibration page: {page} (the parsed values themselves aren't on a page)")
+
+
+def self_test_page(t):
+    """About's last page, the self-test (HELP-1: About's pages go round): ◀ from About, or ▶ round on a radio
+    without ◀ (the RM-08's BAND)."""
+    t.keys("OK 0 9 8")
+    if t.can("LEFT"):
+        return t.keys("LEFT")
+    return t.keys(" ".join(["RIGHT"] * 7))
 
 
 def pin_screen_type(t, pin):

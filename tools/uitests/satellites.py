@@ -6,6 +6,7 @@ satellites Console or `:sat add` loaded (SAT-2).
 import re
 import time
 
+from . import jobs
 from .core import test
 
 MANY = ("--sats", "32")
@@ -124,8 +125,11 @@ def pass_page_trim_duplex_and_pointing(t):
     trim, hd = int(p.get("trim", 0)), p.get("hd")
     u = t.keys("RIGHT")
     t.eq(int((u["pass"] or {}).get("trim", 0)), trim + 100, "▶ trims 100 Hz up")
-    u = t.keys("LEFT")
-    t.eq(int((u["pass"] or {}).get("trim", 0)), trim, "◀ back")
+    if t.can("LEFT"):
+        u = t.keys("LEFT")
+        t.eq(int((u["pass"] or {}).get("trim", 0)), trim, "◀ back")
+    else:
+        t.note(f"no ◀ on the {jobs.RADIOS[t.radio]}: trimming down not checked (left trimmed +100 Hz)")
     u = t.keys("STAR")
     t.check((u["pass"] or {}).get("hd") != hd, "* switches full and half duplex", (hd, u["pass"]))
     u = t.keys("STAR")

@@ -73,6 +73,7 @@ PRINTED = {"rt950": {}, "rm08": {"OK": "Push", "BACK": "EXIT", "SLOT": "A/B", "S
 FEATURES = {
     "left_key": (("rt950",), "a LEFT key (the RM-08's only sideways key is BAND, RIGHT)"),
     "arrow_holds": (("rt950",), "LEFT/RIGHT held (the RM-08's BAND held is radio mode)"),
+    "battery": (("rt950",), "a battery (the RM-08 is a mobile on the car's 13.8 V)"),
 }
 
 

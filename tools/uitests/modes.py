@@ -185,8 +185,8 @@ def hf_keys(t):
         u = key("SIDE1")
         t.check(hf_line(u).get("band", "") not in ("", b0), "SIDE1: the next band", (b0, hf_line(u)))
         s0 = hf_line(u)["step"]
-        u = key("LEFT")
-        t.check(hf_line(u)["step"] != s0, "◀: a bigger step", (s0, hf_line(u)))
+        u = key("LEFT" if t.can("LEFT") else "RIGHT")  # the RM-08: BAND, the other way round the steps
+        t.check(hf_line(u)["step"] != s0, "◀ (▶ without ◀): another step", (s0, hf_line(u)))
         bw0 = hf_line(u)["bw"]
         u = key("STAR")
         t.check(hf_line(u)["bw"] != bw0, "*: a narrower filter", (bw0, hf_line(u)))

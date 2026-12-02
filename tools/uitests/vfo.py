@@ -1,4 +1,5 @@
 """VFO tuning, frequency entry, channels and the slot editor (chapters 9 and 10, VFO-*, NAV-*, EDIT-*)."""
+from . import jobs
 from .core import test
 
 
@@ -117,8 +118,11 @@ def knob_steps_and_bands(t):
     h0 = u.active["head"]
     u = t.keys("RIGHT")
     t.check(u.active["head"] != h0 and float(u.active["freq"]) > 146.52, "▶: the next band up", u.active)
-    u = t.keys("LEFT")
-    t.eq(u.active["head"], h0, "◀: back to the band")
+    if t.can("LEFT"):
+        u = t.keys("LEFT")
+        t.eq(u.active["head"], h0, "◀: back to the band")
+    else:
+        t.note(f"no ◀ on the {jobs.RADIOS[t.radio]}: back a band not checked")
 
 
 # A zone of its own for the V/M tests: V/M goes to a channel in a zone, and a radio may have none (black: one
