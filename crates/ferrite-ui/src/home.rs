@@ -60,8 +60,8 @@ mod tests {
     #[test]
     fn meter() {
         assert_eq!(meter_px(-140), 0);
-        assert_eq!(meter_px(-53), 224);
-        assert_eq!(meter_px(0), 224);
+        assert_eq!(meter_px(-53), W - 16);
+        assert_eq!(meter_px(0), W - 16);
     }
 
     #[test]

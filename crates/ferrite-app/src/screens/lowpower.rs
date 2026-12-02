@@ -39,20 +39,27 @@ const W: i32 = panel::W - 28;
 /// The rows (y): the head line's box and baseline, the frequency's box and baseline, the settings line's box and
 /// baseline, then the S-meter region (its text's baseline, the blocks' top). Each box is filled before it is
 /// drawn, and the frequency's and settings line's boxes meet, so the leaving box going leaves nothing behind.
-const HEAD: (i32, i32, i32) = (34, 64, 56);
-const FREQ: (i32, i32, i32) = (64, 130, 120);
-const INFO: (i32, i32, i32) = (130, 172, 158);
-const SUB: (i32, i32) = (172, 270);
-const SUB_BASE: i32 = 210;
-/// The meter: 8 blocks of 23 x 32, 4 apart, across the text column (big to read at the mode's dim backlight).
+/// On the short (landscape) screen the same rows packed into 240: the S-meter's text left of its blocks, on one
+/// line.
+const HEAD: (i32, i32, i32) = if w::SHORT { (30, 54, 48) } else { (34, 64, 56) };
+const FREQ: (i32, i32, i32) = if w::SHORT { (54, 106, 98) } else { (64, 130, 120) };
+const INFO: (i32, i32, i32) = if w::SHORT { (106, 134, 126) } else { (130, 172, 158) };
+const SUB: (i32, i32) = if w::SHORT { (134, 178) } else { (172, 270) };
+const SUB_BASE: i32 = if w::SHORT { 163 } else { 210 };
+/// The meter: 8 blocks of 23 x 32, 4 apart, across the text column (big to read at the mode's dim backlight); on
+/// the short screen right of its text, to the column's end.
 const BLOCKS: i32 = 8;
 const BLOCK: (i32, i32, i32) = (23, 32, 27); // width, height, pitch
-const METER_Y: i32 = 228;
+pub(crate) const METER_Y: i32 = if w::SHORT { 140 } else { 228 };
+const METER_X: i32 = if w::SHORT { X + W - (BLOCKS * BLOCK.2 - 4) } else { X };
+/// The meter's text: its box's width and bottom.
+const SUB_TEXT: (i32, i32) = if w::SHORT { (METER_X - 8 - X, SUB.1) } else { (W, METER_Y - 4) };
 /// PWR-24.8: the last-heard line's baseline, between the meter and the bottom band.
-const HEARD_BASE: i32 = 284;
+const HEARD_BASE: i32 = if w::SHORT { 198 } else { 284 };
 /// The leaving box: over the frequency and the settings line, inside their boxes (redrawn when it goes), the
-/// whole inside's width so no digit shows past it.
-const BOX: (i32, i32, i32, i32) = (8, 74, panel::W - 16, 96);
+/// whole inside's width so no digit shows past it. Its lines' tops (the bar's under them).
+const BOX: (i32, i32, i32, i32) = if w::SHORT { (8, 56, panel::W - 16, 76) } else { (8, 74, panel::W - 16, 96) };
+const BOX_ROWS: (i32, i32, i32) = if w::SHORT { (6, 30, 60) } else { (10, 36, 72) };
 
 /// Low Power Mode's home, on the panel.
 pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
@@ -156,11 +163,11 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         } else {
             (b"Quiet".as_slice(), LP_DIM)
         };
-        w::field(lcd, X, W, SUB.0, METER_Y - 4, SUB_BASE, text, &w::st(&UI_15B, c, LP_BLACK, Align::Left));
+        w::field(lcd, X, SUB_TEXT.0, SUB.0, SUB_TEXT.1, SUB_BASE, text, &w::st(&UI_15B, c, LP_BLACK, Align::Left));
         if !keyed {
             let (bw, bh, pitch) = BLOCK;
             for i in 0..BLOCKS {
-                let x = X + i * pitch;
+                let x = METER_X + i * pitch;
                 if i < lit {
                     lcd.fill(x, METER_Y, bw, bh, LP_GREEN);
                 } else {
@@ -229,10 +236,11 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
                 let (x, y, bw, bh) = BOX;
                 lcd.fill(x, y, bw, bh, LP_AMBER);
                 lcd.fill(x + 2, y + 2, bw - 4, bh - 4, LP_BLACK);
-                w::field(lcd, x + 12, bw - 24, y + 10, y + 36, y + 32, b"Leaving", const { &w::st(&UI_15B, LP_AMBER, LP_BLACK, Align::Left) });
-                w::field(lcd, x + 12, bw - 24, y + 36, y + 62, y + 58, b"Keep both held.", const { &w::st(&UI_15B, LP_TEXT, LP_BLACK, Align::Left) });
-                lcd.fill(x + 12, y + 72, bw - 24, 10, LP_EMPTY);
-                lcd.fill(x + 12, y + 72, fill, 10, LP_AMBER);
+                let (l1, l2, bar) = BOX_ROWS;
+                w::field(lcd, x + 12, bw - 24, y + l1, y + l1 + 26, y + l1 + 22, b"Leaving", const { &w::st(&UI_15B, LP_AMBER, LP_BLACK, Align::Left) });
+                w::field(lcd, x + 12, bw - 24, y + l2, y + l2 + 26, y + l2 + 22, b"Keep both held.", const { &w::st(&UI_15B, LP_TEXT, LP_BLACK, Align::Left) });
+                lcd.fill(x + 12, y + bar, bw - 24, 10, LP_EMPTY);
+                lcd.fill(x + 12, y + bar, fill, 10, LP_AMBER);
             }
         }
         None => {

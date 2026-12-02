@@ -736,7 +736,13 @@ fn owner_card_from_setup_to_boot() {
     t.tap(Key::Hash);
     assert!(!t.app.settings().boot_card, "# resets to the logo");
     let fb = draw(t.app.settings());
-    assert_eq!(count_px(&fb, 22, 34, |c| c != BG), 0, "the logo screen: nothing at the top");
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // landscape: the logo starts near the top, centred; nothing where the card's first line was, at the left
+        let left = (22..34).flat_map(|y| (0..60).map(move |x| (x, y))).filter(|&(x, y)| fb.at(x, y) != BG).count();
+        assert_eq!(left, 0, "the logo screen: nothing at the top left");
+    } else {
+        assert_eq!(count_px(&fb, 22, 34, |c| c != BG), 0, "the logo screen: nothing at the top");
+    }
     assert!(count_px(&fb, 40, 120, |c| c != BG) > 2000, "the logo");
 }
 
@@ -755,15 +761,20 @@ fn owner_card_clips_and_yields_to_a_failure() {
     let mut fb = FrameBuffer::new();
     fb.px.fill(0x1234);
     boot::draw(&mut fb, &BootInfo { version: "v0.1.0", callsign: s.boot_callsign(), line: s.boot_line(), owner: s.boot_owner(), checks: &ok, note: None });
-    for y in 0..280 {
-        for x in (0..12).chain(229..240) {
+    for y in 0..280.min(ferrite_ui::widgets::HINT_Y - 20) {
+        for x in (0..12).chain(ferrite_ui::panel::W - 11..ferrite_ui::panel::W) {
             assert_eq!(fb.at(x, y), BG, "ink outside the column at {x},{y}");
         }
     }
     assert!(count_px(&fb, 80, 96, |c| c != BG) > 100, "the unknown characters drew as '?'");
     let fail = [Check { label: "MCU", value: "", state: State::Fail }];
     boot::draw(&mut fb, &BootInfo { version: "v0.1.0", callsign: s.boot_callsign(), line: s.boot_line(), owner: s.boot_owner(), checks: &fail, note: None });
-    assert_eq!(count_px(&fb, 22, 34, |c| c != BG), 0, "a failure: the logo screen, not the card");
+    // (landscape: the logo reaches the top rows; the card's first line is at the left)
+    let left = (22..34).flat_map(|y| (0..60).map(move |x| (x, y))).filter(|&(x, y)| fb.at(x, y) != BG).count();
+    assert_eq!(left, 0, "a failure: the logo screen, not the card");
+    if ferrite_ui::panel::W <= ferrite_ui::panel::H {
+        assert_eq!(count_px(&fb, 22, 34, |c| c != BG), 0, "a failure: the logo screen, not the card");
+    }
 }
 
 /// PIN-4: 0 9 3 3 Change PIN asks for the old PIN, then the new one twice (a mismatch starts the new one again);

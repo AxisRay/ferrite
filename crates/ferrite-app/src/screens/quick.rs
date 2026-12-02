@@ -141,7 +141,11 @@ impl View for Quick {
                 selected: i as u8 == row,
                 grey: app.greyed(item).is_some(),
             };
-            app.menu_row(lcd, i, 41 + 22 * i as i32, 22, &r); // ten rows: 22 px, the menus' text (decision 372)
+            if w::SHORT {
+                land_row(app, lcd, i, &r);
+            } else {
+                app.menu_row(lcd, i, 41 + 22 * i as i32, 22, &r); // ten rows: 22 px, the menus' text (decision 372)
+            }
         }
         let item = QUICK[row as usize];
         let why = app.greyed(item);
@@ -153,7 +157,11 @@ impl View for Quick {
             Some(w) => Help::Why(w),
             None => Help::Note(Some(item.help(!sl.on_channel()))),
         };
-        app.help_note(lcd, 265, 33, help, p.as_bytes());
+        if w::SHORT {
+            land_help(app, lcd, help, p.as_bytes());
+        } else {
+            app.help_note(lcd, HELP.0, HELP.1, help, p.as_bytes());
+        }
     }
 
     fn hints(self, app: &App) -> Hints {
@@ -234,7 +242,11 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
         };
         let num = if i <= FM_ROWS { i + 1 } else { 0 };
         let r = Row { num: Some(num), name: name.as_bytes(), value: v.as_bytes(), dot, selected: i == row, grey: false };
-        app.menu_row(lcd, i as usize, 41 + 25 * i as i32, 25, &r);
+        if w::SHORT {
+            land_row(app, lcd, i as usize, &r);
+        } else {
+            app.menu_row(lcd, i as usize, 41 + 25 * i as i32, 25, &r);
+        }
     }
     let i = row.min(FM_ROWS + 1);
     let help = match i {
@@ -244,15 +256,56 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
     };
     let mut p = Buf::<16>::new();
     let _ = uwrite!(p, "MENU {}", if i <= FM_ROWS { i + 1 } else { 0 });
-    app.help_txt(lcd, 265, 33, help, p.as_bytes());
+    if w::SHORT {
+        land_help(app, lcd, super::groups::Help::Note(Some(help)), p.as_bytes());
+    } else {
+        app.help_txt(lcd, HELP.0, HELP.1, help, p.as_bytes());
+    }
 }
 
 /// DISP-31: the slot moved into or out of the broadcast band with the screen open, so the rows' pitch changed (22 px
 /// for the ten settings, 25 px for FM's six): blank the rows' area and redraw every row, or the old layout's rows
 /// stay where the new one draws none (the monkey's seed 1001: Quick, then an FM station retunes the slot).
 fn body_relayout(app: &mut App, lcd: &mut impl Panel) {
-    lcd.fill(0, 41, W, 265 - 41, BG);
+    lcd.fill(0, 41, if w::SHORT { LIST_W } else { W }, HELP.0 - 41, BG);
     app.forget(R_ROW, QUICK.len());
+}
+
+/// The help box under the rows: (y, height); the short screen's rows end there too.
+const HELP: (i32, i32) = if w::SHORT { (w::HINT_Y, 0) } else { (265, 33) };
+
+/// The short (landscape) screen: the rows in a list at the left, 17 px in the 12 px text so the ten settings fit
+/// without scrolling, and the highlighted row's help at the right (the parked mock-up's list and detail).
+const LIST_W: i32 = W - 112;
+
+/// A short screen's row `i`.
+#[inline(always)] // only on the short screen: nothing of it in a portrait build
+fn land_row(app: &mut App, lcd: &mut impl Panel, i: usize, r: &Row) {
+    const H: i32 = 17;
+    if app.dirty(R_ROW + i, Mix::new().h(&r.num).h(&r.name).h(&r.value).h(&r.dot).h(&r.selected).h(&r.grey).get()) {
+        w::list_row_in(lcd, 0, LIST_W, 42 + H * i as i32, H, r, false);
+    }
+}
+
+/// A short screen's help: the highlighted row's words wrapped at the right of the list, its MENU path under them.
+#[inline(always)] // only on the short screen: nothing of it in a portrait build
+fn land_help(app: &mut App, lcd: &mut impl Panel, help: super::groups::Help, path: &[u8]) {
+    use super::groups::Help;
+    let m = match help {
+        Help::Note(t) => Mix::new().h(&1u8).h(&t.map_or(0xFFFF, |t| t.0)),
+        Help::Why(w) => Mix::new().h(&2u8).h(w),
+    };
+    if app.dirty(R_HELP, m.h(&path).get()) {
+        const X: i32 = LIST_W + 8;
+        let t = help.load();
+        ferrite_ui::canvas::banded(lcd, LIST_W, 42, W - LIST_W, w::HINT_Y - 46, BG, |lcd| {
+            lcd.fill(LIST_W, 42, W - LIST_W, w::HINT_Y - 46, BG);
+            lcd.fill(LIST_W + 2, 42, 1, w::HINT_Y - 50, LINE);
+            let n = w::wrap(lcd, X, W - 8 - X, 42, w::HINT_Y - 24, 56, 15, t.as_bytes(), &UI_12, TEXT, BG);
+            let py = 56 + 15 * n + 6;
+            w::field(lcd, X, W - 8 - X, py - 13, py + 4, py, path, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        });
+    }
 }
 
 /// The active slot's tone hint (TSRCH-16), 0 none.

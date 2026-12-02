@@ -22,7 +22,7 @@ fn lpm() -> T {
 fn quiet_home() {
     let mut t = lpm();
     assert!(t.px(0, 26, LP_AMBER) > 2000, "the top band");
-    assert!(t.px(294, 320, LP_AMBER) > 2000, "the bottom band");
+    assert!(t.px(ferrite_ui::panel::H - 26, ferrite_ui::panel::H, LP_AMBER) > 2000, "the bottom band");
     t.shows("LOW POWER");
     t.shows("80%");
     t.shows("146.520");
@@ -41,7 +41,7 @@ fn rx_and_tx() {
     t.wait(200);
     t.shows("RX");
     t.shows("S9");
-    assert!(t.px(228, 260, ferrite_ui::gfx::rgb565(0x4C, 0xFF, 0x8F)) > 100, "the blocks lit green");
+    assert!(t.px(crate::screens::lowpower::METER_Y, crate::screens::lowpower::METER_Y + 32, ferrite_ui::gfx::rgb565(0x4C, 0xFF, 0x8F)) > 100, "the blocks lit green");
     t.live.slots[a].squelch_open = false;
     t.wait(200);
     t.ptt(true);

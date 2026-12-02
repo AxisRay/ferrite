@@ -334,6 +334,47 @@ pub fn meter_peak(lcd: &mut impl Panel, x: i32, y: i32, old: Option<(u8, u8)>, n
     }
 }
 
+/// [`meter_peak`] sized for a row (a landscape screen's home rows): segments `seg` px wide on a `seg + 2` px
+/// pitch, 8 px tall, the peak's stripe 2 px wide down the middle. Only landscape layouts call it (generic: nothing
+/// of it in a build that doesn't).
+#[allow(clippy::too_many_arguments)]
+pub fn meter_peak_sized(lcd: &mut impl Panel, x: i32, y: i32, seg: i32, old: Option<(u8, u8)>, now: (u8, u8), on: u16, bg: u16) {
+    let on = if crate::theme::outlined(on) { SUB } else { on };
+    let pitch = seg + 2;
+    match old {
+        None => crate::canvas::banded(lcd, x, y, METER_SEGS as i32 * pitch, 8, bg, |band| {
+            for i in 0..METER_SEGS {
+                sized_seg(band, x + i as i32 * pitch, y, seg, seg_look(i, now), on);
+            }
+        }),
+        Some(was) => {
+            for i in 0..METER_SEGS {
+                let look = seg_look(i, now);
+                if look != seg_look(i, was) {
+                    let sx = x + i as i32 * pitch;
+                    crate::canvas::banded(lcd, sx, y, seg, 8, bg, |band| sized_seg(band, sx, y, seg, look, on));
+                }
+            }
+        }
+    }
+}
+
+/// [`meter_peak_sized`] whole, straight into what `lcd` is (a band already off the screen, its ground painted): no
+/// band of its own, the gaps left as they are.
+pub fn meter_peak_in(lcd: &mut impl Panel, x: i32, y: i32, seg: i32, now: (u8, u8), on: u16) {
+    let on = if crate::theme::outlined(on) { SUB } else { on };
+    for i in 0..METER_SEGS {
+        sized_seg(lcd, x + i as i32 * (seg + 2), y, seg, seg_look(i, now), on);
+    }
+}
+
+fn sized_seg(lcd: &mut impl Panel, x: i32, y: i32, seg: i32, look: u8, on: u16) {
+    lcd.fill_r(x, y, seg, 8, 1, if look == 1 { on } else { LINE });
+    if look == 2 {
+        lcd.fill(x + seg / 2 - 1, y, 2, 8, AMBER);
+    }
+}
+
 /// Segment `i` (from 0) of a meter showing `(lit, peak)`: 0 empty, 1 lit, 2 the held peak.
 fn seg_look(i: u8, (lit, peak): (u8, u8)) -> u8 {
     if i < lit {
@@ -680,6 +721,40 @@ pub fn list_row(lcd: &mut impl Panel, y: i32, h: i32, r: &Row, cue: Cue, big: bo
     crate::canvas::banded(lcd, 0, y, W, h, BG, |b| {
         list_row_now(b, y, h, r, big);
         cue.draw(b);
+    });
+}
+
+/// [`list_row`] in a column (x .. x + wd) instead of the screen's width: a short screen's menu in two columns or a
+/// list beside its detail. No scroll cue. Only landscape layouts call it (generic: nothing of it in a build that
+/// doesn't).
+#[cfg_attr(feature = "clipcheck", track_caller)]
+pub fn list_row_in(lcd: &mut impl Panel, x0: i32, wd: i32, y: i32, h: i32, r: &Row, big: bool) {
+    clip_site!();
+    crate::canvas::banded(lcd, x0, y, wd, h, BG, |lcd| {
+        let bg = if r.selected { BLUE } else { BG };
+        let (fg, sub) = if r.selected { (BLUE_FG, BLUE_FG) } else { (if r.grey { DIM } else { TEXT }, SUB) };
+        let nf: &Font4 = if big { &UI_14 } else { &UI_12 };
+        let base = if big { y + h / 2 + 6 } else { y + h / 2 + 5 };
+        let end = x0 + wd - 8;
+        let x = if let Some(n) = r.num {
+            field(lcd, x0, 25, y, y + h, base, &[b'0' + n % 10], &st(nf, sub, bg, Align::Center));
+            x0 + 25
+        } else {
+            lcd.fill(x0, y, 8, h, bg);
+            x0 + 8
+        };
+        let name = cut(r.name, nf, end - x - if r.value.is_empty() { 0 } else { 32 });
+        let nw = field(lcd, x, text4_width(name, nf), y, y + h, base, name, &st(nf, fg, bg, Align::Left));
+        let x = x + nw;
+        let value = cut(r.value, nf, end - x - if r.dot { 18 } else { 8 });
+        let vw = text4_width(value, nf);
+        let vx = end - vw;
+        lcd.fill(x, y, vx - x, h, bg);
+        if r.dot {
+            lcd.fill_r(x + 4, base - 7, 6, 6, 3, if r.selected { BLUE_FG } else { AMBER });
+        }
+        field(lcd, vx, vw, y, y + h, base, value, &st(nf, sub, bg, Align::Right));
+        lcd.fill(end, y, 8, h, bg);
     });
 }
 
@@ -1342,7 +1417,7 @@ mod tests {
         let mut lcd = Count(FrameBuffer::new(), 0);
         let a = StatusBar { clock: Some(14 * 60 + 32), watch: 3, gps: GpsState::Fix, battery: 4, ..Default::default() };
         a.draw(&mut lcd, None);
-        assert!(lcd.1 >= 240 * 20);
+        assert!(lcd.1 >= W as u64 * 20);
         lcd.1 = 0;
         a.draw(&mut lcd, Some(&a));
         assert_eq!(lcd.1, 0, "nothing changed, nothing drawn");
@@ -1363,9 +1438,9 @@ mod tests {
             off.draw(&mut a, None);
             on.draw(&mut b, None);
             let diff: std::vec::Vec<(i32, i32)> =
-                (0..SBAR_H).flat_map(|y| (0..240).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
+                (0..SBAR_H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
             assert!(!diff.is_empty(), "theme {t}: DRY drawn");
-            assert!(diff.iter().all(|&(x, _)| (142..212 - 16 - 17).contains(&x)), "theme {t}: inside 142..179");
+            assert!(diff.iter().all(|&(x, _)| (W / 2 + 22..W - 28 - 16 - 17).contains(&x)), "theme {t}: inside the right half, left of GPS and Bluetooth");
             if t == crate::theme::NIGHT_RED {
                 assert!(diff.iter().all(|&(x, y)| b.at(x, y) & 0x07FF == 0), "night red: red or black only");
             }
@@ -1386,9 +1461,9 @@ mod tests {
         off.draw(&mut a, None);
         on.draw(&mut b, None);
         let diff: std::vec::Vec<(i32, i32)> =
-            (0..SBAR_H).flat_map(|y| (0..240).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
+            (0..SBAR_H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
         assert!(!diff.is_empty(), "SPK drawn");
-        assert!(diff.iter().all(|&(x, _)| x < 98), "inside the left half");
+        assert!(diff.iter().all(|&(x, _)| x < W / 2 - 22), "inside the left half");
         off.draw(&mut b, Some(&on));
         assert!(b.px == a.px, "off again as before");
     }
@@ -1405,9 +1480,9 @@ mod tests {
             off.draw(&mut a, None);
             on.draw(&mut b, None);
             let diff: std::vec::Vec<(i32, i32)> =
-                (0..SBAR_H).flat_map(|y| (0..240).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
+                (0..SBAR_H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
             assert!(!diff.is_empty(), "theme {t}: VOX drawn");
-            assert!(diff.iter().all(|&(x, _)| x < 98), "theme {t}: inside the left half");
+            assert!(diff.iter().all(|&(x, _)| x < W / 2 - 22), "theme {t}: inside the left half");
             if t == crate::theme::NIGHT_RED {
                 assert!(diff.iter().all(|&(x, y)| b.at(x, y) & 0x07FF == 0), "night red: red or black only");
             }
@@ -1424,7 +1499,7 @@ mod tests {
         let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
         StatusBar { gps: GpsState::Searching, ..Default::default() }.draw(&mut a, None);
         StatusBar { gps: GpsState::Fix, ..Default::default() }.draw(&mut b, None);
-        let x = 212 - 17;
+        let x = W - 28 - 17;
         let px = |f: &FrameBuffer, c: u16| (0..SBAR_H).flat_map(|y| (x..x + 12).map(move |x| (x, y))).filter(|&(x, y)| f.at(x, y) == c).count();
         assert!(px(&b, GREEN) > 20 && px(&b, DIM) == 0, "a fix: green");
         assert!(px(&a, DIM) > 0 && px(&a, SUB) == 0 && px(&a, GREEN) == 0, "searching: dim");
@@ -1443,9 +1518,9 @@ mod tests {
                 off.draw(&mut a, None);
                 on.draw(&mut b, None);
                 let diff: std::vec::Vec<(i32, i32)> =
-                    (0..SBAR_H).flat_map(|y| (0..240).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
+                    (0..SBAR_H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
                 assert!(!diff.is_empty(), "theme {t}: LOW drawn");
-                assert!(diff.iter().all(|&(x, _)| (142..212).contains(&x)), "theme {t}: inside 142..212");
+                assert!(diff.iter().all(|&(x, _)| (W / 2 + 22..W - 28).contains(&x)), "theme {t}: inside the right half, left of the battery");
                 off.draw(&mut b, Some(&on));
                 assert!(b.px == a.px, "theme {t}: off again as before");
             }
@@ -1484,7 +1559,7 @@ mod tests {
         let bar = |tier: u8, cutoff: bool, blink_off: bool| {
             let mut fb = FrameBuffer::new();
             StatusBar { battery: 4, battery_tier: tier, battery_cutoff: cutoff, blink_off, ..Default::default() }.draw(&mut fb, None);
-            (fb.at(216, 9), fb.at(212, 10))
+            (fb.at(W - 24, 9), fb.at(W - 28, 10))
         };
         let m = crate::theme::map;
         assert_eq!(bar(0, false, false), (m(BATT), m(SUB)));
@@ -1500,7 +1575,7 @@ mod tests {
         let field_px = |s: &StatusBar| {
             let mut fb = FrameBuffer::new();
             s.draw(&mut fb, None);
-            (0..SBAR_H - 1).flat_map(|y| (98..142).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<std::vec::Vec<u16>>()
+            (0..SBAR_H - 1).flat_map(|y| (W / 2 - 22..W / 2 + 22).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<std::vec::Vec<u16>>()
         };
         let local = field_px(&StatusBar { clock: Some(14 * 60 + 32), ..Default::default() });
         let utc = field_px(&StatusBar { clock: Some(14 * 60 + 32), utc: true, ..Default::default() });
@@ -1546,8 +1621,8 @@ mod tests {
     fn toast_fit() {
         assert!(toast_fits(b"VE3KPW-9", b"On my way", true));
         assert!(toast_fits(b"VE3KPW-9", b"", true));
-        assert!(!toast_fits(&[b'W'; 40], b"", false), "a head too wide");
-        assert!(!toast_fits(b"VE3KPW-9", &[b'W'; 40], false), "a body too wide");
+        assert!(!toast_fits(&[b'W'; 60], b"", false), "a head too wide");
+        assert!(!toast_fits(b"VE3KPW-9", &[b'W'; 60], false), "a body too wide");
         assert_eq!(dbm_text(-200).as_bytes(), b"-140 dBm");
         assert_eq!(dbm_text(-93).as_bytes(), b"-93 dBm");
     }

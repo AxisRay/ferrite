@@ -269,7 +269,7 @@ pub(crate) fn repaint<S: ChannelStore>(app: &mut App, lcd: &mut impl Panel, cx: 
 mod tests {
     use super::*;
 
-    /// HOME-17: every row's key, feature and longest state fit their columns in the box (240 px wide screen).
+    /// HOME-17: every row's key, feature and longest state fit their columns in the box.
     #[test]
     fn rows_fit_the_box() {
         for (k, n) in [("PTT A", "Reverse"), ("PTT B", "Night/day"), ("PF1", "GPS"), ("PF2", "Bluetooth"), ("Knob", "Brightness")] {
@@ -279,8 +279,8 @@ mod tests {
         for v in ["off", "on", "red", "day", "10"] {
             assert!(text4_width(v.as_bytes(), &UI_12B) <= 24, "{v}");
         }
-        assert!(BOX.0 >= 16 && BOX.0 + BOX.2 <= 240 - 16, "inside the screen with room either side");
+        assert!(BOX.0 >= 16 && BOX.0 + BOX.2 <= W - 16, "inside the screen with room either side");
         assert!(row_box(ROWS - 1).0 + ROW_H <= BOX.1 + BOX.3 - 4, "the rows fit the box");
-        assert!(BOX.1 > 20 && BOX.1 + BOX.3 < 300, "in the content area");
+        assert!(BOX.1 > w::SBAR_H && BOX.1 + BOX.3 < w::HINT_Y, "in the content area");
     }
 }
