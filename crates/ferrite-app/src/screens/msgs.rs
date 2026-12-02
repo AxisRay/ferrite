@@ -1162,7 +1162,12 @@ impl View for Compose {
         let listed = quick_list || self.book_up(cx.store);
         if listed != (self.list & LISTED != 0) {
             app.screen = Screen::Compose(Compose { list: self.list & (SVC | WRITE) | listed as u8, ..self });
+            if const { W > ferrite_ui::panel::H } {
+                relayout(app, lcd); // landscape: a list up has a layout of its own
+            }
         }
+        // landscape: a list up takes the content area, under a shorter recipient box, in place of the strip
+        let land_list = const { W > ferrite_ui::panel::H } && listed;
         let pending_tap = self.key != 0;
         // the recipient, or which quick message this is
         if app.dirty(R_TOP, Mix::new().h(&d.to).h(&self.field).h(&(pending_tap && self.field == 0)).h(&self.edit).get()) {
@@ -1187,10 +1192,11 @@ impl View for Compose {
                     lcd.text4(8, 56, sub.as_bytes(), &UI_12, SUB, BG);
                 });
             } else {
-                field_box(lcd, 24, 34, b"To", d.to.as_bytes(), self.field == 0, pending_tap && self.field == 0, "callsign-SSID".as_bytes());
+                let (ty, th) = if land_list { LAND_TO } else { (24, 34) };
+                field_box(lcd, ty, th, b"To", d.to.as_bytes(), self.field == 0, pending_tap && self.field == 0, "callsign-SSID".as_bytes());
             }
         }
-        let (y, h) = (86, BOX_H);
+        let (y, h) = if land_list { LAND_LIST } else { (86, BOX_H) };
         let ver = cx.store.data().version();
         if self.book_up(cx.store) {
             // APRS-38, DISP-28: the book is built only when the pick or the data changed, and only the rows that
@@ -1249,7 +1255,7 @@ impl View for Compose {
         let callsign = cx.store.data().callsign();
         let marks = pred && self.field == 1 && keys.is_empty() && self.punct > 0;
         let strip = (pred, self.field, keys, self.pick, self.pcase, self.case, callsign, quick_list, head, self.list & SVC, (marks, self.punct, full.is_empty()));
-        if app.dirty(R_NOTE, Mix::new().any(&strip).get()) {
+        if !land_list && app.dirty(R_NOTE, Mix::new().any(&strip).get()) {
             let y = w::HINT_Y - 64;
             ferrite_ui::canvas::banded(lcd, 0, y, W, 60, BG, |lcd| {
                 if pred && self.field == 1 && !keys.is_empty() {
@@ -1330,7 +1336,7 @@ impl View for Compose {
 const R_LIST_BOX: usize = R_ROW + 1;
 const R_LIST_ROW: usize = R_ROW + 2;
 const R_LIST_GATE: usize = R_ROW + 2 + LIST_VIS;
-const LIST_VIS: usize = if BOX_H >= 25 { ((BOX_H - 6) / 19) as usize } else { 1 };
+const LIST_VIS: usize = if W > ferrite_ui::panel::H { ((LAND_LIST.1 - 6) / 19) as usize } else if BOX_H >= 25 { ((BOX_H - 6) / 19) as usize } else { 1 };
 /// The message box's height: what is left between the recipient and the strip at the bottom (120 on the RT-950).
 const BOX_H: i32 = w::HINT_Y - 180;
 
@@ -1606,4 +1612,17 @@ impl View for QuickMsgs {
     fn hints(self, _: &App) -> Hints {
         Hints::new(&[("OK", "Edit"), ("#", "Factory"), ("BACK", "Back")])
     }
+}
+
+/// Landscape, the address book or the quick messages up (APRS-38, TEXT-6): the recipient's box shorter, at the
+/// top (y, height; [`field_box`] clears 26 px more), and the list under it to the hint bar in the strip's place (its
+/// heading's y, the box's height): six rows instead of one.
+const LAND_TO: (i32, i32) = (w::SBAR_H + 2, 26);
+const LAND_LIST: (i32, i32) = (LAND_TO.0 + LAND_TO.1 + 26, w::HINT_Y - 24 - (LAND_TO.0 + LAND_TO.1 + 26));
+
+/// Landscape: a list came up or went, so the content area is laid out afresh (as a new page is).
+#[inline(always)]
+fn relayout(app: &mut App, lcd: &mut impl Panel) {
+    lcd.fill(0, w::SBAR_H, W, w::HINT_Y - w::SBAR_H, BG);
+    app.drawn.hash[R_HINT + 1..R_PAGE].fill(0);
 }

@@ -287,7 +287,8 @@ fn service_recipient_stays_multitap() {
 fn hash_cycles_t9_and_multitap() {
     let mut t = T::new();
     compose(&mut t, b"VE3KPW-9", b"");
-    t.shows("Typing: T9");
+    // (landscape: the quick messages take the strip's place while they are up)
+    t.shows(if ferrite_ui::panel::W > ferrite_ui::panel::H { "Quick messages" } else { "Typing: T9" });
     for want in ["abc", "ABC", "123", "T9"] {
         t.tap(Key::Hash);
         t.shows(&std::format!("Typing: {want}"));
