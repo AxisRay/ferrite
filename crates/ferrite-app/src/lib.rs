@@ -1681,6 +1681,13 @@ impl App {
 
     /// Home, forgetting where BACK would return (HOME-2).
     pub fn go_home(&mut self) {
+        // PIN-1.1: nothing leaves the power-on PIN but the right PIN (Low Power Mode coming on at the first tick, a
+        // timeout, anything else that goes home); the PIN screen goes home itself once it's right
+        if let Screen::Pin(p) = self.screen {
+            if p.blocks() {
+                return;
+            }
+        }
         self.screen = Screen::Home;
         self.back = [None; BACK_DEPTH];
         self.group_rows = [0; screens::groups::MEMO_BYTES]; // MENU-24: remembered for one visit to the menu
