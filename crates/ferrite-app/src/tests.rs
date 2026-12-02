@@ -179,8 +179,9 @@ fn ram_is_small() {
     // the newest page's capcode's name for C's card (DEC-24.1: 13 bytes; the names stay in flash), 24 with padding,
     // to 2440; the active channel's place on home, found once, not per frame (HOME-19: 12 bytes), 16 with padding,
     // to 2456; the channel last used in the 8 most recent zones (CHAN-11.1: 6 bytes each), to 2504; the inbox's
-    // pages counted once per data version (INBOX-6.2: 8 bytes), to 2512
-    assert!(n <= 2512, "App is {n} bytes");
+    // pages counted once per data version (INBOX-6.2: 8 bytes), to 2512; 0 7 3 5's Auto (the RM-08's drive view:
+    // moving or not, and since when, 4 bytes), 8 with padding, to 2520
+    assert!(n <= 2520, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");

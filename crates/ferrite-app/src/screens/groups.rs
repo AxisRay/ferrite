@@ -133,7 +133,7 @@ const G6: [Entry; 9] = [
 const G7: [Entry; 9] = [
     Entry(concat!("Theme|Dark|", txtc!("Dark, daylight, night red, cyberpunk or colour."))),
     Entry(concat!("Layout|Watch|", txtc!("What home shows."))),
-    Entry(concat!("Display|Bars|", txtc!("S-meter, power-on message, boot screen, airband 8.33 kHz names."))),
+    Entry(concat!("Display|Bars|", txtc!("S-meter, power-on message, boot screen, airband 8.33 kHz names, drive view."))),
     Entry(concat!("Backlight|15 s|", txtc!("Timeout, brightness, wake."))),
     Entry(concat!("Sounds|Beep on|", txtc!("Key beep, volume, alert tones."))),
     Entry(concat!("LEDs|RX, TX, heartbeat|", txtc!("And a flash while the screen is dark."))),
@@ -244,6 +244,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 23] = [
         Entry(concat!("Boot screen|Logo|", txtc!("Logo, or the owner card."))),
         // VFO-18.3: at the group's end, so the numbers above keep theirs
         Entry(concat!("Airband 8.33|ICAO name|", txtc!("At 8.33 kHz on the airband: ICAO channel names (118.010) or the frequency (118.008 33)."))),
+        Entry(concat!("Drive view|Auto|", txtc!("Big home for driving: Auto shows it while moving."))),
     ]),
     ((7, 4), &[
         Entry(concat!("Timeout|1 min|", txtc!("Backlight off after this."))),
@@ -392,6 +393,7 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
     match p {
         [4, 5, ..] if !app.set.wx_region() => Some("US/CA only"), // WX-3
         [5, 6, 1] if app.set.kiss_on() => app.kiss_holds_aprs(), // KISS-10 (0 5 3 stays open: it turns KISS off)
+        [7, 3, 5] if W < H => Some("RM-08 only"), // the drive view: the RM-08's landscape screen only
         [8, 8, 5] if !app.radio.tx_built => Some("not in this build"), // TX-48
         [8, 8, 5] if app.remote_in => Some("on the radio only"), // TX-48: never the link's (LINK-19)
         _ => None,
@@ -497,7 +499,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 102 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 103 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], special),
     field!([1, 2, 0], special),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -571,6 +573,7 @@ static SETTINGS: [Setting; 102 + cfg!(feature = "bench") as usize] = [
     field!([7, 3, 2], pon: u8, Kind::Pick(&POWER_ON), Nothing),
     field!([7, 3, 3], boot_card: bool, Kind::Flip(&BOOT_SCREENS), Nothing),
     field!([7, 3, 4], air_freq: bool, Kind::Flip(&AIR_833), Nothing), // VFO-18.3
+    field!([7, 3, 5], drive: u8, Kind::Pick(&DRIVE_VIEWS), Nothing), // the RM-08's drive view (greyed on a portrait screen)
     field!([7, 4, 1], backlight: u8, Kind::Round(BACKLIGHT_TIMES.len() as u8, backlight_text), Nothing),
     field!([7, 4, 2], special),
     field!([7, 4, 3], tx_light: bool, Kind::Flip(&ON_OFF), Nothing),

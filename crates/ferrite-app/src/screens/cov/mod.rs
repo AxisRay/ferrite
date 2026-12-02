@@ -16,6 +16,7 @@ mod browse;
 mod chedit;
 mod coming;
 mod confirm;
+mod drive;
 mod edit;
 mod entry;
 mod fm;

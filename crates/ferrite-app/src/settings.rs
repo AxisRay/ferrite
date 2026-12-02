@@ -114,6 +114,8 @@ pub const POWER_ON: [&str; 3] = ["Off", "Callsign", "Text"];
 pub const BOOT_SCREENS: [&str; 2] = ["Logo", "Owner card"];
 /// 0 7 3 4 (VFO-18.3): how the airband's 8.33 kHz channels show: by ICAO channel name, or by frequency.
 pub const AIR_833: [&str; 2] = ["ICAO name", "Frequency"];
+/// Drive view (0 7 3 5, the RM-08's): home's drive layout while moving (Auto), always, or never.
+pub const DRIVE_VIEWS: [&str; 3] = ["Auto", "Always", "Never"];
 /// The cable port (0 9 2 3, TERM-2): auto picks from the first bytes; the others force one.
 pub const CABLE_PORTS: [&str; 3] = ["Auto", "Link", "Terminal"]; // KISS on the cable is 0 5 8 alone (decision 386)
 /// 0 5 8's values (KISS-6): which port is the KISS TNC.
@@ -390,6 +392,9 @@ pub struct Settings {
     /// instead of the ICAO channel name (118.010, VFO-18.2). Stored at the record's end: an older record reads
     /// false, the names.
     pub air_freq: bool,
+    /// 0 7 3 5 Drive view (the RM-08's, a landscape screen): 0 Auto (while the GPS says the car moves), 1 Always,
+    /// 2 Never ([`DRIVE_VIEWS`]). Stored at the record's end, after the airband display: an older record reads Auto.
+    pub drive: u8,
 }
 
 /// 0 7 9's choices, seconds (0 never; MENU-28) and names. 30 s by default.
@@ -645,6 +650,7 @@ impl Settings {
         resume_tool: 0,
         theme_color: 0,
         air_freq: false,
+        drive: 0,
     };
 
     /// Values a stored or linked record may hold out of range, brought back in (load_settings, the link's
@@ -702,6 +708,9 @@ impl Settings {
         }
         if self.sat_min_el as usize >= SAT_MIN_EL.len() {
             self.sat_min_el = SAT_MIN_EL_START; // SAT-22
+        }
+        if self.drive as usize >= DRIVE_VIEWS.len() {
+            self.drive = Self::DEFAULT.drive;
         }
         if !LPM_BELOW.contains(&self.lpm_below) {
             self.lpm_below = Self::DEFAULT.lpm_below; // PWR-24.1: an older record's zero

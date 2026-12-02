@@ -31,6 +31,7 @@ pub mod chan;
 pub mod chanscan;
 pub mod chfield;
 pub mod data;
+pub mod drive;
 pub mod gpsdata;
 pub mod keys;
 pub mod lights;
@@ -410,6 +411,8 @@ pub struct App {
     last_input: u32,
     /// HOME-13: the last knob step, while home holds its heavier redraws ([`App::knob_busy`]).
     pub(crate) knob_at: Option<u32>,
+    /// 0 7 3 5's Auto: whether the GPS says the car moves ([`drive`]; the RM-08's drive view). Not saved.
+    pub(crate) drive: drive::Drive,
     paused_until: Option<u32>,
     /// The pause is the one after a transmission (WATCH-16): a key press ends it, a signal on the active slot
     /// extends it. The # pause (WATCH-6) is neither.
@@ -590,6 +593,7 @@ impl App {
             pin_wait_at: 0,
             last_input: 0,
             knob_at: None,
+            drive: drive::Drive::DEFAULT,
             paused_until: None,
             tx_pause: false,
             seen: 0,
@@ -1575,6 +1579,9 @@ impl App {
         let timeout = self.screen.timeout().and_then(|t| if t == MENU_TIMEOUT_MS { self.set.menu_timeout_ms() } else { Some(t) });
         if timeout.is_some_and(|t| now.wrapping_sub(self.last_input) >= t) {
             self.go_home();
+        }
+        if const { ferrite_ui::panel::W > ferrite_ui::panel::H } {
+            self.drive.step(now, store.data().fix().map(|f| f.speed_kmh)); // 0 7 3 5's Auto (a constant: not on the RT-950)
         }
         self.aprs_tick(store.data());
         self.radio_tick(live);

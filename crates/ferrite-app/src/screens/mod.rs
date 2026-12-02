@@ -66,6 +66,7 @@ pub mod groups;
 pub mod help;
 pub mod hf;
 pub mod home;
+pub(crate) mod home_drive;
 pub(crate) mod home_land;
 mod land;
 pub mod info;

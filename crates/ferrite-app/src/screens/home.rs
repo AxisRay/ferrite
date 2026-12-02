@@ -50,6 +50,9 @@ pub(crate) fn card(s: u8, active: u8) -> (i32, i32) {
 /// layouts: the caller repaints its own way.
 pub(crate) fn uncover(app: &mut App, lcd: &mut impl Panel, (x, y, bw, bh): (i32, i32, i32, i32)) -> bool {
     if const { W > ferrite_ui::panel::H } {
+        if app.drive_view() {
+            return super::home_drive::uncover(app); // 0 7 3 5's drive view
+        }
         return super::home_land::uncover(app, (y, bh)); // the landscape rows (a constant: not in the RT-950's build)
     }
     if app.home_layout() != 0 {
@@ -781,6 +784,8 @@ fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
     // stayed behind under the strip's one card before. On a fresh screen (regions all forgotten) nothing more.
     // Low Power Mode's home keeps its own page state in R_PAGE (lowpower.rs); leaving it clears once from here.
     let key = Mix::new().h(&app.home_layout()).get() | 1;
+    // 0 7 3 5: the drive view coming or going is a new page too (a constant: not in the RT-950's build)
+    let key = if const { W > ferrite_ui::panel::H } && app.drive_view() { key ^ 2 } else { key };
     let was = app.drawn.hash[R_PAGE];
     if was != key && app.home_layout() != crate::lpm::HOME_LOW_POWER {
         if was != 0 {
@@ -792,6 +797,9 @@ fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
     }
     // A landscape screen (the RM-08): its own drawing, the keys the same (a constant: not in the RT-950's build).
     if const { W > ferrite_ui::panel::H } && app.home_layout() != crate::lpm::HOME_LOW_POWER {
+        if app.drive_view() {
+            return super::home_drive::render(app, lcd, cx); // 0 7 3 5: the drive view, while moving
+        }
         return super::home_land::render(app, lcd, cx);
     }
     // HOME-3: the other two layouts draw differently; the keys are the same.

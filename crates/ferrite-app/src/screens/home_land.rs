@@ -135,12 +135,21 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
     if app.home_layout() == 1 {
         return single(app, lcd, cx);
     }
+    rows(app, lcd, cx, u8::MAX);
+}
+
+/// The rows and the strip; `only` one slot's (the drive view's strip, [`super::home_drive`]), u8::MAX all.
+#[inline(always)] // only in the landscape render: nothing of it in a portrait build
+pub(super) fn rows(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, only: u8) {
     let act = app.home_layout() == 2;
     let dbm = app.set.smeter_dbm;
     let a = app.active.min(SLOTS as u8 - 1);
     // DISP-29: the active slot's row first, where the eye goes (after SLOT), then the others in order
     let order: [u8; SLOTS] = [a, (a == 0) as u8, 2 - (a == 2) as u8];
     for s in order {
+        if only != u8::MAX && s != only {
+            continue;
+        }
         let p = s as usize;
         // HOME-13: while the knob turns only the active slot's row follows; the others wait in place
         if s != a && app.held(R_FRAME + p) {

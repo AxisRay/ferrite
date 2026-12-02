@@ -2721,6 +2721,7 @@ fn settings_golden() {
         std::fs::write(&path, &out).unwrap();
     }
     let want = std::fs::read_to_string(&path).unwrap_or_default();
+    let (want, out) = (per_screen(&want), per_screen(&out));
     if want != out {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/golden-diff");
         let _ = std::fs::create_dir_all(&dir);
@@ -2729,6 +2730,16 @@ fn settings_golden() {
         let line = want.lines().zip(out.lines()).position(|(a, b)| a != b).unwrap_or(0);
         panic!("settings differ from {} at line {} (written: {})", path.display(), line + 1, new.display());
     }
+}
+
+/// The goldens are the RT-950's: on a landscape screen (the RM-08) the lines of the one setting that differs by
+/// screen, 0 7 3 5's drive view (greyed on the RT-950, rule 2; the RM-08's own), are left out of both sides, and
+/// everything else must match. The RT-950 compares every line.
+fn per_screen(s: &str) -> String {
+    if ferrite_ui::panel::W < ferrite_ui::panel::H {
+        return String::from(s);
+    }
+    s.lines().filter(|l| !l.contains("0 7 3 5")).flat_map(|l| [l, "\n"]).collect()
 }
 
 /// CHAN-2, TERM-12: a channel's position over the terminal: `ch N pos=lat,lon` (degrees), a grid square, or none;
@@ -2978,6 +2989,7 @@ fn command_answers_golden() {
         std::fs::write(&path, &out).unwrap();
     }
     let want = std::fs::read_to_string(&path).expect("the golden file (UPDATE_GOLDEN=1 writes it)");
+    let (want, out) = (per_screen(&want), per_screen(&out));
     if want != out {
         let at = want.lines().zip(out.lines()).position(|(a, b)| a != b).unwrap_or(0);
         panic!("line {}: want {:?}, got {:?}", at + 1, want.lines().nth(at), out.lines().nth(at));
