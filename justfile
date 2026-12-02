@@ -61,10 +61,12 @@ lint:
     cargo fw-reader-clippy -q -- -D warnings
     @echo "lint: ok"
 
+# The RM-08's: `just image receive rm08` or `just image bringup rm08` -> target/ferrite-rm08*.binX (tools/mkbinx.sh)
 # Build an image: receive, tx, tx-bench, reader (more: tools/mkbtf.sh's usage) -> target/*.btf and .ffw
 image kind="tx" *extra:
     mkdir -p target/just
-    tools/mkbtf.sh {{ if kind == "receive" { "" } else { kind } }} {{extra}} 2>&1 | tee target/just/image.log | tail -n 4
+    if [ "{{extra}}" = rm08 ]; then tools/mkbinx.sh {{kind}} 2>&1 | tee target/just/image.log | tail -n 4; \
+    else tools/mkbtf.sh {{ if kind == "receive" { "" } else { kind } }} {{extra}} 2>&1 | tee target/just/image.log | tail -n 4; fi
 
 # rm08-explore, the RM-08's first test image (read only; explore/README.md): checked, packed -> target/rm08-explore.binX and .bin
 explore:
