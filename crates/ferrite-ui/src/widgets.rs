@@ -725,6 +725,14 @@ pub const KV_DETAIL: KvStyle = KvStyle { vx: 68, right: false, base: 13, line: t
 /// A pair on a card ("Last alert   14:28"): no line, 17 px.
 pub const KV_PAIR: KvStyle = KvStyle { vx: 90, right: false, base: 13, line: false, wrap: false };
 
+/// The space between a label and a value against the right edge ([`KvStyle::right`]).
+const KV_GAP: i32 = 8;
+
+/// The room a value against the right edge has beside `label` (one wider is cut, #309).
+pub fn kv_right_room(label: &[u8]) -> i32 {
+    232 - 8 - KV_GAP - text4_width(label, &UI_12)
+}
+
 /// A row's height: `h`, or for a wrapping style 19 px, 36 for a value on two lines.
 pub fn kv_h(st: &KvStyle, value: &[u8], h: i32) -> i32 {
     if !st.wrap {
@@ -752,8 +760,10 @@ pub fn kv(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], valu
 fn kv_now(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], value: &[u8], vc: u16, selected: bool) {
     let bg = if selected { BLUE } else { BG };
     let (lc, vc) = if selected { (BLUE_FG, BLUE_FG) } else { (SUB, vc) };
-    // A value against the right edge may use the room a short label leaves (8 px clear of it).
-    let vx = if st.right { (st.vx as i32).min(16 + text4_width(label, &UI_12)) } else { st.vx as i32 };
+    // The label and the value never overlap (#309): a label is cut at vx (a value at vx) or short of the right edge,
+    // and a value against the right edge starts KV_GAP after its label however long that is (cut if it doesn't fit).
+    let label = cut(label, &UI_12, if st.right { 224 } else { st.vx as i32 - 8 });
+    let vx = if st.right { 8 + KV_GAP + text4_width(label, &UI_12) } else { st.vx as i32 };
     let vw = 232 - vx;
     let y1 = y + h - st.line as i32;
     let base = y + if st.base == 0 { h / 2 + 5 } else { st.base as i32 };
@@ -1182,6 +1192,29 @@ mod tests {
         assert!(first < v.len(), "too long for one line, as on the radio");
         let cut = kv_cut(v, first, vw);
         assert_eq!(&v[cut..], "123\u{b0}49.249'W".as_bytes());
+    }
+
+    /// UI rule 8, #309: a right-aligned value starts after its label however long the label is, so the two never
+    /// overlap; a value that doesn't fit is cut (About's old "Unofficial build" label over a long version once came
+    /// within a few pixels, and a longer one ran over the label).
+    #[test]
+    fn kv_value_never_overlaps_a_long_label() {
+        let ink = |label: &[u8], value: &[u8]| {
+            let mut fb = FrameBuffer::new();
+            kv(&mut fb, 20, 18, &KV_STATUS, label, value, GREEN, false, Cue::default());
+            (0..240).map(|x| (21..37).map(|y| fb.at(x, y)).collect::<std::vec::Vec<_>>()).collect::<std::vec::Vec<_>>()
+        };
+        let label: &[u8] = b"Unofficial build";
+        assert!(text4_width(label, &UI_12) > KV_STATUS.vx as i32 - 16, "wider than the old room's start");
+        for value in [&b"v0.9.8 abc1234+"[..], b"v0.9.10-rc1 abcdef12+ dirty"] {
+            let (both, alone) = (ink(label, value), ink(label, b""));
+            let label_end = (0..240).rev().find(|&x| alone[x].iter().any(|&c| c != BG)).unwrap();
+            let value_start = (0..240).find(|&x| both[x] != alone[x]).unwrap();
+            assert!(value_start > label_end, "value from x = {value_start} over the label to x = {label_end}");
+        }
+        // About's version row (SELF-5.1): "Unofficial" leaves room for a dirty build's whole version, two-digit parts
+        let room = kv_right_room(b"Unofficial");
+        assert!(text4_width(b"v0.9.10 1234567+", &UI_12) <= room);
     }
 
     #[test]
