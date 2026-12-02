@@ -744,6 +744,12 @@ pub fn kv_h(st: &KvStyle, value: &[u8], h: i32) -> i32 {
     }
 }
 
+/// How wide a [`kv`] row's value may be beside `label`: against the right edge, the room its label leaves
+/// ([`kv_right_room`], #309); else from the style's column to x = 232.
+pub fn kv_value_w(st: &KvStyle, label: &[u8]) -> i32 {
+    if st.right { kv_right_room(label) } else { 232 - st.vx as i32 }
+}
+
 /// A label + value row from y, `h` tall ([`kv_h`]): the label in SUB at x = 8, the value in `vc`; all white on
 /// blue when selected. Paints the whole row.
 #[allow(clippy::too_many_arguments)]

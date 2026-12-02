@@ -70,6 +70,10 @@ fn main() {
         if args.iter().any(|a| a == "--no-ssb-patch") {
             sim.device_mut().selftest.ssb_patch = false;
         }
+        // `--no-zones`: a radio with channels and no zones (CHAN-37's UI test).
+        if args.iter().any(|a| a == "--no-zones") {
+            sim.drop_zones();
+        }
         // `--sats N`: N satellites, for the pass list's prediction to take a few seconds (SAT-6's UI test).
         if let Some(n) = arg("--sats").and_then(|s| s.parse::<usize>().ok()) {
             sim.many_sats(n);
