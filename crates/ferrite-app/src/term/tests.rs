@@ -903,7 +903,7 @@ fn command_errors() {
     let theme = r.app.set.theme;
     for (c, says) in [
         ("set 0 7 1 purple", "Theme: one of Dark, Daylight, Night red"),
-        ("set 0 7 1 2 red", "Colour: one of Terminal, Amber, Teal, Ice, Purple, Pink, White"),
+        ("set 0 7 1 2 red", "Colour: one of Phosphor, Amber, Aurora, Ice, Plasma, Neon, Xenon, Sodium, Radiu"),
         ("set 0 7 1", "set needs a value"),
         ("set 7 1 Dark", "a menu number from MENU"),
         ("set 0 9 4 EU", "changes only on the radio"),
@@ -987,7 +987,7 @@ fn dump_format() {
     assert_eq!(d[0], "# Ferrite dump v1, firmware 0.9.9");
     for l in [
         "set 0 7 1 1 Dark                  # Theme",
-        "set 0 7 1 2 Terminal              # Colour",
+        "set 0 7 1 2 Phosphor              # Colour",
         "set 0 6 6 24 h, GPS               # Clock",
         "zone 2 \"Repeaters\" scan=on shown=on distance=off resume=radio dwell=radio pri1=12",
         "preset 3 \"Airband\" 118.00000 137.00000 step=25kHz mode=AM resume=carrier",

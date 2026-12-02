@@ -420,7 +420,7 @@ mod tests {
         }
     }
 
-    /// DISP-18.2: 0 7 1 2's colour is saved, a record from before it loads Terminal, and a damaged one loads as
+    /// DISP-18.2: 0 7 1 2's colour is saved, a record from before it loads Phosphor, and a damaged one loads as
     /// the default.
     #[test]
     fn disp_18_2_the_colour_round_trips() {
@@ -431,14 +431,14 @@ mod tests {
         assert_eq!((b.theme, b.theme_color), (ferrite_ui::theme::COLOR, 5), "saved and loaded");
         let mut old = Settings { theme_color: 3, ..Settings::DEFAULT };
         old.load(&mut SliceSource(&v.0[..v.0.len() - 1])); // before 0 7 1 2's byte
-        assert_eq!(old.theme_color, 3, "an older record leaves the colour as it was (Terminal, the default, at power-on)");
+        assert_eq!(old.theme_color, 3, "an older record leaves the colour as it was (Phosphor, the default, at power-on)");
         assert_eq!(old.theme, ferrite_ui::theme::COLOR, "the settings before it load as saved");
         let mut fresh = Settings::DEFAULT;
         fresh.load(&mut SliceSource(&v.0[..v.0.len() - 1]));
-        assert_eq!(fresh.theme_color, 0, "from the defaults: Terminal");
+        assert_eq!(fresh.theme_color, 0, "from the defaults: Phosphor");
         let mut b = Settings { theme_color: crate::settings::COLORS.len() as u8, ..Settings::DEFAULT };
         b.sanitize();
-        assert_eq!(b.theme_color, 0, "out of range: Terminal");
+        assert_eq!(b.theme_color, 0, "out of range: Phosphor");
     }
 
     /// VOX-15.1 (decision 436): a record from before 0.9.6 (no `mic_v2`, its last byte then; ACARS-3's byte is after it) with Mic gain at the old
