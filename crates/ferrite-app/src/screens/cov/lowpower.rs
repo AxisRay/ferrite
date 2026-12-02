@@ -24,7 +24,7 @@ fn quiet_home() {
     assert!(t.px(0, 26, LP_AMBER) > 2000, "the top band");
     assert!(t.px(ferrite_ui::panel::H - 26, ferrite_ui::panel::H, LP_AMBER) > 2000, "the bottom band");
     t.shows("LOW POWER");
-    t.shows("80%");
+    t.shows(if ferrite_core::model::FIXED_SUPPLY { "13.8 V" } else { "80%" }); // the RM-08: the supply's volts
     t.shows("146.520");
     let frames = t.app.frames;
     t.draw();

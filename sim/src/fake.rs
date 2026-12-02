@@ -819,8 +819,9 @@ pub fn device_at(secs: u64) -> Device {
         sats: 9,
         gps_phase: ferrite_core::gpspower::GpsPhase::Off,
         bt: false,
-        battery_mv: 7700,
-        battery_pct: 82,
+        // a fixed supply (the RM-08): 13.8 V, no percentage
+        battery_mv: if ferrite_core::model::FIXED_SUPPLY { 13_800 } else { 7700 },
+        battery_pct: if ferrite_core::model::FIXED_SUPPLY { 0 } else { 82 },
         battery_low: false,
         battery_cutoff: false,
         mcu_temp: Some(24),

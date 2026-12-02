@@ -194,7 +194,7 @@ fn transmit_screen_rows() {
     t.reads("title=\"TX\"");
     t.shows("Dry TX: no RF");
     t.shows("7.4 V");
-    t.hides("Battery under load");
+    t.hides("under load");
     assert!(t.px(0, 320, ferrite_ui::gfx::AMBER) > 0, "low battery and Dry TX in amber");
     t.shows(core::str::from_utf8(ch.name()).unwrap());
     t.reads("hints \"PTT\" \"Release to stop\"");
@@ -202,7 +202,8 @@ fn transmit_screen_rows() {
     t.app.set_dry_tx(false);
     t.ptt(true);
     assert!(matches!(t.screen(), Screen::Transmit(_)), "{:?}", t.screen());
-    t.shows("Battery under load 7.4 V");
+    // the RM-08: its supply's volts
+    t.shows(if ferrite_core::model::FIXED_SUPPLY { "Supply under load 7.4 V" } else { "Battery under load 7.4 V" });
     t.ptt(false);
 }
 

@@ -589,13 +589,18 @@ impl View for Transmit {
         let dry = app.dry_tx();
         if app.dirty(8, Mix::new().h(&mv).h(&dry).get()) {
             let mut b = Buf::<32>::new();
-            let c = if cx.dev.battery_low { AMBER } else { SUB };
+            // a fixed supply (the RM-08): amber at or below its amber level
+            let c = if if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::MODEL.supply.tier(mv as u16) > 0 } else { cx.dev.battery_low } { AMBER } else { SUB };
             if dry {
                 let _ = uwrite!(b, "{}.{} V", mv / 1000, mv % 1000 / 100);
                 w::field(lcd, 15, 130, y + 144, y + 161, y + 157, DRY_NOTE, const { &w::st(&UI_12B, AMBER, SURFACE, Align::Left) });
                 w::field(lcd, W - 95, 81, y + 144, y + 161, y + 157, b.as_bytes(), &w::st(&UI_12, c, SURFACE, Align::Right));
             } else {
-                let _ = uwrite!(b, "Battery under load {}.{} V", mv / 1000, mv % 1000 / 100);
+                if const { ferrite_core::model::FIXED_SUPPLY } {
+                    let _ = uwrite!(b, "Supply under load {}.{} V", mv / 1000, mv % 1000 / 100);
+                } else {
+                    let _ = uwrite!(b, "Battery under load {}.{} V", mv / 1000, mv % 1000 / 100);
+                }
                 w::field(lcd, 15, W - 29, y + 144, y + 161, y + 157, b.as_bytes(), &w::st(&UI_12, c, SURFACE, Align::Left));
             }
         }

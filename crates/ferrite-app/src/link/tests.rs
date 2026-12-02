@@ -332,9 +332,10 @@ fn settings_write_sets_low_power_mode() {
         assert_eq!(pc.write(what::SETTINGS, 0, &out[..n], 100).0, 0);
     };
     let kiss = pc.app.set.kiss_port;
-    (s.lpm, s.lpm_below, s.kiss_port) = (1, 30, 2);
+    let below = if ferrite_core::model::FIXED_SUPPLY { 116 } else { 30 }; // 11.6 V on the RM-08
+    (s.lpm, s.lpm_below, s.kiss_port) = (1, below, 2);
     put(&mut pc, &s);
-    assert_eq!((pc.app.set.lpm, pc.app.set.lpm_below, pc.app.set.kiss_port), (1, 30, kiss));
+    assert_eq!((pc.app.set.lpm, pc.app.set.lpm_below, pc.app.set.kiss_port), (1, below, kiss));
     assert!(pc.app.low_power(), "On: in at once");
     s.lpm = 0;
     put(&mut pc, &s);
@@ -1305,7 +1306,7 @@ fn ui_readback_screens() {
     let ui = pc.ui();
     let lines: Vec<_> = ui.lines().collect();
     assert!(lines[0].starts_with("screen Home") && lines[1].starts_with("state frame=") && lines[2].starts_with("bar lock=0"));
-    assert!(lines.last().unwrap().starts_with("hints \"Hold ABC\""), "{ui}");
+    assert!(lines.last().unwrap().starts_with(&crate::tests::shown_hints("hints \"Hold ABC\"")), "{ui}");
     assert!(lines[3].starts_with("card A active=1 head=\"VFO") && lines[3].contains(" freq=146.52000 "), "{ui}");
     assert!(ui.len() > MAX_PAYLOAD, "home is longer than one answer, so it pages");
     let mut term = std::string::String::new();
@@ -1326,7 +1327,7 @@ fn ui_readback_screens() {
     pc.keys("MENU 0 9 7 2");
     let ui = pc.ui();
     assert!(ui.starts_with("screen Confirm") && ui.contains("ask \"Reset the radio?\""), "{ui}");
-    assert!(ui.contains("hints \"OK\" \"Next\" \"BACK\" \"Cancel\""), "{ui}");
+    assert!(ui.contains(&crate::tests::shown_hints("hints \"OK\" \"Next\" \"BACK\" \"Cancel\"")), "{ui}");
     pc.keys("BACK");
     pc.app.go_home();
     // The terminal's commands do the same (here over CMD, LINK-34).
@@ -1379,7 +1380,7 @@ fn xb_command_starts_and_stops_the_repeater() {
     let ui = pc.ui();
     assert!(ui.starts_with("screen Crossband"), "{ui}");
     assert!(ui.contains("xb running=1 state=0 by=cmd:cable side1=A side2=B pass=0 passes=0 listen=0 ab=0 ba=0"), "{ui}");
-    assert!(ui.contains("hints \"Any key\" \"Stop\" \"SIDE1\" \"Listen\""), "{ui}");
+    assert!(ui.contains(&crate::tests::shown_hints("hints \"Any key\" \"Stop\" \"SIDE1\" \"Listen\"")), "{ui}");
     assert!(pc.cmd("xb").unwrap().starts_with("Crossband: running, A 146.52000 <-> B "), "xb tells");
     assert!(pc.cmd("xb start").unwrap_err().1.contains("already running"));
     assert_eq!(pc.cmd("xb stop").unwrap(), "Crossband stopped\n");

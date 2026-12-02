@@ -137,7 +137,7 @@ pub enum Event {
     Gps,
     /// F6: Bluetooth on/off.
     Bluetooth,
-    /// F7: battery normal, low, cut-off.
+    /// F7: battery normal, low, cut-off (the RM-08's supply: 13.8, 11.4, 10.8 V).
     Battery,
     /// F8, or a click on VOL: the power switch (off: "Saving...", then dark; on: a fresh boot).
     PowerSwitch,
@@ -656,7 +656,11 @@ impl SimCore {
             (dev.clock_min, dev.utc) = (Some(min), utc);
             // As the firmware's UI task: Low Power Mode's Auto (PWR-24.3) gets the battery once there is a reading.
             if dev.battery_mv != 0 {
-                app.battery(dev.battery_pct);
+                if ferrite_core::model::FIXED_SUPPLY {
+                    app.supply(dev.battery_mv); // the RM-08: the supply's volts
+                } else {
+                    app.battery(dev.battery_pct);
+                }
             }
             // Satellite mode (SAT-5): the clock (a fixed day when the simulator's isn't set) and the fix or fixed position.
             let sat_t = if secs < 1_700_000_000 { ferrite_app::sat::SIM_T0 + now / 1000 } else { secs as u32 };
@@ -1102,8 +1106,12 @@ impl SimCore {
             Event::Battery => {
                 self.battery = (self.battery + 1) % 3;
                 let d = &mut self.dev;
-                (d.battery_low, d.battery_cutoff, d.battery_pct, d.battery_mv) =
-                    [(false, false, 82, 7700), (true, false, 15, 7000), (true, true, 3, 6600)][self.battery];
+                (d.battery_low, d.battery_cutoff, d.battery_pct, d.battery_mv) = if ferrite_core::model::FIXED_SUPPLY {
+                    // the RM-08's supply: 13.8 V, low (amber), very low (red)
+                    [(false, false, 0, 13_800), (false, false, 0, 11_400), (false, false, 0, 10_800)][self.battery]
+                } else {
+                    [(false, false, 82, 7700), (true, false, 15, 7000), (true, true, 3, 6600)][self.battery]
+                };
             }
             Event::PowerSwitch => self.power_switch(),
             Event::EmptyBattery if live => app.battery_empty(),

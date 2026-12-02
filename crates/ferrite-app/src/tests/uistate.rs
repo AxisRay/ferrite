@@ -107,7 +107,12 @@ fn state_and_bar_words() {
     assert!(find(&v, "state").contains(" mode=off"));
     let bar = find(&v, "bar");
     assert!(bar.contains(" gps=searching"), "{bar}");
-    assert!(bar.contains(" battery=61"), "{bar}");
+    if ferrite_core::model::FIXED_SUPPLY {
+        // the RM-08: the supply's volts (none read here: 0, red) in place of the battery
+        assert!(bar.contains(" supply=0 tier=2 ") && !bar.contains("battery="), "{bar}");
+    } else {
+        assert!(bar.contains(" battery=61"), "{bar}");
+    }
     assert_eq!(find(&v, "audio"), "audio made=3 dropped=1 waits=2 clips=0 peak=900 gain=4");
     let v = ui_dev(&t, &Device { gps: GpsState::Fix, ..Default::default() });
     assert!(find(&v, "bar").contains(" gps=fix"));

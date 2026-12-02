@@ -2625,9 +2625,17 @@ fn bluetooth_icon_on_and_connected() {
         let mut fb = FrameBuffer::new();
         t.app.status_bar(&t.live, dev).draw(&mut fb, None);
         let bg = ferrite_ui::theme::map(BG);
-        // left of the battery (W - 28): 194..210 on the RT-950
+        // left of the battery (W - 28): 194..210 on the RT-950; left of the RM-08's supply volts (W - 8 - their width)
         const W: i32 = ferrite_ui::panel::W;
-        (W - 46..W - 30)
+        let right = if ferrite_core::model::FIXED_SUPPLY {
+            let mut v = ferrite_ui::text::Buf::<8>::new();
+            let dv = ferrite_core::model::decivolts(dev.battery_mv);
+            let _ = ufmt::uwrite!(v, "{}.{}V", dv / 10, dv % 10);
+            W - 8 - ferrite_ui::gfx::text4_width(v.as_bytes(), &ferrite_ui::assets::UI_12B) - 2
+        } else {
+            W - 30
+        };
+        (right - 16..right)
             .flat_map(|x| (2..18).map(move |y| (x, y)))
             .filter(|&(x, y)| c.map_or(fb.at(x, y) != bg, |c| fb.at(x, y) == ferrite_ui::theme::map(c)))
             .count()

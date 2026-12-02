@@ -12,7 +12,8 @@
 //!   broadcast FM plays.
 //! - `bar lock=0 scan=0 watch=0 inbox=0 alert=0 gps=fix bt_on=1 bt=0 battery=80 low=0 cutoff=0 dry=0 lpm=0 vox=0 clock=14:32 utc=0 call=""`: the status bar
 //!   (`call` the callsign drawn in the clock's place with no time, SBAR-2); while locked `lockmode=keypad`,
-//!   `allbutptt` or `all` follows `lock=1` (KEY-14).
+//!   `allbutptt` or `all` follows `lock=1` (KEY-14). On a fixed supply (the RM-08) `supply=13800 tier=0` (the volts
+//!   shown, mV, and their colour: 0 normal, 1 amber, 2 red) in place of `battery`, `low` and `cutoff`.
 //! - `toast "head" "body"` or `popup "head" "body"` while one shows; `qmenu "PTT A" "Reverse" "off"` per row of the
 //!   quick menu while it is up.
 //! - The screen's own lines: home's `card` per slot (a broadcast card followed by its `bcast` report: the RDS
@@ -24,7 +25,8 @@
 //!   with its `check`s, setup's `setup`, compose's `compose`, the GPS position page's `gps`, `pos` and `near`
 //!   (their option pages, grids and tiles as rows); and so on. A screen without its own lines yet shows only
 //!   the rest.
-//! - `hints "KEY" "label" ...`: the hint bar's pairs (under a toast, what it will show again).
+//! - `hints "KEY" "label" ...`: the hint bar's pairs (under a toast, what it will show again); each key as the screen
+//!   prints it (`ferrite_ui::widgets::shown_key`: the RM-08's `Push`, `EXIT`, ...).
 //!
 //! [`status_line`] is the compact one-line status (`UI` what=2, `ui status`).
 //!
@@ -481,9 +483,15 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         });
         kn(l, "bt_on", b.bt_on as u32); // SBAR-8: on (a grey icon), and connected (blue)
         kn(l, "bt", b.bt as u32);
-        kn(l, "battery", cx.dev.battery_pct as u32);
-        kn(l, "low", b.battery_low as u32);
-        kn(l, "cutoff", b.battery_cutoff as u32);
+        if const { ferrite_core::model::FIXED_SUPPLY } {
+            // a fixed supply (the RM-08): the volts shown, in mV, and their colour (0 normal, 1 amber, 2 red)
+            kn(l, "supply", b.battery as u32 * 100);
+            kn(l, "tier", b.battery_tier as u32);
+        } else {
+            kn(l, "battery", cx.dev.battery_pct as u32);
+            kn(l, "low", b.battery_low as u32);
+            kn(l, "cutoff", b.battery_cutoff as u32);
+        }
         kn(l, "dry", b.dry as u32); // TX-48, SBAR-22
         kn(l, "lpm", b.lpm as u32); // PWR-24, SBAR-24
         kn(l, "vox", b.vox as u32); // SBAR-25
@@ -547,6 +555,8 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         l.push(b"hints");
         for (k, v) in sc.hints(app).as_slice() {
             l.push(b" ");
+            // the key as the screen prints it (the RM-08 prints some of the RT-950's names its own way)
+            let k = if const { ferrite_core::model::MODEL.id == 2 } { ferrite_ui::widgets::shown_key(k) } else { k };
             q(l, k.as_bytes());
             l.push(b" ");
             q(l, v.as_bytes());
@@ -1197,7 +1207,7 @@ fn xb_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, c: screens::xb::Crossband, d
         }
         return;
     }
-    let (sides, grid, checks) = xb::start_shown(app, cx.dev.battery_pct);
+    let (sides, grid, checks) = xb::start_shown(app, if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::decivolts(cx.dev.battery_mv) } else { cx.dev.battery_pct });
     if let Some(l) = d.ln() {
         l.push(b"xb running=0");
         kn(l, "cell", c.cell as u32);

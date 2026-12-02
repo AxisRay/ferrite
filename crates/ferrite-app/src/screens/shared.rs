@@ -351,9 +351,14 @@ impl App {
             gps: dev.gps,
             bt_on: self.bt_on(), // SBAR-8 (never in Low Power Mode, PWR-24)
             bt: dev.bt,
-            battery: ferrite_core::battery::bars(dev.battery_pct), // SBAR-9: stock's bars, at the thresholds
+            // SBAR-9: stock's bars, at the thresholds; a fixed supply's volts in tenths (the RM-08)
+            battery: if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::decivolts(dev.battery_mv) } else { ferrite_core::battery::bars(dev.battery_pct) },
             battery_low: dev.battery_low,
-            battery_tier: ferrite_core::battery::tier(dev.battery_pct, dev.battery_low || dev.battery_cutoff),
+            battery_tier: if const { ferrite_core::model::FIXED_SUPPLY } {
+                ferrite_core::model::MODEL.supply.tier(dev.battery_mv)
+            } else {
+                ferrite_core::battery::tier(dev.battery_pct, dev.battery_low || dev.battery_cutoff)
+            },
             battery_cutoff: dev.battery_cutoff,
             blink_off: dev.battery_cutoff && (self.now / 500) % 2 == 1,
             alerts_paused: hf && self.set.same_on(),

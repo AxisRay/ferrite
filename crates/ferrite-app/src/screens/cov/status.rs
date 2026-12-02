@@ -67,13 +67,23 @@ fn lower_rows() {
     t.dev.clock_min = None;
     has(&status(&mut t, 11), "Not set");
     t.dev.battery_low = true;
+    t.dev.battery_mv = if ferrite_core::model::FIXED_SUPPLY { 11_400 } else { t.dev.battery_mv }; // the RM-08: 11.4 V
     let s = status(&mut t, 19);
-    has(&s, "Battery levels");
-    has(&s, "Not measured yet");
+    if ferrite_core::model::FIXED_SUPPLY {
+        // the RM-08: the supply's volts and where they turn amber and red
+        has(&s, "Supply 11.4 V");
+        has(&s, "Supply levels");
+        has(&s, "Amber 11.5 V \u{b7} red <11.0 V");
+        assert!(!s.contains('%'), "no %: {s}");
+    } else {
+        has(&s, "Battery levels");
+        has(&s, "Not measured yet");
+    }
     has(&s, "Key lock");
     has(&s, "Mailbox");
     assert!(t.px(20, 300, ferrite_ui::gfx::AMBER) > 0, "a low battery in amber");
     t.dev.battery_cutoff = true;
+    t.dev.battery_mv = if ferrite_core::model::FIXED_SUPPLY { 10_900 } else { t.dev.battery_mv }; // under 11.0 V
     status(&mut t, 19);
     assert!(t.px(20, 300, ferrite_ui::gfx::RED) > 0, "at the cut-off in red");
     // Weather alerts: US with SAME on; then off; then outside the US and Canada.

@@ -15,9 +15,9 @@ DOWN and digits), while its front panel's own keys (MENU, EXIT, the knob's Push,
 no link code: `ferrite_app::keys::rm08_logical` turns each press of them into the press of the key with its job,
 and that key is what the table sends (BAND short is RIGHT short, the knob's Push is MENU, held too).
 
-Hint keys: the readback (`hints "KEY" "label"`, uistate.rs) names a hint's key as the app does, the RT-950's name,
-on both radios; the RM-08's screen prints its own name (`ferrite_ui::widgets::shown_key`: OK as Push, BACK as
-EXIT, ...), which the readback doesn't carry. `t.hk(job)` is the readback's name; `PRINTED` the RM-08's screen.
+Hint keys: the readback (`hints "KEY" "label"`, uistate.rs) names a hint's key as the screen prints it
+(`ferrite_ui::widgets::shown_key`): the RT-950's names on the RT-950, the RM-08's own for some (OK as Push, BACK as
+EXIT, ...). `t.hk(job)` is that name on the radio under test: `PRINTED`'s, else `HINT`'s.
 """
 
 RADIOS = {"rt950": "RT-950 Pro", "rm08": "RM-08"}
@@ -63,7 +63,8 @@ RM08 = {
 
 TABLES = {"rt950": RT950, "rm08": RM08}
 
-# A job's key in the hint bar as the readback names it (both radios: the app's names), and as each radio prints it.
+# A job's key in the hint bar as the RT-950 prints it, and where a radio prints it otherwise (the readback names
+# what the screen prints).
 HINT = {"OK": "OK", "BACK": "BACK", "SLOT": "ABC", "SIDE1": "SIDE1", "SIDE2": "SIDE2", "LEFT_RIGHT": "<>",
         "OPTIONS": "Hold MENU", "HOME": "Hold BACK"}
 PRINTED = {"rt950": {}, "rm08": {"OK": "Push", "BACK": "EXIT", "SLOT": "A/B", "SIDE1": "P1", "SIDE2": "P2",
@@ -80,7 +81,7 @@ WORDS = {
 FEATURES = {
     "left_key": (("rt950",), "a LEFT key (the RM-08's only sideways key is BAND, RIGHT)"),
     "arrow_holds": (("rt950",), "LEFT/RIGHT held (the RM-08's BAND held is radio mode)"),
-    "battery": (("rt950",), "a battery (the RM-08 is a mobile on the car's 13.8 V)"),
+    "battery": (("rt950",), "a battery (the RM-08 is a mobile on a 13.8 V supply: volts, no %)"),
 }
 
 
@@ -112,8 +113,8 @@ def link_seq(seq, radio, long=False):
 
 
 def hint_key(job, radio):
-    """A job's key in the hint bar as the readback names it (the same on both radios: see the module's doc)."""
-    return HINT[job]
+    """A job's key in the hint bar as the readback names it: as this radio prints it (see the module's doc)."""
+    return PRINTED[radio].get(job, HINT[job])
 
 
 def has(feature, radio):

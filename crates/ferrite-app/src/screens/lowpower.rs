@@ -74,7 +74,8 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         drew = true;
     }
     // The top band: LOW POWER, the clock, the battery.
-    let (clock, pct) = (cx.dev.clock_min, cx.dev.battery_pct);
+    // a fixed supply (the RM-08): its volts in tenths in the battery's place
+    let (clock, pct) = (cx.dev.clock_min, if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::decivolts(cx.dev.battery_mv) } else { cx.dev.battery_pct });
     if app.dirty(R_TOP, Mix::new().h(&clock).h(&pct).get()) {
         lcd.fill(0, 0, panel::W, TOP_H, LP_AMBER);
         w::field(lcd, 8, 90, 0, TOP_H, 18, b"LOW POWER", const { &w::st(&UI_12B, LP_BLACK, LP_AMBER, Align::Left) });
@@ -84,7 +85,11 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
             w::field(lcd, panel::W / 2 - 22, 44, 0, TOP_H, 18, t.as_bytes(), const { &w::st(&UI_12B, LP_BLACK, LP_AMBER, Align::Center) });
         }
         let mut p = Buf::<6>::new();
-        let _ = ufmt::uwrite!(p, "{}%", pct);
+        if const { ferrite_core::model::FIXED_SUPPLY } {
+            let _ = ufmt::uwrite!(p, "{}.{} V", pct / 10, pct % 10);
+        } else {
+            let _ = ufmt::uwrite!(p, "{}%", pct);
+        }
         w::field(lcd, panel::W - 68, 60, 0, TOP_H, 18, p.as_bytes(), const { &w::st(&UI_12B, LP_BLACK, LP_AMBER, Align::Right) });
     }
     // The head line, and RX or TX on its right.

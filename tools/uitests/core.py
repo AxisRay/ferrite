@@ -288,7 +288,7 @@ class T:
         return jobs.WORDS[self.radio][key]
 
     def hk(self, job):
-        """A job's key in the hint bar as the readback names it (jobs.HINT)."""
+        """A job's key in the hint bar as this radio prints it and the readback names it (jobs.PRINTED, jobs.HINT)."""
         return jobs.hint_key(job, self.radio)
 
     def knob(self, n, settle=0.12):

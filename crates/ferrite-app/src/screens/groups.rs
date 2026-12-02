@@ -588,7 +588,13 @@ static SETTINGS: [Setting; 103 + cfg!(feature = "bench") as usize] = [
     field!([7, 6, 0], leds: u8, Kind::Pick(&LED_MODES), Nothing),
     field!([7, 7, 1], special),
     field!([7, 7, 2], special), // PWR-24: it acts (in or out) as it changes
-    field!([7, 7, 3], lpm_below: u8, Kind::Level(10, 40, 10, pct_text), Nothing),
+    // a fixed supply's volts on the RM-08 (`settings::LPM_BELOW_DV`), the battery % on the RT-950
+    field!(
+        [7, 7, 3],
+        lpm_below: u8,
+        if ferrite_core::model::FIXED_SUPPLY { Kind::Level(110, 124, 2, lpm_volts_text) } else { Kind::Level(10, 40, 10, pct_text) },
+        Nothing
+    ),
     field!([7, 8, 0], auto_off: u8, Kind::Round(AUTO_OFF_TIMES.len() as u8, auto_off_text), Nothing),
     field!([7, 9, 0], menu_timeout: u8, Kind::Pick(&crate::settings::MENU_TIMEOUT_NAMES), Nothing),
     field!([8, 1, 0], tx_timeout: u8, Kind::Level(1, 20, 1, tx_timeout_text), TxTimeout),
@@ -1609,6 +1615,13 @@ pub(crate) fn open_path(app: &mut App, p: &[u8], name: &str, ok: bool) {
             }
         }
     }
+}
+
+
+/// 0 7 7 3 on a fixed supply (the RM-08): tenths of a volt, `12.0 V`.
+#[inline(always)]
+fn lpm_volts_text(v: u8, b: &mut Buf<24>) {
+    let _ = uwrite!(b, "{}.{} V", v / 10, v % 10);
 }
 
 #[cfg(test)]

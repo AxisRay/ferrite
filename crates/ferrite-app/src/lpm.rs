@@ -12,11 +12,15 @@
 //! - **Core:** 24 MHz one second after entering, the build's speed at once on leaving (PWR-24.9: the firmware's UI
 //!   task switches, `hal::clock::set_low`).
 //!
+//! On a fixed supply (the RM-08, `ferrite_core::model::Supply::Fixed13v8`) Auto reads the supply's volts in place of
+//! the battery %: 0 7 7 3 is a voltage ([`App::supply`], [`AUTO_OFF_DV`], [`AUTO_REARM_DV`]).
+//!
 //! In by 0 7 7 2 On, or Auto below 0 7 7 3's battery % (once per crossing); out by holding SIDE1 + SIDE2 for
 //! [`LPM_COMBO_MS`] (never in), by 0 7 7 2 Off, or, entered by Auto, by itself at [`AUTO_OFF_PCT`] (the charger); On by hand never leaves by itself.
 
 use crate::App;
 use ferrite_core::keys::Key;
+use ferrite_core::model::FIXED_SUPPLY;
 use ferrite_core::msg::{RadioCmd, SLOTS};
 
 /// In the mode now.
@@ -71,10 +75,10 @@ impl App {
             1 => true,
             2 if b == BATT_UNKNOWN => on,
             2 => {
-                if self.lpm & LPM_HOLD != 0 && b >= below.saturating_add(AUTO_REARM) {
+                if self.lpm & LPM_HOLD != 0 && b >= below.saturating_add(if const { FIXED_SUPPLY } { AUTO_REARM_DV } else { AUTO_REARM }) {
                     self.lpm &= !LPM_HOLD;
                 }
-                if on { b < AUTO_OFF_PCT } else { self.lpm & LPM_HOLD == 0 && b < below }
+                if on { b < if const { FIXED_SUPPLY } { AUTO_OFF_DV } else { AUTO_OFF_PCT } } else { self.lpm & LPM_HOLD == 0 && b < below }
             }
             _ => false,
         };
@@ -250,5 +254,21 @@ impl App {
             r |= why::PREDICT;
         }
         r
+    }
+}
+
+/// PWR-24.3 on a fixed supply (the RM-08): entered by Auto, it leaves by itself at this many tenths of a volt: a
+/// charger or a running engine (13.6 V and up), or a fresh LiFePO4 box (about 13.3 V at rest); a resting lead-acid
+/// battery (12.7 V full) never gets there, as a battery never reaches 80 % on its own.
+pub const AUTO_OFF_DV: u8 = 130;
+/// PWR-24.3 on a fixed supply: after leaving by the keys, Auto waits for the supply this many tenths above its level.
+pub const AUTO_REARM_DV: u8 = 4;
+
+impl App {
+    /// A fixed supply's volts (mV) each time the firmware reads them: Auto's input on the RM-08 (PWR-24.3), kept in
+    /// tenths of a volt as 0 7 7 3 is.
+    #[inline(always)]
+    pub fn supply(&mut self, mv: u16) {
+        self.batt = ferrite_core::model::decivolts(mv);
     }
 }

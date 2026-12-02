@@ -182,7 +182,11 @@ const ROWS: [(&str, Val<()>); 20] = [
         b.set(if c.dev.spkmic { b"Connected".as_slice() } else { b"None" });
         TEXT
     }),
-    ("Battery", |c, b| {
+    // On a fixed supply (the RM-08): the supply's volts, no % (`supply_row`).
+    (if ferrite_core::model::FIXED_SUPPLY { "Supply" } else { "Battery" }, |c, b| {
+        if const { ferrite_core::model::FIXED_SUPPLY } {
+            return supply_row(c, b);
+        }
         let d = c.dev;
         let _ = uwrite!(b, "{}%", d.battery_pct); // volts are on About
         if d.battery_cutoff {
@@ -194,7 +198,10 @@ const ROWS: [(&str, Val<()>); 20] = [
         }
     }),
     // Decision 63: the battery's warning and cut-off levels (from the bench: open point, chapter 33).
-    ("Battery levels", |_, b| {
+    (if ferrite_core::model::FIXED_SUPPLY { "Supply levels" } else { "Battery levels" }, |_, b| {
+        if const { ferrite_core::model::FIXED_SUPPLY } {
+            return supply_levels(b);
+        }
         b.set(b"Not measured yet");
         SUB
     }),
@@ -284,6 +291,30 @@ impl View for Status {
     fn hints(self, _: &App) -> Hints {
         Hints::new(&[(ARROWS_UD, "Move"), ("OK", "Open"), ("BACK", "Back")])
     }
+}
+
+
+/// The Supply row on a fixed supply (the RM-08): its volts, amber at or below the amber level, red under the red.
+#[inline(always)]
+fn supply_row(c: &Ctx<()>, b: &mut Buf<40>) -> u16 {
+    let mv = c.dev.battery_mv;
+    let dv = ferrite_core::model::decivolts(mv);
+    let _ = uwrite!(b, "{}.{} V", dv / 10, dv % 10);
+    match ferrite_core::model::MODEL.supply.tier(mv) {
+        0 => TEXT,
+        1 => AMBER,
+        _ => RED,
+    }
+}
+
+/// The Supply levels row on a fixed supply: where the volts turn amber and red (`ferrite_core::model`).
+#[inline(always)]
+fn supply_levels(b: &mut Buf<40>) -> u16 {
+    if let ferrite_core::model::Supply::Fixed13v8 { amber_mv, red_mv } = ferrite_core::model::MODEL.supply {
+        let (a, r) = (ferrite_core::model::decivolts(amber_mv), ferrite_core::model::decivolts(red_mv));
+        let _ = uwrite!(b, "Amber {}.{} V \u{b7} red <{}.{} V", a / 10, a % 10, r / 10, r % 10);
+    }
+    SUB
 }
 
 #[cfg(test)]

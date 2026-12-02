@@ -2734,12 +2734,40 @@ fn settings_golden() {
 
 /// The goldens are the RT-950's: on a landscape screen (the RM-08) the lines of the one setting that differs by
 /// screen, 0 7 3 5's drive view (greyed on the RT-950, rule 2; the RM-08's own), are left out of both sides, and
-/// everything else must match. The RT-950 compares every line.
+/// everything else must match (and see the fixed supply's below). The RT-950 compares every line.
 fn per_screen(s: &str) -> String {
     if ferrite_ui::panel::W < ferrite_ui::panel::H {
         return String::from(s);
     }
-    s.lines().filter(|l| !l.contains("0 7 3 5")).flat_map(|l| [l, "\n"]).collect()
+    if !ferrite_core::model::FIXED_SUPPLY {
+        return s.lines().filter(|l| !l.contains("0 7 3 5")).flat_map(|l| [l, "\n"]).collect();
+    }
+    // A fixed supply (the RM-08): 0 7 7 3 is a voltage (its lines left out, `lpm_below` blanked), the status bar's
+    // readback has the supply in place of the battery (both left out), and the hint keys are as the RM-08 prints them.
+    let mut out = String::new();
+    for l in s.lines().filter(|l| !l.contains("0 7 3 5") && !l.contains("0 7 7 3") && !l.contains("[7, 7, 3]")) {
+        let mut l = String::from(l);
+        for (key, n) in [(" battery=", 3), (" supply=", 2)] {
+            if let Some(at) = l.find(key) {
+                // the key and the words after it: `battery=0 low=0 cutoff=0`, `supply=7900 tier=2`
+                let mut end = at;
+                for _ in 0..n {
+                    end += 1 + l[end + 1..].find(' ').unwrap_or(l.len() - end - 1);
+                }
+                l.replace_range(at..end, "");
+            }
+        }
+        if let Some(at) = l.find("lpm_below: ") {
+            let end = at + 11 + l[at + 11..].find(',').unwrap_or(0);
+            l.replace_range(at..end, "lpm_below: _");
+        }
+        if l.contains("hints ") {
+            l = crate::tests::shown_hints(&l);
+        }
+        out.push_str(&l);
+        out.push('\n');
+    }
+    out
 }
 
 /// CHAN-2, TERM-12: a channel's position over the terminal: `ch N pos=lat,lon` (degrees), a grid square, or none;

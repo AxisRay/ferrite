@@ -65,7 +65,10 @@ impl T {
     pub fn new() -> Self {
         let mut app = App::new(crate::tests::set(), crate::tests::alert());
         while app.pop_cmd().is_some() {}
-        let dev = Device { gps: GpsState::Fix, sats: 9, clock_min: Some(14 * 60 + 32), battery_pct: 80, ..Default::default() };
+        let mut dev = Device { gps: GpsState::Fix, sats: 9, clock_min: Some(14 * 60 + 32), battery_pct: 80, ..Default::default() };
+        if ferrite_core::model::FIXED_SUPPLY {
+            dev.battery_mv = 13_800; // the RM-08's supply
+        }
         ferrite_ui::clipcheck::start(); // text cut off fails the test (Drop below)
         T { app, t: 1000, s: Sample::new(), fb: FrameBuffer::new(), live: LiveAll::default(), dev }
     }
@@ -245,6 +248,7 @@ impl T {
     #[track_caller]
     pub fn reads(&self, text: &str) {
         let d = self.ui();
+        let text = &crate::tests::shown_hints(text); // the hint keys as this radio prints them
         assert!(d.contains(text), "{text:?} not in the readback of {}:\n{d}", self.name());
     }
 

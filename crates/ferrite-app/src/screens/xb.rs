@@ -159,8 +159,14 @@ fn checks(app: &App, batt: u8, out: &mut [(Check, Buf<40>); 4]) -> Option<usize>
         b.push(app.set.callsign.as_bytes());
         put(2, Check::Ok, b.as_bytes(), &mut fail);
     }
-    // A rough figure: about 4 h on a full battery at low, 2.5 h at mid.
+    // A rough figure: about 4 h on a full battery at low, 2.5 h at mid. A fixed supply (the RM-08): its volts
+    // (`batt` in tenths), no hours.
     b.clear();
+    if const { ferrite_core::model::FIXED_SUPPLY } {
+        let _ = uwrite!(b, "Supply {}.{} V: runs unattended", batt / 10, batt % 10);
+        put(3, Check::Warn, b.as_bytes(), &mut fail);
+        return fail;
+    }
     let hours = batt as u32 * if c.power == 0 { 40 } else { 25 } / 1000;
     let _ = uwrite!(b, "Battery {}%: about {} h at {}", batt, hours.max(1), if c.power == 0 { "Low" } else { "Mid" });
     // Always a warning: it runs unattended.
@@ -347,7 +353,7 @@ impl View for Crossband {
             };
             render_running(app, lcd, &x);
         } else {
-            render_start(self, app, lcd, cx.dev.battery_pct);
+            render_start(self, app, lcd, if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::decivolts(cx.dev.battery_mv) } else { cx.dev.battery_pct });
         }
     }
 

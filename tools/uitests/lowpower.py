@@ -1,6 +1,7 @@
 """Low Power Mode (chapter 33: PWR-24, SBAR-24)."""
 import time
 
+from . import jobs
 from .core import test
 
 
@@ -10,7 +11,9 @@ def low_power_on_from_the_menu(t):
     LOW in the bar (`lpm=1`), Bluetooth and GPS shown off, the Status page saying so; Off puts it all back."""
     u = t.keys("OK 0 7 7")
     t.eq(u.names()[:3], ["Battery Save", "Low Power Mode", "Auto below"], "0 7 7's list")
-    t.eq((u.row("Low Power Mode")["value"], u.row("Auto below")["value"]), ("Auto", "20 %"), "the defaults (decision 236)")
+    # a fixed supply (the RM-08): Auto below is the supply's volts, 12.0 V by default
+    below = "20 %" if jobs.has("battery", t.radio) else "12.0 V"
+    t.eq((u.row("Low Power Mode")["value"], u.row("Auto below")["value"]), ("Auto", below), "the defaults (decision 236)")
     t.set("0 7 7 2", "On")
     u = t.ui(0.3)
     t.eq(u.id, "LowPower", "its own home on entering (PWR-24.7)")

@@ -6,6 +6,8 @@ from .core import test
 from .restart import self_test_page
 
 BAR_KEYS = {"lock", "scan", "watch", "inbox", "alert", "gps", "bt_on", "bt", "battery", "low", "cutoff", "dry", "lpm", "clock", "utc", "call", "mcu", "switches", "held_us", "why", "vox", "spk"}  # dry: SBAR-22; bt_on: SBAR-8; lpm: SBAR-24; vox: SBAR-25; spk: SBAR-26; mcu ... why: PWR-26.6
+# A fixed supply (the RM-08): its volts in mV and their colour in place of the battery's %, low and cut-off.
+SUPPLY_KEYS = BAR_KEYS - {"battery", "low", "cutoff"} | {"supply", "tier"}
 CPU_KEYS = {"cpu", "cpu24", "cpu120", "at24"}  # SELF-9.1, SELF-9.3: once measured, and each speed only if it stayed there
 
 
@@ -14,19 +16,22 @@ def status_page_lists_states(t):
     """The Status page lists the states in words and follows them (Battery Save, GPS, VOX, Key lock); Battery
     Save shows there and never in the status bar."""
     u = t.keys("OK 0 0")
-    for name in ("Transmit", "Region", "Watch", "Scan", "Battery Save", "GPS", "Bluetooth", "Battery", "Key lock",
+    power = "Battery" if jobs.has("battery", t.radio) else "Supply"
+    for name in ("Transmit", "Region", "Watch", "Scan", "Battery Save", "GPS", "Bluetooth", power, "Key lock",
                  "VOX", "Weather alerts"):
         t.check(u.row(name) is not None, f"a {name} row", u.names())
     t.eq(u.row("Battery Save")["value"], t.get("0 7 7 1"), "Battery Save follows the setting")
     t.check(u.row("Transmit")["value"], "the transmit state in words", u.row("Transmit"))
-    t.check(u.row("Battery")["value"].endswith("%"), "the battery as a percentage", u.row("Battery"))
+    unit = "%" if power == "Battery" else " V"
+    t.check(u.row(power)["value"].endswith(unit), f"the {power.lower()} in {unit.strip()}", u.row(power))
     t.set("0 7 7 1", "Off")
     u = t.ui()
     t.eq(u.row("Battery Save")["value"], "Off", "Battery Save off: the row follows")
     t.set("0 7 7 1", "Level 2")
     u = t.ui()
     t.eq(u.row("Battery Save")["value"], "Level 2", "Level 2: the row follows")
-    t.eq(set(u.bar) - {"args"} - CPU_KEYS, BAR_KEYS, "the status bar carries nothing for it")
+    want = BAR_KEYS if jobs.has("battery", t.radio) else SUPPLY_KEYS
+    t.eq(set(u.bar) - {"args"} - CPU_KEYS, want, "the status bar carries nothing for it")
     if t.sim:
         t.note("GPS off: the simulator's GPS ignores 0 6 1 (radio only)")
         return
@@ -69,14 +74,27 @@ def bar_shows_lock_and_scan(t):
     t.eq(u.bar["lock"], 0, "unlocked")
 
 
-@test("SBAR-19", "SBAR-9", needs=("battery",), pages=("Group", "Home", "Info", "Status"))
+@test("SBAR-19", "SBAR-9", pages=("Group", "Home", "Info", "Status"))
 def battery_icon_status_about(t):
     """The battery: an icon in the bar (always), the percentage on Status, the volts on System (SELF-9); no "Battery as"
-    anywhere in Display."""
+    anywhere in Display. A fixed supply (the RM-08): its volts in the bar (`supply`, mV, in the normal colour at
+    13.8 V: `tier=0`) and on Status's Supply row, no %."""
     u = t.ui()
-    t.check(isinstance(u.bar.get("battery"), int), "the bar always has the battery", u.bar)
-    u = t.keys("OK 0 0")
-    t.check(u.row("Battery")["value"].endswith("%"), "Status: %", u.row("Battery"))
+    if jobs.has("battery", t.radio):
+        t.check(isinstance(u.bar.get("battery"), int), "the bar always has the battery", u.bar)
+        u = t.keys("OK 0 0")
+        t.check(u.row("Battery")["value"].endswith("%"), "Status: %", u.row("Battery"))
+    else:
+        mv = u.bar.get("supply")
+        t.check(isinstance(mv, int) and 9_000 <= mv <= 16_000, "the bar always has the supply's volts", u.bar)
+        t.check("battery" not in u.bar, "no battery in the bar", u.bar)
+        if mv and mv > 11_500:
+            t.eq(u.bar.get("tier"), 0, "above 11.5 V: the normal colour")
+        u = t.keys("OK 0 0")
+        v = u.row("Supply")["value"]
+        t.check(v.endswith(" V") and "%" not in v, "Status: volts, no %", u.row("Supply"))
+        t.check(u.row("Battery") is None, "Status: no Battery row", u.names())
+        t.eq(v, f"{mv // 1000}.{mv % 1000 // 100} V", "Status: the bar's volts")
     t.home()
     u = t.keys("OK 0 9 8 RIGHT")
     t.check(u.row("Battery")["value"].endswith("V"), "System: volts", u.row("Battery"))

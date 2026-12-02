@@ -867,6 +867,9 @@ fn status_value_change_redraws_its_row_only() {
     }
     let mut lcd = Count(FrameBuffer::new(), Vec::new(), 0, None);
     let mut dev = Device { clock_min: Some(600), gps: GpsState::Fix, gps_phase: GpsPhase::Standby(42), battery_pct: 80, ..Default::default() };
+    if ferrite_core::model::FIXED_SUPPLY {
+        dev.battery_mv = 13_800; // the RM-08's supply
+    }
     t.app.render(&mut lcd, &t.live, &dev, &store());
     type Rect = (i32, i32, i32, i32);
     let pass = |t: &mut T, lcd: &mut Count, dev: &Device| -> (Vec<Rect>, u64) {
@@ -881,7 +884,7 @@ fn status_value_change_redraws_its_row_only() {
     let changes: [Change; 5] = [
         (9, |d| d.gps_phase = GpsPhase::Standby(41)),
         (9, |d| d.gps_phase = GpsPhase::Running),
-        (14, |d| d.battery_pct = 79),
+        (14, |d| (d.battery_pct, d.battery_mv) = (79, if ferrite_core::model::FIXED_SUPPLY { 13_700 } else { 0 })),
         (11, |d| d.gps = GpsState::Searching),
         (13, |d| d.spkmic = true),
     ];
@@ -901,6 +904,12 @@ fn status_value_change_redraws_its_row_only() {
         if row == 13 {
             // a speaker mic plugged in: its row and the status bar's SPK mark (SBAR-26), nothing else
             assert!(wins.iter().all(|w| w.3 < 20 || (w.1 >= y0 && w.3 <= y1)), "row 13 and the status bar only: {wins:?}");
+            assert!(px > 0 && px <= 2 * ROW_PX, "{px} px");
+            continue;
+        }
+        if row == 14 && ferrite_core::model::FIXED_SUPPLY {
+            // the RM-08's supply: its row and the status bar's volts, nothing else
+            assert!(wins.iter().all(|w| w.3 < 20 || (w.1 >= y0 && w.3 <= y1)), "row 14 and the status bar only: {wins:?}");
             assert!(px > 0 && px <= 2 * ROW_PX, "{px} px");
             continue;
         }
@@ -1476,4 +1485,35 @@ fn chip_places_never_move_landscape(t: &mut T, fb: &mut FrameBuffer, base: crate
     for s in ["T 254.1 R-12.5M", "T 254.1 R SPLIT"] {
         assert!(text4_width(s.as_bytes(), &UI_12) <= W - 12 - INFO_X, "{s} fits");
     }
+}
+
+/// An expected readback text with its `hints "KEY" "label" ...` keys as this radio's screen prints them
+/// (`ferrite_ui::widgets::shown_key`; the readback's `<>` is the arrows' key): tests write the RT-950's names.
+pub(crate) fn shown_hints(text: &str) -> std::string::String {
+    // a `hints` line, or a text of its pairs alone (`"OK" "Turn off"`)
+    let at = match text.find("hints ") {
+        Some(at) => at + 6,
+        None if text.starts_with('"') => 0,
+        None => return text.into(),
+    };
+    let (head, tail) = text.split_at(at);
+    let mut out = std::string::String::from(head);
+    let mut rest = tail;
+    let mut n = 0;
+    while let Some(open) = rest.find('"') {
+        let Some(close) = rest[open + 1..].find('"') else { break };
+        let s = &rest[open + 1..open + 1 + close];
+        out.push_str(&rest[..open + 1]);
+        let k = if n % 2 == 0 {
+            if s == "<>" { ferrite_ui::widgets::shown_key("\x1b\x1a").replace("\x1b\x1a", "<>") } else { ferrite_ui::widgets::shown_key(s).into() }
+        } else {
+            s.into()
+        };
+        out.push_str(&k);
+        out.push('"');
+        rest = &rest[open + 1 + close + 1..];
+        n += 1;
+    }
+    out.push_str(rest);
+    out
 }

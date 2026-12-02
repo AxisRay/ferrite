@@ -1039,10 +1039,11 @@ pub struct StatusBar {
     /// SBAR-8: Bluetooth on (0 9 2 1), and a device connected.
     pub bt_on: bool,
     pub bt: bool,
-    /// 0-4 bars.
+    /// 0-4 bars; on a fixed supply (the RM-08, `ferrite_core::model::FIXED_SUPPLY`) its volts in tenths.
     pub battery: u8,
     pub battery_low: bool,
-    /// SBAR-9.1: the fill's colour, `ferrite_core::battery::tier`'s (0 green, 1 amber, 2 red).
+    /// SBAR-9.1: the fill's colour, `ferrite_core::battery::tier`'s (0 green, 1 amber, 2 red); on a fixed supply
+    /// the volts' (`Supply::tier`: 0 normal, 1 amber, 2 red).
     pub battery_tier: u8,
     pub battery_cutoff: bool,
     /// The cut-off blink's off phase.
@@ -1178,13 +1179,13 @@ impl StatusBar {
             1 => AMBER,
             _ => RED,
         };
-        if !(self.battery_cutoff && self.blink_off) {
+        if !const { ferrite_core::model::FIXED_SUPPLY } && !(self.battery_cutoff && self.blink_off) {
             lcd.frame_r(W - 28, 5, 17, 10, 1, c);
             lcd.fill(W - 11, 8, 2, 4, c);
             let bars = if self.battery_cutoff { 1 } else { self.battery.clamp(1, 4) as i32 };
             lcd.fill(W - 26, 7, bars * 13 / 4, 6, fillc);
         }
-        let mut x = W - 28;
+        let mut x = if const { ferrite_core::model::FIXED_SUPPLY } { self.draw_volts(lcd) } else { W - 28 };
         // SBAR-8: on with nothing connected grey, connected blue; night red has only red, so there connected is the
         // rune cut out of a filled badge and on the rune alone.
         if self.bt_on || self.bt {
@@ -1287,6 +1288,24 @@ fn rm08_key(k: &str) -> &str {
         "PTT B" => "",    // no key on the RM-08
         "\x1b\x1a" => "BAND",
         _ => k,
+    }
+}
+
+impl StatusBar {
+    /// A fixed supply's volts at the right edge, where the battery is (`13.8V`): the normal colour, amber at or
+    /// below the supply's amber level, red under its red one. Returns where the text starts.
+    #[inline(always)]
+    fn draw_volts(&self, lcd: &mut impl Panel) -> i32 {
+        let mut b = Buf::<8>::new();
+        let _ = ufmt::uwrite!(b, "{}.{}V", self.battery / 10, self.battery % 10);
+        let c = match self.battery_tier {
+            0 => TEXT,
+            1 => AMBER,
+            _ => RED,
+        };
+        let w = text4_width(b.as_bytes(), &UI_12B);
+        field(lcd, W - 8 - w, w, 0, SBAR_H - 1, 14, b.as_bytes(), &st(&UI_12B, c, BG, Align::Left));
+        W - 8 - w
     }
 }
 
@@ -1534,7 +1553,7 @@ mod tests {
         let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
         StatusBar { gps: GpsState::Searching, ..Default::default() }.draw(&mut a, None);
         StatusBar { gps: GpsState::Fix, ..Default::default() }.draw(&mut b, None);
-        let x = W - 28 - 17;
+        let x = right_icons(&StatusBar::default()) - 17;
         let px = |f: &FrameBuffer, c: u16| (0..SBAR_H).flat_map(|y| (x..x + 12).map(move |x| (x, y))).filter(|&(x, y)| f.at(x, y) == c).count();
         assert!(px(&b, GREEN) > 20 && px(&b, DIM) == 0, "a fix: green");
         assert!(px(&a, DIM) > 0 && px(&a, SUB) == 0 && px(&a, GREEN) == 0, "searching: dim");
@@ -1591,6 +1610,9 @@ mod tests {
     /// it; at cut-off it is red and blinks (gone in the blink's off phase).
     #[test]
     fn status_bar_battery_colours() {
+        if ferrite_core::model::FIXED_SUPPLY {
+            return; // the RM-08 shows its supply's volts: status_bar_supply_volts
+        }
         let bar = |tier: u8, cutoff: bool, blink_off: bool| {
             let mut fb = FrameBuffer::new();
             StatusBar { battery: 4, battery_tier: tier, battery_cutoff: cutoff, blink_off, ..Default::default() }.draw(&mut fb, None);
@@ -1674,5 +1696,42 @@ mod tests {
         let mut fb = FrameBuffer::new();
         help_box(&mut fb, 200, 50, &long, b"MENU 1");
         assert!((200..250).any(|y| (16..224).any(|x| fb.at(x, y) == crate::theme::map(TEXT))));
+    }
+
+    /// Where the battery (the RT-950) or the supply's volts (the RM-08) start: the icons to their left end there.
+    fn right_icons(s: &StatusBar) -> i32 {
+        if ferrite_core::model::FIXED_SUPPLY {
+            let mut b = Buf::<8>::new();
+            let _ = ufmt::uwrite!(b, "{}.{}V", s.battery / 10, s.battery % 10);
+            W - 8 - text4_width(b.as_bytes(), &UI_12B)
+        } else {
+            W - 28
+        }
+    }
+
+    /// A fixed supply (the RM-08): its volts at the right edge where the battery is, `13.8V`, in the normal colour,
+    /// amber at or below 11.5 V, red under 11.0 V; no battery icon.
+    #[test]
+    fn status_bar_supply_volts() {
+        if !ferrite_core::model::FIXED_SUPPLY {
+            return;
+        }
+        crate::theme::set(crate::theme::DARK);
+        let tier = |mv: u16| ferrite_core::model::MODEL.supply.tier(mv);
+        let bar = |mv: u16| {
+            let mut fb = FrameBuffer::new();
+            let s = StatusBar { battery: ferrite_core::model::decivolts(mv), battery_tier: tier(mv), ..Default::default() };
+            s.draw(&mut fb, None);
+            let x0 = right_icons(&s);
+            let inks: std::vec::Vec<u16> = (0..SBAR_H - 1).flat_map(|y| (x0..W).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).filter(|&c| c != BG).collect();
+            (x0, inks)
+        };
+        let (x0, ink) = bar(13_800);
+        assert!(x0 > W - 50 && x0 < W - 20, "at the right edge: {x0}");
+        assert!(ink.contains(&TEXT) && !ink.contains(&AMBER) && !ink.contains(&RED), "13.8 V: the normal colour");
+        assert!(!ink.contains(&BATT), "no battery icon");
+        assert!(bar(11_500).1.contains(&AMBER) && !bar(11_500).1.contains(&TEXT), "11.5 V: amber");
+        assert!(bar(10_900).1.contains(&RED) && !bar(10_900).1.contains(&AMBER), "10.9 V: red");
+        assert_ne!(bar(13_800).1, bar(12_600).1, "the volts change");
     }
 }
