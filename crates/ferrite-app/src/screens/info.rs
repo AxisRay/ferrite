@@ -322,7 +322,7 @@ const MAILBOX: [InfoRow; 4] = [
 const NONE: [InfoRow; 0] = [];
 
 /// HELP-1: About's pages in ◀▶ order; ▶ goes on, ◀ back, round.
-const CYCLE: [Page; 8] = [
+const CYCLE: [Page; 9] = [
     Page::About,
     Page::System,
     Page::Help(Help::Manual),
@@ -330,12 +330,13 @@ const CYCLE: [Page; 8] = [
     Page::Help(Help::SideKeys),
     Page::Help(Help::Digits),
     Page::Help(Help::MenuNos),
+    Page::Help(Help::Leds),
     Page::Checks,
 ];
 
 /// HOME-10: the quick help's pages in #'s order, round, the holds first (Alex: "start with the hold page"); ◀▶
 /// still go through About's ring (KEY-19).
-const HELP_PAGES: [Help; 5] = [Help::Digits, Help::HomeKeys, Help::SideKeys, Help::MenuNos, Help::Manual];
+const HELP_PAGES: [Help; 6] = [Help::Digits, Help::HomeKeys, Help::SideKeys, Help::MenuNos, Help::Leds, Help::Manual];
 
 /// The help page # goes to next.
 fn next_help(h: Help) -> Help {
@@ -373,7 +374,8 @@ pub(crate) fn def(p: Page) -> PageDef {
                 Help::Digits => ("Holds", &[("#", "Home keys"), ("BACK", "Back")]),
                 Help::HomeKeys => ("Home keys", &[("#", "Side keys"), ("BACK", "Back")]),
                 Help::SideKeys => ("Side keys", &[("#", "Menu numbers"), ("BACK", "Back")]),
-                Help::MenuNos => ("Menu numbers", &[("#", "Manual"), ("BACK", "Back")]),
+                Help::MenuNos => ("Menu numbers", &[("#", "LEDs"), ("BACK", "Back")]),
+                Help::Leds => ("LEDs", &[("#", "Manual"), ("BACK", "Back")]),
                 Help::Manual => ("Manual", &[("#", "Holds"), ("BACK", "Back")]),
             };
             PageDef { title, rows: &NONE, note: Note::None, hints }
