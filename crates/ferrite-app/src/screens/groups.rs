@@ -73,7 +73,7 @@ impl Help {
 }
 
 /// SND-3: the beep volume (0 7 5 2), three DAC levels (decision 100).
-const BEEP_VOLS: [&str; 3] = ["Low", "Mid", "High"];
+const BEEP_VOLS: [&str; 4] = ["Low", "Mid", "High", "Max"]; // SND-3.1: Max
 const G1: [Entry; 6] = [
     Entry(concat!("Watch|A+B|", txtc!("Which slots are heard besides the active one."))),
     Entry(concat!("Resume|5 s|", txtc!("When a stopped scan moves on."))),
@@ -247,7 +247,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
     ]),
     ((7, 5), &[
         Entry(concat!("Key beep|On|", txtc!("Beep on key presses."))),
-        Entry(concat!("Beep volume|3|", txtc!("Low, mid or high."))),
+        Entry(concat!("Beep volume|3|", txtc!("Low, mid, high or max."))),
         Entry(concat!("Alert tones|On|", txtc!("Tones for alerts."))),
         Entry(concat!("Arrival tone|On|", txtc!("A tone on reaching a waypoint."))),
         Entry(concat!("Message sound|Packet|", txtc!("Sound for a message to you."))),
@@ -558,7 +558,7 @@ static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
     field!([7, 4, 4], wake_on: u8, Kind::Pick(&WAKE_ON), Nothing),
     field!([7, 4, 5], keypad_light: u8, Kind::Pick(&KEYPAD_LIGHTS), Nothing),
     field!([7, 5, 1], key_beep: bool, Kind::Flip(&ON_OFF), Nothing),
-    field!([7, 5, 2], beep_vol: u8, Kind::Level(1, 3, 1, beep_vol_text), BeepVol),
+    field!([7, 5, 2], beep_vol: u8, Kind::Level(1, 4, 1, beep_vol_text), BeepVol),
     field!([7, 5, 3], alert_tones: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([7, 5, 4], arrival_tone: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([7, 5, 5], special), // APRS-6.1
@@ -701,7 +701,7 @@ fn vox_tail_text(v: u8, b: &mut Buf<24>) {
 }
 
 fn beep_vol_text(v: u8, b: &mut Buf<24>) {
-    b.set(BEEP_VOLS[(v.clamp(1, 3) - 1) as usize % BEEP_VOLS.len()].as_bytes());
+    b.set(BEEP_VOLS[(v.clamp(1, 4) - 1) as usize % BEEP_VOLS.len()].as_bytes());
 }
 
 fn vox_level_text(v: u8, b: &mut Buf<24>) {
