@@ -18,6 +18,10 @@
 #[cfg_attr(not(feature = "radio-rm08"), path = "../../firmware/src/board/rt950.rs")]
 #[cfg_attr(feature = "radio-rm08", path = "../../firmware/src/board/rm08.rs")]
 mod board;
+// The restorer talks on UART4, which on the RM-08 is the hand mic's line (never driven until it is measured:
+// ~/Code/rm08/HW.md rule 4). Its RM-08 build waits for the USB link (drivers/at32-usbd).
+#[cfg(feature = "radio-rm08")]
+compile_error!("the restorer talks on UART4, the RM-08's mic line: its RM-08 build waits for the USB link");
 mod bringup;
 /// A fault stops the restorer in the safe state (it never carries on after one).
 mod restart {

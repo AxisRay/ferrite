@@ -1,7 +1,7 @@
 //! The fault path's own part (board::fault_at calls it after the safe state, interrupts off, red LED on): the
 //! fault on screen with the pc, then only the two exits, on raw pin reads and the cycle counter. Never returns.
 //! A fault inside this (the panel's start-up faulting again) skips the screen and keeps the exits alone.
-use crate::board::{KEY_EXIT, POWER_SW};
+use crate::board::{KEY_EXIT, KNOB_SW};
 use crate::exits;
 use crate::hal::gpio::Mode;
 use crate::hal::time;
@@ -12,7 +12,7 @@ use ferrite_explore::pages::{self, View};
 static IN_FAULT: AtomicBool = AtomicBool::new(false);
 
 pub fn fault(pc: Option<u32>, _restarting: bool) {
-    POWER_SW.config(Mode::InPu);
+    KNOB_SW.config(Mode::InPu);
     KEY_EXIT.config(Mode::InPu);
     let mut lcd = None;
     if !IN_FAULT.swap(true, Relaxed) {

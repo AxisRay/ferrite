@@ -1,5 +1,5 @@
 //! The two ways out, from every page and from the fault path: off (PC15 low) and the stock bootloader.
-use crate::board::{KEY_EXIT, POWER_HOLD, POWER_SW};
+use crate::board::{KEY_EXIT, HOLD, KNOB_SW};
 use crate::hal::gpio::Mode;
 use crate::hal::{irq, time, wr};
 use crate::screen::Screen;
@@ -23,7 +23,7 @@ fn wait_ms(ms: u32) {
 
 /// The power knob held down (PE0 low).
 pub fn knob_down() -> bool {
-    !POWER_SW.read()
+    !KNOB_SW.read()
 }
 
 /// The key on PC1 held down.
@@ -40,7 +40,7 @@ pub fn power_off(mut lcd: Option<&mut Screen>) -> &'static str {
         b"Switching off",
         &[b"PC15 (power hold) is low now.", b"Let go of the knob: the radio should go off."],
     );
-    POWER_HOLD.output(false, Mode::OutPp);
+    HOLD.output(false, Mode::OutPp);
     // up to 30 s for the knob to be let go, then 1.5 s for the supply to fall
     let mut up = 0;
     for _ in 0..3000 {
@@ -51,7 +51,7 @@ pub fn power_off(mut lcd: Option<&mut Screen>) -> &'static str {
         wait_ms(10);
     }
     wait_ms(1500);
-    POWER_HOLD.output(true, Mode::OutPp);
+    HOLD.output(true, Mode::OutPp);
     say(lcd, b"Still running", &[STILL_ON.as_bytes(), b"Write this down. Back to the pages."]);
     wait_ms(1500);
     STILL_ON
