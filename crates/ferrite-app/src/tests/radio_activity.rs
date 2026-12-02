@@ -1931,7 +1931,10 @@ fn input_first_on_the_scope() {
         t.wait(100);
         let mut lcd = Pending(FrameBuffer::new(), Vec::new(), true);
         t.app.render(&mut lcd, &t.live, &dev, &store());
-        assert!(!lcd.1.iter().any(|r| rows.contains(&r.1) && r.3 >= rows.start), "{m:?}: bars drew with input waiting");
+        // (a new screen's background where nothing drew, full width and blank, is no bar: the landscape page's
+        // strip area starts with it)
+        let blank = |r: &(i32, i32, i32, i32)| r.0 == 0 && r.2 == ferrite_ui::panel::W - 1 && (r.1..=r.3).all(|y| (0..ferrite_ui::panel::W).all(|x| lcd.0.at(x, y) == BG));
+        assert!(!lcd.1.iter().any(|r| rows.contains(&r.1) && r.3 >= rows.start && !blank(r)), "{m:?}: bars drew with input waiting");
         lcd.2 = false;
         lcd.1.clear();
         t.app.render(&mut lcd, &t.live, &dev, &store());

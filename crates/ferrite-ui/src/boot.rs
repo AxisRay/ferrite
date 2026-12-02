@@ -59,12 +59,12 @@ pub struct BootInfo<'a> {
 /// The text column's width, 12 px margins.
 const COL: i32 = W - 24;
 /// The logo's left edge: centred.
-const LOGO_X: i32 = W / 2 - bootanim::SIZE / 2;
+pub const LOGO_X: i32 = W / 2 - bootanim::SIZE / 2;
 /// The logo screen's rows, top to bottom: the logo's top, the wordmark's, the version's and the line's baselines,
 /// the status line's box (top, bottom, baseline). The short (landscape) screen packs them closer: 240 rows hold
 /// the same stack with the foot under it.
-const LOGO_Y: i32 = if SHORT { 6 } else { 28 };
-const NAME_BASE: i32 = if SHORT { 158 } else { 188 };
+pub const LOGO_Y: i32 = if SHORT { 6 } else { 28 };
+pub const NAME_BASE: i32 = if SHORT { 158 } else { 188 };
 const VER_BASE: i32 = NAME_BASE + 21;
 const LINE_BASE: i32 = if SHORT { 197 } else { 243 };
 const STATUS: (i32, i32, i32) = if SHORT { (202, H - 22, 214) } else { (276, 298, 290) };

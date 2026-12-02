@@ -300,7 +300,8 @@ impl View for Tones {
             ferrite_ui::canvas::banded(lcd, 8, CY, W - 16, 17, BG, |lcd| w::chips_sel(lcd, 8, CY, W - 16, &names, Some(m as usize), BG));
         }
         if app.dirty(R_SUB, Mix::new().h(&page).h(&t).get()) {
-            ferrite_ui::canvas::banded(lcd, PX, PY - 6, 160, if w::SHORT { 62 } else { 72 }, BG, |lcd| {
+            // (the short screen's starts under the modes' chips, which end 3 px under PY - 6)
+            ferrite_ui::canvas::banded(lcd, PX, PY - if w::SHORT { 3 } else { 6 }, 160, if w::SHORT { 59 } else { 72 }, BG, |lcd| {
                 if m == 0 {
                     w::field(lcd, PX, 160, PY, PY + 54, PY + 31, b"No tone", const { &w::st(&UI_12, DIM, BG, Align::Center) });
                 } else {

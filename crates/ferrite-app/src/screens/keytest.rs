@@ -256,30 +256,35 @@ impl KeyTest {
             });
         }
         let now = self.key.and_then(cell).or(matches!(self.got, Got::KnobUp | Got::KnobDown).then_some(KNOB));
+        // the headings and the keys in one pass over the area (DISP-25: blanked first, then the keys, flickered)
         if app.dirty(R_ROW, Mix::new().h(&self.seen).h(&now).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 66, W, w::HINT_Y - 66, BG, |lcd| {
-                lcd.text4(8, 78, b"Front panel", &UI_12, DIM, BG);
-                lcd.text4(LAND_MIC_X, 78, b"Mic keys", &UI_12, DIM, BG);
-                lcd.fill(LAND_MIC_X - 9, 70, 1, w::HINT_Y - 74, LINE);
-            });
-            for (i, &(label, key)) in LAND.iter().enumerate() {
-                // the printed name where the label is empty (the mic's EXIT is printed as the front panel's)
-                let label = if !label.is_empty() {
-                    label.as_bytes()
-                } else {
-                    crate::keys::front_name(match key {
-                        Some(Key::Exit) => Key::FrontExit,
-                        k => k.unwrap_or(Key::Menu),
-                    })
-                };
-                let (x, y, cw) = if i < FRONT {
-                    (8 + 52 * (i as i32 % 2), 84 + 44 * (i as i32 / 2), 48)
-                } else {
-                    let j = i as i32 - FRONT as i32;
-                    (LAND_MIC_X + 49 * (j % 4), 84 + 22 * (j / 4), 45)
-                };
-                key_box(lcd, x, y, cw, if i < FRONT { 40 } else { 20 }, label, self.is_seen(i), now == Some(i));
-            }
+            ferrite_ui::canvas::banded(lcd, 0, 66, W, w::HINT_Y - 66, BG, |lcd| self.keys_land(lcd, now));
+        }
+    }
+
+    /// The landscape key map's headings and keys.
+    #[inline(always)]
+    fn keys_land(self, lcd: &mut impl Panel, now: Option<usize>) {
+        lcd.text4(8, 78, b"Front panel", &UI_12, DIM, BG);
+        lcd.text4(LAND_MIC_X, 78, b"Mic keys", &UI_12, DIM, BG);
+        lcd.fill(LAND_MIC_X - 9, 70, 1, w::HINT_Y - 74, LINE);
+        for (i, &(label, key)) in LAND.iter().enumerate() {
+            // the printed name where the label is empty (the mic's EXIT is printed as the front panel's)
+            let label = if !label.is_empty() {
+                label.as_bytes()
+            } else {
+                crate::keys::front_name(match key {
+                    Some(Key::Exit) => Key::FrontExit,
+                    k => k.unwrap_or(Key::Menu),
+                })
+            };
+            let (x, y, cw) = if i < FRONT {
+                (8 + 52 * (i as i32 % 2), 84 + 44 * (i as i32 / 2), 48)
+            } else {
+                let j = i as i32 - FRONT as i32;
+                (LAND_MIC_X + 49 * (j % 4), 84 + 22 * (j / 4), 45)
+            };
+            key_box(lcd, x, y, cw, if i < FRONT { 40 } else { 20 }, label, self.is_seen(i), now == Some(i));
         }
     }
 }

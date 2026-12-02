@@ -53,7 +53,15 @@ fn bar_clock() {
     r.sim.app_mut().settings_mut().tz = 9; // UTC-4
     r.wait(1500);
     assert!(bar(&mut r).iter().any(|t| t.s == "15:06"), "local time, no Z: {:?}", bar(&mut r).iter().map(|t| &t.s).collect::<Vec<_>>());
-    r.run("menu 0 0; expect text \"Clock\"");
+    // (a short screen's Status page shows the Clock row once the selection goes down to it)
+    r.run("menu 0 0");
+    for _ in 0..20 {
+        if r.text().contains("Clock") {
+            break;
+        }
+        r.press(Key::Down);
+    }
+    r.run("expect text \"Clock\"");
     let src = r.text();
     assert!(src.contains("From GPS") || src.contains("Manual"), "the clock's source on Status:\n{src}");
 }
@@ -226,15 +234,18 @@ fn hash_on_home() {
 /// text inside the 8 px side margins (DISP-2), and a hint bar that says what keys do (DISP-3).
 #[test]
 fn layout_grid_on_every_screen() {
+    // (the hint bar's top, 300 on the RT-950 Pro's 240 x 320, 220 on the RM-08's 320 x 240)
+    use ferrite_ui::panel::{H, W};
+    use ferrite_ui::widgets::HINT_Y;
     each_screen(|r, name| {
         let texts = r.sim.screen_texts();
         for t in &texts {
             let band = |a: i32, b: i32| t.y0 >= a && t.y1 <= b;
-            assert!(band(0, 19) || band(20, 299) || band(300, 319), "{name}: {:?} at y {}-{} crosses a band", t.s, t.y0, t.y1);
-            assert!(t.x0 >= 8 && t.x1 <= 232, "{name}: {:?} at x {}-{} outside the margins", t.s, t.x0, t.x1);
+            assert!(band(0, 19) || band(20, HINT_Y - 1) || band(HINT_Y, H - 1), "{name}: {:?} at y {}-{} crosses a band", t.s, t.y0, t.y1);
+            assert!(t.x0 >= 8 && t.x1 <= W - 8, "{name}: {:?} at x {}-{} outside the margins", t.s, t.x0, t.x1);
         }
         // The power-off and empty-battery screens take no keys, so their hint bar is rightly empty.
-        assert!(name == "Power" || texts.iter().any(|t| t.y0 >= 300), "{name}: an empty hint bar");
+        assert!(name == "Power" || texts.iter().any(|t| t.y0 >= HINT_Y), "{name}: an empty hint bar");
     });
 }
 
@@ -328,7 +339,12 @@ fn compose_lists_repaint_by_row() {
     let book = per_step(&mut r);
     r.run("press OK; wait 300ms; expect text \"Quick messages\"");
     let quick = per_step(&mut r);
-    assert!(book <= channels * 5 / 4 && quick <= channels * 5 / 4, "book {book}, quick {quick}, channels {channels} px a step");
+    // A landscape screen's channel list is a narrow column beside its detail, while compose's lists keep the whole
+    // width and its header (where in the book) changes every step: there the bound is what a step by row costs at
+    // most, two rows and the header line across the width (12,680 px at 240 wide), far under the whole box.
+    use ferrite_ui::panel::{H, W};
+    let most = if W > H { (2 * (W - 20) * 19 + W * 18) as u64 } else { channels * 5 / 4 };
+    assert!(book <= most && quick <= most, "book {book}, quick {quick}, channels {channels} px a step");
 }
 
 /// SAT-12.1, SAT-17.1: the alarm picker stays whole while the page under it ticks (the countdown before the rise, the live

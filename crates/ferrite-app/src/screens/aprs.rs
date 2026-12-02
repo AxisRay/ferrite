@@ -673,7 +673,7 @@ fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &dyn Data, li
     };
     let moving = s.course.is_some_and(|c| c.1 > 0);
     if app.dirty(R_TOP, Mix::new().h(&s.call).any(&s.sym).h(&moving).h(&where_).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 20, 156, 102, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, 20, HEAD_W, 102, BG, |lcd| {
             lcd.text4(8, 42, s.call.as_bytes(), &UI_15B, TEXT, BG);
             let mut t = Buf::<24>::new();
             t.push(s.sym.name().as_bytes());
@@ -699,14 +699,34 @@ fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &dyn Data, li
             }
             // DISP-31, DISP-25: the line under the heading, in its band (y 121), not on the table's first row (122):
             // there each row redraw erased it, and drawing it again after was flicker
-            lcd.fill(0, 121, 156, 1, LINE);
+            lcd.fill(0, 121, HEAD_W, 1, LINE);
         });
     }
     if app.dirty(R_NOTE, Mix::new().h(&where_.map(|w| w.1)).get()) {
-        compass(lcd, W - 46, 71, 33, where_.map(|w| w.1));
+        compass(lcd, COMPASS.0, COMPASS.1, 33, where_.map(|w| w.1));
+    }
+    if const { W > ferrite_ui::panel::H } {
+        return station_rows_land(app, lcd, s, live, dev);
     }
     app.table(lcd, if s.mic_e != 0 { &STATION_MIC } else { &STATION }, live, dev, s, None);
     if app.dirty(R_HELP, 1) {
         lcd.fill(156, 121, W - 156, 1, LINE); // the line's right part, beside the compass (nothing else paints y 121 there)
+    }
+}
+
+/// The station's heading column (the call, what and where it is): the screen's width less the compass at its right,
+/// or on a landscape screen a column at the left with the compass under the heading and the rows beside it.
+const HEAD_W: i32 = if W > ferrite_ui::panel::H { 118 } else { 156 };
+const COMPASS: (i32, i32) = if W > ferrite_ui::panel::H { (HEAD_W / 2, 172) } else { (W - 46, 71) };
+
+/// Landscape: the station's rows in a column right of the heading, each on two lines where its value needs them,
+/// a line between the columns.
+#[inline(always)]
+fn station_rows_land(app: &mut App, lcd: &mut impl Panel, s: &Station, live: &LiveAll, dev: &Device) {
+    let rows = if s.mic_e != 0 { STATION_MIC.rows } else { STATION.rows };
+    let t = Table { rows, go: &[], y: 22, h: 18, style: w::KV_DETAIL };
+    app.table_in(lcd, &t, live, dev, s, HEAD_W + 2, W - HEAD_W - 4, 30);
+    if app.dirty(R_HELP, 1) {
+        lcd.fill(HEAD_W, 22, 1, w::HINT_Y - 24, LINE);
     }
 }

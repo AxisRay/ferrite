@@ -493,10 +493,10 @@ const HX: i32 = W / 2 + 16;
 /// A label + value row in the short screen's left half, 19 px, a line under it.
 #[inline(always)]
 fn half_kv(lcd: &mut impl Panel, y: i32, l: &[u8], v: &[u8]) {
-    const VW: i32 = HX - 8 - 60;
-    w::field(lcd, 0, 60, y, y + 18, y + 13, l, const { &w::st(&UI_12, SUB, BG, Align::Left) });
-    w::field(lcd, 60, VW, y, y + 18, y + 13, w::fit(v, &UI_12, VW), const { &w::st(&UI_12, TEXT, BG, Align::Right) });
-    lcd.fill(0, y + 18, HX - 6, 1, LINE);
+    const VW: i32 = HX - 4 - 64;
+    w::field(lcd, 8, 56, y, y + 18, y + 13, l, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+    w::field(lcd, 64, VW, y, y + 18, y + 13, w::fit(v, &UI_12, VW), const { &w::st(&UI_12, TEXT, BG, Align::Right) });
+    lcd.fill(0, y + 18, HX - 4, 1, LINE);
 }
 
 /// A last hit in the short screen's right half, on two lines: what and how strong; how long ago and how long.
@@ -516,9 +516,10 @@ fn hit_list(s: Scan, app: &mut App, lcd: &mut impl Panel, store: &impl ChannelSt
     let mut r = Buf::<16>::new();
     let _ = uwrite!(r, "{} of {}", n, super::activity::HIT_LIST);
     app.list_head(lcd, b"Scan hits", r.as_bytes());
-    // 9 rows on the page, scrolled to keep the selection in view
-    let top = s.sel.saturating_sub(8);
-    for k in 0..9u8 {
+    // the rows above the help box (9 on the RT-950), scrolled to keep the selection in view
+    const ROWS: u8 = super::lists::ROWS1 as u8;
+    let top = s.sel.saturating_sub(ROWS - 1);
+    for k in 0..ROWS {
         let i = (top + k) as usize;
         let h = app.radio.hits.get(i).copied().unwrap_or_default();
         let (mut name, mut v) = (Buf::<16>::new(), Buf::<24>::new());

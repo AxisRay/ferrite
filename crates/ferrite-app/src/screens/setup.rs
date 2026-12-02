@@ -678,10 +678,11 @@ impl View for ExtendTx {
         if app.dirty(R_TOP, 1) {
             w::warn_icon(lcd, 10, 30, AMBER, BG);
             w::field(lcd, 30, W - 40, 24, 48, 41, b"Extend TX", const { &w::st(&UI_15B, AMBER, BG, Align::Left) });
-            let mut y = 60;
+            // (a short screen: closer under the heading and between the paragraphs, all above the hint bar)
+            let mut y = if w::SHORT { 52 } else { 60 };
             for (t, c) in WARNING {
                 let n = w::wrap(lcd, 10, W - 20, y, y + 60, y + 14, 15, t.as_bytes(), &UI_12, c, BG);
-                y += 15 * n + 10;
+                y += 15 * n + if w::SHORT { 5 } else { 10 };
             }
         }
     }

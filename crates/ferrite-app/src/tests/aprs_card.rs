@@ -621,8 +621,10 @@ fn traffic_page_lists_every_packet() {
         let mut l = crate::term::cmd::Line::new();
         (0..).map_while(|i| crate::uistate::line(&a.app, &a.s, &dev, &a.live, i, &mut l).then(|| String::from_utf8_lossy(l.as_bytes()).into_owned())).filter(|l| l.starts_with("traffic ")).collect::<Vec<_>>()
     };
+    // a page: ten rows on the RT-950 Pro's tall screen, as many as fit on a short one
+    let page = crate::screens::lists::ROWS2C as usize;
     let r = rows(&a);
-    assert_eq!(r.len(), 10, "a page of compact rows: {r:?}");
+    assert_eq!(r.len(), page.min(10), "a page of compact rows: {r:?}");
     assert_eq!(r[0], r#"traffic "VE3KPW-9 > VA7FER-9" "\"On my way\"" "2 min" sel"#);
     assert!(r[1].starts_with(r#"traffic "VA3RTX" "position · "#) && r[1].contains(" km "), "with the distance: {r:?}");
     assert_eq!(r[2], r#"traffic "VE3KPW-9 > VA7FER-9" "ack 12" "4 min""#);
@@ -632,11 +634,14 @@ fn traffic_page_lists_every_packet() {
     a.press(Key::Down, 100);
     let r = rows(&a);
     assert!(r[1].ends_with(" sel"), "{r:?}");
-    // further down: a third party's sender and an object's name
+    // further down: a third party's sender and an object's name (on a short screen's smaller page, every row the
+    // walk down scrolled into view)
+    let mut seen = r.clone();
     for _ in 0..7 {
         a.press(Key::Down, 100);
+        seen.extend(rows(&a));
     }
-    let r = rows(&a);
+    let r = if page >= 10 { rows(&a) } else { seen };
     assert!(r.iter().any(|l| l.starts_with(r#"traffic "VE2GPA-10" "3rd party VE3ABC-9""#)), "{r:?}");
     assert!(r.iter().any(|l| l.starts_with(r#"traffic "VE3RSB-1" "object CLUBNET""#)), "{r:?}");
     for _ in 0..8 {

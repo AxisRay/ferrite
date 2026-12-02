@@ -98,7 +98,7 @@ fn hot_cells(heat: &[u32]) -> Vec<(u32, i32, i32)> {
     let mut cells = BTreeMap::new();
     for (i, &h) in heat.iter().enumerate() {
         if h > 0 {
-            let (x, y) = (i as i32 % 240, i as i32 / 240);
+            let (x, y) = (i as i32 % ferrite_ui::panel::W, i as i32 / ferrite_ui::panel::W);
             *cells.entry((x / 8 * 8, y / 8 * 8)).or_insert(0u32) += h;
         }
     }
@@ -304,6 +304,13 @@ const BUDGET: &[(&str, u64)] = &[
     ("Home broadcast", 1010000), // Oct 21, 2026: the test radio waits 3 s more (radio()), which moves the RDS text by 0.1 %
 ];
 
+/// A landscape screen's own budgets where [`BUDGET`]'s scaled by the width is short for the same drawing.
+const BUDGET_WIDE: &[(&str, u64)] = &[
+    // the same rows as the RT-950's (145,648 px there, a budget with no headroom), between the same 12 px margins:
+    // 296 px wide against 216, x 1.37 (200,048 px measured Dec 1, 2026)
+    ("A5 Value editor", 201000),
+];
+
 /// DISP-25: no live update on any screen shows a pixel that is neither its old value nor its new one, and none
 /// writes more than its budget.
 #[test]
@@ -320,8 +327,11 @@ fn no_flicker_and_overdraw_in_budget() {
                 bad.push(format!("{name}: {} at {} ms: {} px flicker in {:?}", h.screen, h.at, h.report.flicker, h.report.bbox));
             }
         }
-        match BUDGET.iter().find(|(n, _)| *n == name) {
-            Some(&(_, b)) if writes > b => bad.push(format!("{name}: {writes} px written by live updates, budget {b}")),
+        // (measured on the RT-950 Pro's 240 px width: a live update is mostly rows and fields across the width, so
+        // a wider screen's budget is that much larger)
+        let wide = (ferrite_ui::panel::W > ferrite_ui::panel::H).then(|| BUDGET_WIDE.iter().find(|(n, _)| *n == name)).flatten();
+        match wide.or(BUDGET.iter().find(|(n, _)| *n == name)).map(|&(n, b)| (n, if wide.is_some() { b } else { b * ferrite_ui::panel::W as u64 / 240 })) {
+            Some((_, b)) if writes > b => bad.push(format!("{name}: {writes} px written by live updates, budget {b}")),
             Some(_) => {}
             None => bad.push(format!("{name}: no overdraw budget (add it to BUDGET: {writes} px now)")),
         }

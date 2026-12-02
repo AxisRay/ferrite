@@ -44,6 +44,9 @@ fn no_parts_every_fallback() {
     let mut fb = FrameBuffer::new();
     ferrite_ui::boot::draw(&mut fb, &info);
     let bg = fb.at(2, 40);
-    assert!((64..176).all(|x| (28..140).all(|y| fb.at(x, y) == bg)), "no logo");
-    assert!((60..180).any(|x| (150..190).any(|y| fb.at(x, y) != bg)), "the wordmark");
+    // (the logo's square: 64-176 x 28-140 on the RT-950 Pro; the wordmark's line 150-190 under it)
+    use ferrite_ui::boot::{LOGO_X, LOGO_Y, NAME_BASE};
+    use ferrite_ui::bootanim::SIZE;
+    assert!((LOGO_X..LOGO_X + SIZE).all(|x| (LOGO_Y..LOGO_Y + SIZE).all(|y| fb.at(x, y) == bg)), "no logo");
+    assert!((LOGO_X - 4..LOGO_X + SIZE + 4).any(|x| (NAME_BASE - 38..NAME_BASE + 2).any(|y| fb.at(x, y) != bg)), "the wordmark");
 }

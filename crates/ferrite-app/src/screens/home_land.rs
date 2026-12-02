@@ -41,7 +41,7 @@ const STRIP_H: i32 = 24;
 const ROW_TOP: i32 = w::SBAR_H + 2;
 pub(crate) const ROW_H: i32 = (w::HINT_Y - STRIP_H - ROW_TOP - 4) / 2;
 /// The right column: the state, then mode and power, at a fixed place.
-const RIGHT_X: i32 = W - 96;
+pub(crate) const RIGHT_X: i32 = W - 96;
 /// The meter (or the last minute) along a row's bottom: its left edge and its top below the row's; the large card's
 /// bars sized for the row, 6 px on an 8 px pitch (160 px), so the tone and shift have the rest.
 pub(crate) const METER_X: i32 = 12;
@@ -49,7 +49,7 @@ pub(crate) const METER_Y: i32 = ROW_H - 13;
 pub(crate) const METER_SEG: i32 = 6;
 const METER_W: i32 = w::METER_SEGS as i32 * (METER_SEG + 2);
 /// The tone and shift, right of the meter to the row's edge.
-const INFO_X: i32 = METER_X + METER_W + 8;
+pub(crate) const INFO_X: i32 = METER_X + METER_W + 8;
 /// The single + scope page's meter: its left edge and top.
 pub(crate) const SINGLE_METER: (i32, i32) = (8, 136);
 
@@ -245,7 +245,8 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
         // bottom left), each when it changed; the strip and the other kinds whole when anything on them did.
         let plain = kind == 0 && !in_strip;
         // (the border with them: a new border is a new row, drawn whole, as the portrait's cards after SLOT)
-        let geom = Mix::new().h(&(s, y, kind, in_strip)).h(&(act, border)).get() | 1;
+        // (the strip's badge too: its line and badge stay while only its texts change)
+        let geom = Mix::new().h(&(s, y, kind, in_strip)).h(&(act, border)).h(&(in_strip && active)).get() | 1;
         let head_k = Mix::new().h(&hd.head).h(&(state, hd.clr, hd.wide)).h(&(hd.clr_c, active, hd.tag_w)).get();
         let tag_k = if hd.tagged() { Mix::new().h(&(state, hd.sig, sc)).get() } else { 0 };
         let main_k = Mix::new().h(&(name, f, mode, info)).h(&(power, pc)).get();
@@ -281,9 +282,10 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
             draw_sub(app, lcd, p, y, sub); // a broadcast's signal
             continue;
         }
-        // a row with the 2 px gap under it; the strip ends at the hint bar
+        // a row with the 2 px gap under it; the strip ends at the hint bar. The strip drawn before, the same slot
+        // with the same badge: only its texts' line (from the name to the state), not its line and badge again.
         let bh = if in_strip { h } else { h + 2 };
-        canvas::banded(lcd, 0, y, W, bh, BG, |b| {
+        let draw = |b: &mut canvas::Band| {
             b.fill(0, y, W, bh, BG);
             if in_strip {
                 match &ak {
@@ -327,7 +329,12 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
             main(b, y, &name, f, &mode, &power, pc);
             bottom_right(b, y, h, &info);
             sub_now(b, p, y, sub);
-        });
+        };
+        if in_strip && !fresh {
+            canvas::banded_part(lcd, 28, y + 4, W - 38, 17, BG, draw); // (the badge and the line cut off: as they are)
+        } else {
+            canvas::banded(lcd, 0, y, W, bh, BG, draw);
+        }
         // what the row shows now, as drawn
         app.drawn.card[p] = geom;
         app.drawn.hash[R_FRAME + p] = key;

@@ -851,11 +851,19 @@ fn status_value_change_redraws_its_row_only() {
             self.0.push_buf(p)
         }
     }
-    const ROW_PX: u64 = 240 * 18;
+    const ROW_PX: u64 = ferrite_ui::panel::W as u64 * 18;
     let mut t = T::new();
     t.hold(Key::Menu);
     t.tap(Key::Digit(0)); // MENU 0 0
     assert!(matches!(t.app.screen(), Screen::Status(_)));
+    // The page's first row: 0 where rows 0-14 fit (the RT-950 Pro); on a shorter screen the selection goes to row
+    // 18 (▲ twice, with wrap), which shows the last page, rows 9 to 19, and moving to 19 doesn't scroll it.
+    let fit = (ferrite_ui::widgets::HINT_Y - 2 - 20) / 18;
+    let (top, sel) = if fit >= 15 { (0, 0) } else { (20 - fit, 18) };
+    if sel == 18 {
+        t.tap(Key::Up);
+        t.tap(Key::Up);
+    }
     let mut lcd = Count(FrameBuffer::new(), Vec::new(), 0, None);
     let mut dev = Device { clock_min: Some(600), gps: GpsState::Fix, gps_phase: GpsPhase::Standby(42), battery_pct: 80, ..Default::default() };
     t.app.render(&mut lcd, &t.live, &dev, &store());
@@ -867,7 +875,7 @@ fn status_value_change_redraws_its_row_only() {
         (lcd.1.clone(), lcd.2)
     };
     assert_eq!(pass(&mut t, &mut lcd, &dev).1, 0, "nothing changed, nothing drawn");
-    // (row, the change): GPS is row 9, Clock 11, Speaker mic 13, Battery 14 (y = 20 + 18 row)
+    // (row, the change): GPS is row 9, Clock 11, Speaker mic 13, Battery 14 (y = 20 + 18 (row - top))
     type Change = (i32, fn(&mut Device));
     let changes: [Change; 5] = [
         (9, |d| d.gps_phase = GpsPhase::Standby(41)),
@@ -879,11 +887,12 @@ fn status_value_change_redraws_its_row_only() {
     for (row, change) in changes {
         change(&mut dev);
         let (wins, px) = pass(&mut t, &mut lcd, &dev);
-        let (y0, y1) = (20 + 18 * row, 20 + 18 * row + 17);
+        let (y0, y1) = (20 + 18 * (row - top), 20 + 18 * (row - top) + 17);
+        let gps = 20 + 18 * (9 - top); // the GPS row's top: 182 on the RT-950 Pro
         if row == 11 {
             // Searching: the GPS row says so too, the clock's source is now "Set by hand" and the status bar's GPS
             // icon changes; nothing else
-            let ok = |w: &(i32, i32, i32, i32)| w.3 < 20 || (w.1 >= 182 && w.3 <= 199) || (w.1 >= y0 && w.3 <= y1);
+            let ok = |w: &(i32, i32, i32, i32)| w.3 < 20 || (w.1 >= gps && w.3 <= gps + 17) || (w.1 >= y0 && w.3 <= y1);
             assert!(wins.iter().all(ok), "rows 9 and 11 and the status bar only: {wins:?}");
             assert!(px <= 3 * ROW_PX, "{px} px");
             continue;
@@ -901,7 +910,8 @@ fn status_value_change_redraws_its_row_only() {
     t.tap(Key::Down);
     let (wins, px) = pass(&mut t, &mut lcd, &dev);
     assert!(px <= 2 * ROW_PX, "{px} px");
-    assert!(wins.iter().all(|w| w.1 >= 20 && w.3 < 20 + 36), "rows 0 and 1 only: {wins:?}");
+    let y = 20 + 18 * (sel - top);
+    assert!(wins.iter().all(|w| w.1 >= y && w.3 < y + 36), "rows {sel} and {} only: {wins:?}", sel + 1);
 }
 
 #[test]
@@ -910,10 +920,11 @@ fn toasts_replace_the_hint_bar_for_3_s() {
     let mut fb = FrameBuffer::new();
     t.app.notify(b"VE3KPW-9", b"On my way", false);
     t.render(&mut fb);
-    assert_eq!(fb.at(120, 300), BLUE, "toast's top line");
+    let top = ferrite_ui::widgets::HINT_Y; // 300 on the RT-950 Pro
+    assert_eq!(fb.at(120, top), BLUE, "toast's top line");
     t.wait(TOAST_MS + 200);
     t.render(&mut fb);
-    assert_ne!(fb.at(120, 300), BLUE, "hint bar back");
+    assert_ne!(fb.at(120, top), BLUE, "hint bar back");
 }
 
 /// HOME-11: the slots stay stacked A, B, C; SLOT only moves which one is large, in its own place. HOME-12: they
@@ -1396,6 +1407,9 @@ fn chip_slots_never_move() {
     t.app.set_vfo_cfg(0, base);
     let mut fb = FrameBuffer::new();
     t.render(&mut fb);
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        return chip_places_never_move_landscape(&mut t, &mut fb, base);
+    }
     let (y, _) = crate::screens::home::card(0, 0);
     let cy = y + crate::screens::home::CHIP_Y;
     let grab = |fb: &FrameBuffer, (x, w): (i32, i32)| (x..x + w).flat_map(|x| (cy..cy + 17).map(move |y| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<Vec<_>>();
@@ -1420,4 +1434,45 @@ fn chip_slots_never_move() {
         assert!(text4_width(s.as_bytes(), &UI_12) <= w - 4, "{s} fits its slot");
     }
     assert!(SLOT_POWER.0 + SLOT_POWER.1 == 226 && SLOT_SHIFT.0 + SLOT_SHIFT.1 < SLOT_POWER.0);
+}
+
+/// HOME-4 on a landscape screen: a row has mode and power at fixed places at its right, and the tone and shift as
+/// one text at its bottom right, the shift last. Turning the tone off blanks the tone and leaves the shift, mode and
+/// power as they were; simplex blanks the shift too.
+fn chip_places_never_move_landscape(t: &mut T, fb: &mut FrameBuffer, base: crate::slot::SlotCfg) {
+    use crate::screens::home_land::{place, INFO_X, RIGHT_X};
+    use ferrite_ui::assets::{UI_12, UI_15B};
+    use ferrite_ui::gfx::{text4_width, SURFACE};
+    use ferrite_ui::panel::W;
+    let (y, h) = place(0, 0);
+    let grab = |fb: &FrameBuffer, x: i32, wd: i32, y0: i32, y1: i32| (x..x + wd).flat_map(|x| (y0..y1).map(move |y| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<Vec<_>>();
+    let mut shift = ferrite_ui::text::Buf::<16>::new();
+    crate::slot::shift_chip(&base, &mut shift);
+    let sw = text4_width(shift.as_bytes(), &UI_12);
+    let (iy0, iy1) = (y + h - 18, y + h - 2);
+    let mode = grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 26, y + 44);
+    let power = grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 44, y + 62);
+    let shift_px = grab(fb, W - 12 - sw, sw, iy0, iy1);
+    let tone_area = |fb: &FrameBuffer| grab(fb, INFO_X, W - 12 - sw - 2 - INFO_X, iy0, iy1);
+    assert!(tone_area(fb).iter().any(|&c| c != SURFACE), "a tone shows");
+    assert!(shift_px.iter().any(|&c| c != SURFACE), "the shift shows");
+    // Tone off: its place is blank, the shift, mode and power untouched.
+    t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, ..base });
+    t.render(fb);
+    assert!(tone_area(fb).iter().all(|&c| c == SURFACE), "the tone's place is empty");
+    assert_eq!(grab(fb, W - 12 - sw, sw, iy0, iy1), shift_px, "the shift stays at the right");
+    assert_eq!(grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 26, y + 44), mode);
+    assert_eq!(grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 44, y + 62), power, "power never moves");
+    // Simplex: the shift empties too; power still where it was.
+    t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, offset: 0, ..base });
+    t.render(fb);
+    assert!(grab(fb, INFO_X, W - 12 - INFO_X, iy0, iy1).iter().all(|&c| c == SURFACE), "nothing left of the shift");
+    assert_eq!(grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 44, y + 62), power);
+    // The widest texts fit their places: mode and power, the tone and shift together.
+    for s in ["NFM", "No TX"] {
+        assert!(text4_width(s.as_bytes(), &UI_15B) <= W - 12 - RIGHT_X, "{s} fits");
+    }
+    for s in ["T 254.1 R-12.5M", "T 254.1 R SPLIT"] {
+        assert!(text4_width(s.as_bytes(), &UI_12) <= W - 12 - INFO_X, "{s} fits");
+    }
 }
