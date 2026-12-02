@@ -46,6 +46,7 @@ pub mod liveview;
 pub mod mcutemp;
 #[cfg(feature = "bench")]
 pub mod memmap;
+pub mod mic;
 pub mod model;
 pub mod msg;
 pub mod name;
