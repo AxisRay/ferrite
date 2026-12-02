@@ -436,7 +436,7 @@ mod tests {
         let mut fresh = Settings::DEFAULT;
         fresh.load(&mut SliceSource(&v.0[..v.0.len() - 1]));
         assert_eq!(fresh.theme_color, 0, "from the defaults: Terminal");
-        let mut b = Settings { theme_color: 7, ..Settings::DEFAULT };
+        let mut b = Settings { theme_color: crate::settings::COLORS.len() as u8, ..Settings::DEFAULT };
         b.sanitize();
         assert_eq!(b.theme_color, 0, "out of range: Terminal");
     }
