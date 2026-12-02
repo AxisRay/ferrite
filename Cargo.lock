@@ -448,6 +448,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrite-explore"
+version = "0.9.9"
+dependencies = [
+ "bk4829",
+ "cortex-m",
+ "cortex-m-rt",
+ "critical-section",
+ "ferrite-core",
+ "ferrite-ui",
+ "png",
+ "st7789",
+ "ufmt",
+ "uradio-bus",
+ "w25q",
+]
+
+[[package]]
 name = "ferrite-fuzzkit"
 version = "0.9.10"
 

@@ -66,6 +66,24 @@ image kind="tx" *extra:
     mkdir -p target/just
     tools/mkbtf.sh {{ if kind == "receive" { "" } else { kind } }} {{extra}} 2>&1 | tee target/just/image.log | tail -n 4
 
+# rm08-explore, the RM-08's first test image (read only; explore/README.md): checked, packed -> target/rm08-explore.binX and .bin
+explore:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    t=${CARGO_TARGET_DIR:-target}; elf=$t/thumbv7em-none-eabihf/release/ferrite-explore
+    cargo fw-explore -q
+    bin=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin
+    used=$("$bin/llvm-size" -A "$elf" | awk '$1==".data"||$1==".bss"||$1==".uninit"{s+=$2} END{print s+0}')
+    [ $((96 * 1024 - used)) -ge $((20 * 1024)) ] || { echo "rm08-explore: static RAM $used leaves under 20 KB of stack" >&2; exit 1; }
+    "$bin/llvm-objcopy" -O binary "$elf" "$t/rm08-explore.bin"
+    {{py}} tools/explore_check.py "$elf" "$t/rm08-explore.bin"
+    {{py}} tools/binx.py pack "$t/rm08-explore.bin" "$t/rm08-explore.binX"
+    sha256sum "$t/rm08-explore.binX" "$t/rm08-explore.bin"
+
+# rm08-explore's pages drawn on the PC with its own code -> target/explore/*.png (and its tests)
+explore-pages:
+    CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/rm08 cargo test -q -p ferrite-explore
+
 # Build a radio's image and flash it with its backup (radios.toml; no name: FERRITE_PORT, the default, the only cable)
 flash name=radio:
     {{py}} tools/radios.py flash {{name}}
