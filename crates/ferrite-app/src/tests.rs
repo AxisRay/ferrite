@@ -1116,6 +1116,8 @@ mod aprs_text;
 mod sat;
 /// ACARS's screen (chapter 27b, on trial).
 mod acars;
+/// PTT during an SSTV picture going out (SSTV-5.6, TX-24.2).
+mod sstv_ptt;
 /// Power on reopens the tool open at power off (BOOT-19).
 mod resume;
 /// Property tests: random streams over the exclusive modes, monitors and scans (MODE-1, PWR-24.4, SQL-14.1, SCAN-6).
