@@ -218,6 +218,25 @@ fn low_power_mode_never_skips_the_power_on_pin() {
     assert!(t.app.low_power());
 }
 
+/// PIN-1.1: a screen that opens by itself over the power-on PIN (an alert, WX-4) doesn't lead past it: hold BACK
+/// or BACK from it comes back to the PIN.
+#[test]
+fn an_alert_over_the_power_on_pin_leads_back_to_it() {
+    let mut t = T::new();
+    {
+        let s = t.app.settings_mut();
+        (s.pin, s.pin_len, s.pin_mode) = (1234, 4, 1);
+    }
+    t.app.ask_pin();
+    t.app.open_alert();
+    assert!(!matches!(t.app.screen(), Screen::Pin(_)), "the alert is up");
+    t.hold(Key::Exit);
+    assert!(matches!(t.app.screen(), Screen::Pin(_)), "hold BACK: the PIN, not home");
+    t.app.open_alert();
+    t.tap(Key::Exit);
+    assert!(matches!(t.app.screen(), Screen::Pin(_)), "BACK: the PIN");
+}
+
 /// PIN-3: three misses at unlock, the 30 s wait, then the right PIN: the next lock and unlock asks with no wait
 /// (a Discord report on 0.9.8 waited about 800 s here: decision 498's fix in 0.9.9).
 #[test]
