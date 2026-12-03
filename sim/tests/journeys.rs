@@ -134,7 +134,9 @@ fn squelch_and_monitor() {
 fn scan_start_and_stop() {
     let mut r = Radio::new();
     r.press(Key::Slot); // B: the zone "Repeaters"
-    r.run("press SIDE2; wait 500ms; expect screen \"Scan\"; expect text \"Zone Repeaters\"");
+    r.run("press SIDE2; wait 500ms; expect screen \"Scan\"");
+    // the Target row: the RM-08's left half leaves "Zone " out (the label says Target)
+    r.expect_text(if ferrite_ui::widgets::SHORT { "Target Repeaters" } else { "Zone Repeaters" });
     assert!(r.sim.radio().live.slots[1].scanning);
     r.expect_text("SCN");
     r.run("home; press SIDE2; wait 500ms");

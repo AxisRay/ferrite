@@ -110,7 +110,8 @@ fn zone_scan_screen_and_order() {
     r.sim.radio_mut().quiet = true; // nothing heard: the scan never stops
     r.press(Key::Slot);
     r.run("press SIDE2; wait 500ms; expect screen \"Scan\"");
-    for w in ["Target Zone Repeaters", "Resume", "Position", "Hits", "Skips"] {
+    let target = if ferrite_ui::widgets::SHORT { "Target Repeaters" } else { "Target Zone Repeaters" }; // RM-08: no "Zone "
+    for w in [target, "Resume", "Position", "Hits", "Skips"] {
         r.expect_text(w);
     }
     let mut seen: Vec<u16> = Vec::new();

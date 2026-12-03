@@ -90,11 +90,18 @@ pub(crate) fn target_text(added: u16, name: &[u8], implicit: bool, out: &mut Buf
             let _ = uwrite!(more, " +{} zones", n);
         }
     }
-    let lead: &[u8] = if implicit { b"" } else { b"Zone " };
-    let room = w::kv_value_w(&w::KV_STATUS, TARGET) - text4_width(lead, &UI_12) - text4_width(more.as_bytes(), &UI_12);
+    // the RM-08's left half (w::SHORT) leaves "Zone " out: the row's label says Target, and the name needs the room
+    let lead: &[u8] = if implicit || w::SHORT { b"" } else { b"Zone " };
+    let room = target_room() - text4_width(lead, &UI_12) - text4_width(more.as_bytes(), &UI_12);
     out.set(lead);
     out.push(w::fit(name, &UI_12, room));
     out.push(more.as_bytes());
+}
+
+/// The Target row's value room: the status row's beside its label; on the short screen the left half's ([`half_kv`]).
+#[inline(always)]
+pub(crate) fn target_room() -> i32 {
+    if w::SHORT { HALF_VW } else { w::kv_value_w(&w::KV_STATUS, TARGET) }
 }
 
 /// The scan screen's first row's label.
@@ -490,10 +497,13 @@ impl View for Scan {
 /// The short screen's right half, for the last hits.
 const HX: i32 = W / 2 + 16;
 
+/// The value's width in a short-screen left-half row ([`half_kv`]).
+const HALF_VW: i32 = HX - 4 - 64;
+
 /// A label + value row in the short screen's left half, 19 px, a line under it.
 #[inline(always)]
 fn half_kv(lcd: &mut impl Panel, y: i32, l: &[u8], v: &[u8]) {
-    const VW: i32 = HX - 4 - 64;
+    const VW: i32 = HALF_VW;
     w::field(lcd, 8, 56, y, y + 18, y + 13, l, const { &w::st(&UI_12, SUB, BG, Align::Left) });
     w::field(lcd, 64, VW, y, y + 18, y + 13, w::fit(v, &UI_12, VW), const { &w::st(&UI_12, TEXT, BG, Align::Right) });
     lcd.fill(0, y + 18, HX - 4, 1, LINE);

@@ -121,20 +121,28 @@ fn scan_target_fits() {
     use ferrite_ui::assets::UI_12;
     use ferrite_ui::gfx::text4_width;
     use ferrite_ui::widgets as w;
-    let room = w::kv_value_w(&w::KV_STATUS, b"Target");
+    let room = crate::screens::scan::target_room();
     let show = |added: u16, name: &[u8], implicit: bool| {
         let mut b = Buf::<32>::new();
         target_text(added, name, implicit, &mut b);
         assert!(text4_width(b.as_bytes(), &UI_12) <= room, "{:?} too wide", core::str::from_utf8(b.as_bytes()));
         String::from_utf8_lossy(b.as_bytes()).into_owned()
     };
-    assert_eq!(show(0, b"Repeaters", false), "Zone Repeaters");
-    assert_eq!(show(0b1111, b"Repeaters", false), "Zone Repeaters +0123");
-    assert_eq!(show(0b11_1111_1111, b"Repeaters", false), "Zone Repeaters +10 zones");
+    assert_eq!(show(0, b"Repeaters", false), if w::SHORT { "Repeaters" } else { "Zone Repeaters" });
+    if w::SHORT {
+        // the RM-08's left half: the name gives way, the added zones never do
+        for (added, more) in [(0b1111, " +0123"), (0b11_1111_1111, " +10 zones")] {
+            let s = show(added, b"Repeaters", false);
+            assert!(s.starts_with("Rep") && s.ends_with(more), "{s}");
+        }
+    } else {
+        assert_eq!(show(0b1111, b"Repeaters", false), "Zone Repeaters +0123");
+        assert_eq!(show(0b11_1111_1111, b"Repeaters", false), "Zone Repeaters +10 zones");
+    }
     assert_eq!(show(0, b"No zone", true), "No zone");
     for added in [0u16, 1, 0b1111, 0b1_1111, 0b11_1111_1111] {
         let s = show(added, b"WWWWWWWWWWWWWWWW", false);
-        assert!(s.starts_with("Zone W"), "{s}");
+        assert!(s.starts_with(if w::SHORT { "W" } else { "Zone W" }), "{s}");
         if added != 0 {
             assert!(s.contains(" +"), "the added zones kept: {s}");
         }
@@ -176,27 +184,37 @@ fn channel_scan_as_drawn() {
     let ch = t.s.zone_at(0, 1).expect("a second channel in zone 0");
     let mut zname = Buf::<16>::new();
     zname.set(t.s.zone_name(0).unwrap().as_bytes());
+    // the Target row as target_text builds it for the zones added: the name fitted to the row (whole on the
+    // RT-950; it gives way in the RM-08's left half), the added zones always whole
+    let target = |added: u16| {
+        let mut b = Buf::<32>::new();
+        crate::screens::scan::target_text(added, zname.as_bytes(), false, &mut b);
+        String::from_utf8_lossy(b.as_bytes()).into_owned()
+    };
     let zname = String::from_utf8_lossy(zname.as_bytes()).into_owned();
+    if !ferrite_ui::widgets::SHORT {
+        assert_eq!(target(0b1010_1100), std::format!("Zone {zname} +2357"), "whole on the RT-950");
+    }
     scanning(&mut t);
     t.reads("hints \"0-9\" \"Zones\" \"OK\" \"Hits\" \"SIDE2\" \"Stop\"");
-    t.shows(&std::format!("Zone {zname}"));
+    t.shows(&target(0));
     t.shows("-"); // not on one of its channels
     t.tap(Key::Digit(3));
     assert_eq!(t.toast(), "Zone 3 added / ");
-    t.shows(&std::format!("Zone {zname} +3"));
+    t.shows(&target(1 << 3));
     // SCAN-7.1 (ferrite#308): more added, one "+" and their digits up to four, past four how many; whole
     for d in [5, 7, 2] {
         t.tap(Key::Digit(d));
     }
-    t.shows(&std::format!("Zone {zname} +2357"));
+    t.shows(&target(0b1010_1100));
     t.tap(Key::Digit(1));
-    t.shows(&std::format!("Zone {zname} +5 zones"));
+    t.shows(&target(0b1010_1110));
     for d in [1, 5, 7, 2] {
         t.tap(Key::Digit(d));
     }
     t.tap(Key::Digit(3));
     assert_eq!(t.toast(), "Zone 3 removed / ");
-    t.shows(&std::format!("Zone {zname}"));
+    t.shows(&target(0));
     stop_on(&mut t, a, ch.rx, -60);
     let name = String::from_utf8_lossy(ch.name()).into_owned();
     t.live.slots[a as usize].squelch_open = true;
