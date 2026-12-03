@@ -35,6 +35,59 @@ pub const ACTIVE_MS: u32 = 10_000;
 /// A write session with no frame for this long ends by itself (its progress screen closes).
 pub const SESSION_MS: u32 = 5_000;
 
+/// The link refuses every write: `ferrite_core::layout::RADIO_READ_ONLY` (the RM-08). The constant itself outside the
+/// tests (a macro, not a function, so the RT-950 Pro's check is gone before inlining is weighed: its image stays as it
+/// was); the tests' rigs run the write paths on every radio ([`radio`]).
+#[cfg(not(test))]
+macro_rules! read_only {
+    () => {
+        ferrite_core::layout::RADIO_READ_ONLY
+    };
+}
+#[cfg(test)]
+macro_rules! read_only {
+    () => {
+        radio::WRITES.with(|c| c.get()).map_or(ferrite_core::layout::RADIO_READ_ONLY, |w| !w)
+    };
+}
+
+/// Receive audio is offered (LINK-13.4): [`ferrite_core::model::LINK_AUDIO`], as `read_only!` for the tests.
+#[cfg(not(test))]
+macro_rules! link_audio {
+    () => {
+        ferrite_core::model::LINK_AUDIO
+    };
+}
+#[cfg(test)]
+macro_rules! link_audio {
+    () => {
+        radio::AUDIO.with(|c| c.get()).unwrap_or(ferrite_core::model::LINK_AUDIO)
+    };
+}
+
+/// The tests' stand-in for the radio's link facts, per thread: the rigs take the RT-950's (writes and receive audio),
+/// so the write and audio paths run on every radio's tests; a test of the radio's own refusals sets them back.
+#[cfg(test)]
+pub(crate) mod radio {
+    use core::cell::Cell;
+    std::thread_local! {
+        pub static WRITES: Cell<Option<bool>> = const { Cell::new(None) };
+        pub static AUDIO: Cell<Option<bool>> = const { Cell::new(None) };
+    }
+    /// Writes and receive audio as on the RT-950 Pro, whatever this build's radio.
+    pub fn as_rt950() {
+        WRITES.with(|c| c.set(Some(true)));
+        AUDIO.with(|c| c.set(Some(true)));
+    }
+    /// The bytes `HELLO`'s answer has after the lists generation: the model's id, on every radio but the RT-950 Pro.
+    pub const TAIL: usize = (ferrite_core::model::MODEL.id != 1) as usize;
+    /// Back to this build's radio.
+    pub fn own() {
+        WRITES.with(|c| c.set(None));
+        AUDIO.with(|c| c.set(None));
+    }
+}
+
 /// One port's link session.
 pub struct Session {
     /// The frame being received (COBS bytes, no delimiter).
@@ -547,7 +600,8 @@ impl Session {
             }
             msg::CLOCK => clock(app, p, &mut o), // LINK-65
             // LINK-60: raw writes from the cable only, not while the other port writes
-            msg::DATA_WRITE if self.by != crate::remote::BY_CABLE => Status::Refused,
+            // and never on a radio that stores nothing (`read_only`, the RM-08)
+            msg::DATA_WRITE if self.by != crate::remote::BY_CABLE || read_only!() => Status::Refused,
             msg::DATA_WRITE if self.other_writing => Status::Busy,
             msg::DATA_WRITE if p.first() == Some(&ferrite_core::link::data::PART) => match p {
                 // UPD-16.2: which part the installer writes now, for the Updating page
@@ -573,7 +627,7 @@ impl Session {
             }
             // BACKUP-7, LINK-8: the cable only, never while transmitting or while the other port writes; only `START`
             // here (the rest go to the restore the caller runs once this is accepted).
-            msg::STOCK_RESTORE if self.by != crate::remote::BY_CABLE => Status::Refused,
+            msg::STOCK_RESTORE if self.by != crate::remote::BY_CABLE || read_only!() => Status::Refused,
             msg::STOCK_RESTORE if app.radio.keyed.is_some() || live.tx.keyed || self.other_writing => Status::Busy,
             msg::STOCK_RESTORE if p != [ferrite_core::restore::START] => Status::BadArg,
             msg::STOCK_RESTORE => Status::Ok,
@@ -620,7 +674,7 @@ impl Session {
             msg::MSG_DELETE => sub::msg_delete(st, p, &mut o),
             msg::MSG_READ => sub::msg_read(app, st, p, &mut o), // LINK-52.1
             // LINK-13.4: receive audio, the cable only (Bluetooth can't carry 4-12 KB/s, research/ble-speed.md)
-            msg::AUDIO if self.by != crate::remote::BY_CABLE => Status::Refused,
+            msg::AUDIO if self.by != crate::remote::BY_CABLE || !link_audio!() => Status::Refused,
             msg::AUDIO => match p.first() {
                 // decision 330: 1 the 12 kHz µ-law stream; 0 stops
                 Some(&on @ (0 | 1)) => {
@@ -748,6 +802,9 @@ impl Session {
     fn ssb_write<S: ChannelStore>(&mut self, st: &S, p: &[u8], o: &mut Out) -> Status {
         use crate::data::SsbWrite;
         use ferrite_core::link::ssb::*;
+        if read_only!() && p != [CHECK] {
+            return Status::Refused; // a radio that stores nothing: only CHECK, which reads
+        }
         let d = st.data();
         let w = match p {
             [CHECK] => {
@@ -823,11 +880,16 @@ impl Session {
         // LINK-35.2 (decision 385): only what differs by build or session; everything else every radio has
         use ferrite_core::link::caps;
         let lz = if self.lz { caps::LZ } else { 0 };
-        let audio = if self.by == crate::remote::BY_CABLE { caps::AUDIO } else { 0 };
+        let audio = if self.by == crate::remote::BY_CABLE && link_audio!() { caps::AUDIO } else { 0 };
         let cmds = if cfg!(feature = "line-cmds") { caps::LINE_CMDS } else { 0 };
         o.put(&[lz | audio | cmds]);
         layouts(st, o); // LINK-62
         o.put(&lists_gen(st).to_le_bytes()); // LINK-71
+        // The radio's model after it (ferrite_core::model::MODEL.id), on every radio but the RT-950 Pro: its answer
+        // stays as it was, so no byte there means id 1.
+        if ferrite_core::model::MODEL.id != 1 {
+            o.put(&[ferrite_core::model::MODEL.id]);
+        }
         Status::Ok
     }
 
@@ -849,6 +911,11 @@ impl Session {
     /// Whether this session's writes go ahead (LINK-9: refused after BACK until `END`; LINK-28: `busy` while the
     /// other port's session is mid-write).
     fn may_write(&mut self, _app: &mut App) -> Status {
+        // A radio whose builds store nothing (`layout::RADIO_READ_ONLY`, the RM-08: its SPI flash map isn't known):
+        // `WRITE`, `WRITE_MANY`, `DELETE` and `BEGIN` are refused before they are looked at.
+        if read_only!() {
+            return Status::Refused;
+        }
         if self.cancelled {
             return Status::Cancelled;
         }

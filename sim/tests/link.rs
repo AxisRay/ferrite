@@ -25,7 +25,9 @@ fn ask(sim: &mut SimCore, t: &mut u32, ty: u8, seq: u8, payload: &[u8]) -> Vec<u
 }
 
 /// HELLO, a channel read and written back over the cable; then the terminal still opens on Enter once the link
-/// has been quiet (TERM-2).
+/// has been quiet (TERM-2). HELLO's answer ends with the lists generation on the RT-950 Pro, and with the model's id
+/// after it on any other radio; the RM-08's build writes nothing (`layout::RADIO_READ_ONLY`): its write is refused and
+/// the channel stays as it was.
 #[test]
 fn link_over_the_cable() {
     let mut sim = SimCore::new(1, false);
@@ -36,6 +38,13 @@ fn link_over_the_cable() {
     }
     let a = ask(&mut sim, &mut t, msg::HELLO, 1, &[PROTOCOL, 0, 0, 0, 0, 0, 0, 0, 0]);
     assert_eq!(&a[..2], &[0, PROTOCOL]);
+    let id = ferrite_core::model::MODEL.id;
+    // status, protocol, max payload, may go on, version text, build, caps, two layouts, the generation (u32)
+    let plain = 4 + 1 + a[4] as usize + 1 + 1 + 2 + 4;
+    assert_eq!(a.len(), plain + (id != 1) as usize, "the model's byte on every radio but the RT-950 Pro");
+    if id != 1 {
+        assert_eq!(a[plain], id);
+    }
     let r = ask(&mut sim, &mut t, msg::READ_MANY, 2, &[what::CHANNEL, 0, 0, 1, 0]);
     assert_eq!(r[0], 0);
     assert_eq!(&r[3..5], &[0, 0], "channel 1 exists in the sample");
@@ -44,9 +53,15 @@ fn link_over_the_cable() {
     rec[8] = b'Q';
     let mut p = vec![what::CHANNEL, 0, 0, total as u8];
     p.extend_from_slice(&rec);
-    assert_eq!(ask(&mut sim, &mut t, msg::WRITE_MANY, 3, &p)[..2], [0, 1]);
-    let r = ask(&mut sim, &mut t, msg::READ_MANY, 4, &[what::CHANNEL, 0, 0, 1, 0]);
-    assert_eq!(r[6 + 8], b'Q');
+    if ferrite_core::layout::RADIO_READ_ONLY {
+        assert_eq!(ask(&mut sim, &mut t, msg::WRITE_MANY, 3, &p), [wire::Status::Refused as u8]);
+        let r = ask(&mut sim, &mut t, msg::READ_MANY, 4, &[what::CHANNEL, 0, 0, 1, 0]);
+        assert_ne!(r[6 + 8], b'Q', "nothing written");
+    } else {
+        assert_eq!(ask(&mut sim, &mut t, msg::WRITE_MANY, 3, &p)[..2], [0, 1]);
+        let r = ask(&mut sim, &mut t, msg::READ_MANY, 4, &[what::CHANNEL, 0, 0, 1, 0]);
+        assert_eq!(r[6 + 8], b'Q');
+    }
     // quiet past the link's hold: Enter is the terminal's again
     t += 11_000;
     sim.step(t);
@@ -88,6 +103,9 @@ fn reboot_restarts_the_simulator() {
 /// radio restarts on layout 3 with what was written. UPD-16.1: the page says "Updating..." while the writes come.
 #[test]
 fn a_layout_2_chip_waits_for_console() {
+    if ferrite_core::layout::RADIO_READ_ONLY {
+        return; // this radio's link refuses every write (link_over_the_cable checks it)
+    }
     use ferrite_core::link::data::{CRC, ERASE, PROGRAM, READ, STAMP};
     use ferrite_sim::simcore::Stored;
     use ferrite_store::sim::SimFlash;
@@ -179,6 +197,9 @@ fn a_layout_2_chip_waits_for_console() {
 /// finishes the move.
 #[test]
 fn a_power_cut_right_after_the_stamp_loses_nothing() {
+    if ferrite_core::layout::RADIO_READ_ONLY {
+        return; // this radio's link refuses every write (link_over_the_cable checks it)
+    }
     use ferrite_core::link::data::{ERASE, PROGRAM, READ, STAMP};
     use ferrite_sim::simcore::Stored;
     use ferrite_store::sim::SimFlash;
@@ -236,6 +257,9 @@ fn a_power_cut_right_after_the_stamp_loses_nothing() {
 /// stalled the limits test on the simulator (Nov 19, 2026).
 #[test]
 fn windowed_bulk_writes_answer_every_frame() {
+    if ferrite_core::layout::RADIO_READ_ONLY {
+        return; // this radio's link refuses every write (link_over_the_cable checks it)
+    }
     let mut sim = SimCore::new(1, false);
     let mut t = 0;
     while t < 6000 {
@@ -335,6 +359,9 @@ fn windowed_bulk_writes_answer_every_frame() {
 /// failure is told once, so the next write goes. The simulated chip has no dictionary sectors: a write there fails.
 #[test]
 fn a_failed_raw_write_says_so() {
+    if ferrite_core::layout::RADIO_READ_ONLY {
+        return; // this radio's link refuses every write (link_over_the_cable checks it)
+    }
     use ferrite_core::layout::DICTIONARY;
     use ferrite_core::link::data::ERASE;
     let mut sim = SimCore::new(1, false);

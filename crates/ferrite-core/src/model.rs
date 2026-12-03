@@ -11,7 +11,8 @@ pub struct Model {
     pub name: &'static str,
     /// A short lower-case name for paths: the simulator's output and golden folders.
     pub slug: &'static str,
-    /// The radio on the link (1 = RT-950 Pro, 2 = RM-08). Not on the wire yet.
+    /// The radio on the link (1 = RT-950 Pro, 2 = RM-08): the last byte of the link's `HELLO` answer on every radio
+    /// but the RT-950 Pro, whose answer ends at the lists generation as it always has (no byte there means id 1).
     pub id: u8,
     /// The model tag the stock bootloader and updater check, at image offsets 0x3E0 and 0x7E0.
     pub tag: [u8; 16],
@@ -64,6 +65,12 @@ pub enum Supply {
     /// normal colour above `amber_mv`, amber at or below it, red under `red_mv`. No percentage, charge or cut-off.
     Fixed13v8 { amber_mv: u16, red_mv: u16 },
 }
+
+/// Receive audio over the link (LINK-13.4: `AUDIO`, the cable's only): the RT-950 Pro's cable. The RM-08's link runs
+/// over USB HID (one 57-byte report each 2 ms, ~28 KB/s, shared with every other answer) and its stream isn't sized
+/// or tested there yet, so it isn't offered: no `AUDIO` cap in `HELLO`, `AUDIO` refused. A constant, so a check of it
+/// folds away.
+pub const LINK_AUDIO: bool = MODEL.id == 1;
 
 /// This radio runs on a fixed supply ([`Supply::Fixed13v8`]): volts where the RT-950 shows its battery. A constant,
 /// so a check of it folds away.

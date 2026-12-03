@@ -257,6 +257,9 @@ fn many(w: u8, recs: &[(u16, &[u8])]) -> Vec<u8> {
 /// sets and reads the clock.
 #[test]
 fn over_the_link() {
+    if ferrite_core::layout::RADIO_READ_ONLY {
+        return; // this radio's link refuses every write (ferrite-app's link tests and the simulator's check it)
+    }
     let s = mount(SimFlash::new());
     let mut a = app();
     let mut link = Session::new(true);

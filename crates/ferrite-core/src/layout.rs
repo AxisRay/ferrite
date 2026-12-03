@@ -111,6 +111,12 @@ pub static WRITABLE: [Range<u32>; 3] =
 /// only here (and nowhere in the bring-up build); an RM-08 build's settings are the defaults, in RAM for the power-on.
 pub const RADIO_WRITABLE: &[Range<u32>] = if crate::model::MODEL.id == 2 { &[] } else { &WRITABLE };
 
+/// This radio's builds write nothing at all to the SPI flash ([`RADIO_WRITABLE`] empty: the RM-08). The link refuses
+/// every request that would store anything (`WRITE`, `WRITE_MANY`, `DELETE`, `BEGIN`, `DATA_WRITE`, `SSB_WRITE`,
+/// `STOCK_RESTORE`: `refused`), and the firmware's storage driver refuses any program or erase underneath. A constant,
+/// so a check of it folds away on the RT-950.
+pub const RADIO_READ_ONLY: bool = RADIO_WRITABLE.is_empty();
+
 /// The data range the link's raw data reads and writes stay inside (LINK-59): the chip below the update area.
 /// Calibration lies inside it, but `link::data::allowed` refuses it to both.
 pub const DATA: Range<u32> = 0..UPDATE_AREA.start;

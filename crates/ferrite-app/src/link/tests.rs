@@ -34,6 +34,7 @@ impl Sink for Wire {
 
 impl Pc {
     fn new(trusted: bool) -> Self {
+        crate::link::radio::as_rt950(); // the write and audio paths, on every radio's tests
         let mut app = App::new(crate::tests::set(), crate::tests::alert());
         while app.pop_cmd().is_some() {}
         Pc { app, st: Sample::new(), link: Session::new(trusted), now: 1000, seq: 0, dev: Device::default() }
@@ -196,7 +197,11 @@ fn hello_and_info_give_the_build() {
         let v = 4 + a[3] as usize;
         let cmds = if cfg!(feature = "line-cmds") { ferrite_core::link::caps::LINE_CMDS } else { 0 };
         let g = super::lists_gen(&pc.st).to_le_bytes();
-        assert_eq!(a[v..], [b, ferrite_core::link::caps::AUDIO | cmds, 3, 3, g[0], g[1], g[2], g[3]], "HELLO, tx {tx} on {on} bench {bench}; LINK-35.2's caps (decision 385: no LZ, not asked; AUDIO, the cable; the line commands by build), then the layouts (LINK-62) and the lists hash (LINK-71)");
+        let mut want = std::vec![b, ferrite_core::link::caps::AUDIO | cmds, 3, 3, g[0], g[1], g[2], g[3]];
+        if ferrite_core::model::MODEL.id != 1 {
+            want.push(ferrite_core::model::MODEL.id); // the model after the generation, on every radio but the RT-950 Pro
+        }
+        assert_eq!(a[v..], want[..], "HELLO, tx {tx} on {on} bench {bench}; LINK-35.2's caps (decision 385: no LZ, not asked; AUDIO, the cable; the line commands by build), then the layouts (LINK-62) and the lists hash (LINK-71)");
         let (_, a) = pc.ask(msg::INFO, &[]);
         let v = 1 + a[0] as usize + 8;
         let c = v + 1 + a[v] as usize;
@@ -2361,4 +2366,66 @@ fn dec_4_5_long_page_flags_on_the_link() {
         assert!(super::log_record(&mut o, 7, &Event { part, unread, ..base }));
         assert_eq!(p[10], want, "part {part}");
     }
+}
+
+/// The radio's own link facts, as the build is for it (not the rigs' RT-950 stand-in): `HELLO` ends with the model's
+/// id on every radio but the RT-950 Pro (whose answer is as it always was); a radio that stores nothing
+/// (`layout::RADIO_READ_ONLY`, the RM-08) refuses every request that would write, with a bare `refused` and before
+/// anything is looked at (settings, channels by `WRITE_MANY`, `DELETE`, `BEGIN`, raw data writes LINK-59/60, the SSB
+/// patch, the way back to stock), while reads and the SSB patch's `CHECK` go on; receive audio only where
+/// `model::LINK_AUDIO` offers it (not over the RM-08's USB yet).
+#[test]
+fn the_radios_own_link_facts() {
+    use ferrite_core::link::{caps, data, ssb};
+    let mut pc = Pc::new(true);
+    super::radio::own();
+    let ro = ferrite_core::layout::RADIO_READ_ONLY;
+    let id = ferrite_core::model::MODEL.id;
+    assert_eq!(ro, id == 2, "the RM-08 alone stores nothing yet");
+    let (s, a) = pc.ask(msg::HELLO, &[PROTOCOL]);
+    assert_eq!(s, 0);
+    let v = 4 + a[3] as usize;
+    let plain = v + 1 + 1 + 2 + 4; // build, caps, layouts, the lists generation
+    if id == 1 {
+        assert_eq!(a.len(), plain, "the RT-950 Pro's HELLO as it always was");
+    } else {
+        assert_eq!((a.len(), a[plain]), (plain + 1, id), "the model after the generation");
+    }
+    assert_eq!(a[v + 1] & caps::AUDIO != 0, ferrite_core::model::LINK_AUDIO, "AUDIO offered on the cable");
+    let (s, _) = pc.ask(msg::AUDIO, &[1]);
+    assert_eq!(s == Status::Refused as u8, !ferrite_core::model::LINK_AUDIO);
+    pc.ask(msg::AUDIO, &[0]);
+    assert_eq!(pc.ask(msg::READ, &[what::SETTINGS, 0, 0, 0, 0, 32]).0, 0, "reads go on");
+    let wr = [what::SETTINGS, 0, 0, 0, 0, 1, 0, 0];
+    let held = pc.st.count();
+    let mut erase = std::vec![data::ERASE];
+    erase.extend_from_slice(&ferrite_core::layout::DICTIONARY.start.to_le_bytes());
+    let rec = chan_rec(700, 43_500_000, b"RO");
+    let mut many = std::vec![what::CHANNEL];
+    many.extend_from_slice(&700u16.to_le_bytes());
+    many.push(rec.len() as u8);
+    many.extend_from_slice(&rec);
+    let writes: [(u8, &[u8]); 8] = [
+        (msg::WRITE, &wr),
+        (msg::WRITE_MANY, &many),
+        (msg::DELETE, &[what::CHANNEL, 0, 0]),
+        (msg::BEGIN, &[1, 0]),
+        (msg::DATA_WRITE, &erase),
+        (msg::DATA_WRITE, &[data::PART, 1, 2]),
+        (msg::SSB_WRITE, &[ssb::FINISH]),
+        (msg::STOCK_RESTORE, &[0xEE]), // not START: the RT-950 Pro answers that one only once its restore runs
+    ];
+    for (ty, p) in writes {
+        let (s, rest) = pc.ask(ty, p);
+        if ro {
+            assert_eq!((s, rest.len()), (Status::Refused as u8, 0), "type {ty:#04x}: refused, nothing more");
+        } else {
+            assert_ne!(s, Status::Refused as u8, "type {ty:#04x} on the RT-950 Pro");
+        }
+        pc.ask(msg::END, &[]);
+    }
+    if ro {
+        assert_eq!(pc.st.count(), held, "nothing stored");
+    }
+    assert_eq!(pc.ask(msg::SSB_WRITE, &[ssb::CHECK]).0, 0, "CHECK reads only: on every radio");
 }
