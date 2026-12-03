@@ -411,6 +411,17 @@ mod tests {
         assert_eq!(b.gps, GPS_AUTO, "out of range: Auto");
     }
 
+    /// SCOPE-6.1 (decision 531): the waterfall's default is On, but a radio that had saved Off keeps Off.
+    #[test]
+    fn scope_6_1_a_saved_waterfall_off_stays_off() {
+        const { assert!(Settings::DEFAULT.scope_wf) };
+        let mut v = Vec2(std::vec::Vec::new());
+        Settings { scope_wf: false, ..Settings::DEFAULT }.save(&mut v);
+        let mut b = Settings::DEFAULT;
+        b.load(&mut SliceSource(&v.0));
+        assert!(!b.scope_wf, "saved Off loads Off");
+    }
+
     /// A scan priority period past 0 1 3's choices (a damaged record) loads as the default (found by fuzzing).
     #[test]
     fn scan_priority_out_of_range_loads_as_the_default() {

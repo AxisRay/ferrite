@@ -186,7 +186,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 23] = [
         Entry(concat!("Step|25 kHz|", txtc!("Distance between bars."))),
         Entry(concat!("Sweep speed|10 ms|", txtc!("Time on each point."))),
         Entry(concat!("Trigger|Off|", txtc!("Over the line: monitor or log."))),
-        Entry(concat!("Waterfall row|Off|", txtc!("History under the scope."))),
+        Entry(concat!("Waterfall row|On|", txtc!("History under the scope."))),
         Entry(concat!("Open band scope||", txtc!("Sweep around the active slot. Home: hold 1."))),
     ]),
     ((4, 2), &[

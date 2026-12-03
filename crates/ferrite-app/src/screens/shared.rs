@@ -235,6 +235,12 @@ impl App {
             || super::qmenu::frozen(self)
     }
 
+    /// DISP-31: rows y0..y1 that hold history a fresh repaint can't have, left out of the comparison: the band
+    /// scope's waterfall (SCOPE-6.2), whose older rows are earlier sweeps.
+    pub fn redraw_history(&self) -> Option<(i32, i32)> {
+        matches!(self.screen, crate::Screen::Scope(_)).then(|| super::scope::history_rows(self)).flatten()
+    }
+
     pub(crate) fn knob_busy(&self) -> bool {
         self.knob_at.is_some_and(|t| (self.now.wrapping_sub(t) as i32) < KNOB_REST_MS as i32)
     }

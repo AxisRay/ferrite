@@ -684,10 +684,14 @@ impl SimCore {
             if self.repaint && !app.redraw_deferred() {
                 // DISP-31: the same state drawn from scratch must give the same screen.
                 let before: Vec<u16> = (0..H).flat_map(|y| (0..W).map(move |x| (x, y))).map(|(x, y)| self.lcd.fb.at(x, y)).collect();
+                let history = app.redraw_history().map(|(y0, y1)| y0..y1);
                 app.redraw_all();
                 app.render(&mut self.lcd, &radio.live, dev, store);
                 let (mut n, mut b) = (0u32, (u16::MAX, u16::MAX, 0u16, 0u16));
                 for y in 0..H {
+                    if history.as_ref().is_some_and(|h| h.contains(&y)) {
+                        continue; // the scope's waterfall: earlier sweeps (SCOPE-6.2)
+                    }
                     for x in 0..W {
                         if before[(y * W + x) as usize] != self.lcd.fb.at(x, y) {
                             n += 1;
