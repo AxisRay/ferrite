@@ -560,9 +560,19 @@ pub fn strip(app: &mut App, lcd: &mut impl Panel, region: usize, y: i32, h: i32,
     }
     let Some(clear) = app.dirty_shape(region, Mix::new().h(&bars).h(&centre).get(), true) else { return };
     if clear {
-        lcd.fill(0, y, 240, h + 18, BG);
-        lcd.fill(X0, y + h, 224, 1, LINE);
+        // Off-screen, sent once: blanked on the panel first, the axis flickered as the strip came back after
+        // being off (DISP-25, MODE-5.2).
+        ferrite_ui::canvas::banded(lcd, 0, y, 240, h + 18, BG, |b| {
+            b.fill(X0, y + h, 224, 1, LINE);
+            strip_body(b, y, h, centre, step, bars);
+        });
+    } else {
+        strip_body(lcd, y, h, centre, step, bars);
     }
+}
+
+/// The strip's bars and labels (as [`strip`] draws them, on the panel or off-screen).
+fn strip_body(lcd: &mut impl Panel, y: i32, h: i32, centre: Freq10, step: u16, bars: &[u8]) {
     for (i, &v) in bars.iter().enumerate() {
         let bx = X0 + i as i32 * 4;
         let bh = parts::level_h(v, h).max(2);
@@ -590,14 +600,17 @@ pub fn strip_off(app: &mut App, lcd: &mut impl Panel, region: usize, y: i32, h: 
     if app.dirty_shape(region, Mix::new().h(&y).h(&h).h(&note).get(), false).is_none() {
         return;
     }
-    lcd.fill(0, y, 240, h + 18, BG);
-    lcd.fill(X0, y, 224, 1, LINE);
-    lcd.fill(X0, y + h, 224, 1, LINE);
-    lcd.fill(X0, y + 1, 1, h - 1, LINE);
-    lcd.fill(X0 + 223, y + 1, 1, h - 1, LINE);
-    if !note.is_empty() {
-        w::field(lcd, X0 + 1, 222, y + 1, y + h, y + h / 2 + 6, note, const { &w::st(&UI_12, SUB, BG, Align::Center) });
-    }
+    // Off-screen, sent once: a blank before the frame and the note showed as flicker (DISP-25), seen once a scan
+    // turned the strip off under live updates (MODE-5.2).
+    ferrite_ui::canvas::banded(lcd, 0, y, 240, h + 18, BG, |b| {
+        b.fill(X0, y, 224, 1, LINE);
+        b.fill(X0, y + h, 224, 1, LINE);
+        b.fill(X0, y + 1, 1, h - 1, LINE);
+        b.fill(X0 + 223, y + 1, 1, h - 1, LINE);
+        if !note.is_empty() {
+            w::field(b, X0 + 1, 222, y + 1, y + h, y + h / 2 + 6, note, const { &w::st(&UI_12, SUB, BG, Align::Center) });
+        }
+    });
 }
 
 #[cfg(test)]

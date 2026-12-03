@@ -179,8 +179,10 @@ impl App {
     }
 
     /// MODE-5.1: Pager mode's C (DEC-20) the same as APRS's: active, the strip would leave the pager decoder nothing.
+    /// MODE-5.2 (ferrite#104): nor while the active slot scans: the sweep would hold the scan where it was, so home
+    /// showed the same channel or frequency until the scan stopped.
     pub(crate) fn strip_blocked(&self) -> bool {
-        if self.aprs_slot(self.active) || (self.active == crate::aprs::APRS_SLOT && self.pager_on()) {
+        if self.scan_mask & 1 << self.active != 0 || self.aprs_slot(self.active) || (self.active == crate::aprs::APRS_SLOT && self.pager_on()) {
             return true;
         }
         self.radio.bcast.is_some() && (self.in_bcast_band(self.active) || ferrite_core::path::Sel::rx(self.tuned_freq(self.active)).relay())
