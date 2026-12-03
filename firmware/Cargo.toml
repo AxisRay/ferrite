@@ -24,7 +24,7 @@ vt100 = ["ferrite-app/vt100"]
 # Transmit. Off until milestone 4: without it the build has no transmit code at all (the bk4829 crate's tx feature).
 tx = ["bk4829/tx", "ferrite-radio/tx"]
 # The RM-08 (ferrite_core::model): `cargo fw --features radio-rm08`. Not buildable yet: its board is plan step 4.
-radio-rm08 = ["ferrite-core/radio-rm08", "ferrite-ui/radio-rm08", "ferrite-app/radio-rm08"]
+radio-rm08 = ["ferrite-core/radio-rm08", "ferrite-ui/radio-rm08", "ferrite-app/radio-rm08", "dep:at32-usbd"]
 # The bench radio's build (decision 193): the full-power transmit build with the bench commands, starting every
 # power-on with Dry TX on (TX-48.1: the PA drive held at 0 until turned off by hand at 0 8 8 5), so the SDR bench
 # keys it dry and a real-power key-up is a deliberate step. Replaced the tx-dry build (the PA held at 0 at build
@@ -68,6 +68,8 @@ si4732.workspace = true
 st7789.workspace = true
 w25q = { workspace = true, features = ["write"] }
 keypad.workspace = true
+# The RM-08's USB device (its link to a PC: tasks::link on the RM-08); no part of an RT-950 build.
+at32-usbd = { path = "../drivers/at32-usbd", optional = true }
 cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 cortex-m-rt = { version = "0.7.5", features = ["set-sp", "set-vtor", "device"] }
 critical-section = "1.2"

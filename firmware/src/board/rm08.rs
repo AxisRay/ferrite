@@ -118,6 +118,11 @@ pub const HAS_KEYPAD_LIGHT: bool = false;
 /// No programming cable: UART4 is the mic's line ([`MIC_RX`]). No link, terminal or cable log on it, and nothing is
 /// ever sent on it (HW.md rule 4): the fault report isn't printed, the RM-08's link task leaves UART4 alone.
 pub const CABLE: bool = false;
+/// The cable log (TERM-28, bench builds) has a port all the same: USB's console pipe, which is the RM-08's cable
+/// (`tasks::link`). A fault's report still goes nowhere (it writes the UART straight, and UART4 is the mic's).
+pub const CABLE_LOG: bool = true;
+/// The link's interrupt: USB_LP (IRQ 20), the RM-08's USB device (`tasks::link`).
+pub const LINK_IRQ: Option<(u16, unsafe extern "C" fn())> = Some((at32_usbd::at32::IRQ_USB_LP, crate::tasks::link::usb_isr));
 
 // Keys: five front keys straight to ground (pull-ups), stock's raw codes 0-5 (scan 0x08016658, master init 0x08017044:
 // port C mask 0x019F, port E mask 0x000D, both input pull-up) (C); which printed key each is: stock's actions against
@@ -197,6 +202,8 @@ pub fn before_ram() {
 
 /// Everything else the image needs, before any task runs.
 pub fn init() {
+    // A 'U' over USB asked for the stock bootloader before the reset that got here: it starts now (no return).
+    crate::tasks::link::bootloader_if_asked();
     clock::init();
     time::init();
     gpio::jtag_off();
@@ -240,6 +247,8 @@ pub fn fault() -> ! {
 pub fn fault_at(pc: Option<u32>) -> ! {
     cortex_m::interrupt::disable();
     safe_state();
+    // Off the USB bus: the host sees the radio leave (D+ held low until the restart or for as long as it is stopped).
+    at32_usbd::at32::disconnect();
     LED_RED.output(LED_ACTIVE_HIGH, Mode::OutPp);
     let again = crate::restart::fault(pc);
     // No fault report on a cable: the RM-08 has none (UART4 is the mic's line, never sent on; `bringup::fault` returns
@@ -255,6 +264,7 @@ pub fn fault_at(pc: Option<u32>) -> ! {
 pub fn stopped() -> ! {
     cortex_m::interrupt::disable();
     safe_state();
+    at32_usbd::at32::disconnect();
     LED_RED.output(LED_ACTIVE_HIGH, Mode::OutPp);
     stop()
 }
@@ -366,6 +376,8 @@ impl PowerHold {
             HOLD.write(true);
             return;
         }
+        // Off the USB bus first: the host sees the radio go now, not when the supply falls.
+        crate::tasks::link::usb_off();
         let mut up = 0u32;
         while up < RELEASE_READS {
             crate::hal::wdt::feed();

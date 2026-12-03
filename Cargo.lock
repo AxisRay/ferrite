@@ -391,6 +391,7 @@ dependencies = [
 name = "ferrite"
 version = "0.9.10"
 dependencies = [
+ "at32-usbd",
  "bk4829",
  "cortex-m",
  "cortex-m-rt",

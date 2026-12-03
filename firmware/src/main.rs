@@ -116,6 +116,10 @@ static __INTERRUPTS: [Vector; 96] = {
     v[hal::irq::UART4 as usize] = uart4;
     v[hal::audio::IRQ_ADC_DMA as usize] = adc_dma;
     v[hal::audio::IRQ_DAC_DMA as usize] = dac_dma;
+    // The board's link interrupt (the RM-08's USB device), if it has one.
+    if let Some((n, f)) = board::LINK_IRQ {
+        v[n as usize] = f;
+    }
     v
 };
 
