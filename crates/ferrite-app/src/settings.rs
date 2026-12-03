@@ -580,7 +580,7 @@ impl Settings {
         scope_dwell: 100, // 10 ms a point, stock's (V0.27 0x08023808: one 10 ms tick between tune and RSSI)
         scope_trig: 0,
         scope_line: 0,
-        scope_wf: false,
+        scope_wf: true,
         scope_mode: 0,
         term_colour: false,
         aprs_mode: false,
