@@ -82,6 +82,8 @@ FEATURES = {
     "left_key": (("rt950",), "a LEFT key (the RM-08's only sideways key is BAND, RIGHT)"),
     "arrow_holds": (("rt950",), "LEFT/RIGHT held (the RM-08's BAND held is radio mode)"),
     "battery": (("rt950",), "a battery (the RM-08 is a mobile on a 13.8 V supply: volts, no %)"),
+    "battery_save": (("rt950",), "Battery Save, the receivers' sleep (none on the RM-08: 0 7 7 1 greyed, no quick row 9)"),
+    "leds_help": (("rt950",), "the LEDs help page, HELP-6 (the RT-950's battery colours; the RM-08 has none)"),
 }
 
 

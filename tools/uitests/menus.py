@@ -1,6 +1,7 @@
 """Quick settings, advanced settings and the groups (manual chapter 11, MENU-*)."""
 import re
 
+from . import jobs
 from .core import test
 
 QUICK_ROWS = ["Squelch", "TX power", "Mode", "Tones", "Offset", "Step", "Watch", "Channel", "Battery Save",
@@ -15,8 +16,10 @@ def quick_settings_rows(t):
     """MENU on home: quick settings, nine fixed rows for the active slot then 0 More; numbers 1-9, 0."""
     u = t.keys("OK")
     t.eq(u.id, "Quick", "MENU on home opens")
-    t.eq(u.names(), QUICK_ROWS, "the rows, in order")
-    t.eq([r["num"] for r in u.rows], [1, 2, 3, 4, 5, 6, 7, 8, 9, 0], "the row numbers")
+    # the RM-08 has no Battery Save: no row 9, the others keep their numbers
+    save = jobs.has("battery_save", t.radio)
+    t.eq(u.names(), QUICK_ROWS if save else [r for r in QUICK_ROWS if r != "Battery Save"], "the rows, in order")
+    t.eq([r["num"] for r in u.rows], [1, 2, 3, 4, 5, 6, 7, 8] + ([9] if save else []) + [0], "the row numbers")
     t.check(all(r["value"] for r in u.rows), "every row shows a value", u.rows)
     t.eq(u.sel and u.sel["name"], "Squelch", "the first row selected")
     t.check(len(u.hints) <= 3, "at most three hint pairs", u.hints)

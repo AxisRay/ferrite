@@ -17,19 +17,26 @@ def status_page_lists_states(t):
     Save shows there and never in the status bar."""
     u = t.keys("OK 0 0")
     power = "Battery" if jobs.has("battery", t.radio) else "Supply"
-    for name in ("Transmit", "Region", "Watch", "Scan", "Battery Save", "GPS", "Bluetooth", power, "Key lock",
+    # no Battery Save on the RM-08: Low Power Mode's row in its place
+    save = "Battery Save" if jobs.has("battery_save", t.radio) else "Low Power Mode"
+    for name in ("Transmit", "Region", "Watch", "Scan", save, "GPS", "Bluetooth", power, "Key lock",
                  "VOX", "Weather alerts"):
         t.check(u.row(name) is not None, f"a {name} row", u.names())
-    t.eq(u.row("Battery Save")["value"], t.get("0 7 7 1"), "Battery Save follows the setting")
+    if save != "Battery Save":
+        t.check(u.row("Battery Save") is None, "no Battery Save row", u.names())
+        t.eq(u.row(save)["value"], t.get("0 7 7 2").split(":")[0], "Low Power Mode follows the setting")
+    else:
+        t.eq(u.row("Battery Save")["value"], t.get("0 7 7 1"), "Battery Save follows the setting")
     t.check(u.row("Transmit")["value"], "the transmit state in words", u.row("Transmit"))
     unit = "%" if power == "Battery" else " V"
     t.check(u.row(power)["value"].endswith(unit), f"the {power.lower()} in {unit.strip()}", u.row(power))
-    t.set("0 7 7 1", "Off")
-    u = t.ui()
-    t.eq(u.row("Battery Save")["value"], "Off", "Battery Save off: the row follows")
-    t.set("0 7 7 1", "Level 2")
-    u = t.ui()
-    t.eq(u.row("Battery Save")["value"], "Level 2", "Level 2: the row follows")
+    if save == "Battery Save":
+        t.set("0 7 7 1", "Off")
+        u = t.ui()
+        t.eq(u.row("Battery Save")["value"], "Off", "Battery Save off: the row follows")
+        t.set("0 7 7 1", "Level 2")
+        u = t.ui()
+        t.eq(u.row("Battery Save")["value"], "Level 2", "Level 2: the row follows")
     want = BAR_KEYS if jobs.has("battery", t.radio) else SUPPLY_KEYS
     t.eq(set(u.bar) - {"args"} - CPU_KEYS, want, "the status bar carries nothing for it")
     if t.sim:
@@ -44,7 +51,9 @@ def status_page_lists_states(t):
 @test("SBAR-15", "SBAR-13", pages=("Gps", "Group", "Quick", "Status"))
 def status_rows_open_their_setting(t):
     """OK on a Status row opens that row's setting: Battery Save, VOX, GPS; BACK returns to the row."""
-    for name, want in (("Battery Save", "Battery Save"), ("GPS", "GPS"), ("VOX", "VOX")):
+    # the RM-08: Low Power Mode's row opens its list (0 7 7), on its first row
+    save = ("Battery Save", "Battery Save") if jobs.has("battery_save", t.radio) else ("Low Power Mode", "Battery Save")
+    for name, want in (save, ("GPS", "GPS"), ("VOX", "VOX")):
         t.home()
         u = t.keys("OK 0 0")
         i = u.names().index(name)
@@ -109,11 +118,14 @@ def about_pages_go_round(t):
     """◀▶ on About go round its pages: About, System, Manual, Keys, Side+PTT, Holds, Menu nos, LEDs (HELP-6), Self-test; the hint
     bar names the page ▶ goes to; every name fits 8 characters; BACK leaves."""
     u = t.keys("OK 0 9 8")
+    # the RM-08 has no LEDs page (jobs.FEATURES "leds_help"): ▶ passes it over
+    leds = ["LEDs"] if jobs.has("leds_help", t.radio) else []
+    want = ["About", "System", "Manual", "Keys", t.word("keys_page"), "Holds", "Menu nos"] + leds + ["Checks", "About"]
     pages = [u]
-    for _ in range(9):
+    for _ in range(len(want) - 1):
         pages.append(t.keys("RIGHT"))
     titles = [p.title for p in pages]
-    t.eq(titles, ["About", "System", "Manual", "Keys", t.word("keys_page"), "Holds", "Menu nos", "LEDs", "Checks", "About"], "the pages")
+    t.eq(titles, want, "the pages")
     t.check(all(len(x) <= 8 for x in titles), "names fit 8 characters", titles)
     odd = []
     for cur, nxt in zip(pages, pages[1:]):

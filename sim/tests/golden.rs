@@ -171,11 +171,17 @@ fn no_text_is_cut_off() {
 }
 
 /// HELP-1 to HELP-6, SELF-9: About's pages, ▶ by ▶ from About: System, the manual's QR code and the key card pages.
+/// The RM-08 has no LEDs page (HELP-6 is the RT-950's battery LED colours): ▶ passes it over there.
 #[test]
 fn help_pages_match_their_goldens() {
     let about = jump_names().position(|n| n.ends_with("About")).expect("About in the jump list");
     let mut failures = Vec::new();
-    for (i, name) in ["system", "manual", "home-keys", "side-keys", "shortcuts", "menu-numbers", "leds"].iter().enumerate() {
+    let pages: &[&str] = if ferrite_core::model::MODEL.id == 2 {
+        &["system", "manual", "home-keys", "side-keys", "shortcuts", "menu-numbers"]
+    } else {
+        &["system", "manual", "home-keys", "side-keys", "shortcuts", "menu-numbers", "leds"]
+    };
+    for (i, name) in pages.iter().enumerate() {
         let mut r = Radio::new();
         r.sim.jump(about);
         r.wait(200);

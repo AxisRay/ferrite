@@ -199,7 +199,7 @@ def battery_save_off_keeps_the_receiver_on(t):
         t.put_back(stopped)
 
 
-@test("PWR-3", "PWR-5", needs=("bench",), where="radio", pages=("Home",))
+@test("PWR-3", "PWR-5", needs=("bench", "battery_save"), where="radio", pages=("Home",))
 def key_wakes_then_the_sleep_registers(t):
     """Battery Save Level 1, watch off, A on 2 m: a key press holds the VHF chip receiving for 10 s, then it cycles
     about 300 ms on, 300 ms off (PWR-3); REG_37 reads 0x1D00 and 0x9F1F in turn, nothing else (PWR-5)."""

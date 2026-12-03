@@ -2,6 +2,7 @@
 import time
 
 from . import squelch
+from . import jobs
 from .core import test
 
 LAYOUTS = ["Watch", "Single + scope", "Watch + activity"]
@@ -133,10 +134,12 @@ def hash_opens_help(t):
     t.home()
     u = t.keys("HASH")
     t.eq((u.id, u.title), ("Info", "Holds"), "# on home: the quick help, the holds first")
+    # the RM-08 has no LEDs page (jobs.FEATURES "leds_help")
+    want = ["Holds", "Keys", t.word("keys_page"), "Menu nos"] + (["LEDs"] if jobs.has("leds_help", t.radio) else []) + ["Manual", "Holds"]
     titles = [u.title]
-    for _ in range(6):
+    for _ in range(len(want) - 1):
         titles.append(t.keys("HASH").title)
-    t.eq(titles, ["Holds", "Keys", t.word("keys_page"), "Menu nos", "LEDs", "Manual", "Holds"], "# goes round the help pages (HELP-6)")
+    t.eq(titles, want, "# goes round the help pages (HELP-6)")
     t.eq(t.keys("BACK").id, "Home", "BACK: home")
     st = t.keys("OK 0 0")
     t.check(st.id == "Status" and st.rows and st.rows[0]["name"] == "Transmit", "Status: MENU 0 0", st.rows[:2])

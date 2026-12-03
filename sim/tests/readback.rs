@@ -107,10 +107,11 @@ fn crossband_start_readback() {
 fn setup_summary_readback() {
     let mut r = Radio::new();
     r.menu("0 9 7 1").wait(300);
-    assert!(line(&r, "setup").contains("page=1 of=8"), "{}", r.sim.readback());
+    let n = if ferrite_core::model::MODEL.id == 2 { 7 } else { 8 }; // the RM-08: no Battery Save page
+    assert!(line(&r, "setup").contains(&format!("page=1 of={n}")), "{}", r.sim.readback());
     r.press(common::key("HASH")).wait(300);
     let rb = r.sim.readback();
-    assert!(line(&r, "setup").contains("page=8"), "{rb}");
+    assert!(line(&r, "setup").contains(&format!("page={n}")), "{rb}");
     assert!(rb.contains("row 0 \"Channels\""), "{rb}");
     let help = rb.lines().find(|l| l.starts_with("help \"summary\"")).unwrap_or_else(|| panic!("{rb}"));
     assert!(help.contains("Add channels"), "{help}");

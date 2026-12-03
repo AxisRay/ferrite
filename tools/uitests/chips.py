@@ -12,6 +12,7 @@ import re
 import statistics
 import time
 
+from . import jobs
 from .core import test
 
 QUIET_VHF, QUIET_UHF = "146.55", "446.10"
@@ -24,7 +25,8 @@ def quiet(t, watch="Off", bsave="Off"):
     t.aprs_off()
     stopped = t.stop_scans()
     t.set("0 1 1", watch)
-    t.set("0 7 7 1", bsave)
+    if bsave != "Off" or jobs.has("battery_save", t.radio):
+        t.set("0 7 7 1", bsave)  # the RM-08 has none: always off, 0 7 7 1 greyed
     return stopped
 
 
@@ -197,7 +199,7 @@ def squelch_registers_from_calibration(t):
         t.put_back(stopped)
 
 
-@test("WATCH-8", "PWR-19", needs=("bench",), where="radio", pages=("Home",))
+@test("WATCH-8", "PWR-19", needs=("bench", "battery_save"), where="radio", pages=("Home",))
 def watched_chips_follow_battery_save(t):
     """Battery Save Level 1 and watch A+B (A on 2 m, B on 70 cm): each watched chip goes through the sleep cycle
     (REG_30 0 and 0xBFF1 both seen over a few seconds). One chip awake at a time (WATCH-2, PWR-7) isn't checked
@@ -366,7 +368,7 @@ def hf_mode_relay_and_si(t):
         t.put_back(stopped)
 
 
-@test("HF-33", "BCR-19", "PWR-6", needs=("bench",), where="radio", slow=True, pages=("Hf", "Home"))
+@test("HF-33", "BCR-19", "PWR-6", needs=("bench", "battery_save"), where="radio", slow=True, pages=("Hf", "Home"))
 def battery_save_beside_the_si4732(t):
     """Battery Save Level 1 with the SI4732 playing: the BK4829s keep their sleep cycle (REG_30 0 and 0xBFF1 seen),
     the SI4732 stays awake (it answers); with a broadcast slot playing the band's receive select (PB0/PE12) stays
@@ -436,7 +438,7 @@ def scope_listen_tunes_the_chip(t):
         t.put_back(stopped)
 
 
-@test("APRS-16", "DEC-8", needs=("bench", "tx-dry"), where="radio", pages=("Home",))
+@test("APRS-16", "DEC-8", needs=("bench", "tx-dry", "battery_save"), where="radio", pages=("Home",))
 def kept_chips_stay_awake(t):
     """APRS mode on with watch off: C (144.39) is watched, its chip kept awake beside the active one through
     Battery Save (REG_30 never 0 on it over a few seconds); a pager decoder running (0 4 2 2 Decode on, a slot on its

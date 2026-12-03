@@ -202,12 +202,12 @@ key esc P_SPLASH go
   @msel 1 = if ALL !zone 0 !fromz listreset then
   @msel 3 = if 0 !g 0 !sub 0 !ssel then
   @msel 2 + go ;
-# Battery, GPS (with the power manager's state, GPS-26), Bluetooth, Battery Save.
+# Battery, GPS (with the power manager's state, GPS-26), Bluetooth, Battery Save (bsave -1: none, the RM-08).
 : status
   "Battery " battmv 1000 / . "." battmv 1000 mod 100 / . " V   "
   gps dup 0 = if "GPS off" then dup 1 = if "GPS searching" then 2 = if "GPS fix" then
   gps if gpsph dup 1 = if ", standby " gpss . " s" then dup 2 = if ", waking" then 3 = if ", awake" then then
-  "   Bluetooth " btdev if "on" else "off" then "   Battery Save " bsave . ;
+  "   Bluetooth " btdev if "on" else "off" then bsave 0 < if exit then "   Battery Save " bsave . ;
 
 page radio
 hints "Up/Dn=Setting|<- ->=Change|A B C=Slot|F=Tune|N=Channel|V=V/M|S=Scan|Esc=Back"
@@ -216,16 +216,18 @@ row 0 " " bold "Radio" "   slot " bon active slotname back " is active"
 row 2 5 at bold "On" 27 at bold "MHz" 39 at bold "Mode" 46 at bold "Tone" 57 at bold "Signal"
 list 3 3 @i active = if rev then slotline @i active = if fill then
 row 7 " " bold "Quick settings" "   slot " active slotname ", as MENU on the radio      * = not the default"
-list 8 9 @i @rsel = if rev then 3 at @i 1 + . 6 at @i 0 quick 24 at @i 2 quick if "* " else "  " then @i 3 quick if "(" @i 1 quick ")" else @i 1 quick then @i @rsel = if fill then
+list 8 nq @i @rsel = if rev then 3 at @i 1 + . 6 at @i 0 quick 24 at @i 2 quick if "* " else "  " then @i 3 quick if "(" @i 1 quick ")" else @i 1 quick then @i @rsel = if fill then
 bot 2 @ask if "  " won asktext back line "_" exit then "  " noteon bnote not and if snote exit then @rsel 4 quick
 : asktext @ask 1 = if "Tune slot " active slotname " to (MHz): " else "Slot " active slotname " to channel: " then ;
 # TERM-48: each change as the keypad makes it (the same checks); the quick settings as MENU 1-9.
 : onslot ( s -- ) noteclr 2 0 sapply sno ;
 # A slot change's refusal, as the program words it (1: the note already says why).
 : sno ( r -- ) dup 2 < if drop exit then cap 2 - pick "Transmitting: nothing changes while keyed||The slot is scanning: S stops it|No channel on this slot yet: N picks one|No such channel" warn1 ;
-key up @rsel 8 + 9 mod !rsel noteclr
-key down @rsel 1 + 9 mod !rsel noteclr
-key digit '1' - !rsel noteclr
+# The quick settings' rows: 9, 8 without Battery Save (the RM-08: its 9 is gone).
+: nq bsave 0 < if 8 else 9 then ;
+key up @rsel nq 1 - + nq mod !rsel noteclr
+key down @rsel 1 + nq mod !rsel noteclr
+key digit '1' - dup nq < if !rsel noteclr else drop then
 key left @rsel 7 quick drop
 key right @rsel 6 quick drop
 key "#" @rsel 5 quick drop

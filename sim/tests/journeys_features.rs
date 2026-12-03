@@ -14,7 +14,7 @@ use ferrite_sim::simcore::Event;
 #[test]
 fn setup_has_no_licence_or_arming() {
     let mut r = Radio::blank();
-    for _ in 0..8 {
+    for _ in 0..if ferrite_core::model::MODEL.id == 2 { 7 } else { 8 } {
         let t = r.text().to_lowercase();
         for w in ["licen", "arm ", "arming", "i agree", "accept"] {
             assert!(!t.contains(w), "setup page mentions {w:?}:\n{t}");
@@ -28,10 +28,11 @@ fn setup_has_no_licence_or_arming() {
 #[test]
 fn setup_without_a_callsign() {
     let mut r = Radio::blank();
+    let n = if ferrite_core::model::MODEL.id == 2 { 7 } else { 8 }; // the RM-08: no Battery Save page
     r.press(Key::Menu); // page 2: the callsign, left empty
-    r.expect_text("2 of 8").press(Key::Menu);
-    r.expect_text("3 of 8");
-    for _ in 3..=8 {
+    r.expect_text(&format!("2 of {n}")).press(Key::Menu);
+    r.expect_text(&format!("3 of {n}"));
+    for _ in 3..=n {
         r.press(Key::Menu);
     }
     r.expect_screen("Home");

@@ -342,7 +342,18 @@ const HELP_PAGES: [Help; 6] = [Help::Digits, Help::HomeKeys, Help::SideKeys, Hel
 /// The help page # goes to next.
 fn next_help(h: Help) -> Help {
     let i = HELP_PAGES.iter().position(|&x| x == h).unwrap_or(0);
-    HELP_PAGES[(i + 1) % HELP_PAGES.len()]
+    let n = HELP_PAGES[(i + 1) % HELP_PAGES.len()];
+    if no_leds(Page::Help(n)) {
+        return HELP_PAGES[(i + 2) % HELP_PAGES.len()];
+    }
+    n
+}
+
+/// The LEDs page (HELP-6) is the RT-950's (its battery LED colours): on the RM-08, whose LEDs are not known yet,
+/// neither ◀▶ nor # goes there.
+#[inline(always)]
+fn no_leds(p: Page) -> bool {
+    ferrite_core::model::MODEL.id == 2 && p == Page::Help(Help::Leds)
 }
 
 const BACK_ONLY: [(&str, &str); 1] = [("BACK", "Back")];
@@ -379,7 +390,7 @@ pub(crate) fn def(p: Page) -> PageDef {
                 Help::Digits => ("Holds", &[("#", "Home keys"), ("BACK", "Back")]),
                 Help::HomeKeys => ("Home keys", &[("#", SIDE_KEYS_TITLE), ("BACK", "Back")]),
                 Help::SideKeys => (SIDE_KEYS_TITLE, &[("#", "Menu numbers"), ("BACK", "Back")]),
-                Help::MenuNos => ("Menu numbers", &[("#", "LEDs"), ("BACK", "Back")]),
+                Help::MenuNos => ("Menu numbers", by_radio!(&[("#", "LEDs"), ("BACK", "Back")], rm08 = &[("#", "Manual"), ("BACK", "Back")])),
                 Help::Leds => ("LEDs", &[("#", "Manual"), ("BACK", "Back")]),
                 Help::Manual => ("Manual", &[("#", "Holds"), ("BACK", "Back")]),
             };
@@ -495,7 +506,11 @@ impl View for Info {
             (p, Key::Left | Key::Right) if CYCLE.contains(&p) => {
                 let i = CYCLE.iter().position(|&c| c == p).unwrap_or(0) as i32;
                 let d = if e.key == Key::Right { 1 } else { -1 };
-                app.screen = Screen::Info(Info { page: CYCLE[(i + d).rem_euclid(CYCLE.len() as i32) as usize] });
+                let mut next = CYCLE[(i + d).rem_euclid(CYCLE.len() as i32) as usize];
+                if no_leds(next) {
+                    next = CYCLE[(i + 2 * d).rem_euclid(CYCLE.len() as i32) as usize]; // passed over
+                }
+                app.screen = Screen::Info(Info { page: next });
             }
             // CAL-20: the calibration reads "Changed": OK asks to use it as it is now
             (Page::About, Key::Menu) if app.cal_changed => super::confirm::ask(app, super::confirm::Ask::AcceptCal),

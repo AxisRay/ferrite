@@ -852,6 +852,9 @@ fn set_short_forms() {
         ("set 0 7 4 1 1", "0 7 4 1 Timeout: 1 min"),
         ("set 0 7 4 1 15", "0 7 4 1 Timeout: 15 s"),
     ] {
+        if crate::NO_BSAVE && cmd.starts_with("set 0 7 7 1") {
+            continue; // the RM-08 has no Battery Save (`battery_save_terminal`)
+        }
         r.cmd(cmd);
         assert!(r.bottom().contains(says), "{cmd}: {}", r.bottom());
     }
@@ -863,10 +866,31 @@ fn set_short_forms() {
         ("set 0 7 7 1 4", "Battery Save: one of"),
         ("set 0 7 4 1 7", "Timeout: one of"),
     ] {
+        if crate::NO_BSAVE && cmd.starts_with("set 0 7 7 1") {
+            continue;
+        }
         r.cmd(cmd);
         assert!(r.bottom().contains(says), "{cmd}: {}", r.bottom());
     }
     assert_eq!((r.app.set.theme, r.app.bsave), (theme, bs), "a refused short form changes nothing");
+}
+
+/// The RM-08 has no Battery Save: `set 0 7 7 1` is refused with why, `get` reads Off, the dump leaves it out, and
+/// the Radio page's quick settings stop at 8 Channel (no 9; its status line says nothing of Battery Save). The
+/// RT-950 Pro sets it. (The Radio page: the RM-08's pages golden.)
+#[test]
+fn battery_save_terminal() {
+    let mut r = Rig::main();
+    r.cmd("set 0 7 7 1 2");
+    if crate::NO_BSAVE {
+        assert!(r.bottom().contains("Battery Save: RT-950 only"), "{}", r.bottom());
+        assert_eq!(r.app.bsave, 0);
+    } else {
+        assert!(r.bottom().contains("0 7 7 1 Battery Save: Level 2"), "{}", r.bottom());
+    }
+    let mut r = Rig::main();
+    r.cmd("dump");
+    assert_eq!(r.raw().contains("# Battery Save"), !crate::NO_BSAVE, "the dump: {}", r.raw());
 }
 
 /// TX-48, TX-48.2: `set` (typed, or a `term` line over the link) turns Dry TX on but never off, and `get` reads it;
@@ -2744,8 +2768,18 @@ fn per_screen(s: &str) -> String {
     }
     // A fixed supply (the RM-08): 0 7 7 3 is a voltage (its lines left out, `lpm_below` blanked), the status bar's
     // readback has the supply in place of the battery (both left out), and the hint keys are as the RM-08 prints them.
+    // No Battery Save there (`crate::NO_BSAVE`): 0 7 7 1 is greyed and 0 7 7 the Power saving row is Low Power Mode's,
+    // so their lines (a command's whole answer) are left out too; `battery_save_terminal` checks the RM-08's own.
     let mut out = String::new();
+    let bsave = |l: &str| crate::NO_BSAVE && (l.contains("0 7 7 1") || l.contains("[7, 7]") || l.contains("[7, 7, 1]"));
+    let mut skip = false;
     for l in s.lines().filter(|l| !l.contains("0 7 3 5") && !l.contains("0 7 7 3") && !l.contains("[7, 7, 3]")) {
+        if l.starts_with("> ") {
+            skip = bsave(l); // a command and its answer
+        }
+        if skip || bsave(l) {
+            continue;
+        }
         let mut l = String::from(l);
         for (key, n) in [(" battery=", 3), (" supply=", 2)] {
             if let Some(at) = l.find(key) {

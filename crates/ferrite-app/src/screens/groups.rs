@@ -137,7 +137,7 @@ const G7: [Entry; 9] = [
     Entry(concat!("Backlight|15 s|", txtc!("Timeout, brightness, wake."))),
     Entry(concat!("Sounds|Beep on|", txtc!("Key beep, volume, alert tones."))),
     Entry(concat!("LEDs|RX, TX, heartbeat|", txtc!("And a flash while the screen is dark."))),
-    Entry(concat!("Power saving|Level 1|", txtc!("Battery Save, Low Power Mode."))),
+    Entry(concat!("Power saving|Level 1|", txtc!("Battery Save, Low Power Mode.", rm08 = "Low Power Mode, by the supply's voltage."))),
     Entry(concat!("Auto power off|Off|", txtc!("Off after a time without key or signal."))),
     Entry(concat!("Menu timeout|30 s|", txtc!("An idle menu returns home."))),
 ];
@@ -394,6 +394,7 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
         [4, 5, ..] if !app.set.wx_region() => Some("US/CA only"), // WX-3
         [5, 6, 1] if app.set.kiss_on() => app.kiss_holds_aprs(), // KISS-10 (0 5 3 stays open: it turns KISS off)
         [7, 3, 5] if W < H => Some("RM-08 only"), // the drive view: the RM-08's landscape screen only
+        [7, 7, 1] if crate::NO_BSAVE => Some(crate::NO_BSAVE_WHY), // Battery Save: the RM-08 has none (13.8 V)
         [8, 8, 5] if !app.radio.tx_built => Some("not in this build"), // TX-48
         [8, 8, 5] if app.remote_in => Some("on the radio only"), // TX-48: never the link's (LINK-19)
         _ => None,
@@ -756,6 +757,9 @@ fn dtmf_delay_text(v: u8, b: &mut Buf<24>) {
 /// The live value of a wired setting, and whether it differs from its default (MENU-12): the special cases by
 /// name, the rest from [`SETTINGS`].
 pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Option<bool> {
+    // the RM-08 (no Battery Save): the Power saving row (0 7 7) shows Low Power Mode's (0 7 7 2); the knob and #
+    // leave it alone there (Low Power Mode is turned in its list: On enters it at once)
+    let p = if crate::NO_BSAVE && p == [7, 7] { &[7u8, 7, 2][..] } else { p };
     let s = &app.set;
     let pick = |b: &mut Buf<24>, l: &[&str], i: u8| b.set(l[i as usize % l.len()].as_bytes());
     let d = match p {
@@ -807,7 +811,7 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
             let mut t = Buf::<16>::new();
             app.item_text(Item::BatterySave, true, &mut t);
             b.set(t.as_bytes());
-            app.bsave != 1
+            app.bsave != crate::BSAVE_DEFAULT
         }
         [7, 7, 2] => {
             pick(b, &LPM_MODES, s.lpm);
@@ -1071,6 +1075,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
             s.tone_level = (s.tone_level as i32 + d).clamp(0, 2) as u8;
             app.out.push(RadioCmd::ToneLevel(app.set.tone_level));
         }
+        [7, 7] if crate::NO_BSAVE => return false, // the RM-08: turned in its list (0 7 7 2)
         [7, 7] | [7, 7, 1] => app.change(Item::BatterySave, d),
         [7, 7, 2] => {
             // PWR-24.1: Off, Auto, On in turn (stored 0, 2, 1), so turning to Auto never passes On, which enters
@@ -1201,7 +1206,8 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
     let s = &mut app.set;
     match p {
         [1, 1] => app.change(Item::Watch, 1 - app.watch as i32),
-        [7, 7] | [7, 7, 1] => app.change(Item::BatterySave, 1 - app.bsave as i32),
+        [7, 7] if crate::NO_BSAVE => {}
+        [7, 7] | [7, 7, 1] => app.change(Item::BatterySave, crate::BSAVE_DEFAULT as i32 - app.bsave as i32),
         [7, 7, 2] => app.set_lpm_mode(d.lpm),
         [1, 2] => s.scan_resume = d.scan_resume,
         [8, 8, 1] => {

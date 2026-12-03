@@ -509,7 +509,7 @@ impl Term {
             }
             N_GPSS => return if let GpsPhase::Standby(s) = dev.gps_phase { s as i32 } else { 0 },
             N_BTDEV => return dev.bt as i32,
-            N_BSAVE => return cx.app.bsave as i32,
+            N_BSAVE => return if crate::NO_BSAVE { -1 } else { cx.app.bsave as i32 }, // -1: none (the RM-08)
             N_COUNT => return st.count() as i32,
             N_ZONES => return st.zones() as i32,
             N_CEDIT => return ld(self.pg.edit),

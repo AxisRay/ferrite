@@ -149,6 +149,8 @@ impl Setup {
     }
 
     fn go(self, app: &mut App, page: u8) {
+        // the RM-08 (no Battery Save): its page is passed over, either way
+        let page = if crate::NO_BSAVE && page == BSAVE_PAGE { if page > self.page { page + 1 } else { page - 1 } } else { page };
         let row = Setup::first_row(app, page);
         self.with(app, |s| (s.page, s.row, s.tap_key, s.flags) = (page, row, 0, s.flags & (FIRST | SINGLE)));
     }
@@ -338,10 +340,11 @@ impl View for Setup {
                 let x = 8 + lcd.text4(8, 14, b"Setup", &UI_12B, TEXT, BG);
                 if !single {
                     let mut t = Buf::<12>::new();
-                    let _ = uwrite!(t, " {} of {}", page + 1, PAGES.len());
+                    let _ = uwrite!(t, " {} of {}", shown_page(page), SHOWN_PAGES);
                     lcd.text4(x, 14, t.as_bytes(), &UI_12, SUB, BG);
-                    for i in 0..8 {
-                        lcd.fill_r(W - 86 + 10 * i, 8, 7, 3, 1, if i <= page as i32 { BLUE } else { LINE });
+                    for i in 0..SHOWN_PAGES as i32 {
+                        let at = page as i32 - (crate::NO_BSAVE && page > BSAVE_PAGE) as i32;
+                        lcd.fill_r(W - 86 + 10 * (8 - SHOWN_PAGES as i32) + 10 * i, 8, 7, 3, 1, if i <= at { BLUE } else { LINE }); // right-aligned
                     }
                 }
                 lcd.fill(0, 19, W, 1, LINE);
@@ -580,14 +583,30 @@ impl Setup {
             }
             Ask::Summary => {
                 let vals = summary(app, n);
-                for (l, v) in SUMMARY.iter().zip(&vals) {
+                for (i, (l, v)) in SUMMARY.iter().zip(&vals).enumerate() {
+                    if crate::NO_BSAVE && i == SUMMARY_BSAVE {
+                        continue; // the RM-08: no Battery Save
+                    }
                     row(l.as_bytes(), v.as_bytes(), false);
                 }
                 note = summary_note(app);
             }
         }
-        (self.page + 1, PAGES.len() as u8, PAGES[self.page as usize].0, note)
+        (shown_page(self.page), SHOWN_PAGES as u8, PAGES[self.page as usize].0, note)
     }
+}
+
+/// The Battery Save page, passed over where there is none (the RM-08, `crate::NO_BSAVE`), and its summary row.
+const BSAVE_PAGE: u8 = 6;
+const SUMMARY_BSAVE: usize = 5;
+const _: () = assert!(matches!(PAGES[BSAVE_PAGE as usize].2, Ask::BatterySave) && SUMMARY[SUMMARY_BSAVE].len() == 12);
+/// How many pages the top bar counts: seven where the Battery Save page is passed over.
+const SHOWN_PAGES: usize = PAGES.len() - crate::NO_BSAVE as usize;
+
+/// Page `page`'s number in the top bar (from 1), the Battery Save page not counted where it is passed over.
+#[inline(always)]
+fn shown_page(page: u8) -> u8 {
+    page + 1 - (crate::NO_BSAVE && page > BSAVE_PAGE) as u8
 }
 
 /// A choice in a rounded box: name at the left, a note at the right; the chosen one blue-edged (SetupRegion).
@@ -765,9 +784,13 @@ impl Setup {
                 let n = cx.store.count();
                 let vals = summary(app, n);
                 for (i, (l, v)) in SUMMARY.iter().zip(&vals).enumerate() {
+                    if crate::NO_BSAVE && i == SUMMARY_BSAVE {
+                        continue; // the RM-08: no Battery Save; Channels moves up
+                    }
                     let c = if i == 6 && n == 0 { SUB } else { TEXT };
+                    let y = if crate::NO_BSAVE && i > SUMMARY_BSAVE { i - 1 } else { i } as i32;
                     if app.dirty(R_ROW + i, Mix::new().h(&v).h(&c).get()) {
-                        kv_in(lcd, 2, SUM_TX - 10, TOP + 26 * i as i32, 26, l.as_bytes(), v.as_bytes(), c, false);
+                        kv_in(lcd, 2, SUM_TX - 10, TOP + 26 * y, 26, l.as_bytes(), v.as_bytes(), c, false);
                     }
                 }
                 let no_call = app.set.callsign.is_empty();

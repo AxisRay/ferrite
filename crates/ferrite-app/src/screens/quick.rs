@@ -62,9 +62,10 @@ impl View for Quick {
         }
         let item = QUICK[row as usize];
         match (e.key, e.press) {
-            (Key::Up, Short | Repeat) => app.screen = Screen::Quick(Quick { row: (row + 9) % 10 }),
-            (Key::Down, Short | Repeat) => app.screen = Screen::Quick(Quick { row: (row + 1) % 10 }),
+            (Key::Up, Short | Repeat) => app.screen = Screen::Quick(Quick { row: past_gone((row + 9) % 10, 9) }),
+            (Key::Down, Short | Repeat) => app.screen = Screen::Quick(Quick { row: past_gone((row + 1) % 10, 1) }),
             (Key::Digit(0), Short) => to_advanced(app),
+            (Key::Digit(9), Short) if crate::NO_BSAVE => {} // the RM-08: no 9 Battery Save
             (Key::Digit(d), Short) => app.screen = Screen::Quick(Quick { row: d - 1 }), // MENU-5
             (Key::Menu, Short) => match item {
                 Item::Advanced => to_advanced(app),
@@ -132,6 +133,9 @@ impl View for Quick {
             lcd.fill(0, 40, W, 1, LINE);
         }
         for (i, item) in QUICK.into_iter().enumerate() {
+            if crate::NO_BSAVE && i == GONE as usize {
+                continue; // the RM-08: no Battery Save row; 0 More moves up into its place
+            }
             let v = row_value(app, item);
             let r = Row {
                 num: Some(((i + 1) % 10) as u8),
@@ -142,7 +146,7 @@ impl View for Quick {
                 grey: app.greyed(item).is_some(),
             };
             if w::SHORT {
-                land_row(app, lcd, i, &r);
+                land_row(app, lcd, if crate::NO_BSAVE && i > GONE as usize { i - 1 } else { i }, &r);
             } else {
                 app.menu_row(lcd, i, 41 + 22 * i as i32, 22, &r); // ten rows: 22 px, the menus' text (decision 372)
             }
@@ -305,6 +309,19 @@ fn land_help(app: &mut App, lcd: &mut impl Panel, help: super::groups::Help, pat
             let py = 56 + 15 * n + 6;
             w::field(lcd, X, W - 8 - X, py - 13, py + 4, py, path, const { &w::st(&UI_12, SUB, BG, Align::Left) });
         });
+    }
+}
+
+/// The row the RM-08 has no setting for: 9 Battery Save (it has no receiver sleep, `crate::NO_BSAVE`).
+const GONE: u8 = 8;
+
+/// ▲▼ landing on the missing row (the RM-08's 9) step on past it, `d` the step (1 down, 9 up).
+#[inline(always)] // a constant on the RT-950: nothing of it there
+fn past_gone(r: u8, d: u8) -> u8 {
+    if crate::NO_BSAVE && r == GONE {
+        (r + d) % 10
+    } else {
+        r
     }
 }
 

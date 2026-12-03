@@ -225,14 +225,17 @@ fn setup_pages_read_back() {
     let mut t = T::new();
     t.open(Dest::Setup);
     let mut heads = Vec::new();
-    for _ in 0..8 {
+    // the RM-08: seven pages, its Battery Save page passed over (no receiver sleep there)
+    let n = if crate::NO_BSAVE { 7 } else { 8 };
+    for _ in 0..n {
         let v = ui(&t);
         heads.push(find(&v, "setup page=").to_owned());
         t.tap(Key::Menu);
     }
-    assert_eq!(heads[0], r#"setup page=1 of=8 head="Welcome to Ferrite""#);
-    assert_eq!(heads[1], r#"setup page=2 of=8 head="Your callsign""#);
-    assert_eq!(heads[7], r#"setup page=8 of=8 head="All set""#);
+    assert_eq!(heads[0], std::format!(r#"setup page=1 of={n} head="Welcome to Ferrite""#));
+    assert_eq!(heads[1], std::format!(r#"setup page=2 of={n} head="Your callsign""#));
+    assert_eq!(heads[n - 1], std::format!(r#"setup page={n} of={n} head="All set""#));
+    assert_eq!(heads.iter().any(|h| h.contains("Battery Save")), !crate::NO_BSAVE);
     assert_eq!(id(t.app.screen()), "Home", "OK on the last page starts the radio");
     let mut t = T::new();
     t.open(Dest::Setup);
@@ -242,7 +245,7 @@ fn setup_pages_read_back() {
     let v = ui(&t);
     assert!(v.iter().any(|l| l == r#"row 0 "Canada" "" sel"#), "{v:#?}");
     assert!(v.iter().any(|l| l == r#"row 0 "Extend TX" "Off""#), "{v:#?}");
-    for _ in 0..5 {
+    for _ in 0..if crate::NO_BSAVE { 4 } else { 5 } {
         t.tap(Key::Menu);
     }
     let v = ui(&t);

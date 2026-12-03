@@ -552,7 +552,7 @@ impl App {
             day_theme: 0,
             watch: 1,
             watch_on: 1,
-            bsave: 1,
+            bsave: BSAVE_DEFAULT,
             lock: None,
             lock_ask: 0,
             group_rows: [0; screens::groups::MEMO_BYTES],
@@ -2208,6 +2208,7 @@ impl App {
     pub fn greyed(&self, item: Item) -> Option<&'static str> {
         let s = &self.slots[self.active as usize];
         match item {
+            Item::BatterySave if NO_BSAVE => Some(NO_BSAVE_WHY), // the RM-08: on its supply, no receiver sleep
             // APRS-19: nothing on the APRS slot changes but its power, which is the APRS power (APRS-19.1)
             Item::Watch | Item::BatterySave | Item::Channel | Item::Advanced => None,
             Item::Power if self.aprs_slot(self.active) => None,
@@ -2494,7 +2495,7 @@ impl App {
     fn is_default(&self, item: Item) -> bool {
         match item {
             Item::Watch => self.watch == 1,
-            Item::BatterySave => self.bsave == 1,
+            Item::BatterySave => self.bsave == BSAVE_DEFAULT,
             Item::Channel | Item::Advanced => true,
             Item::Power if self.aprs_slot(self.active) => self.aprs.power == aprs::AprsCfg::DEFAULT.power,
             Item::Squelch if self.slots[self.active as usize].on_channel() => {
@@ -2513,6 +2514,14 @@ fn level(b: u8) -> Level {
 pub(crate) fn after(now: u32, t: u32) -> bool {
     now.wrapping_sub(t) as i32 >= 0
 }
+
+/// No Battery Save on this radio: the RM-08, a mobile on a 13.8 V supply, keeps its receivers on (receiver sleep
+/// off, MENU 0 7 7 1 greyed, no quick settings row, no setup page). Low Power Mode stays (by supply voltage there).
+pub(crate) const NO_BSAVE: bool = ferrite_core::model::MODEL.id == 2;
+/// Why 0 7 7 1 Battery Save is greyed where there is none.
+pub(crate) const NO_BSAVE_WHY: &str = "RT-950 only";
+/// Battery Save's default level: 1 on the RT-950 Pro, off where there is none.
+pub(crate) const BSAVE_DEFAULT: u8 = if NO_BSAVE { 0 } else { 1 };
 
 #[cfg(test)]
 mod tests;

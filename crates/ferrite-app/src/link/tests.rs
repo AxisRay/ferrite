@@ -1191,7 +1191,8 @@ fn remote_keys_drive_the_menus() {
     pc.keys("MENU");
     assert!(matches!(pc.app.screen(), Screen::Quick(_)));
     let rows = pc.lines("row");
-    assert_eq!(rows.len(), 10, "nine settings and 0 More: {rows:?}");
+    // the RM-08: no 9 Battery Save (no receiver sleep on its 13.8 V supply)
+    assert_eq!(rows.len(), if crate::NO_BSAVE { 9 } else { 10 }, "nine settings (eight on the RM-08) and 0 More: {rows:?}");
     assert!(rows[0].starts_with("row 1 \"Squelch\"") && rows[0].contains(" sel"), "{rows:?}");
     pc.keys("0 7");
     let ui = pc.ui();
@@ -2326,7 +2327,8 @@ fn radio_record_reads_and_writes() {
     assert_eq!((r[0], r[1], r[2]), (pc.app.watch, pc.app.bsave, 3), "the sample's 3D fix");
     assert_ne!(&r[12..14], &[0xFF, 0xFF], "its age");
     assert_eq!(write(&mut pc, &[2, 3]), 0);
-    assert_eq!((pc.app.watch, pc.app.bsave), (2, 3));
+    // the RM-08 has no Battery Save: a level written leaves it off (Watch still written)
+    assert_eq!((pc.app.watch, pc.app.bsave), (2, if crate::NO_BSAVE { 0 } else { 3 }));
     assert_eq!(write(&mut pc, &[0, 0, 9, 4, 9]), 0, "the fix and position are ignored");
     assert_eq!((pc.app.watch, pc.app.bsave, pc.app.aprs_cfg().sound), (0, 0, 4), "the message sound written");
     assert_eq!(read(&mut pc)[3], 4);

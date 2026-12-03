@@ -94,8 +94,8 @@ fn setup_at_first_boot() {
     t.app.first_boot();
     t.tap(Key::Exit);
     assert!(matches!(t.app.screen(), Screen::Setup(Setup { page: 0, .. })));
-    for _ in 0..8 {
-        t.tap(Key::Menu); // OK, OK, OK... (SETUP-3)
+    for _ in 0..if crate::NO_BSAVE { 7 } else { 8 } {
+        t.tap(Key::Menu); // OK, OK, OK... (SETUP-3; seven pages on the RM-08: no Battery Save)
     }
     assert_eq!(t.app.screen(), Screen::Home);
     assert_eq!(t.app.settings().region_name(), "Canada", "the pre-selected region: the list's first");

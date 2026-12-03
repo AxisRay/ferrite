@@ -24,7 +24,10 @@ def low_power_on_from_the_menu(t):
         g = t.wait(lambda u: u.bar["gps"] == "off", timeout=4, what="GPS off")
         t.eq(g.bar["gps"], "off", "GPS off")
     u = t.keys("OK 0 0")
-    t.eq(u.row("Battery Save")["value"], "Low Power Mode", "Status says so")
+    if jobs.has("battery_save", t.radio):
+        t.eq(u.row("Battery Save")["value"], "Low Power Mode", "Status says so")
+    else:  # the RM-08: no Battery Save, Low Power Mode's own row
+        t.eq(u.row("Low Power Mode")["value"], "On", "Status says so")
     t.home()
     t.set("0 7 7 2", "Off")
     u = t.ui(0.3)

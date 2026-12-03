@@ -24,24 +24,32 @@ fn mode(t: &mut T, m: &str) {
 fn at(n: u8) -> T {
     let mut t = T::new();
     t.open(Dest::Setup);
-    for _ in 0..n {
-        t.tap(Key::Menu);
+    while page(&t) < n {
+        t.tap(Key::Menu); // the RM-08 passes over the Battery Save page
     }
     assert_eq!(page(&t), n);
     t
 }
 
 /// SETUP-2: eight pages in order, each with its heading drawn and its mock-up named; the top bar counts them.
+/// The RM-08 (no Battery Save) has seven: its Battery Save page is passed over and not counted.
 #[test]
 fn every_page_draws_its_heading() {
     let heads = ["Welcome to Ferrite", "Your callsign", "Region", "Owner card", "Time", "Look", "Battery Save", "All set"];
     let shots = ["SetupWelcome.png", "SetupCall.png", "SetupRegion.png", "SetupOwner.png", "SetupTime.png", "SetupLook.png", "SetupBattery.png", "SetupSummary.png"];
+    let none = crate::NO_BSAVE;
+    let of = if none { 7 } else { 8 };
     let mut t = at(0);
+    let mut n = 0;
     for (i, (h, m)) in heads.iter().zip(shots).enumerate() {
+        if none && i == 6 {
+            continue;
+        }
+        n += 1;
         assert_eq!(page(&t), i as u8);
         t.shows(h);
-        t.shows(&std::format!(" {} of 8", i + 1));
-        t.reads(&std::format!("setup page={} of=8", i + 1));
+        t.shows(&std::format!(" {n} of {of}"));
+        t.reads(&std::format!("setup page={n} of={of}"));
         assert_eq!(t.screen().mockup(), Some(m));
         if i == 2 {
             t.tap(Key::Menu); // OK on the focused region chooses it and goes on
@@ -49,6 +57,7 @@ fn every_page_draws_its_heading() {
             t.tap(Key::Menu);
         }
     }
+    assert_eq!(n, of);
     let mut s = Setup::new(false);
     s.page = 9;
     assert_eq!(Screen::Setup(s).mockup(), None, "no page past the summary");
@@ -256,6 +265,17 @@ fn look_page_layout_and_theme() {
 /// SETUP-5: Battery Save's rows are its levels; moving to one sets it, the trade-off shown under them.
 #[test]
 fn battery_page_moves_set_the_level() {
+    if crate::NO_BSAVE {
+        // the RM-08: no such page; OK on Look goes to the summary, BACK there to Look
+        let mut t = at(5);
+        t.tap(Key::Menu);
+        assert_eq!(page(&t), 7, "Look, then All set");
+        t.hides("Battery Save");
+        t.tap(Key::Exit);
+        assert_eq!(page(&t), 5, "BACK: Look");
+        assert_eq!(t.app.bsave, 0, "off throughout");
+        return;
+    }
     let mut t = at(6);
     let b0 = t.app.bsave;
     t.tap(Key::Down);

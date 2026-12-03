@@ -14,17 +14,18 @@ use ferrite_core::msg::RadioCmd;
 use ferrite_sim::simcore::Event;
 
 /// First boot on a blank flash runs setup: eight pages, OK through them, the region picked on page 3, and the
-/// summary before home (SETUP-1, SETUP-2, SETUP-3, SETUP-4, SETUP-10, BOOT-12).
+/// summary before home (SETUP-1, SETUP-2, SETUP-3, SETUP-4, SETUP-10, BOOT-12). The RM-08 has seven: no Battery Save.
 #[test]
 fn first_run_setup() {
+    let n = if ferrite_core::model::MODEL.id == 2 { 7 } else { 8 };
     let mut r = Radio::blank();
-    r.expect_screen("Setup").expect_text("1 of 8").expect_text("Welcome to Ferrite");
-    r.run("press OK; expect text \"2 of 8\"; expect text \"Your callsign\"");
-    r.run("press OK; expect text \"3 of 8\"; expect text \"United States\"; expect text \"Other\"");
-    r.run("press OK; expect text \"4 of 8\""); // Canada: first in the list
-    for page in 5..=8 {
+    r.expect_screen("Setup").expect_text(&format!("1 of {n}")).expect_text("Welcome to Ferrite");
+    r.run(&format!("press OK; expect text \"2 of {n}\"; expect text \"Your callsign\""));
+    r.run(&format!("press OK; expect text \"3 of {n}\"; expect text \"United States\"; expect text \"Other\""));
+    r.run(&format!("press OK; expect text \"4 of {n}\"")); // Canada: first in the list
+    for page in 5..=n {
         r.press(Key::Menu);
-        r.expect_text(&format!("{page} of 8"));
+        r.expect_text(&format!("{page} of {n}"));
     }
     r.expect_text("All set").expect_text("Region Canada").expect_text("Channels none yet");
     r.run("press OK; expect screen \"Home\"");
@@ -356,11 +357,18 @@ fn status_page() {
     assert!(!r.sim.screen_text().contains("MCU temperature"), "MCU temp is System's now");
 }
 
-/// Quick settings: MENU on home, nine rows for the active slot, 0 opens More (MENU-1).
+/// Quick settings: MENU on home, nine rows for the active slot, 0 opens More (MENU-1). The RM-08 has no 9 Battery
+/// Save (no receiver sleep on its 13.8 V supply): its eighth row is the last before More.
 #[test]
 fn quick_settings() {
     let mut r = Radio::new();
-    r.run("press OK; expect screen \"Quick\"; expect text \"1 Squelch\"; expect text \"9 Battery Save\"");
+    r.run("press OK; expect screen \"Quick\"; expect text \"1 Squelch\"");
+    if ferrite_core::model::MODEL.id == 2 {
+        r.run("expect text \"8 Channel\"");
+        assert!(!r.sim.screen_text().contains("Battery Save"), "no Battery Save row");
+    } else {
+        r.run("expect text \"9 Battery Save\"");
+    }
     r.run("type 0; expect screen \"More\"; expect text \"9 System\"");
 }
 

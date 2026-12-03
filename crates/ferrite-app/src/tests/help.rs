@@ -23,6 +23,7 @@ fn page(t: &T) -> Page {
 }
 
 /// HELP-1, SELF-9: ▶ from About goes through System and the Help pages to the self-test and round to About; ◀ goes back.
+/// The RM-08 has no LEDs page (HELP-6 is the RT-950's battery LED colours): ◀▶ pass it over there.
 #[test]
 fn about_pages_go_round() {
     let mut t = T::new();
@@ -38,7 +39,8 @@ fn about_pages_go_round() {
         Page::Checks,
         Page::About,
     ];
-    for p in order {
+    let rm08 = ferrite_core::model::MODEL.id == 2;
+    for p in order.into_iter().filter(|&p| !(rm08 && p == Page::Help(Help::Leds))) {
         // the hint bar names the page ▶ goes to (its status bar name or its title)
         let h = t.app.screen().hints(&t.app);
         let (key, label) = h.as_slice()[0];
@@ -50,6 +52,8 @@ fn about_pages_go_round() {
     }
     t.tap(Key::Left);
     assert_eq!(page(&t), Page::Checks, "◀ goes back");
+    t.tap(Key::Left);
+    assert_eq!(page(&t), if rm08 { Page::Help(Help::MenuNos) } else { Page::Help(Help::Leds) }, "◀ again: the LEDs page (none on the RM-08)");
     t.tap(Key::Exit);
     assert!(!matches!(t.app.screen(), Screen::Info(_)), "BACK leaves");
 }
@@ -184,11 +188,15 @@ fn hash_is_the_quick_help() {
     assert_eq!(t.app.screen().hints(&t.app).as_slice()[0], ("Hold ABC", "Edit"));
     t.tap(Key::Hash);
     assert_eq!(page(&t), Page::Help(Help::Digits), "the holds first");
-    for p in [Help::HomeKeys, Help::SideKeys, Help::MenuNos, Help::Leds, Help::Manual, Help::Digits] {
+    // the RM-08 has no LEDs page: # goes from the menu numbers to the manual, and the hint says so
+    let rm08 = ferrite_core::model::MODEL.id == 2;
+    for p in [Help::HomeKeys, Help::SideKeys, Help::MenuNos, Help::Leds, Help::Manual, Help::Digits].into_iter().filter(|&p| !(rm08 && p == Help::Leds)) {
         let h = t.app.screen().hints(&t.app);
         assert_eq!(h.as_slice()[0].0, "#");
+        let named = h.as_slice()[0].1;
         t.tap(Key::Hash);
         assert_eq!(page(&t), Page::Help(p));
+        assert_eq!(named, t.app.screen().name(), "the hint named the page # went to");
     }
     t.tap(Key::Exit);
     assert_eq!(t.app.screen(), crate::Screen::Home, "BACK: home");

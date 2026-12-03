@@ -626,6 +626,9 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 return;
             }
             for (i, item) in QUICK.into_iter().enumerate() {
+                if crate::NO_BSAVE && item == crate::slot::Item::BatterySave {
+                    continue; // the RM-08 has no such row
+                }
                 let v = quick::row_value(app, item);
                 row(d, ((i + 1) % 10) as u8, item.name().as_bytes(), v.as_bytes(), i as u8 == qk.row, !app.is_default(item), app.greyed(item).is_some());
             }

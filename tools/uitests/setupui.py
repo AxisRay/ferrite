@@ -10,6 +10,7 @@ import datetime
 import os
 import time
 
+from . import jobs
 from .core import Fail, test
 
 REGIONS = 8
@@ -46,9 +47,12 @@ def setup_again_ok_through(t):
     region = t.get("0 9 4")
     u = t.keys("OK 0 9 7 1")
     t.eq(u.id, "Setup", "MENU 0 9 7 1")
-    t.eq((setup_line(u)["page"], setup_line(u)["of"]), (1, 8), "page 1 of 8")
+    # the RM-08 has no Battery Save: seven pages, its page passed over
+    save = jobs.has("battery_save", t.radio)
+    n = 8 if save else 7
+    t.eq((setup_line(u)["page"], setup_line(u)["of"]), (1, n), f"page 1 of {n}")
     pages = []
-    for _ in range(8):
+    for _ in range(n):
         s = setup_line(u)
         pages.append(s["head"])
         if s["head"] == "Region":
@@ -60,10 +64,11 @@ def setup_again_ok_through(t):
         if s["page"] == s["of"]:
             break
         u = t.keys("OK")
-    t.eq(pages, ["Welcome to Ferrite", "Your callsign", "Region", "Owner card", "Time", "Look", "Battery Save",
-                 "All set"], "the eight pages")
+    bs = ["Battery Save"] if save else []
+    t.eq(pages, ["Welcome to Ferrite", "Your callsign", "Region", "Owner card", "Time", "Look"] + bs + ["All set"],
+         "the pages")
     rows = {r["name"]: r["value"] for r in u.rows}
-    t.eq(list(rows), ["Callsign", "Region", "Extend TX", "Time zone", "Home", "Battery Save", "Channels"],
+    t.eq(list(rows), ["Callsign", "Region", "Extend TX", "Time zone", "Home"] + bs + ["Channels"],
          "the summary's rows")
     t.eq(rows["Region"], region, "the region")
     note = " ".join((u["help"] or {}).get("args", [])[1:])

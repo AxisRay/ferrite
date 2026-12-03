@@ -74,7 +74,7 @@ impl Term {
             // the active slot's quick setting a (MENU 1-9): 0 its name, 1 its value, 2 not the default, 3 greyed,
             // 4 its help (or why it is greyed), 5 back to the default, 6 and 7 a step up or down
             N_QUICK => {
-                let it = QUICK[(a as usize).min(8)];
+                let it = QUICK[(a as usize).min(if crate::NO_BSAVE { 7 } else { 8 })]; // the RM-08: no 9 Battery Save
                 let why = app.greyed(it);
                 match x[1] {
                     0 => w.s(it.name().as_bytes()),
