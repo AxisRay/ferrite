@@ -160,6 +160,67 @@ impl MeterPeak {
     }
 }
 
+/// HOME-19: the active channel's distance and direction from here, as the zones page writes it, and what it was
+/// found for (key 0: not yet). Found again only when the fix moves about 100 m, the channel changes or a record
+/// does (as Nearby, CHAN-15): one record read then, never one a frame. 12 bytes.
+#[derive(Clone, Copy, Debug)]
+pub struct PlaceCache {
+    key: u32,
+    m: u32,
+    deg: u16,
+    has: bool,
+}
+
+impl PlaceCache {
+    pub const NONE: PlaceCache = PlaceCache { key: 0, m: 0, deg: 0, has: false };
+}
+
+/// HOME-19: the key and the place of slot `s`'s channel (metres, bearing), from the cache when it is current; None
+/// where none shows: not the active slot, not on a channel at rest (a VFO, a scan, the APRS or broadcast card), or
+/// no fix and no fixed position.
+fn place_get(app: &App, s: u8, live: &LiveAll, store: &impl ChannelStore) -> Option<(u32, Option<(u32, u16)>)> {
+    let sl = &app.slots[s as usize];
+    let num = sl.ch.filter(|_| s == app.active && sl.on_channel() && !live.slots[s as usize].scanning && card_kind(app, s) == 0)?.num;
+    let here = super::zones::here(store)?;
+    let key = Mix::new().h(&(here.lat / 10_000)).h(&(here.lon / 10_000)).h(&store.chan_version()).h(&num).get() | 1;
+    let c = app.place;
+    let p = if c.key == key { c.has.then_some((c.m, c.deg)) } else { store.position(num).map(|p| super::lists::dist_bearing(here, p)) };
+    Some((key, p))
+}
+
+fn place_buf(p: Option<(u32, u16)>, units: u8) -> Buf<12> {
+    let mut b = Buf::new();
+    if let Some((m, deg)) = p {
+        super::lists::place_text(m, deg, units, &mut b);
+    }
+    b
+}
+
+/// HOME-19: "NE 2.3km" for slot `s`'s card, empty where none shows; kept in the App's cache.
+pub(crate) fn place(app: &mut App, s: u8, live: &LiveAll, store: &impl ChannelStore) -> Buf<12> {
+    let got = place_get(app, s, live, store);
+    if let Some((key, p)) = got {
+        let (m, deg) = p.unwrap_or((0, 0));
+        app.place = PlaceCache { key, m, deg, has: p.is_some() };
+    }
+    place_buf(got.and_then(|g| g.1), app.set.units)
+}
+
+/// [`place`] without the App's cache (the readback, LINK-19).
+pub(crate) fn place_now(app: &App, s: u8, live: &LiveAll, store: &impl ChannelStore) -> Buf<12> {
+    place_buf(place_get(app, s, live, store).and_then(|g| g.1), app.set.units)
+}
+
+/// HOME-19: the place right-aligned to `right` on rows `y0..y1`, 8 px clear left of it; the width taken (0: none).
+pub(crate) fn place_field(lcd: &mut impl Panel, right: i32, y0: i32, y1: i32, base: i32, t: &[u8], bg: u16) -> i32 {
+    if t.is_empty() {
+        return 0;
+    }
+    let pw = text4_width(t, &UI_12) + 8;
+    w::field(lcd, right - pw, pw, y0, y1, base, t, &w::st(&UI_12, SUB, bg, Align::Right));
+    pw
+}
+
 impl App {
     /// The signal the meter's peak is held for now, or None where the meter holds none.
     fn meter_source(&self, live: &LiveAll) -> Option<MeterSource> {
@@ -1093,7 +1154,9 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
     // without a name shows the frequency large.
     let name = app.card_name(s, live, cx.store);
     if big {
-        if let Some(clear) = app.dirty_shape(R_FREQ + p, Mix::new().h(&fl).h(&name).get(), name.is_empty()) {
+        // HOME-19: the channel's distance and direction right of the small frequency (only under a name)
+        let pl = if name.is_empty() { Buf::new() } else { place(app, s, live, cx.store) };
+        if let Some(clear) = app.dirty_shape(R_FREQ + p, Mix::new().h(&fl).h(&name).h(&pl).get(), name.is_empty()) {
             redraw_box!(clear, lcd, (15, y + 28, 211, 49, SURFACE), {
                 if name.is_empty() {
                     w::freq(lcd, 15, 226, y + 67, fl, &DIG_46, &DIG_28, FREQ, SUB, SURFACE);
@@ -1102,7 +1165,8 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
                     let nb = name.as_bytes();
                     let (font, base) = if text4_width(nb, &NAME_26) <= 211 { (&NAME_26, y + 54) } else { (&NAME_22, y + 52) };
                     w::field(lcd, 15, 211, y + 29, y + 60, base, w::fit(nb, font, 211), &w::st(font, TEXT, SURFACE, Align::Left));
-                    w::freq(lcd, 15, 226, y + 75, fl, &DIG_17, &DIG_17, SUB, SUB, SURFACE);
+                    let pw = place_field(lcd, 226, y + 61, y + 77, y + 75, pl.as_bytes(), SURFACE);
+                    w::freq(lcd, 15, 226 - pw, y + 75, fl, &DIG_17, &DIG_17, SUB, SUB, SURFACE);
                 }
             });
         }
@@ -1448,3 +1512,7 @@ mod tests {
         assert!(need <= (232 - 6 - super::head_right_w(true, "RX", &Buf::new()) - 26).max(140));
     }
 }
+
+#[cfg(test)]
+#[path = "home_place_tests.rs"]
+mod place_tests;
