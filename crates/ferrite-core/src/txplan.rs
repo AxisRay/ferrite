@@ -135,6 +135,8 @@ pub enum Refusal {
     /// The SI4732 is still playing a broadcast at key-up (TX-24: the UI stops it first, BCR-29; the Radio task's
     /// backstop, TX audit F11).
     Broadcast,
+    /// TX-52: Console is connected over the cable (a link session there): the radio's own PTT doesn't key.
+    Cable,
 }
 
 /// TX-37: a pair is allowed only when RX and TX need the band relay in the same state.
