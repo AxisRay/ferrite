@@ -773,6 +773,10 @@ impl View for Home {
         let group = if app.bcast_slot() == Some(a) && !app.slots[a as usize].on_channel() { "Seek" } else { group }; // BCR-25
         // HOME-10.1: hold ABC (the SLOT key, as marked), the slot's settings (EDIT-1, EDIT-2), where a tap's A·B·C
         // told nothing new
+        // 0 7 3 4: on the RM-08's drive view the passenger's way out leads, editing is no driving thing
+        if const { W > ferrite_ui::panel::H } && app.drive_view() {
+            return Hints::new(&[("MENU+EXIT", "Hide"), mid, (ARROWS_LR, group)]);
+        }
         Hints::new(&[("Hold ABC", "Edit"), mid, (ARROWS_LR, group)])
     }
 }

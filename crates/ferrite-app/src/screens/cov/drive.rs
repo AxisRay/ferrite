@@ -124,3 +124,67 @@ fn drive_view_item() {
         t.shows("RM-08 only");
     }
 }
+
+/// A passenger's way out: front MENU and EXIT held together on home hide the drive view (the hint bar says how) until
+/// the car next stops, and bring it back; neither key does its own thing (hold MENU's V/M, hold EXIT's A/B). Parked,
+/// or on the RT-950, the two keys are what they always were.
+#[test]
+fn menu_and_exit_hide_the_drive_view() {
+    let land = W > H;
+    let mut t = T::new();
+    speed(&mut t, 50);
+    t.wait(6000);
+    assert_eq!(t.app.drive_view(), land);
+    if !land {
+        return; // no front keys and no drive view on the RT-950
+    }
+    assert_eq!(t.app.screen.hints(&t.app).as_slice()[0], ("MENU+EXIT", "Hide"), "the hint bar says how");
+    let (slot, ch) = (t.app.active, t.app.slots[t.app.active as usize].on_channel());
+    // MENU first, held past its long press would be (V/M) once EXIT joins it, then EXIT
+    t.down(Key::FrontMenu, true);
+    t.down(Key::FrontExit, true);
+    t.wait(1500);
+    t.down(Key::FrontExit, false);
+    t.down(Key::FrontMenu, false);
+    t.wait(100);
+    assert!(!t.app.drive_view(), "hidden: home's own layout while moving");
+    assert_eq!(t.app.screen.hints(&t.app).as_slice()[0], ("Hold ABC", "Edit"), "home's own hints");
+    assert_eq!(t.screen(), Screen::Home, "no menu opened");
+    assert_eq!((t.app.active, t.app.slots[t.app.active as usize].on_channel()), (slot, ch), "no A/B, no V/M");
+    assert_eq!(t.app.toast.map(|x| x.head), Some(crate::Buf::from(b"Drive view hidden")), "a toast says so");
+    // a stop at the lights keeps it hidden; the other order brings it back
+    speed(&mut t, 0);
+    t.wait(30_000);
+    assert!(!t.app.drive_view(), "30 s stopped: still hidden");
+    speed(&mut t, 50);
+    t.wait(2000);
+    t.down(Key::FrontExit, true);
+    t.down(Key::FrontMenu, true);
+    t.down(Key::FrontMenu, false);
+    t.down(Key::FrontExit, false);
+    assert!(t.app.drive_view(), "EXIT then MENU: back");
+    assert_eq!(t.app.screen.hints(&t.app).as_slice()[0].0, "MENU+EXIT");
+    assert_eq!(t.screen(), Screen::Home);
+    // hidden again, then a minute stopped ends the hide: the next drive brings it up by itself
+    t.down(Key::FrontMenu, true);
+    t.down(Key::FrontExit, true);
+    t.down(Key::FrontExit, false);
+    t.down(Key::FrontMenu, false);
+    assert!(!t.app.drive_view());
+    speed(&mut t, 0);
+    t.wait(61_000);
+    speed(&mut t, 50);
+    t.wait(6000);
+    assert!(t.app.drive_view(), "the next drive: up again");
+    // parked under Auto the two keys together change nothing; MENU alone is home's own (OK: Quick)
+    speed(&mut t, 0);
+    t.wait(61_000);
+    t.tap(Key::FrontExit); // the screen went dark meanwhile: a key wakes it first, as ever
+    t.down(Key::FrontExit, true);
+    t.down(Key::FrontMenu, true);
+    t.down(Key::FrontMenu, false);
+    t.down(Key::FrontExit, false);
+    assert!(!t.app.drive_view() && !t.app.drive.hidden(), "parked: nothing to hide");
+    t.tap(Key::FrontMenu);
+    assert!(matches!(t.screen(), Screen::Quick(_)), "MENU as ever");
+}
