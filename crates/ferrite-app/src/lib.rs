@@ -368,6 +368,9 @@ pub struct App {
     /// handled now (it never transmits: [`App::remote_tx_refused`]).
     pub(crate) rkeys: remote::RemoteKeys,
     pub(crate) remote_in: bool,
+    /// TX-52: Console has a link session on the cable (the firmware sets it from the ports each turn): the radio's
+    /// own PTT is refused.
+    pub cable_link: bool,
     /// Refusal beeps sent since power-on (SND-4), wrapping: the refused screen's readback shows it (`beeps=`), as
     /// the 80 ms beep is too short to catch with `gpio` samples over the link.
     pub(crate) refusal_beeps: u8,
@@ -558,6 +561,7 @@ impl App {
             cal_changed: false,
             rkeys: remote::RemoteKeys::default(),
             remote_in: false,
+            cable_link: false,
             refusal_beeps: 0,
             timeout_beep: 0,
             cw_sent: 0,

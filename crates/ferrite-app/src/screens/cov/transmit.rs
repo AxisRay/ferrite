@@ -7,7 +7,7 @@ use ferrite_core::freq::mhz;
 use ferrite_core::msg::TxLive;
 use ferrite_core::txplan::Refusal;
 
-const ALL: [Refusal; 18] = [
+const ALL: [Refusal; 19] = [
     Refusal::OutOfBand,
     Refusal::NotCalibrated,
     Refusal::RxOnlyChannel,
@@ -26,6 +26,7 @@ const ALL: [Refusal; 18] = [
     Refusal::PttAtBoot,
     Refusal::Hot,
     Refusal::Broadcast,
+    Refusal::Cable,
 ];
 
 fn refused(t: &mut T, why: Refusal) {
@@ -230,6 +231,38 @@ fn remote_key_up_shows_remote() {
     assert!(matches!(t.screen(), Screen::Transmit(_)), "{:?}", t.screen());
     t.shows("Remote");
     t.reads("hints \"PTT\" \"Stop remote\"");
+}
+
+/// TX-52: with Console connected over the cable, the radio's PTT is refused ("cable connected"), and a remote
+/// key-up over the link still keys, and so does PTT with Dry TX on; once the cable's session ends, PTT keys again.
+#[test]
+fn cable_link_blocks_the_radios_ptt() {
+    let mut t = T::ready();
+    t.app.cable_link = true;
+    t.ptt(true);
+    assert!(matches!(t.screen(), Screen::TxRefused(r) if r.why == Refusal::Cable), "{:?}", t.screen());
+    t.ptt(false);
+    assert_eq!(t.app.radio.keyed, None);
+    t.app.go_home();
+    let s = Sample::new();
+    let r = t.app.remote_key(0, 0, t.t, &s);
+    assert!(r.is_ok(), "{r:?}");
+    t.wait(100);
+    assert!(matches!(t.screen(), Screen::Transmit(_)), "{:?}", t.screen());
+    t.app.remote_unkey(crate::remote::RemoteEnd::Off, t.t, &s);
+    t.wait(100);
+    t.app.set_dry_tx(true);
+    t.app.go_home();
+    t.ptt(true);
+    assert!(matches!(t.screen(), Screen::Transmit(_)), "Dry TX keys with the cable: {:?}", t.screen());
+    t.ptt(false);
+    t.wait(100);
+    t.app.set_dry_tx(false);
+    t.app.cable_link = false;
+    t.app.go_home();
+    t.ptt(true);
+    assert!(matches!(t.screen(), Screen::Transmit(_)), "{:?}", t.screen());
+    t.ptt(false);
 }
 
 fn code(k: Key) -> u8 {

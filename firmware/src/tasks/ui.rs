@@ -913,6 +913,7 @@ pub async fn task() {
                 baud_100: (CABLE_BAUD.load(Relaxed) / 100) as u16,
                 write_pct: ports.progress(),
             };
+            app.cable_link = dev.link.cable; // TX-52
             // TERM-27: the `bt` query: send once the module has power (20 ms after PB9, then the UART), collect for
             // 500 ms, answer.
             #[cfg(feature = "bench")]

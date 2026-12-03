@@ -80,6 +80,11 @@ fn key_refusal(app: &App, slot: u8) -> Option<Refusal> {
     if app.radio.data_keyed {
         return Some(Refusal::InProgress);
     }
+    // TX-52: with Console connected over the cable, only a remote key-up (the link's own PTT) transmits, or any
+    // key-up with Dry TX on (the PA held at 0, the bench's setting).
+    if app.cable_link && app.remote.is_none() && !app.dry_tx() {
+        return Some(Refusal::Cable);
+    }
     ptt_refusal(app, slot)
 }
 
@@ -318,6 +323,7 @@ pub fn short(r: Refusal) -> &'static str {
         Refusal::PttAtBoot => "PTT held at power-on",
         Refusal::Hot => "transmitter cooling",
         Refusal::Broadcast => "broadcast playing",
+        Refusal::Cable => "cable connected",
     }
 }
 
@@ -341,7 +347,8 @@ pub(crate) fn fix(app: &App, r: Refusal) -> Option<(&'static str, &'static str, 
         | Refusal::ReleasePtt
         | Refusal::PttAtBoot
         | Refusal::Hot
-        | Refusal::Broadcast => None,
+        | Refusal::Broadcast
+        | Refusal::Cable => None,
     }
 }
 
@@ -788,6 +795,7 @@ impl View for TxRefused {
             Refusal::Emergency => a.set(b"An emergency frequency: only a person pressing PTT twice transmits here."),
             Refusal::ReleasePtt => a.set(b"The timeout ended the last transmission. Release PTT, then press it again."),
             Refusal::Broadcast => a.set(b"The broadcast receiver was still playing at key-up. Release PTT, then press it again. (TX-24)"),
+            Refusal::Cable => a.set(b"Console is connected over the cable: PTT is off until it disconnects. (TX-52)"),
             Refusal::PttAtBoot => a.set(b"PTT was held at power-on. Release every PTT, then press it again. (SAFE-14)"),
             Refusal::Hot => {
                 a.set(b"The transmitter is cooling after a long time keyed.");
