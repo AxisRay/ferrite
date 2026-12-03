@@ -524,6 +524,10 @@ pub mod key {
     pub const KNOB_MAX: i8 = 20;
     /// The last keypad code (stock's 0-21); 24 up are the PTTs, never keys here.
     pub const LAST_CODE: u8 = 21;
+    /// The last code `KEY` takes on this radio: [`LAST_CODE`] on the RT-950 Pro; on the RM-08 its own keys past the
+    /// RT-950's too (`keys::RM08_CODES`: the front panel's —, BAND, the knob's push, MENU and EXIT at 27-31, the mic's
+    /// APRS at 32). The PTT codes between (24-26) stay refused: remote PTT is LINK-20's.
+    pub const LAST_REMOTE: u8 = if crate::model::MODEL.id == 2 { 32 } else { LAST_CODE };
     /// Remote PTT (LINK-20). Actions [`ON`] (then the slot), [`ALIVE`], [`OFF`].
     pub const PTT: u8 = 0x80;
     /// Unkey: always `ok`, keyed or not, so a PC can send it whatever happened.

@@ -2428,4 +2428,13 @@ fn the_radios_own_link_facts() {
         assert_eq!(pc.st.count(), held, "nothing stored");
     }
     assert_eq!(pc.ask(msg::SSB_WRITE, &[ssb::CHECK]).0, 0, "CHECK reads only: on every radio");
+    // KEY: the RM-08's front panel (27-31) and APRS (32) are keys on the RM-08 alone; the PTT codes never
+    for (c, _) in ferrite_core::keys::RM08_CODES {
+        let want = if id == 2 { Status::Ok } else { Status::BadArg };
+        assert_eq!(pc.ask(msg::KEY, &[c, key::SHORT]).0, want as u8, "KEY {c}");
+        pc.now += 300;
+    }
+    for c in [22u8, 23, 24, 25, 26] {
+        assert_eq!(pc.ask(msg::KEY, &[c, key::SHORT]).0, Status::BadArg as u8, "KEY {c}");
+    }
 }

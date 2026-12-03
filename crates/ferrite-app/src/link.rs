@@ -1134,12 +1134,17 @@ impl Out<'_> {
     }
 }
 
+/// `KEY` takes this radio's own keys past the RT-950's codes (the RM-08's, `link::key::LAST_REMOTE`). A constant: the
+/// RT-950 Pro's check folds away.
+const OWN_KEYS: bool = ferrite_core::link::key::LAST_REMOTE > ferrite_core::link::key::LAST_CODE;
+
 /// `KEY`: a keypad or side key, or the knob (LINK-19), or remote PTT (LINK-20).
 fn key<S: ChannelStore>(app: &mut App, st: &S, by: u8, now: u32, p: &[u8], o: &mut Out) -> Status {
     use crate::remote::{KeyRefusal, Press};
     use ferrite_core::link::key as k;
     let res = match (p.first().copied(), p.get(1).copied(), p.len()) {
-        (Some(c), Some(a), 2) if c <= k::LAST_CODE => match Press::of(a) {
+        // the keypad's codes, and the RM-08's own past the PTTs' (never 22-26: remote PTT is LINK-20's)
+        (Some(c), Some(a), 2) if c <= k::LAST_CODE || OWN_KEYS && c > ferrite_core::keys::CODE_PTT_VFO && c <= k::LAST_REMOTE => match Press::of(a) {
             Some(how) => keypad(app, st, |app| app.remote_press(c, how, by, now, st)),
             None => Err(KeyRefusal::Invalid("")),
         },
