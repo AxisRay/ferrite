@@ -98,6 +98,22 @@ pub fn frame(lcd: &mut impl Panel, b: &BootInfo, t: u32) {
     }
 }
 
+/// BOOT-9: the logo screen shows at least this long, ms.
+pub const LOGO_MS: u32 = 1500;
+/// BOOT-9 (decision 531, #268): the owner card shows at least this long, ms (any key skips it), long enough for a
+/// finder to read it.
+pub const CARD_MS: u32 = 8000;
+/// BOOT-9: a check still pending this long, ms, counts as failed.
+pub const CHECKS_MS: u32 = 5000;
+
+/// BOOT-9: whether the boot screen ends `t` ms in: every check reported (`done`), the screen's least time gone or
+/// a key pressed on the owner card (`skip`), the animation over; or a check still pending at [`CHECKS_MS`]. The
+/// owner card's longer time holds only the screen: the checks still fail at [`CHECKS_MS`].
+pub fn ends(t: u32, card: bool, done: bool, skip: bool, animating: bool) -> bool {
+    let least = if card { CARD_MS } else { LOGO_MS };
+    (done && (t >= least || skip) && !animating) || (!done && t >= CHECKS_MS) || t >= least.max(CHECKS_MS)
+}
+
 /// BOOT-18: the animation's length, ms: the windings fill from 100 ms, 25 ms apart; the flash at [`FLASH_AT`];
 /// the glow settled by here, and the screen is the still one.
 pub const ANIM_MS: u32 = 1300;
@@ -294,6 +310,25 @@ mod tests {
 
     fn info<'a>(owner: Option<Owner<'a>>, checks: &'a [Check]) -> BootInfo<'a> {
         BootInfo { version: "v0.9.0", callsign: Some(b"va7fer"), line: Some(b"Hello"), owner, checks, note: None }
+    }
+
+    /// BOOT-9 (decision 531, #268): the owner card shows at least 8 s, any key skips it; the logo at least 1.5 s;
+    /// a check still pending at 5 s ends the boot screen (it counts as failed) even while the card shows.
+    #[test]
+    fn the_owner_card_shows_8_s_unless_a_key_skips_it() {
+        assert_eq!(CARD_MS, 8000);
+        // The card, every check done: held until 8 s, or ended by a key.
+        assert!(!ends(7999, true, true, false, false));
+        assert!(ends(8000, true, true, false, false));
+        assert!(ends(600, true, true, true, false));
+        // The logo: 1.5 s, not before the animation ends.
+        assert!(!ends(1499, false, true, false, false));
+        assert!(ends(1500, false, true, false, false));
+        assert!(!ends(1500, false, true, false, true));
+        // A check still pending: 5 s, card or not; the card's time doesn't delay the failure.
+        assert!(!ends(4999, true, false, false, false));
+        assert!(ends(5000, true, false, false, false));
+        assert!(ends(5000, false, false, false, true));
     }
 
     /// BOOT-10: a failed check names itself in red ("failed" when it has no value of its own) with "Any key:

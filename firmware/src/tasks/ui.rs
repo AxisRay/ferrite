@@ -380,9 +380,9 @@ pub async fn task() {
     // D13: the owner card instead of the logo when 0 7 3 3 picks it and the card has something on it (BOOT-9).
     // The bring-up build never mounts the store, so its settings are the defaults: always the logo there.
     let card = set.boot_owner().is_some();
-    // The logo for at least 1.5 s (the owner card 4 s; any key skips it), until every check has reported (at
-    // most 5 s: a check still pending then counts as failed).
-    let least = Duration::from_millis(if card { 4000 } else { 1500 });
+    // The logo for at least 1.5 s (the owner card 8 s, decision 531; any key skips it), until every check has
+    // reported (at most 5 s: a check still pending then counts as failed): boot::ends. Only this screen waits: the
+    // store is mounted and the other tasks run their checks meanwhile.
     let (mut menu_held, mut skip) = (false, false);
     // Bring-up: a key pressed during the boot screen opens the key test (the key map isn't trusted yet).
     let mut key_seen = false;
@@ -444,8 +444,7 @@ pub async fn task() {
         }
         shown = Some(now);
         let done = checks.iter().all(|c| c.state != State::Pending);
-        let t = start.elapsed();
-        if (done && (t >= least || skip) && !animating) || t >= Duration::from_secs(5) {
+        if boot::ends(start.elapsed().as_millis() as u32, now.0, done, skip, animating) {
             break;
         }
         // A frame every 33 ms while animating, on the start's grid (a slow frame skips ahead, never queues up).
