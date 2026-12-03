@@ -41,6 +41,17 @@ mod restart {
     }
     pub fn settled() {}
 }
+/// The firmware's USB link isn't this image's (no USB here): the board file's hooks into it do nothing.
+mod tasks {
+    pub mod link {
+        /// No 'U' over USB here: the bootloader is entered by holding EXIT (`exits`).
+        pub fn bootloader_if_asked() {}
+        /// USB is never turned on here.
+        pub fn usb_off() {}
+        /// Never enabled here (the board's `LINK_IRQ`).
+        pub unsafe extern "C" fn usb_isr() {}
+    }
+}
 #[allow(dead_code)]
 #[path = "../../firmware/src/bus.rs"]
 mod bus;
