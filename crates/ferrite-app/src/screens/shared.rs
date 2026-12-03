@@ -538,7 +538,13 @@ impl App {
     /// f as slot s draws it: on the airband with the 8.33 kHz step, the channel name ("118.010" for 118.00833,
     /// VFO-18.2), tagged [`ferrite_core::freq::NAMED`] for the widgets; else f.
     pub(crate) fn label(&self, s: u8, f: u32) -> u32 {
-        if self.tuned_cfg(s).step == crate::slot::STEP_833 { ferrite_core::freq::shown_833(f) } else { f }
+        self.label_step(self.tuned_cfg(s).step, f)
+    }
+
+    /// f as drawn with the step index `step`: the 8.33 kHz step's channel name on the airband (VFO-18.2), unless
+    /// 0 7 3 4 shows the frequency (VFO-18.3); else f.
+    pub(crate) fn label_step(&self, step: u8, f: u32) -> u32 {
+        if step == crate::slot::STEP_833 && !self.set.air_freq { ferrite_core::freq::shown_833(f) } else { f }
     }
 
     /// The slot's frequency, or the scan's current step while it scans.
