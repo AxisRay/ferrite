@@ -8,7 +8,10 @@ the bootloader, flash a .binX through Radtel's bootloader, pack an image, and Fe
     python3 tools/rm08.py enter-bootloader --yes     # stock app: 'U', the radio restarts into the bootloader
     python3 tools/rm08.py flash FILE.binX            # prints the plan; add --yes to send it
     python3 tools/rm08.py pack image.bin image.binX  # our image -> .binX (checks the C8000 tags, pads with 0xFF)
-    python3 tools/rm08.py console sys flash          # Ferrite's reader console over USB (our image)
+    python3 tools/rm08.py console '\r' ':' 'help\r'  # Ferrite's terminal over USB: keystrokes, as tools/term.py
+    python3 tools/rm08.py console --lines sys flash  # a line console (the reader's): each line + Enter, to its "> "
+    python3 tools/rm08.py link-hello                 # Ferrite's link HELLO over USB: version, build, radio model
+    python3 tools/ferrite_link.py usb: info          # every link command over USB (usb: is this module's port)
     python3 tools/rm08.py --fake stock backup x.bin  # any command against a simulated radio (also the tests')
 
 Everything here is in tools/RM08-USB.md: the report layout (64 bytes: ID 0xF0, len, cmd, arg BE, data,
@@ -21,6 +24,7 @@ prints what it will do, and sends nothing without --yes.
 """
 import argparse
 import glob
+import re
 import hashlib
 import json
 import os
@@ -253,6 +257,9 @@ class FakeRM08:
         self.count = None
         self.finished = False
         self.console_in = b""
+        self.link_in = b""             # ferrite: the link's bytes since the last 0x00
+        self.connected = False
+        self.model = 2                 # ferrite: HELLO's model byte (None: an answer without one)
 
     def _reply(self, cmd, status, data=b""):
         self.queue.append(encode(cmd, status, data, pad=0))
@@ -365,7 +372,13 @@ class FakeRM08:
             return
         self.cmds.append(("ferrite", f.cmd))
         if f.cmd == HANDSHAKE and f.data == APP_HELLO:
+            self.connected = True
             self._reply(1, ACK, FERRITE_HELLO)
+        elif f.cmd == CPS_TO_BOOT and self.connected:
+            self._reply(f.cmd, ACK)
+            self.mode = "bootloader"
+        elif f.cmd == CONSOLE and (b"\x00" in f.data or self.link_in):
+            self._link(f.data)
         elif f.cmd == CONSOLE:
             self.console_in += f.data
             while b"\r" in self.console_in:
@@ -380,6 +393,29 @@ class FakeRM08:
                     self.queue.append(encode(CONSOLE, len(self.queue), out[i:i + MAX_DATA], pad=0))
         else:
             self._reply(f.cmd, 0xE3)
+
+    def _link(self, data):
+        """Ferrite's link on the console pipe (as on the cable): COBS frames between 0x00s; HELLO answered as the
+        RM-08 build answers it (the model byte last), anything else `unknown type`."""
+        import ferrite_link as fl
+        self.link_in += data
+        while b"\x00" in self.link_in:
+            raw, _, self.link_in = self.link_in.partition(b"\x00")
+            if not raw:
+                continue
+            fr = fl.cobs_decode(raw)
+            ty, seq = fr[0], fr[1]
+            if ty == fl.HELLO:
+                ver = b"0.9.9-fake"
+                pay = bytes([0, fl.PROTOCOL, 224, 1, len(ver)]) + ver + bytes([0x40, 0, 3, 3]) + (0x12345678).to_bytes(4, "little")
+                if self.model is not None:
+                    pay += bytes([self.model])
+            else:
+                pay = bytes([2])
+            body = bytes([ty | 0x80, seq]) + pay
+            out = fl.cobs_encode(body + fl.crc16(body).to_bytes(2, "little")) + b"\x00"
+            for i in range(0, len(out), MAX_DATA):
+                self.queue.append(encode(CONSOLE, len(self.queue), out[i:i + MAX_DATA], pad=0))
 
     @property
     def image(self):
@@ -517,7 +553,106 @@ def send_acked(radio, cmd, arg, data, what, tries=4):
     raise SystemExit(f"{what}: no acknowledgement after {tries} sends; stopped")
 
 
-def console(radio, lines, out=sys.stdout, idle_ms=1500):
+class UsbPort:
+    """Ferrite's console pipe as a byte stream: what the radio's programming cable is on an RT-950. Bytes out go in
+    CONSOLE reports of up to 57 (`arg` counting them), bytes in are CONSOLE reports' data; anything else that comes
+    is set aside in `other`. The session must be open (`identify` said "ferrite"). Shaped as ferrite_link's ports
+    (`write`, `read`, `buf`, `baud`, `close`), so the whole link protocol runs over it (`ferrite_link.py usb: ...`)."""
+
+    def __init__(self, radio, read_ms=50):
+        self.radio, self.read_ms = radio, read_ms
+        self.seq = 0
+        self.buf = bytearray()
+        self.other = []
+
+    def write(self, b):
+        for i in range(0, len(b), MAX_DATA):
+            self.radio.t.write(encode(CONSOLE, self.seq, b[i:i + MAX_DATA]))
+            self.seq = (self.seq + 1) & 0xFFFF
+
+    def read(self):
+        """What has come (waiting up to `read_ms` for the first report, then taking whatever else is there)."""
+        got, wait = b"", self.read_ms
+        while True:
+            try:
+                f = decode(self.radio.t.read(wait))
+            except Timeout:
+                return got
+            except FrameError:
+                continue
+            if f.cmd == CONSOLE:
+                got += f.data
+                wait = 1
+            else:
+                self.other.append(f)
+
+    def baud(self, rate):
+        pass  # no rate on USB: the radio takes BAUD's answer and changes nothing
+
+    def close(self):
+        self.radio.t.close()
+
+
+def usb_port(path=None):
+    """ferrite_link's `usb:` port: the one RM-08 (or `path`), its session opened."""
+    radio = Radio(HidTransport(path))
+    kind, f = identify(radio)
+    if kind != "ferrite":
+        raise SystemExit(f"not Ferrite on the RM-08's USB ({kind}); the link needs our image")
+    return UsbPort(radio)
+
+
+ANSI = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def terminal(radio, keys, out=None, idle_ms=1500):
+    """Ferrite's terminal over USB, as tools/term.py drives it over the cable: each of `keys` is sent as typed
+    (Python escapes: '\\r' Enter, '\\x1b' Esc; in auto, Enter opens the terminal), then what comes back until
+    it has been quiet for `idle_ms` is printed with the ANSI codes taken out."""
+    out = out or sys.stdout
+    kind, f = identify(radio)
+    if kind != "ferrite":
+        raise SystemExit(f"not a Ferrite image ({kind}); the terminal needs ours")
+    port = UsbPort(radio)
+    for k in keys:
+        b = k.encode().decode("unicode_escape").encode("latin1")
+        port.write(b)
+        got, quiet = b"", time.time() + idle_ms / 1000
+        while time.time() < quiet:
+            more = port.read()
+            if more:
+                got += more
+                quiet = time.time() + idle_ms / 1000
+        txt = ANSI.sub(b" ", got).decode("latin1")
+        out.write(f"--- sent {b!r}: {len(got)} bytes\n")
+        out.write("".join(ln.rstrip() + "\n" for ln in re.split(r"[\r\n]+", txt) if ln.strip()))
+    out.flush()
+
+
+def link_hello(radio, out=None):
+    """Ferrite's link HELLO over USB (ferrite_link's Link over UsbPort): the answer and the radio's model.
+    Returns the model id (1 when the answer has no model byte: an RT-950 Pro's)."""
+    out = out or sys.stdout
+    import ferrite_link as fl
+    kind, f = identify(radio)
+    if kind != "ferrite":
+        raise SystemExit(f"not a Ferrite image ({kind}); the link needs ours")
+    link = fl.Link(UsbPort(radio))
+    hello = link.hello(b"rm08.py")
+    ver, rest = fl.text(hello[3:])
+    model = fl.hello_model(rest)
+    gen = int.from_bytes(rest[4:8], "little") if len(rest) >= 8 else None
+    out.write(f"protocol {hello[0]}, max payload {hello[1]}, may go on {bool(hello[2])}, firmware {ver}, build "
+              f"{fl.build_name(rest)}, caps {rest[1] if len(rest) > 1 else 0:#04x}, layouts "
+              f"{tuple(rest[2:4])}, lists generation {gen:#010x}\n" if gen is not None else f"answer {hello.hex()}\n")
+    out.write(f"radio: {fl.MODELS.get(model, 'unknown')} (model byte {model}"
+              f"{', none sent' if len(rest) <= 8 else ''})\n")
+    out.flush()
+    return model
+
+
+def console(radio, lines, out=None, idle_ms=1500):
+    out = out or sys.stdout
     kind, f = identify(radio)
     if kind != "ferrite":
         raise SystemExit(f"not a Ferrite image ({kind}); the console needs ours")
@@ -617,16 +752,21 @@ def cmd_backup(args):
 
 
 def cmd_enter_bootloader(args):
-    print("sends the CPS handshake, the version request, then 'U': the stock app acknowledges and jumps to the "
-          "bootloader (V0.14 0x08010F76). The radio then waits for an update; switching it off and on returns to "
-          "the app.")
+    print("sends the CPS handshake, the version request (stock) or nothing more (Ferrite), then 'U': the app "
+          "acknowledges and jumps to the bootloader (stock V0.14 0x08010F76; Ferrite through a reset, the same jump). "
+          "The radio then waits for an update; switching it off and on returns to the app.")
     if not args.yes:
         print("nothing sent: add --yes")
         return 1
     t = open_transport(args)
     try:
         r = Radio(t, log=print)
-        cps_open(r)
+        kind, f = identify(r)
+        if kind == "stock":
+            expect_ack(r.request(CPS_VERSION), CPS_VERSION, "version")
+        elif kind != "ferrite":
+            raise SystemExit(f"neither the stock app nor Ferrite answered the handshake ({kind}: {f!r}); stopped")
+        # Ferrite: 'U' straight after the handshake (it answers the version request 0xE3)
         expect_ack(r.request(CPS_TO_BOOT), CPS_TO_BOOT, "enter bootloader (U)")
     finally:
         t.close()
@@ -692,8 +832,20 @@ def cmd_pack(args):
 def cmd_console(args):
     t = open_transport(args)
     try:
-        lines = args.lines or [ln.rstrip("\n") for ln in sys.stdin]
-        console(Radio(t, log=print), lines)
+        keys = args.keys or [ln.rstrip("\n") + ("" if args.lines else "\r") for ln in sys.stdin]
+        if args.lines:
+            console(Radio(t, log=print), keys)
+        else:
+            terminal(Radio(t, log=print), keys)
+    finally:
+        t.close()
+    return 0
+
+
+def cmd_link_hello(args):
+    t = open_transport(args)
+    try:
+        link_hello(Radio(t, log=print))
     finally:
         t.close()
     return 0
@@ -721,9 +873,12 @@ def main(argv=None):
     p.add_argument("image")
     p.add_argument("out")
     p.set_defaults(fn=cmd_pack)
-    p = sub.add_parser("console", help="Ferrite's console over USB (our image)")
-    p.add_argument("lines", nargs="*")
+    p = sub.add_parser("console", help="Ferrite's terminal over USB (our image): keystrokes, as tools/term.py")
+    p.add_argument("keys", nargs="*", help="keystroke strings ('\\r' Enter, '\\x1b' Esc); stdin's lines when none")
+    p.add_argument("--lines", action="store_true", help="a line console (the reader's): each line + Enter, to '> '")
     p.set_defaults(fn=cmd_console)
+    p = sub.add_parser("link-hello", help="Ferrite's link HELLO over USB: version, build, the radio's model")
+    p.set_defaults(fn=cmd_link_hello)
     args = ap.parse_args(argv)
     return args.fn(args)
 

@@ -254,6 +254,72 @@ class Console(unittest.TestCase):
         with self.assertRaises(SystemExit):
             rm08.console(rm08.Radio(rm08.FakeRM08("stock")), ["sys"], out=io.StringIO())
 
+    def test_terminal_keystrokes_over_usb(self):
+        dev = rm08.FakeRM08("ferrite")
+        out = io.StringIO()
+        rm08.terminal(rm08.Radio(dev), ["sys\\r"], out=out, idle_ms=50)
+        self.assertIn("uid 001122334455667788990011", out.getvalue())
+        # the handshake first, then the keys in CONSOLE reports with the escape made a byte
+        self.assertEqual(dev.cmds[0], ("ferrite", rm08.HANDSHAKE))
+        sent = b"".join(rm08.decode(r).data for r in dev.sent if rm08.decode(r).cmd == rm08.CONSOLE)
+        self.assertEqual(sent, b"sys\r")
+
+    def test_console_command_defaults_to_keystrokes(self):
+        with quiet() as o:
+            self.assertEqual(rm08.main(["--fake", "ferrite", "console", "sys\\r"]), 0)
+            self.assertEqual(rm08.main(["--fake", "ferrite", "console", "--lines", "sys"]), 0)
+
+    def test_usb_port_carries_long_writes_in_order(self):
+        dev = rm08.FakeRM08("ferrite")
+        r = rm08.Radio(dev)
+        rm08.identify(r)
+        port = rm08.UsbPort(r)
+        port.write(bytes(range(200)) + b"\r")
+        reports = [rm08.decode(x) for x in dev.sent[1:]]
+        self.assertEqual([f.arg for f in reports], [0, 1, 2, 3])
+        self.assertTrue(all(len(f.data) <= rm08.MAX_DATA for f in reports))
+
+
+class LinkHello(unittest.TestCase):
+    """Ferrite's link over the USB console pipe: HELLO's model byte (2 = RM-08); none means the RT-950 Pro."""
+
+    def test_rm08_model_byte(self):
+        out = io.StringIO()
+        self.assertEqual(rm08.link_hello(rm08.Radio(rm08.FakeRM08("ferrite")), out=out), 2)
+        self.assertIn("radio: RM-08 (model byte 2)", out.getvalue())
+        self.assertIn("lists generation 0x12345678", out.getvalue())
+
+    def test_no_byte_is_the_rt950(self):
+        dev = rm08.FakeRM08("ferrite")
+        dev.model = None
+        out = io.StringIO()
+        self.assertEqual(rm08.link_hello(rm08.Radio(dev), out=out), 1)
+        self.assertIn("RT-950 Pro (model byte 1, none sent)", out.getvalue())
+
+    def test_command_and_refuses_stock(self):
+        with quiet():
+            self.assertEqual(rm08.main(["--fake", "ferrite", "link-hello"]), 0)
+        with self.assertRaises(SystemExit):
+            rm08.link_hello(rm08.Radio(rm08.FakeRM08("stock")), out=io.StringIO())
+
+
+class FerriteBootloader(unittest.TestCase):
+    def test_u_straight_after_the_handshake(self):
+        dev = rm08.FakeRM08("ferrite")
+        with quiet():
+            self.assertEqual(rm08.main(["--fake", "ferrite", "enter-bootloader", "--yes"]), 0)
+        r = rm08.Radio(dev)
+        rm08.identify(r)
+        rm08.expect_ack(r.request(rm08.CPS_TO_BOOT), rm08.CPS_TO_BOOT, "U")
+        self.assertEqual(dev.mode, "bootloader")
+        self.assertNotIn(("ferrite", rm08.CPS_VERSION), dev.cmds)
+
+    def test_u_before_the_handshake_is_refused(self):
+        dev = rm08.FakeRM08("ferrite")
+        f = rm08.Radio(dev).request(rm08.CPS_TO_BOOT)
+        self.assertEqual(f.status, 0xE3)
+        self.assertEqual(dev.mode, "ferrite")
+
 
 if __name__ == "__main__":
     unittest.main()

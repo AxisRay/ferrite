@@ -135,7 +135,23 @@ The same IDs, descriptors and framing as stock, so one host tool talks to all th
 - Throughput: one 57-byte report per 2 ms interval (stock's descriptor) is about 28 KB/s: a 4 MB `fdump` in about
   2.5 minutes. A 1 ms interval would double it, at the cost of no longer matching stock's descriptor.
 
-`rm08.py console sys flash` sends lines and prints the answers.
+- `'U'` after the handshake: ACK (stock's reply, no data), then the stock bootloader. Ferrite gets there through a
+  reset (its watchdog, which only a reset stops, would otherwise run on in the bootloader): the device leaves the bus,
+  the radio resets, and the first thing the next start does is set stock's 120 MHz clock and make stock's jump
+  (`firmware/src/board/rm08_link.rs`). Before a handshake, 'U' is 0xE3 like any stock command.
+
+**In Ferrite's firmware the byte stream is the RM-08's programming cable** (`firmware/src/board/rm08_link.rs`): the
+terminal, the link protocol (COBS frames, the first byte from the PC choosing as on the cable) and KISS run on it as
+on the RT-950's UART4, trusted as the cable is. Differences: no rate (`BAUD` is answered and changes nothing), no
+XON/XOFF (nothing is lost), no receive audio (`AUDIO` refused, not in `HELLO`'s caps), and the link refuses every
+write while the RM-08's flash map is unknown. Its `HELLO` answer ends with the model byte 2 after the lists generation.
+Output before a host's handshake is dropped. The USB clock is the HICK's 48 MHz trimmed by the ACC (the governor
+moves the PLL between 24, 120 and 240 MHz, none of which USBDIV takes to 48 MHz but 120).
+
+`rm08.py console '\r' ':' 'help\r'` sends keystrokes to Ferrite's terminal (as `term.py` over the cable);
+`rm08.py console --lines sys flash` sends lines to a line console (the reader's) and prints the answers;
+`rm08.py link-hello` sends a link `HELLO` and prints the answer with the model; `ferrite_link.py usb: ...` runs any
+link command over USB.
 
 ## The USB block and its clock (V0.14 code)
 
@@ -197,7 +213,9 @@ Nothing has been sent to a radio. In order, stopping at the first surprise:
    round trip, and note the boot picture (FINDINGS: updates may wipe it).
 5. **Flash the explore image**: `rm08.py pack`, then `enter-bootloader --yes`, `flash explore.binX` (read the plan),
    `flash explore.binX --yes`. Recovery is Radtel's flasher and V0.14.
-6. Later, an image with `at32-usbd`: `rm08.py probe` should say "Ferrite image", then `rm08.py console sys`.
+6. Ferrite (`just image receive rm08`): `rm08.py probe` should say "Ferrite image FERRITE", then
+   `rm08.py link-hello` ("radio: RM-08 (model byte 2)"), `rm08.py console '\r'` (the terminal opens), and
+   `enter-bootloader --yes` (the device leaves and the bootloader's comes; power-cycle to return).
 
 ## Unverified until a radio is on the bench
 
@@ -205,8 +223,16 @@ Nothing has been sent to a radio. In order, stopping at the first surprise:
 - HICK 48 MHz to USB with HICK_TO_SCLK clear leaving SCLK at 8 MHz (CRM_MISC1 bit 25 HICKDIV, CRM_MISC2 (0x54)
   bit 8 HICK_TO_USB; from Artery's library as stock carries it). And the ACC keeping HICK inside USB's tolerance
   (C1-C3 7990/8000/8010 as stock's dormant branch).
-- USB with APB1 at 8 MHz (the explore image's HICK clock); the STM32F1 asks for at least 8 MHz on APB1 when USB
-  is used, so this is at the edge: if enumeration is flaky, run the PLL from HICK (48 MHz) instead.
+- USB with APB1 at 8 MHz (the explore image's HICK clock; Ferrite's clock switches pass through 8 MHz for about
+  0.7 ms with interrupts off, and Low Power Mode runs APB1 at 24 MHz); the STM32F1 asks for at least 8 MHz on APB1
+  when USB is used, so this is at the edge: if enumeration is flaky, run the PLL from HICK (48 MHz) instead.
+- HICK kept on by Ferrite (its clock set-up turns it off, PWR-23; `clock_hick48_acc` turns it back on and waits for
+  HICKSTBL, CRM_CTRL bits 0-1) and HICKDIV (MISC1 bit 25) harmless while SCLK runs from the PLL.
+- The disconnect (`at32::disconnect`): CNTR FRES | PDWN, PA12 driven low as a GPIO, CRM_APB1RST bit 23 pulsed,
+  APB1EN bit 23 cleared. Whether the host sees the device leave at once, and that D+ low against the pull-up is fine
+  for as long as a stopped radio stays stopped.
+- 'U' through a reset: that the bootloader stays in its update mode when started this way (stock jumps without a
+  reset, with its PLL and USB running and no watchdog); whether the host sees the 50 ms disconnect before it.
 - The D+ pull-up: stock never writes the AT32's USB configuration register (0x40005C60), so the pull-up is assumed
   to come on with the block as stock's does; PA12 is pulsed low for a host-visible disconnect first.
 - Windows HidLibrary writes via WriteFile (interrupt OUT); SET_REPORT through EP0 is handled too, untested.

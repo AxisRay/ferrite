@@ -33,7 +33,8 @@ the radio's side is ferrite-core's link.rs and ferrite-app's link.rs).
     python3 tools/ferrite_link.py PORT audio SECONDS FILE.wav --raw [12000|16000]   # bench builds: the decoders' samples, 12-bit PCM (LINK-13.9)
     python3 tools/ferrite_link.py --pin 1234 PORT ...             # Bluetooth while a PIN lock is on (LINK-30)
 
-PORT is a serial device (the programming cable, 115200 8N1), tcp:HOST:PORT for the simulator
+PORT is a serial device (the programming cable, 115200 8N1), usb: for an RM-08 on Ferrite (its USB HID link,
+tools/rm08.py; usb:PATH picks one of several), tcp:HOST:PORT for the simulator
 (`cargo run -p ferrite-sim -- --term-headless 120 --term-tcp 7300`, then `tcp:127.0.0.1:7300`), or ble:NAME_OR_ADDRESS
 for the radio's Bluetooth (0 9 2 1 on; the BT513 advertises as "walkie-talkie"; on macOS the address is the
 CoreBluetooth UUID): `ble:walkie-talkie`. Needs bleak (`pip install bleak`). The link runs on service FFE0,
@@ -127,6 +128,9 @@ ACTIONS = {"short": KEY_SHORT, "long": KEY_LONG, "down": KEY_DOWN, "up": KEY_UP}
 STATUS = ["ok", "bad frame", "unknown type", "bad argument", "refused", "not authorised (send AUTH: --pin)",
           "pending (asking on the radio)", "busy", "not found", "invalid", "cancelled"]
 MODES = ["FM", "NFM", "AM"]
+# HELLO's last byte after the lists generation: the radio's model (ferrite_core::model::MODEL.id). The RT-950 Pro sends
+# none, so its absence means 1.
+MODELS = {1: "RT-950 Pro", 2: "RM-08"}
 
 
 def crc16(data):
@@ -298,7 +302,7 @@ def load_radios(path=None):
 
 def is_port(spec):
     """An explicit port: ble:..., tcp:..., a device path or a Windows COM port (names are plain words)."""
-    return (spec.startswith(("ble:", "tcp:")) or "/" in spec or "\\" in spec
+    return (spec.startswith(("ble:", "tcp:", "usb:")) or "/" in spec or "\\" in spec
             or (spec.upper().startswith("COM") and spec[3:].isdigit()))
 
 
@@ -367,6 +371,9 @@ def Port(spec):  # noqa: N802 (a class once; callers construct it)
     spec = resolve_port(spec)  # a radio's name, or nothing: FERRITE_PORT, the default, the only cable
     if spec.startswith("ble:"):
         return BlePort(spec[4:])
+    if spec.startswith("usb:"):  # the RM-08's USB (tools/rm08.py): usb: or usb:HIDAPI_PATH
+        import rm08
+        return rm08.usb_port(spec[4:] or None)
     return StreamPort(spec)
 
 
@@ -1454,6 +1461,12 @@ BENCH_BIT = 0x80  # LINK-35: bit 7 of the build byte marks a bench build (decisi
 UNOFFICIAL_BIT = 0x40  # SELF-5.1: bit 6 marks a build that isn't an official release (decision 466)
 
 
+def hello_model(rest):
+    """The radio's model id from HELLO's answer after the version text (build, caps, two layouts, the lists
+    generation, then the model on every radio but the RT-950 Pro): 1 when the byte isn't there."""
+    return rest[8] if len(rest) > 8 else 1
+
+
 def build_name(rest):
     """LINK-35: the build byte after HELLO's version or INFO's callsign (absent before Oct 13, 2026): its flavour,
     bits 7 (a bench build) and 6 (unofficial, SELF-5.1) masked off; build_bench() says whether it is set. "tx+dry" (3): a full-power tx build with
@@ -1577,7 +1590,8 @@ def run(link, a):
         ver, rest = text(hello[3:])
         print(f"protocol {hello[0]}, max payload {hello[1]}, may write {bool(hello[2])}, firmware {ver}, "
               f"build {build_name(rest)}{' (bench)' if build_bench(rest) else ''}"
-              f"{'' if build_official(rest) else ', unofficial'}")
+              f"{'' if build_official(rest) else ', unofficial'}"
+              f", radio {MODELS.get(hello_model(rest), hello_model(rest))}")
     elif a.cmd == "info":
         i = read_info(link)
         print(f"firmware {i['version']} ({i['build']}{', bench' if i['bench'] else ''}); {i['channels']} channels, "
