@@ -315,6 +315,25 @@ fn zones_page_matches_its_goldens() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// HOME-19: the active channel's distance and direction on home, B active on "Club repeater" (it has a position,
+/// the sim a fixed one): right of the small frequency on the watch and single layouts, on the value line on the
+/// activity layout.
+#[test]
+fn home_place_matches_its_goldens() {
+    use ferrite_core::keys::Key;
+    let mut failures = Vec::new();
+    for layout in 0..3u8 {
+        let mut r = Radio::new();
+        for _ in 0..layout {
+            r.event(Event::Layout);
+        }
+        r.home();
+        r.press(Key::Slot).wait(1000); // B, on "Club repeater" in Repeaters
+        failures.extend(check(&format!("home-place-layout{layout}"), &r.sim.screen_rgb()));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// PWR-24.7: Low Power Mode's own home (0 7 7 2 On): quiet, receiving (B's fake carrier, B active), and the
 /// "Leaving" box half way through the SIDE1 + SIDE2 hold.
 #[test]

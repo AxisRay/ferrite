@@ -1391,7 +1391,8 @@ fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
     }
     l.push(b" freq=");
     mhz(l, app.shown_freq(s, cx.live));
-    kq(l, "name", app.card_name(s, cx.live, cx.store).as_bytes());
+    let name = app.card_name(s, cx.live, cx.store);
+    kq(l, "name", name.as_bytes());
     if lv.hits > 0 && !app.aprs_slot(s) {
         // LINK-19.4: the scan's hits, as the card shows them ("4 hits"); the APRS card shows none (APRS-17), and
         // without them APRS-29.2's Tracker line fits Live View (LINE_ROOM)
@@ -1473,6 +1474,17 @@ fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
         kq(l, "shift", o.as_bytes());
         // HOME-4.2: the chip as drawn, "No TX" where PTT can never transmit
         kq(l, "power", crate::screens::transmit::power_name(app, s).as_bytes());
+    }
+    // HOME-19: the channel's distance and direction as drawn ("NE 2.3km"): under a name on the watch and single
+    // layouts, on the value line where it fits on the activity layout
+    let pl = screens::home::place_now(app, s, cx.live, cx.store);
+    let fits = match app.home_layout() {
+        2 => screens::layouts::place_fits(pl.as_bytes(), t.as_bytes(), crate::screens::transmit::power_name(app, s).as_bytes()),
+        0 | 1 => !name.is_empty(),
+        _ => false,
+    };
+    if !pl.is_empty() && fits {
+        kq(l, "place", pl.as_bytes());
     }
     // SQL-12.3: the card's signal as drawn, S-units or dBm (0 7 3 1)
     if app.set.smeter_dbm {
