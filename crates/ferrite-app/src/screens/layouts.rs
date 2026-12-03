@@ -208,9 +208,11 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     if !app.held(10) {
         if bcast || app.strip_blocked() {
             // HOME-14: the broadcast slot is active (or needs the relay); MODE-5.1: the APRS slot is, and APRS listens
-            // (DEC-20: Pager mode's C the same)
+            // (DEC-20: Pager mode's C the same); MODE-5.2: the active slot scans
             let note: &[u8] = if bcast {
                 b""
+            } else if app.scan_mask & 1 << a != 0 {
+                b"Scope off: scanning" // MODE-5.2: the scan has the receiver
             } else if app.aprs_slot(a) {
                 b"Scope off: APRS listens"
             } else if a == crate::aprs::APRS_SLOT && app.pager_on() {
