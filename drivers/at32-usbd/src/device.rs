@@ -125,8 +125,9 @@ impl<R: Regs> Usbd<R> {
         self.ctl.configured() && !self.in_busy
     }
 
-    /// Moves reports between the device and a [`crate::console::Console`]: call after [`poll`](Self::poll).
-    pub fn pump(&mut self, con: &mut crate::console::Console) {
+    /// Moves reports between the device and a [`crate::console::Pipe`] ([`crate::Console`]): call after
+    /// [`poll`](Self::poll).
+    pub fn pump<const TX: usize, const RX: usize>(&mut self, con: &mut crate::console::Pipe<TX, RX>) {
         if con.can_take() {
             if let Some(r) = self.take_report() {
                 con.on_report(&r);

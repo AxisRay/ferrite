@@ -4,9 +4,12 @@
 //! 64 bytes, every 2 ms, and a report descriptor whose report 0xF0 is 63 bytes each way (with the ID, 64). Reports
 //! 2-5 (Artery's demo LEDs and button) are declared but stock never uses them. A host can't tell our image from stock
 //! by its descriptors; the handshake reply tells them apart ([`crate::frame::FERRITE_HELLO`]).
+//!
+//! The tables are `static`s, not `const`s: each then keeps a named section, which Ferrite's firmware leaves in its
+//! fast flash (an unnamed constant goes to the slow part, and endpoint 0 answers from the USB interrupt).
 
 /// Device: USB 2.00, class per interface, EP0 64 bytes, VID 0x2E3C, PID 0x5745, bcdDevice 2.00, strings 1/2/3.
-pub const DEVICE: [u8; 18] = [
+pub static DEVICE: [u8; 18] = [
     0x12, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x40, 0x3C, 0x2E, 0x45, 0x57, 0x00, 0x02, 0x01, 0x02, 0x03, 0x01,
 ];
 
@@ -15,7 +18,7 @@ pub const PID: u16 = 0x5745;
 
 /// Configuration 1 (41 bytes): self-powered, 100 mA; interface 0 HID (no subclass, no protocol) with two endpoints;
 /// HID 1.10 with a 126-byte report descriptor; EP 0x81 IN interrupt 64 bytes interval 2, EP 0x01 OUT the same.
-pub const CONFIG: [u8; 41] = [
+pub static CONFIG: [u8; 41] = [
     0x09, 0x02, 0x29, 0x00, 0x01, 0x01, 0x00, 0xC0, 0x32, // configuration
     0x09, 0x04, 0x00, 0x00, 0x02, 0x03, 0x00, 0x00, 0x00, // interface
     0x09, 0x21, 0x10, 0x01, 0x00, 0x01, 0x22, 0x7E, 0x00, // HID
@@ -28,7 +31,7 @@ pub const HID_OFFSET: usize = 18;
 
 /// Report descriptor (126 bytes): vendor page 0xFF00; reports 2, 3, 4 (1 x 63 bytes feature and output), 5 (bits,
 /// input and feature); report 0xF0: usage 6, 63 bytes output; usage 7, 63 bytes input.
-pub const REPORT: [u8; 126] = [
+pub static REPORT: [u8; 126] = [
     0x06, 0xFF, 0x00, 0x09, 0x01, 0xA1, 0x01, //
     0x85, 0x02, 0x09, 0x02, 0x15, 0x00, 0x25, 0x01, 0x75, 0x08, 0x95, 0x3F, 0xB1, 0x82, 0x85, 0x02, 0x09, 0x02, 0x91,
     0x82, //
@@ -44,11 +47,11 @@ pub const REPORT: [u8; 126] = [
 ];
 
 /// String 0: US English.
-pub const LANG: [u8; 4] = [0x04, 0x03, 0x09, 0x04];
+pub static LANG: [u8; 4] = [0x04, 0x03, 0x09, 0x04];
 /// String 1: "USBHID " padded with NULs to 36 bytes, as stock sends it.
-pub const MANUFACTURER: [u8; 36] = utf16_padded(b"USBHID ");
+pub static MANUFACTURER: [u8; 36] = utf16_padded(b"USBHID ");
 /// String 2: "Custom HID" padded with NULs to 30 bytes.
-pub const PRODUCT: [u8; 30] = utf16_padded(b"Custom HID");
+pub static PRODUCT: [u8; 30] = utf16_padded(b"Custom HID");
 /// String 3 is the serial number from the chip's unique ID: [`serial`].
 pub const SERIAL_LEN: usize = 26;
 /// The AT32F403A's 96-bit unique ID (three words), as on the STM32F1.

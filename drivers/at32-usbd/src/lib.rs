@@ -29,8 +29,9 @@
 //! }
 //! ```
 //!
-//! Not integrated in any image yet; the host side is `tools/rm08.py` (`console`), the protocol notes
-//! `tools/RM08-USB.md`.
+//! Ferrite's RM-08 firmware runs it as its link to a PC (`firmware/src/board/rm08_link.rs`: interrupt-driven on IRQ 20,
+//! the pipe being the RM-08's programming cable); the host side is `tools/rm08.py` (`console`, `link-hello`) and
+//! `tools/ferrite_link.py usb:`, the protocol notes `tools/RM08-USB.md`.
 
 #![cfg_attr(not(test), no_std)]
 
@@ -43,5 +44,5 @@ pub mod device;
 pub mod frame;
 pub mod regs;
 
-pub use console::Console;
+pub use console::{Console, Pipe};
 pub use device::{Regs, Usbd};
