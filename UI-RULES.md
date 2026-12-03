@@ -20,6 +20,11 @@ A branch that breaks one of these isn't merged until it's fixed.
 10. **Fonts and colours come from the kit.** JetBrains Mono for text, Ferrite Mono Tight for frequency digits. Colours come from the theme's tokens, and must read in every theme.
 11. **One name for one thing.** A thing has the same name on the radio, in the manual and in Ferrite Console. A new word for something that already has one is a bug.
 12. **Transmit only on PTT.** The documented automatic transmissions (beacons and the like) are the only exceptions. No new default weakens a safety setting.
+13. **A setting one radio doesn't have** (decided Dec 2, 2026). Every setting is one of three kinds:
+   - *Same feature, different hardware:* same number, same setting, the radio's own words (`txtc!(…, rm08 = …)`).
+   - *A feature one radio lacks:* the menu keeps its number on both, greyed with "RT-950 only" or "RM-08 only", so a number means the same thing on every radio, in the manual and in Ferrite Console. The short paths (quick settings, setup, Status, the home holds) leave it out. Its stored value is held at the radio's safe value.
+   - *A different subsystem behind one name* (Bluetooth: the RT-950's BLE data bridge, the RM-08's audio and BLE module): the shared part (on or off, the link to Ferrite Console, its status) keeps one number on both; the module's own settings are a group whose contents are each radio's, stored in fields of their own so one radio never reads the other's. The manual gives each radio's its own section.
+   A file moved to the other radio applies the shared settings and lists what it skipped.
 
 ## Guidance
 
