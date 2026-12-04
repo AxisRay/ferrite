@@ -293,7 +293,7 @@ pub fn meter(lcd: &mut impl Panel, x: i32, y: i32, old: Option<u8>, lit: u8, on:
     };
     if old.is_none() {
         // the whole meter in one band: the gaps' background and every segment (DISP-25)
-        crate::canvas::banded(lcd, x, y, METER_SEGS as i32 * 10, 8, bg, |band| meter_segs(band, x, y, 0, METER_SEGS, lit, on));
+        crate::canvas::banded(lcd, x, y, METER_SEGS as i32 * 9 - 2, 8, bg, |band| meter_segs(band, x, y, 0, METER_SEGS, lit, on));
     } else {
         meter_segs(lcd, x, y, a, b, lit, on);
     }
@@ -307,9 +307,9 @@ pub fn meter(lcd: &mut impl Panel, x: i32, y: i32, old: Option<u8>, lit: u8, on:
 pub fn meter_peak(lcd: &mut impl Panel, x: i32, y: i32, old: Option<(u8, u8)>, now: (u8, u8), on: u16, bg: u16) {
     let on = if crate::theme::outlined(on) { SUB } else { on };
     match old {
-        None => crate::canvas::banded(lcd, x, y, METER_SEGS as i32 * 10, 8, bg, |band| {
+        None => crate::canvas::banded(lcd, x, y, METER_SEGS as i32 * 9 - 2, 8, bg, |band| {
             for i in 0..METER_SEGS {
-                peak_seg(band, x + i as i32 * 10, y, seg_look(i, now), on);
+                peak_seg(band, x + i as i32 * 9, y, seg_look(i, now), on);
             }
         }),
         Some(was) => {
@@ -318,8 +318,8 @@ pub fn meter_peak(lcd: &mut impl Panel, x: i32, y: i32, old: Option<(u8, u8)>, n
                 if look != seg_look(i, was) {
                     // DISP-25: off-screen, sent once: a lit segment becoming the peak showed its empty colour
                     // under the peak's mark for a moment (ferrite#294's sim runs)
-                    let sx = x + i as i32 * 10;
-                    crate::canvas::banded(lcd, sx, y, 8, 8, bg, |band| peak_seg(band, sx, y, look, on));
+                    let sx = x + i as i32 * 9;
+                    crate::canvas::banded(lcd, sx, y, 7, 8, bg, |band| peak_seg(band, sx, y, look, on));
                 }
             }
         }
@@ -338,9 +338,9 @@ fn seg_look(i: u8, (lit, peak): (u8, u8)) -> u8 {
 }
 
 fn peak_seg(lcd: &mut impl Panel, x: i32, y: i32, look: u8, on: u16) {
-    lcd.fill_r(x, y, 8, 8, 1, if look == 1 { on } else { LINE });
+    lcd.fill_r(x, y, 7, 8, 1, if look == 1 { on } else { LINE });
     if look == 2 {
-        lcd.fill(x + 2, y, 4, 8, AMBER);
+        lcd.fill(x + 2, y, 3, 8, AMBER);
     }
 }
 
@@ -348,7 +348,7 @@ fn meter_segs(lcd: &mut impl Panel, x: i32, y: i32, a: u8, b: u8, lit: u8, on: u
     // DISP-18: night red outlines a DIM fill, which would read as empty: lit segments are solid there
     let on = if crate::theme::outlined(on) { SUB } else { on };
     for i in a..b.min(METER_SEGS) {
-        lcd.fill_r(x + i as i32 * 10, y, 8, 8, 1, if i < lit { on } else { LINE });
+        lcd.fill_r(x + i as i32 * 9, y, 7, 8, 1, if i < lit { on } else { LINE });
     }
 }
 
@@ -1185,7 +1185,7 @@ mod tests {
         meter_peak(&mut fb, 14, 100, Some((5, 5)), (4, 5), GREEN, SURFACE);
         let r = fb.end_pass(false);
         assert_eq!(r.flicker, 0, "{:?}", r.bbox);
-        assert_eq!(fb.at(14 + 4 * 10 + 3, 104), AMBER, "the peak's mark");
+        assert_eq!(fb.at(14 + 4 * 9 + 3, 104), AMBER, "the peak's mark");
     }
 
     /// APRS-5.1: a position in degrees and minutes breaks between latitude and longitude, never inside one (a
@@ -1238,7 +1238,7 @@ mod tests {
     /// green and amber alike, so the mark is a stripe in an empty segment, not a filled one.
     #[test]
     fn meter_peak_reads_apart_in_every_theme() {
-        let row = |fb: &FrameBuffer, seg: i32, y: i32| (0..8).map(|dx| fb.at(10 + seg * 10 + dx, y)).collect::<std::vec::Vec<_>>();
+        let row = |fb: &FrameBuffer, seg: i32, y: i32| (0..7).map(|dx| fb.at(10 + seg * 9 + dx, y)).collect::<std::vec::Vec<_>>();
         for th in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK, crate::theme::COLOR] {
             crate::theme::set(th);
             let mut fb = FrameBuffer::new();

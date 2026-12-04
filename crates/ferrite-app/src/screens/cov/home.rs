@@ -303,7 +303,7 @@ fn peak_held(layout: u8) -> (T, i32, i32) {
 /// Segment `i`'s look on the meter at (x, y): 0 empty, 1 lit (open), 2 the held peak.
 fn seg(t: &T, x: i32, y: i32, i: i32) -> u8 {
     use ferrite_ui::gfx::{AMBER, GREEN};
-    match t.fb.at(x + 10 * i + 4, y + 4) {
+    match t.fb.at(x + 9 * i + 3, y + 4) {
         GREEN => 1,
         AMBER => 2,
         _ => 0,
