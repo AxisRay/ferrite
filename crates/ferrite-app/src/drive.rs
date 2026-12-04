@@ -196,6 +196,7 @@ mod tests {
         assert!(d.shown(ALWAYS) && !d.shown(NEVER) && d.shown(AUTO), "moving");
     }
 
+    /// HOME-21: hidden until the car stops, the same keys bring it back
     #[test]
     fn hidden_until_the_car_stops() {
         let mut d = Drive::DEFAULT;

@@ -19,7 +19,7 @@ fn card_px(t: &T, c: u16) -> usize {
 }
 
 /// Auto: up after 5 s at speed, drawn as the big card (green all over while the active slot receives) with the
-/// other slot as a row; home's keys as ever; gone after a minute stopped. Always and Never.
+/// other slot as a row; home's keys as ever; gone after a minute stopped. Always and Never. HOME-20.1.
 #[test]
 fn drive_view_comes_and_goes() {
     let land = W > H;
@@ -103,7 +103,7 @@ fn drive_view_draws_home() {
     }
 }
 
-/// Rule 2: the RT-950 shows 0 7 3 5 greyed, saying why, and won't change it; the RM-08's steps Auto, Always, Never.
+/// HOME-20.3, rule 2: the RT-950 shows 0 7 3 5 greyed, saying why, and won't change it; the RM-08's steps Auto, Always, Never.
 #[test]
 fn drive_view_item() {
     let mut t = T::new();
@@ -127,7 +127,7 @@ fn drive_view_item() {
 
 /// A passenger's way out: front MENU and EXIT held together on home hide the drive view (the hint bar says how) until
 /// the car next stops, and bring it back; neither key does its own thing (hold MENU's V/M, hold EXIT's A/B). Parked,
-/// or on the RT-950, the two keys are what they always were.
+/// or on the RT-950, the two keys are what they always were. HOME-20.2, HOME-21.1, HOME-21.2, HOME-21.3, KEY-27.1.
 #[test]
 fn menu_and_exit_hide_the_drive_view() {
     let land = W > H;
