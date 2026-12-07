@@ -1489,11 +1489,11 @@ fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
         kq(l, "power", crate::screens::transmit::power_name(app, s).as_bytes());
     }
     // HOME-19: the channel's distance and direction as drawn ("NE 2.3km"): under a name on the watch and single
-    // layouts, on the value line where it fits on the activity layout
+    // layouts, on the value line where it fits on the activity layout (a landscape screen's rows: under a name)
     let pl = screens::home::place_now(app, s, cx.live, cx.store);
     let fits = match app.home_layout() {
-        2 => screens::layouts::place_fits(pl.as_bytes(), t.as_bytes(), crate::screens::transmit::power_name(app, s).as_bytes()),
-        0 | 1 => !name.is_empty(),
+        2 if const { ferrite_ui::panel::W <= ferrite_ui::panel::H } => screens::layouts::place_fits(pl.as_bytes(), t.as_bytes(), crate::screens::transmit::power_name(app, s).as_bytes()),
+        0..=2 => !name.is_empty(),
         _ => false,
     };
     if !pl.is_empty() && fits {

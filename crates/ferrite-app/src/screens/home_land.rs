@@ -201,6 +201,8 @@ pub(super) fn rows(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelSt
         let hd = Head { head, aprs, state, sc, sig, clr, clr_c, wide, tag_w };
         // The main parts: the name or frequency, mode, tone, shift, power; a scan's hits and last hit (HOME-4.1).
         let name = app.card_name(s, live, cx.store);
+        // HOME-19: the channel's distance and direction right of the small frequency (only under a name, in a row)
+        let pl = if name.is_empty() || in_strip { Buf::new() } else { super::home::place(app, s, live, cx.store) };
         let shown = app.shown_freq(s, live);
         let f = app.label(s, shown);
         let (mut mode, mut tone, mut shift) = (Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new());
@@ -258,7 +260,7 @@ pub(super) fn rows(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelSt
         let geom = Mix::new().h(&(s, y, kind, in_strip)).h(&(act, border)).h(&(in_strip && active)).get() | 1;
         let head_k = Mix::new().h(&hd.head).h(&(state, hd.clr, hd.wide)).h(&(hd.clr_c, active, hd.tag_w)).get();
         let tag_k = if hd.tagged() { Mix::new().h(&(state, hd.sig, sc)).get() } else { 0 };
-        let main_k = Mix::new().h(&(name, f, mode, info)).h(&(power, pc)).get();
+        let main_k = Mix::new().h(&(name, f, mode, info)).h(&(power, pc, pl)).get();
         let key = if plain {
             geom
         } else {
@@ -281,7 +283,7 @@ pub(super) fn rows(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelSt
                 canvas::banded(lcd, 8, y + HEAD_Y.0, wd, HEAD_Y.1 - HEAD_Y.0, SURFACE, |b| header(b, y, s, active, &hd));
             }
             if app.dirty(R_FREQ + p, main_k) {
-                canvas::banded(lcd, 8, y + MAIN_Y.0, W - 16, MAIN_Y.1 - MAIN_Y.0, SURFACE, |b| main(b, y, &name, f, &mode, &power, pc));
+                canvas::banded(lcd, 8, y + MAIN_Y.0, W - 16, MAIN_Y.1 - MAIN_Y.0, SURFACE, |b| main(b, y, &name, f, &mode, &power, pc, &pl));
                 canvas::banded(lcd, INFO_X, y + h - 18, W - 12 - INFO_X, 16, SURFACE, |b| bottom_right(b, y, h, &info));
             }
             draw_sub(app, lcd, p, y, sub);
@@ -335,7 +337,7 @@ pub(super) fn rows(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelSt
                 bcast_row(b, y, h, &fm, &name, bc);
                 return sub_now(b, p, y, sub);
             }
-            main(b, y, &name, f, &mode, &power, pc);
+            main(b, y, &name, f, &mode, &power, pc, &pl);
             bottom_right(b, y, h, &info);
             sub_now(b, p, y, sub);
         };
@@ -358,10 +360,12 @@ pub(super) fn rows(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelSt
     }
 }
 
-/// A slot's own row, the main part: the frequency large, or a channel's name with its frequency under it; mode and
-/// power (a scan's hits) at a fixed size and place at the right, under the state.
+/// A slot's own row, the main part: the frequency large, or a channel's name with its frequency under it (and the
+/// channel's distance and direction right of that, HOME-19); mode and power (a scan's hits) at a fixed size and place
+/// at the right, under the state.
 #[inline(always)] // only in the landscape render: nothing of it in a portrait build
-fn main(b: &mut canvas::Band, y: i32, name: &Buf<16>, f: Freq10, mode: &Buf<16>, power: &Buf<16>, pc: u16) {
+#[allow(clippy::too_many_arguments)]
+fn main(b: &mut canvas::Band, y: i32, name: &Buf<16>, f: Freq10, mode: &Buf<16>, power: &Buf<16>, pc: u16, pl: &Buf<12>) {
     let main_w = RIGHT_X - 16;
     if name.is_empty() {
         w::freq(b, 12, 12 + main_w, y + 62, f, &DIG_46, &DIG_28, FREQ, SUB, SURFACE);
@@ -370,6 +374,7 @@ fn main(b: &mut canvas::Band, y: i32, name: &Buf<16>, f: Freq10, mode: &Buf<16>,
         let font = if text4_width(nb, &NAME_26) <= main_w { &NAME_26 } else { &NAME_22 };
         w::field(b, 12, main_w, y + 23, y + 50, y + 47, w::fit(nb, font, main_w), &w::st(font, TEXT, SURFACE, Align::Left));
         w::freq(b, 12, 12 + 110, y + 66, f, &DIG_17, &DIG_17, SUB, SUB, SURFACE);
+        super::home::place_field(b, RIGHT_X - 4, y + 52, y + MAIN_Y.1, y + 66, pl.as_bytes(), SURFACE);
     }
     w::field(b, RIGHT_X, W - 12 - RIGHT_X, y + 26, y + 44, y + 40, mode.as_bytes(), const { &w::st(&UI_15B, TEXT, SURFACE, Align::Right) });
     w::field(b, RIGHT_X, W - 12 - RIGHT_X, y + 44, y + 62, y + 58, power.as_bytes(), &w::st(&UI_15B, pc, SURFACE, Align::Right));
@@ -849,13 +854,15 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
     pw.set(super::transmit::power_name(app, a).as_bytes());
     let pc = if super::transmit::tx_block(app, a).is_some() { AMBER } else { TEXT };
     let name = app.card_name(a, live, cx.store);
+    // HOME-19: the channel's distance and direction right of the small frequency (only under a name)
+    let pl = if name.is_empty() { Buf::new() } else { super::home::place(app, a, live, cx.store) };
     let (ps, rt, rssi, snr, stereo) = match live.mode {
         ModeLive::Fm { ps, rt, rssi, snr, stereo, .. } if bcast && app.bcast_slot() == Some(a) && app.radio.fm_on => (ps, rt, rssi, snr, stereo),
         _ => ([b' '; 8], [0; 64], 0, 0, false),
     };
     // The main line: the frequency large (a broadcast's too, as the portrait page), or a channel's name with its frequency under it;
     // mode and power (a broadcast's stereo pilot) at the right.
-    if app.dirty(2, Mix::new().h(&(fl, name, mode, pw)).h(&(pc, bcast, stereo)).get()) {
+    if app.dirty(2, Mix::new().h(&(fl, name, mode, pw)).h(&(pc, bcast, stereo, pl)).get()) {
         canvas::banded(lcd, 0, MAIN.0, W, MAIN.1 - MAIN.0, BG, |lcd| {
             let mw = RIGHT_X - 16;
             if name.is_empty() {
@@ -865,6 +872,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
                 let font = if text4_width(nb, &NAME_26) <= mw { &NAME_26 } else { &NAME_22 };
                 w::field(lcd, 8, mw, 43, 74, 70, w::fit(nb, font, mw), &w::st(font, TEXT, BG, Align::Left));
                 w::freq(lcd, 8, 8 + 110, 92, fl, &DIG_17, &DIG_17, SUB, SUB, BG);
+                super::home::place_field(lcd, RIGHT_X - 4, 78, 94, 92, pl.as_bytes(), BG);
             }
             if bcast {
                 if stereo {

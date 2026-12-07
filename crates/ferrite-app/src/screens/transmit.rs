@@ -686,14 +686,17 @@ pub(crate) fn place_short(s: u8, k: usize) -> (i32, i32) {
 pub(crate) const SHORT_Y: i32 = TOP + CARD_H + GAP;
 
 /// The short screen's row of the other slots under the card: a channel by its name alone (half the width), a
-/// VFO by frequency and band. (Its own function, so the RT-950's build of the render stays as it was.)
+/// VFO by frequency and band, C held by APRS mode and the like by what holds it. (Its own function, so the RT-950's build of the render stays as it was.)
 #[inline(always)]
 fn short_rows(app: &App, lcd: &mut impl Panel, s: u8) {
     for (k, o) in (0..SLOTS as u8).filter(|&o| o != s).enumerate() {
         let (bx, bw) = place_short(s, k);
         let sl = app.slot(o);
         let mut t = Buf::<40>::new();
+        // C held by APRS mode, KISS, Tracker or Pager: what holds it, by its name alone (APRS-15.3)
+        let holder = app.aprs_holder().filter(|_| o == crate::aprs::APRS_SLOT);
         match sl.ch.filter(|_| sl.on_channel()) {
+            _ if holder.is_some() => t.push(holder.map_or("", |h| h.name()).as_bytes()),
             Some(c) => t.push(c.name()),
             None => {
                 t.push(w::freq3(sl.freq()).as_bytes());

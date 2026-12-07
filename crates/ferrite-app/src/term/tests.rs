@@ -2798,6 +2798,13 @@ fn per_screen(s: &str) -> String {
         if l.contains("hints ") {
             l = crate::tests::shown_hints(&l);
         }
+        // what the terminal's home page left on screen before a command's echo: its status line names the battery
+        // and Battery Save on the RT-950, neither on a fixed supply; left out
+        if let (Some(a), Some(b)) = (l.find("  Battery "), l.find(" :_ :")) {
+            if a < b {
+                l.replace_range(a..b, "");
+            }
+        }
         out.push_str(&l);
         out.push('\n');
     }

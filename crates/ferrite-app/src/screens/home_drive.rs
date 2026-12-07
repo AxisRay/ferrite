@@ -62,6 +62,8 @@ struct Part {
     line: Buf<32>,
     right: Buf<24>,
     rc: u16,
+    /// HOME-19: the channel's distance and direction, right of the frequency under its name (the card's only).
+    place: Buf<12>,
 }
 
 impl Part {
@@ -74,7 +76,7 @@ impl Part {
 
 /// Slot `s`'s part: `card` for the big card (idle: its power and tone at the right; receiving: the S reading).
 #[inline(always)]
-fn part(app: &App, cx: &Cx<impl ChannelStore>, s: u8, card: bool) -> Part {
+fn part(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, card: bool) -> Part {
     let live = cx.live;
     let lv = live.slots[s as usize];
     let (state, sc) = app.state(s, live);
@@ -124,7 +126,8 @@ fn part(app: &App, cx: &Cx<impl ChannelStore>, s: u8, card: bool) -> Part {
         "idle" => {}
         _ => right.set(state.as_bytes()),
     }
-    Part { fill, filled, name, f, line, right, rc }
+    let place = if card && !name.is_empty() { super::home::place(app, s, live, cx.store) } else { Buf::new() };
+    Part { fill, filled, name, f, line, right, rc, place }
 }
 
 #[inline(always)]
@@ -133,7 +136,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
     // the card first, where the eye goes (DISP-29), then the row, then the strip (home's own)
     let c = part(app, cx, a, true);
     let p = a as usize;
-    let key = Mix::new().h(&(1u8, a, c.fill, c.name)).h(&(c.f, c.line)).get() | 1;
+    let key = Mix::new().h(&(1u8, a, c.fill, c.name)).h(&(c.f, c.line, c.place)).get() | 1;
     let rkey = Mix::new().h(&(c.right, c.rc, c.fill)).get() | 1;
     let y = CARD_Y;
     if app.dirty(R_FRAME + p, key) {
@@ -174,8 +177,8 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
     super::home_land::rows(app, lcd, cx, super::home_land::strip_slot(a));
 }
 
-/// The big card: the letter and the slot's line, the name very large with the frequency under it, or the frequency
-/// large.
+/// The big card: the letter and the slot's line, the name very large with the frequency under it (and the channel's
+/// distance and direction at the right, HOME-19), or the frequency large.
 #[inline(always)]
 fn card(b: &mut canvas::Band, y: i32, s: u8, c: &Part) {
     w::badge(b, 12, y + 7, s, true, c.fill);
@@ -188,7 +191,11 @@ fn card(b: &mut canvas::Band, y: i32, s: u8, c: &Part) {
         let nb = c.name.as_bytes();
         let font = if text4_width(nb, &NAME_26) <= MW { &NAME_26 } else { &NAME_22 };
         w::field(b, 14, MW, y + 30, y + 66, y + 57, w::fit(nb, font, MW), &w::st(font, c.ink(TEXT), c.fill, Align::Left));
-        w::freq(b, 14, 14 + MW, y + 100, c.f, &DIG_28, &DIG_17, c.ink(SUB), c.ink(SUB), c.fill);
+        let pw = if c.place.is_empty() { 0 } else { text4_width(c.place.as_bytes(), &UI_15B) + 10 };
+        w::freq(b, 14, 14 + MW - pw, y + 100, c.f, &DIG_28, &DIG_17, c.ink(SUB), c.ink(SUB), c.fill);
+        if pw > 0 {
+            w::field(b, 14 + MW - pw, pw, y + 78, y + 104, y + 100, c.place.as_bytes(), &w::st(&UI_15B, c.ink(SUB), c.fill, Align::Right));
+        }
     }
 }
 

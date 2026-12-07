@@ -420,6 +420,12 @@ fn detail(app: &mut App, lcd: &mut impl Panel, e: &Event, i: u16, cx: &Cx<impl C
         add("Freq", f.as_bytes());
     }
     add("Heard", if e.ago_s == crate::data::AGO_UNKNOWN { &b"Before restart"[..] } else { ferrite_ui::v!(b, "{} ago", Txt(age.as_bytes())) }); // the clock time is in the header
+    let long = e.src == Src::Pocsag && e.part & crate::data::PART_LONG != 0;
+    if const { W > ferrite_ui::panel::H } && long {
+        // DEC-4.5 on a landscape screen: the rows as one wrapped line, so 240 characters fit under them
+        let y = long_rows(app, lcd, &rows[..n]);
+        return long_page(app, lcd, cx.store.data(), i, e, y);
+    }
     let mut y = 58;
     for (i, (label, v)) in rows.iter().enumerate().take(n) {
         let c = if i == 0 && is_distress(e) { RED } else { TEXT };
@@ -427,7 +433,7 @@ fn detail(app: &mut App, lcd: &mut impl Panel, e: &Event, i: u16, cx: &Cx<impl C
     }
     // The message itself, wrapped, under the rows.
     let y = y + 6;
-    if e.src == Src::Pocsag && e.part & crate::data::PART_LONG != 0 {
+    if long {
         return long_page(app, lcd, cx.store.data(), i, e, y); // DEC-4.5
     }
     note(app, lcd, body, y);
@@ -440,6 +446,28 @@ fn long_page(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, i: 
     let mut t = Buf::<{ crate::data::PAGE_MAX }>::new();
     crate::pager::page_text(d, i, e, &mut t);
     note(app, lcd, t.as_bytes(), y);
+}
+
+/// A long page's rows on a landscape screen: "Capcode 1234567 · Baud 1200 · function 3 (D) · ...", wrapped on two
+/// lines under the title; where its text starts.
+#[inline(always)] // only on a landscape screen: nothing of it in a portrait build
+fn long_rows(app: &mut App, lcd: &mut impl Panel, rows: &[(&str, Buf<40>)]) -> i32 {
+    let mut t = Buf::<160>::new();
+    for (k, (label, v)) in rows.iter().enumerate() {
+        if k > 0 {
+            t.push(" \u{b7} ".as_bytes());
+        }
+        t.push(label.as_bytes());
+        t.push(b" ");
+        t.push(v.as_bytes());
+    }
+    const Y: i32 = 58;
+    if app.dirty(R_ROW, Mix::new().h(&t).get()) {
+        ferrite_ui::canvas::banded(lcd, 0, Y - 2, W, 2 * 17 + 4, BG, |lcd| {
+            wrap(lcd, 8, Y, W - 16, Y + 2 * 17, t.as_bytes(), SUB);
+        });
+    }
+    Y + 2 * 17 + 6
 }
 
 /// The detail's message, wrapped from `y` down to the hint bar.
