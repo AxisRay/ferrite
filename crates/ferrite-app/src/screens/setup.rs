@@ -717,6 +717,9 @@ impl View for ExtendTx {
 const LX: i32 = 10;
 const RX: i32 = 150;
 const RW: i32 = W - RX - 8;
+/// The region page's row pitch: every region and Extend TX (4 px lower) end above the hint bar.
+const LAND_ROW: i32 = 19;
+const _: () = assert!(W <= H || w::SBAR_H + 5 + LAND_ROW * REGION_ROWS as i32 + 4 + LAND_ROW - 2 <= w::HINT_Y);
 /// The summary: its rows at the left (their values are long: "UTC-5, from GPS"), its heading and note right of them.
 const SUM_TX: i32 = 186;
 
@@ -750,13 +753,13 @@ impl Setup {
                         (SUMMARY[2], ext)
                     };
                     if app.dirty(R_ROW + i as usize, Mix::new().h(&focused).h(&chosen).get()) {
-                        // 19 px rows, odd for DISP-20; Extend TX after a gap with its On or Off, the chosen region
-                        // with a dot
-                        let y = TOP + 1 + 21 * i as i32 + if i == REGION_ROWS { 4 } else { 0 };
+                        // 17 px rows every 19 (odd for DISP-20), so the nine regions and Extend TX end above the
+                        // hints; Extend TX after a gap with its On or Off, the chosen region with a dot
+                        let y = TOP + 1 + LAND_ROW * i as i32 + if i == REGION_ROWS { 4 } else { 0 };
                         let note = if i == REGION_ROWS { ON_OFF[ext as usize].as_bytes() } else { &[] };
-                        choice_in(lcd, RX, RW, y, 19, name.as_bytes(), note, focused);
+                        choice_in(lcd, RX, RW, y, LAND_ROW - 2, name.as_bytes(), note, focused);
                         if chosen && i < REGION_ROWS {
-                            lcd.fill_r(RX + RW - 15, y + 6, 7, 7, 3, if focused { BLUE } else { SUB });
+                            lcd.fill_r(RX + RW - 15, y + 5, 7, 7, 3, if focused { BLUE } else { SUB });
                         }
                     }
                 }
