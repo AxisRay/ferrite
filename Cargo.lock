@@ -450,7 +450,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-explore"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "bk4829",
  "cortex-m",
