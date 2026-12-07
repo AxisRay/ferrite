@@ -40,6 +40,11 @@ test *args:
             && echo "drivers: ok" || { echo "drivers: FAILED"; grep -E "FAILED|panicked|^error" $log | tail -n 20; bad=1; }
         {{py}} -m unittest -q tools/test_ffw.py >> $log 2>&1 && {{py}} -m unittest discover -q -s tools/tests >> $log 2>&1 \
             && echo "tools: ok" || { echo "tools: FAILED"; bad=1; }
+        # The RM-08's bench test image: its pages' tests, then the image itself built, checked and packed
+        if [ $radio = rm08 ]; then
+            cargo test -q -p ferrite-explore >> $log 2>&1 && {{just_executable()}} explore >> $log 2>&1 \
+                && echo "explore: ok" || { echo "explore: FAILED"; grep -E "FAILED|panicked|^error|leaves under" $log | tail -n 20; bad=1; }
+        fi
     fi
     [ $bad -eq 0 ] || echo "failed: $log"
     exit $bad
