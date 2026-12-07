@@ -1367,7 +1367,7 @@ impl App {
             self.last_input = now;
             return;
         }
-        // 0 7 3 4: front MENU + EXIT on home hide the RM-08's drive view for a passenger (a constant: not on the RT-950)
+        // 0 7 3 5: front MENU + EXIT on home hide the RM-08's drive view for a passenger (a constant: not on the RT-950)
         if self.drive_combo_down(key, now) {
             self.last_input = now;
             return;

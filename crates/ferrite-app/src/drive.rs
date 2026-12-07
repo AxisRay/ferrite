@@ -65,7 +65,7 @@ impl Drive {
         }
     }
 
-    /// Whether home is drawn as the drive view with 0 7 3 4 at `setting`: wanted and not hidden.
+    /// Whether home is drawn as the drive view with 0 7 3 5 at `setting`: wanted and not hidden.
     pub fn shown(self, setting: u8) -> bool {
         self.wanted(setting) && !self.hidden()
     }
@@ -89,7 +89,7 @@ impl crate::App {
         (const { ferrite_ui::panel::W > ferrite_ui::panel::H }) && self.home_layout() != crate::lpm::HOME_LOW_POWER && self.drive.shown(self.set.drive)
     }
 
-    /// A key went down: front MENU with front EXIT already held (or the other way round) on home while 0 7 3 4 wants
+    /// A key went down: front MENU with front EXIT already held (or the other way round) on home while 0 7 3 5 wants
     /// the drive view hides it, or brings it back, for a passenger; neither key does its own thing (hold MENU's V/M,
     /// hold EXIT's A/B) and their releases do nothing. True when it was the combo. A constant false on the RT-950.
     #[inline(always)]
