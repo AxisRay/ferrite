@@ -14,12 +14,18 @@ the bootloader, flash a .binX through Radtel's bootloader, pack an image, and Fe
     python3 tools/rm08.py dump-mcu rm08-mcu.bin      # the reader image: MCU flash 0x08000000-0x080FFFFF, read twice
     python3 tools/rm08.py dump-spi rm08-spi.bin      # the reader image: the whole SPI flash, checked by flashcrc
     python3 tools/ferrite_link.py usb: info          # every link command over USB (usb: is this module's port)
+    python3 tools/rm08.py install FILE.ffw --backup rm08-spi.bin [--language de]   # Ferrite from an update file
+    python3 tools/rm08.py install FILE.ffw --parts-only   # only its SPI parts, Ferrite running (UPD-21)
+    python3 tools/rm08.py restore rm08-spi.bin --yes  # the restorer image: the SPI backup put back (BACKUP-16)
+    python3 tools/rm08.py erase-ferrite --yes         # the restorer image: Ferrite's own data erased (BACKUP-2.2)
     python3 tools/rm08.py --fake stock backup x.bin  # any command against a simulated radio (also the tests')
 
 Everything here is in tools/RM08-USB.md: the report layout (64 bytes: ID 0xF0, len, cmd, arg BE, data,
 CRC-16/XMODEM BE), what was confirmed in stock V0.14's code and what is still a guess.
 
-Read only by construction, apart from `flash`: the tool has no stock write, erase, picture or OTA command at all
+Read only by construction, apart from `flash`, `install` (the bootloader, then Ferrite's own link: the SPI parts
+inside the layout's part regions, UPD-24) and the restorer's `restore` / `erase-ferrite` (inside Ferrite's writable
+ranges, never calibration or the boot fonts): the tool has no stock write, erase, picture or OTA command at all
 ('W', 'T'/'X' writes, 0x13 erase, 0x12/0x05/0x06 package writes, 0x10 picture mode), and never sends the
 bootloader's handshake outside `flash`. `flash` refuses a file whose tags at 0x3E0 and 0x7E0 aren't "C8000       ",
 prints what it will do, and sends nothing without --yes.
@@ -1433,6 +1439,177 @@ def cmd_dump(args):
     return 0
 
 
+# ---- Ferrite from an update file, and the way back (UPD-32 - UPD-35, BACKUP-16) ----
+
+SPI_CAL = (0x00F000, 0x010000)
+FERRITE_HEADER_MAGIC = b"FRRT"   # layout.rs LAYOUT_HEADER: magic "FRRT" (ferrite-store HEADER_MAGIC, little-endian)
+
+
+def check_spi_backup(b):
+    """Problems with a whole-chip SPI backup of an RM-08 (`dump-spi`): its size, calibration there, and not a chip
+    Ferrite has already set up (that's no backup of stock, BACKUP-1.4)."""
+    bad = []
+    if len(b) not in (4 << 20, 8 << 20, 16 << 20):
+        bad.append(f"{len(b)} bytes: a whole-chip backup (dump-spi) is 4, 8 or 16 MB")
+    cal = b[SPI_CAL[0]:SPI_CAL[1]]
+    if len(cal) < 0x1000 or cal.count(0xFF) == len(cal) or cal.count(0) == len(cal):
+        bad.append("its calibration sector (0x00F000) is blank: not a backup of a working radio")
+    if b[:4] == FERRITE_HEADER_MAGIC[::-1] or b[:4] == FERRITE_HEADER_MAGIC:
+        bad.append("it holds Ferrite's layout header: a backup of Ferrite, not of stock (BACKUP-1.4)")
+    return bad
+
+
+def ffw_plan(args, size=None):
+    """The update file checked whole and the RM-08's entries taken from it (tools/ffw.py)."""
+    import ffw
+    try:
+        with open(args.file, "rb") as f:
+            m, entries, signed = ffw.check(f, args.dev_unsigned)
+        p = ffw.plan(m, entries, "rm08", args.language, size)
+        parts = ffw.pick(p.parts, args.part)
+    except ffw.Refused as e:
+        raise SystemExit("refusing the update file:\n  " + "\n  ".join(e.problems))
+    print(ffw.describe(m, signed, "rm08"))
+    return p, parts
+
+
+def write_parts_usb(p, parts, path=None, wait_s=90):
+    """UPD-21: once Ferrite answers on USB, its SPI parts written over the link's raw writes, read back, the layout
+    stamped. The stamp's restart switches the RM-08 off (a reset drops its power hold): switch it on again."""
+    import ffw
+    import ferrite_link as fl
+    print("waiting for Ferrite on USB (switch the radio on if it is dark)...")
+    end = time.time() + wait_s
+    while True:
+        try:
+            link = fl.Link(usb_port(path))
+            hello = link.hello(b"rm08.py")
+            break
+        except (SystemExit, Timeout, OSError, TimeoutError):
+            if time.time() > end:
+                raise SystemExit("no Ferrite on USB: once it runs, write the parts with install --parts-only")
+            time.sleep(2)
+    model = fl.hello_model(fl.text(hello[3:])[1])
+    if model != 2:
+        raise SystemExit(f"the radio on USB says model {model}, not the RM-08's 2: nothing written")
+    try:
+        ffw.write_parts(lambda ty, q: link.ask(ty, q), hello, parts, layout=p.layout)
+    except ffw.Refused as e:
+        raise SystemExit("SPI parts not written:\n  " + "\n  ".join(e.problems))
+    print("the radio switches off after the stamp (a reset drops its power hold): switch it on; it starts with "
+          "its parts")
+
+
+def cmd_install(args):
+    """Ferrite onto an RM-08 from a .ffw (UPD-34): the file checked, the RM-08's entries; with --backup, the whole-
+    chip SPI backup checked (Ferrite formats its own regions at its first start); then its .binX through the
+    bootloader (the radio in update mode: `enter-bootloader`, or Ferrite's / the reader's 'U'), and once Ferrite
+    runs, its SPI parts."""
+    size = None
+    if not args.parts_only:
+        if not args.backup:
+            raise SystemExit("install needs --backup: the whole SPI flash read first with the reader (dump-spi), "
+                             "kept with dump-mcu's file (UPD-34, BACKUP-1)")
+        with open(args.backup, "rb") as f:
+            b = f.read()
+        bad = check_spi_backup(b)
+        if bad:
+            raise SystemExit(f"{args.backup}: " + "; ".join(bad))
+        size = len(b)
+        print(f"backup {args.backup}: {len(b) >> 20} MB, sha256 {hashlib.sha256(b).hexdigest()[:16]}, calibration "
+              f"crc32 {zlib.crc32(b[SPI_CAL[0]:SPI_CAL[1]]):08X}")
+    p, parts = ffw_plan(args, size)
+    if args.parts_only:
+        if not args.yes:
+            print("nothing sent: add --yes to write the parts")
+            return 1
+        write_parts_usb(p, parts, args.path)
+        return 0
+    bad = image_problems(p.mcu)
+    if bad:
+        raise SystemExit("its RM-08 image: " + "; ".join(bad))
+    for line in plan_lines(p.mcu_file, p.mcu):
+        print(line)
+    print(f"then {len(parts)} SPI part(s) over Ferrite's link: " + ", ".join(f"{n[4:]} at 0x{a:06X}" for n, a, _ in parts))
+    if not args.yes:
+        print("nothing sent: add --yes (the radio in its bootloader)")
+        return 1
+    t = open_transport(args)
+    try:
+        flash(Radio(t, log=print), p.mcu)
+    finally:
+        t.close()
+    print("the bootloader doesn't start the new image itself: switch the radio off and on")
+    write_parts_usb(p, parts, args.path)
+    return 0
+
+
+def restorer_session(args):
+    import ferrite_link as fl
+    import restorer
+    t = open_transport(args)
+    radio = Radio(t, log=print)
+    kind, _ = identify(radio)
+    if kind != "ferrite":
+        t.close()
+        raise SystemExit(f"the restorer image isn't answering on USB ({kind}): flash ferrite-rm08-restorer.binX first")
+    link = fl.Link(UsbPort(radio))
+    r = restorer.Restorer(lambda ty, q: link.ask(ty, q, timeout=10))
+    try:
+        info = r.start()
+    except restorer.RestoreError as e:
+        t.close()
+        raise SystemExit(f"STOCK_RESTORE START: {e} (is it the restorer, not Ferrite? Ferrite on the RM-08 refuses it)")
+    print(f"restorer: chip {info['chip'] >> 10} KB, calibration crc32 {info['cal_crc']:08X}, radio ID {info['uid']}, "
+          f"ranges " + ", ".join(f"0x{a:06X}-0x{b - 1:06X}" for a, b in info["ranges"]))
+    return t, r, info
+
+
+def cmd_restore(args):
+    """BACKUP-16: the restorer running: the backup's SPI data back where Ferrite may have written, then FINISH (the
+    restorer goes to the bootloader for the stock image with its icons: `flash rm08-stock-with-icons.binX`)."""
+    import restorer
+    with open(args.backup, "rb") as f:
+        b = f.read()
+    bad = check_spi_backup(b)
+    if bad:
+        raise SystemExit(f"{args.backup}: " + "; ".join(bad))
+    if not args.yes:
+        print(f"would write {args.backup} back into the restorer's ranges (never calibration, the boot fonts or "
+              "the update area), then FINISH: add --yes")
+        return 1
+    t, r, info = restorer_session(args)
+    try:
+        written, same = r.restore(b, info, args.uid)
+        print(f"{written} sectors written, {same} already right; FINISH: the radio goes to its bootloader")
+        r.finish()
+    except restorer.RestoreError as e:
+        raise SystemExit(f"restore stopped: {e}")
+    finally:
+        t.close()
+    print("now: rm08.py flash rm08-stock-with-icons.binX --yes (stock-image makes it from Radtel's file and dump-mcu)")
+    return 0
+
+
+def cmd_erase_ferrite(args):
+    """BACKUP-2.2: the restorer running: Ferrite's own data erased (an earlier install's), then FINISH."""
+    import restorer
+    if not args.yes:
+        print("would erase Ferrite's own data (settings, channels, logs; not calibration, the trims, the SSB patch or "
+              "the parts) with the restorer, then FINISH: add --yes")
+        return 1
+    t, r, info = restorer_session(args)
+    try:
+        erased, same = r.erase_ferrite(info)
+        print(f"{erased} sectors erased, {same} already blank; FINISH: the radio goes to its bootloader for Ferrite")
+        r.finish()
+    except restorer.RestoreError as e:
+        raise SystemExit(f"erase stopped: {e}")
+    finally:
+        t.close()
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--fake", choices=("stock", "bootloader", "ferrite", "reader"), help="a simulated radio, no USB")
@@ -1478,6 +1655,23 @@ def main(argv=None):
     p.add_argument("--fresh", action="store_true", help="start over instead of going on from OUT.part")
     p.add_argument("--raw", action="store_true", help="fdump (uncoded) instead of fdumpz")
     p.set_defaults(fn=cmd_dump)
+    p = sub.add_parser("install", help="Ferrite from a .ffw: its RM-08 image, then its SPI parts (UPD-34)")
+    p.add_argument("file")
+    p.add_argument("--backup", help="the whole-chip SPI backup (dump-spi), checked first")
+    p.add_argument("--language", help="the language pack to write (choose one; English is built in)")
+    p.add_argument("--part", action="append", help="with --parts-only: only this part (its name, e.g. airlines.bin)")
+    p.add_argument("--parts-only", action="store_true", help="only the SPI parts, Ferrite running")
+    p.add_argument("--dev-unsigned", action="store_true", help="accept an unsigned file (a local build)")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(fn=cmd_install)
+    p = sub.add_parser("restore", help="the restorer image: an SPI backup put back, then FINISH (BACKUP-16)")
+    p.add_argument("backup")
+    p.add_argument("--uid", help="the radio ID the backup is from (START's, hex): refused when the radio's differs")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(fn=cmd_restore)
+    p = sub.add_parser("erase-ferrite", help="the restorer image: Ferrite's own data erased, then FINISH (BACKUP-2.2)")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(fn=cmd_erase_ferrite)
     p = sub.add_parser("link-hello", help="Ferrite's link HELLO over USB: version, build, the radio's model")
     p.set_defaults(fn=cmd_link_hello)
     args = ap.parse_args(argv)

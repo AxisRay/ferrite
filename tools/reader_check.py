@@ -169,16 +169,21 @@ def step(t, ins, img, lo, hi):
 
 
 
-def main(argv):
+def image_of(argv):
+    """(ELF, the raw image) from the command line: the image given, or made with objcopy."""
     if len(argv) not in (2, 3):
         sys.exit(__doc__)
     elf = argv[1]
     if len(argv) == 3:
-        img = open(argv[2], "rb").read()
-    else:
-        with tempfile.NamedTemporaryFile(suffix=".bin") as t:
-            subprocess.run([ec.OBJCOPY, "-O", "binary", elf, t.name], check=True)
-            img = open(t.name, "rb").read()
+        return elf, open(argv[2], "rb").read()
+    with tempfile.NamedTemporaryFile(suffix=".bin") as t:
+        subprocess.run([ec.OBJCOPY, "-O", "binary", elf, t.name], check=True)
+        return elf, open(t.name, "rb").read()
+
+
+def checks(elf, img):
+    """Every check above: (problems, the functions parsed, the functions storing to SPI2's data register, how many
+    functions read the UART table). tools/restorer_check.py runs them too, then its own."""
     msgs, seen = [], {}
     ec.check_bin(img, elf, msgs)
     ec.check_boot_jump(img, msgs)
@@ -228,6 +233,12 @@ def main(argv):
             if refs:
                 taint(name, body, img, (lo, hi), msgs)
                 followed += 1
+    return msgs, funcs, spi_fns, followed
+
+
+def main(argv):
+    elf, img = image_of(argv)
+    msgs, funcs, spi_fns, followed = checks(elf, img)
     if msgs:
         print("reader_check: FAILED")
         for m in msgs:

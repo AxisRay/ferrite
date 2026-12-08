@@ -8,10 +8,16 @@
 #                              # `tools/rm08.py dump-mcu` / `dump-spi`); checked by tools/reader_check.py, and it
 #                              # must end below the stock app's end (0x0806E378), so installing it overwrites only
 #                              # bytes we already have (RM08_V0.14_decoded.bin)
+#   tools/mkbinx.sh restorer   # target/ferrite-rm08-restorer.binX: the restorer (BACKUP-16: the way back to stock's
+#                              # SPI data and the clean install's erase, over USB HID); checked by
+#                              # tools/restorer_check.py (SPI writes only behind the guard over WRITABLE, no MCU flash
+#                              # write, no UART), and under the stock app's end as the reader
 #   just image receive rm08    # the same through just (`just image bringup rm08`, `just image reader rm08`)
 #
-# Every RM-08 build writes no SPI flash (ferrite_core::layout::RADIO_WRITABLE is empty), never sends on the mic's line
-# (UART4) and keeps the Bluetooth module off (~/Code/rm08/HW.md).
+# Every RM-08 build writes the SPI flash only inside ferrite_core::layout::WRITABLE (the RT-950 Pro's layout 3; the
+# reader writes nothing), never sends on the mic's line (UART4) and keeps the Bluetooth module off (~/Code/rm08/HW.md).
+# The receive and bring-up builds also write their SPI parts (target/parts/NAME, ferrite-mkparts for the RM-08) for
+# the combined update file (tools/mkffw.sh, UPD-32).
 #
 # The .binX: the flat image (load at 0x08004000), padded with at least 1 KB of 0xFF (tools/binx.py: the encoding never
 # changes 0xFF, so the stock file's plain tail, whatever its rule, is covered), then encoded with tools/binx.py (the
@@ -30,12 +36,14 @@ case "$1" in
     bringup) name=ferrite-rm08-bringup build="fw-bringup --features radio-rm08" ;;
     reader) name=ferrite-rm08-reader build="fw-reader --features radio-rm08" limit=0x0806E378
             elf=target/thumbv7em-none-eabihf/release/ferrite-reader ;;
+    restorer) name=ferrite-rm08-restorer build="fw-restorer --features radio-rm08" limit=0x0806E378
+            elf=target/thumbv7em-none-eabihf/release/ferrite-restorer ;;
     tx|tx-bench) echo "the RM-08 has no transmit build (HW.md rule 2)" >&2; exit 2 ;;
-    *) echo "usage: $0 [receive | bringup | reader]" >&2; exit 2 ;;
+    *) echo "usage: $0 [receive | bringup | reader | restorer]" >&2; exit 2 ;;
 esac
 cargo $build
 bin=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin
-if [ "$1" = reader ]; then
+if [ "$1" = reader ] || [ "$1" = restorer ]; then
     # Static RAM leaves the stack at least 16 KB of the 96 KB (the reader's deepest path is fdumpz's coder).
     used=$("$bin/llvm-size" -A "$elf" | awk '$1==".data"||$1==".bss"||$1==".uninit"{s+=$2} END{print s+0}')
     [ $((96 * 1024 - used)) -ge $((16 * 1024)) ] || { echo "$name: static RAM $used leaves under 16 KB of stack" >&2; exit 1; }
@@ -48,6 +56,8 @@ fi
 "$bin/llvm-objcopy" -O binary "$elf" "target/$name.bin"
 if [ "$1" = reader ]; then
     python3 tools/reader_check.py "$elf" "target/$name.bin"
+elif [ "$1" = restorer ]; then
+    python3 tools/restorer_check.py "$elf" "target/$name.bin"
 fi
 python3 - "target/$name.bin" "target/$name.binX" "$limit" <<'EOF'
 import struct, sys
@@ -78,7 +88,16 @@ print(f"{dst}: {len(enc)} bytes ({len(img)} image + {pad} 0xFF), load at {binx.A
       f"ends at {end:#010x}" + (f" ({limit - end} bytes below {limit:#010x})" if limit else ""))
 EOF
 shasum -a 256 "target/$name.binX"
+# The SPI parts this build reads (decision 335): the RM-08's own text pack and the rest, each naming the image's build
+# ID, for the combined update file (tools/mkffw.sh). Not for the reader or the restorer.
+case "$1" in reader|restorer) ;; *)
+    bid=$(python3 tools/ffw.py build-id "target/$name.bin")
+    rm -rf "target/parts/$name"
+    CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}/rm08 cargo run -q -p ferrite-sim --features ferrite-sim/radio-rm08 \
+        --bin ferrite-mkparts -- --build "$bid" "target/parts/$name" > /dev/null
+    echo "target/parts/$name: the RM-08's SPI parts for build $bid" ;;
+esac
 # SAFE-8's watchdog is off on the RM-08 while it is developed (firmware/src/board/rm08.rs WATCHDOG): never ship that
-if [ "$1" != reader ] && grep -q '^pub const WATCHDOG: bool = false;' firmware/src/board/rm08.rs; then
+if [ "$1" != reader ] && [ "$1" != restorer ] && grep -q '^pub const WATCHDOG: bool = false;' firmware/src/board/rm08.rs; then
     echo "WARNING: $name is a development build: SAFE-8's watchdog is OFF (board/rm08.rs WATCHDOG). Not for release." >&2
 fi

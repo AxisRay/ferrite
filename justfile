@@ -41,12 +41,14 @@ test *args:
         {{py}} -m unittest -q tools/test_ffw.py >> $log 2>&1 && {{py}} -m unittest discover -q -s tools/tests >> $log 2>&1 \
             && echo "tools: ok" || { echo "tools: FAILED"; bad=1; }
         # The RM-08's bench test image: its pages' tests, then the image itself built, checked and packed; then the
-        # reader image the same way (tools/reader_check.py, under the stock app's end)
+        # reader and restorer images the same way (tools/reader_check.py, tools/restorer_check.py, under the stock app's end)
         if [ $radio = rm08 ]; then
             cargo test -q -p ferrite-explore >> $log 2>&1 && {{just_executable()}} explore >> $log 2>&1 \
                 && echo "explore: ok" || { echo "explore: FAILED"; grep -E "FAILED|panicked|^error|leaves under" $log | tail -n 20; bad=1; }
             (unset CARGO_TARGET_DIR; tools/mkbinx.sh reader) >> $log 2>&1 \
                 && echo "reader: ok" || { echo "reader: FAILED"; grep -E "FAILED|^error|leaves under|past 0x|^  " $log | tail -n 20; bad=1; }
+            (unset CARGO_TARGET_DIR; tools/mkbinx.sh restorer) >> $log 2>&1 \
+                && echo "restorer: ok" || { echo "restorer: FAILED"; grep -E "FAILED|^error|leaves under|past 0x|^  " $log | tail -n 20; bad=1; }
         fi
     fi
     [ $bad -eq 0 ] || echo "failed: $log"
@@ -68,6 +70,7 @@ lint:
     cargo fw-clippy -q -- -D warnings
     cargo fw-reader-clippy -q -- -D warnings
     cargo fw-reader-clippy -q --features radio-rm08 -- -D warnings
+    cargo fw-restorer-clippy -q --features radio-rm08 -- -D warnings
     @echo "lint: ok"
 
 # The RM-08's: `just image receive rm08`, `just image bringup rm08` or `just image reader rm08` -> target/ferrite-rm08*.binX (tools/mkbinx.sh)
@@ -76,6 +79,11 @@ image kind="tx" *extra:
     mkdir -p target/just
     if [ "{{extra}}" = rm08 ]; then tools/mkbinx.sh {{kind}} 2>&1 | tee target/just/image.log | tail -n 4; \
     else tools/mkbtf.sh {{ if kind == "receive" { "" } else { kind } }} {{extra}} 2>&1 | tee target/just/image.log | tail -n 4; fi
+
+# The combined update file for both radios (UPD-32): `just update-file` -> target/ferrite-all-tx.ffw; `receive` -> ferrite-all.ffw
+update-file kind="tx":
+    mkdir -p target/just
+    tools/mkffw.sh {{kind}} 2>&1 | tee target/just/update-file.log | tail -n 6
 
 # rm08-explore, the RM-08's first test image (read only; explore/README.md): checked, packed -> target/rm08-explore.binX and .bin
 explore:
