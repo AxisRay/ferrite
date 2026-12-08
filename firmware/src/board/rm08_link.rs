@@ -20,7 +20,8 @@
 //!   only holds interrupts off for about 0.7 ms, which the endpoints ride out NAKing (the host polls every 2 ms).
 //! - **Leaving the bus** (`at32::disconnect`: the block reset and powered down, D+ held low): the fault path, the
 //!   power-off ([`usb_off`]) and the bootloader jump.
-//! - No mic transmit: UART4 is the hand mic's line (`board::MIC_RX`); the input task only listens on it (HW.md rule 4).
+//! - No link on the mic: UART4 is the hand mic's line (`board::MIC_RX`); the input task listens and sends only the
+//!   mic's 3-byte reply (`rm08_input`).
 //! - No Bluetooth: the RM-08's module is another one with another command set (~/Code/rm08/FINDINGS.md). It stays
 //!   powered down (PB9 low, PA3 low, USART1 off) whatever 0 9 2 1 says; what the UI queues for it is dropped.
 //!

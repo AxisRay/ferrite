@@ -11,14 +11,15 @@
 //!   hold (PC15) is then released once the knob is let go, as stock does. A short press does nothing yet (stock's short
 //!   action 0x0D isn't traced).
 //! - The channel knob: PB4/PB5, polled, as the RT-950's (stock 0x08010904, from its 1 kHz tick).
-//! - The hand mic: UART4 receive at 9600 on PC11 (`hal::uart::listen`: the transmitter never on, PC10 an input), its
+//! - The hand mic: UART4 at 9600 on PC11 (`hal::uart::listen`; PC10 an input but for the reply), its
 //!   4-byte frames through `ferrite_core::mic::Parser`; its keys go to the UI as the RT-950's codes for the same keys
 //!   (`ferrite_core::mic::code`), its knob as knob steps. The mic times its own long presses and repeats; Ferrite
 //!   times them itself from down and up, so the mic's are dropped. The mic's PTT is wired, on PE2/PE3.
 //!
-//! The reply stock sends for every good frame (`ferrite_core::mic::reply`, its state for the mic's light) is built but
-//! not sent: [`MIC_REPLY`] is false until the line's voltage is measured (HW.md rule 4). Stock's half duplex, for when
-//! it is (0x08026420, `putc` 0x0802BB2C; `analysis/keypad.md`): the UART's own single-wire mode (CTRL3 HDSEL) is not
+//! The reply stock sends for every good frame (`ferrite_core::mic::reply`, its state for the mic's TX/RX lights) is sent
+//! ([`MIC_REPLY`]; the user, Dec 7, 2026: the mic's keys are erratic without it, checked with the explore image first).
+//! Stock's half duplex (0x08026420, `putc` 0x0802BB2C; `analysis/keypad.md`; `hal::uart::half_duplex_send`): the
+//! UART's own single-wire mode (CTRL3 HDSEL) is not
 //! used. The send clears CTRL1.RE, switches PC10 from input pull-up to alternate-function push-pull (0x0802632C, argument
 //! 1), writes each byte and waits for TC (transmit complete) after each, then sets RE again and returns PC10 to input
 //! pull-up (argument 0). PC10 and PC11 are joined on the board (jack pin 6), so while PC10 drives the line the receiver
@@ -51,8 +52,8 @@ const DARK_MS: u32 = 25;
 /// at 0x20000274, L: about 1 s at a 10 ms scan); the power-off itself is stock's (0x08010DB0).
 const POWER_OFF_MS: u32 = 1000;
 
-/// The mic's reply (`ferrite_core::mic::reply`): **not sent** until the line's voltage is measured (HW.md rule 4).
-const MIC_REPLY: bool = false;
+/// The mic's reply (`ferrite_core::mic::reply`): sent after each good frame, as stock does (the user, Dec 7, 2026).
+const MIC_REPLY: bool = true;
 
 /// The mic's wire codes 0x00-0x15 to the codes the UI takes (`ferrite_core::mic::code`; 0xFF none), worked out at
 /// compile time: a named static stays in the fast flash, which interrupt context reads (tools/slowcheck.py).
@@ -174,6 +175,8 @@ fn status() -> Status {
     }
 }
 
-/// Where the reply would go out. Empty on purpose: nothing is ever sent on the mic's line until its voltage is
-/// measured (HW.md rule 4); stock's half duplex, to write here then, is in this file's header.
-fn send_reply(_frame: [u8; 3]) {}
+/// The reply out on the mic's line with stock's half duplex (`hal::uart::half_duplex_send`): about 3 ms, PC10 driven
+/// only while it goes.
+fn send_reply(frame: [u8; 3]) {
+    uart::half_duplex_send(UART_CPS, &frame);
+}

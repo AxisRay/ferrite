@@ -149,8 +149,8 @@ pub static PTT_KEYS: [(Pin, u8); 2] =
 pub const ENC_A: Pin = pin(GPIOB, 4);
 pub const ENC_B: Pin = pin(GPIOB, 5);
 /// UART4 on the mic jack's pin 6: PC10 TX and PC11 RX joined outside, half duplex, 9600 (stock 0x08026608). PC10 is
-/// an input with its pull-up, always (HW.md rule 4: the line's voltage isn't measured); only PC11 is read, by UART4's
-/// receiver (`hal::uart::listen`).
+/// an input with its pull-up but for the 3 ms of each reply to the mic, as stock (`hal::uart::half_duplex_send`; the
+/// user, Dec 7, 2026); PC11 is read by UART4's receiver (`hal::uart::listen`).
 pub const MIC_TX: Pin = pin(GPIOC, 10);
 pub const MIC_RX: Pin = pin(GPIOC, 11);
 pub const MIC_BAUD: u32 = 9600;
@@ -194,7 +194,7 @@ pub fn safe_state() {
         p.output(false, Mode::OutPp);
     }
     HOLD.output(true, Mode::OutPp);
-    // The mic's wire idles high through the pull-ups, as stock's UART4 idle; never driven.
+    // The mic's wire idles high through the pull-ups, as stock's UART4 idle; driven only for a reply to the mic.
     MIC_TX.config(Mode::InPu);
 }
 
