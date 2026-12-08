@@ -17,7 +17,8 @@ known is checked. The image fails on:
   0x60, status write 0x01) to SPI2's data register; any store to SPI2's data register outside the flash guard
   (`flash::Guard::transfer`, which refuses every command but read, IDs, status read and wake); w25q's write
   functions present at all;
-- stock's bootloader jump (V0.14 0x08010F82) not in the image exactly once, instruction for instruction.
+- the bootloader jump (firmware/src/board/rm08_boot.rs: stock's, with VTOR reset and interrupts unmasked) not in the
+  image exactly once, instruction for instruction.
 It also fails when the follow-through found too little to be a check (each UART's CTRL1 must be seen written, the
 SPI data register seen, VTOR seen set to 0x08004000): a check that sees nothing proves nothing.
 
@@ -37,6 +38,7 @@ MCU_FLASH = (0x08000000, 0x08100000)
 FPEC_KEYS = (0x45670123, 0xCDEF89AB)
 UARTS = {"UART4 (mic)": 0x40004C00, "USART1 (Bluetooth)": 0x40013800, "USART3 (GPS)": 0x40004800}
 DT, CTRL1, TEN = 0x04, 0x0C, 1 << 3
+MIC_SEND = 0x2008  # UART4 CTRL1 = UEN | TEN while the mic's reply goes out (listen::mic_reply)
 SPI2_DT = 0x4000380C
 SPI_WRITE_OPS = {0x06: "write enable", 0x02: "page program", 0x20: "sector erase", 0x52: "32 KB erase",
                  0xD8: "64 KB erase", 0xC7: "chip erase", 0x60: "chip erase", 0x01: "status write"}
@@ -349,14 +351,18 @@ def check_store(fn, at, a, v, msgs, seen, size="str"):
         fail(msgs, f"store to the option bytes {a:#010x} at {where}")
     if MCU_FLASH[0] <= a < MCU_FLASH[1]:
         fail(msgs, f"store into the MCU's flash {a:#010x} at {where}")
+    # The one exception (explore only): the mic's 3-byte reply, UART4 only, inside listen::mic_reply only, with the
+    # transmitter on as UEN | TEN (0x2008) and the receiver off, as stock's half duplex.
+    reply = "listen::mic_reply" in fn
     for name, base in UARTS.items():
-        if a == base + DT:
+        mic_ok = reply and base == UARTS["UART4 (mic)"]
+        if a == base + DT and not mic_ok:
             fail(msgs, f"store to {name}'s transmit data register at {where}")
         if a == base + CTRL1:
             seen.setdefault(name, []).append(v)
             if v is None:
                 fail(msgs, f"{name} CTRL1 written with a value that can't be followed at {where}")
-            elif v & TEN:
+            elif v & TEN and not (mic_ok and v == MIC_SEND):
                 fail(msgs, f"{name} CTRL1 = {v:#x} turns the transmitter on at {where}")
     if a == SPI2_DT:
         seen.setdefault("spi2", []).append(fn)
@@ -397,6 +403,25 @@ def check_jump(img, msgs):
     n = img.count(STOCK_JUMP)
     if n != 1:
         fail(msgs, f"stock's bootloader jump found {n} times (want exactly once)")
+
+# The RM-08 images' way into the bootloader (firmware/src/board/rm08_boot.rs), stock's jump (explore_check.STOCK_JUMP)
+# with what a power-on leaves: VTOR at 0x08000000 and interrupts unmasked. cpsid i; mov.w r2, #0x08000000;
+# ldr r3, =0xE000ED08; str r2, [r3]; dsb; isb; ldr r0, [r2, #4]; movs r1, #0; msr CONTROL, r1; ldr r1, [r2];
+# msr MSP, r1; cpsie i; blx r0. The one free byte is the literal's offset, checked to load 0xE000ED08.
+BOOT_JUMP = re.compile(re.escape(bytes.fromhex("72b64ff00062")) + b"(.)" + re.escape(bytes.fromhex(
+    "4b1a60bff34f8fbff36f8f5068002181f314881168" "81f3088862b68047")), re.S)
+
+
+def check_boot_jump(img, msgs):
+    found = list(BOOT_JUMP.finditer(img))
+    if len(found) != 1:
+        fail(msgs, f"the bootloader jump found {len(found)} times (want exactly once)")
+        return
+    m = found[0]
+    at = m.start() + 6                                   # the ldr r3, [pc, #imm8 * 4]
+    lit = ((at + 4) & ~3) + m.group(1)[0] * 4
+    if img[lit:lit + 4] != (0xE000ED08).to_bytes(4, "little"):
+        fail(msgs, f"the bootloader jump's VTOR literal at {lit:#x} is {img[lit:lit + 4].hex()}, not 0xE000ED08")
 
 
 def check_words(img, elf, msgs):
@@ -444,7 +469,7 @@ def main(argv):
     check_bin(img, elf, msgs)
     check_words(img, elf, msgs)
     check_symbols(elf, msgs)
-    check_jump(img, msgs)
+    check_boot_jump(img, msgs)
     funcs = parse(elf)
     scan(funcs, img, msgs, seen)
     for name in UARTS:
@@ -466,7 +491,7 @@ def main(argv):
         return 1
     print(f"explore_check: ok ({len(funcs)} functions, {stores} instructions; UART CTRL1 writes "
           + ", ".join(f"{n} {['%#x' % v for v in seen[n]]}" for n in UARTS)
-          + f"; SPI2 data only in {sorted(spi_fns)}; VTOR 0x08004000; stock's bootloader jump; tags and vectors ok)")
+          + f"; SPI2 data only in {sorted(spi_fns)}; VTOR 0x08004000; the bootloader jump (VTOR reset, unmasked); tags and vectors ok)")
     return 0
 
 

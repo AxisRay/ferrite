@@ -5,8 +5,8 @@
 //! the internal 8 MHz clock, and then only looks:
 //!
 //! - **Inputs**: GPIOA-E's input registers, the five front keys and the knob's push, PTT PE2 / PE3, the encoder.
-//! - **Mic**: UART4 receive only at 9600 on PC11 (PC10 an input, never driven): bursts in hex, stock's frame
-//!   check, error counts. The mic gets no reply (`MIC_REPLY` below).
+//! - **Mic**: UART4 at 9600 on PC11 (PC10 driven only for the reply): bursts in hex, stock's frame
+//!   check, error counts. The mic gets stock's reply (`MIC_REPLY` below).
 //! - **Analog**: PA0, PA1, PA2, the MCU's temperature and VREFINT.
 //! - **SPI flash**: JEDEC ID, size, CRC-32 of every 64 KB block (read only: [`flash`]).
 //! - **Chips**: both BK4829s' REG_00 (a read only, [`chips`]); the SI4732 stays in reset.
@@ -52,6 +52,10 @@ mod tasks {
         pub unsafe extern "C" fn usb_isr() {}
     }
 }
+/// The way into the stock bootloader that keeps the radio on (no reset; the update keys read as held): the firmware's.
+#[allow(dead_code)]
+#[path = "../../firmware/src/board/rm08_boot.rs"]
+mod boot;
 #[allow(dead_code)]
 #[path = "../../firmware/src/bus.rs"]
 mod bus;
@@ -68,10 +72,10 @@ use ferrite_explore::snap::{self, Snap, BLOCK};
 use hal::gpio::{port_input, Mode, GPIOA, GPIOB, GPIOC, GPIOD, GPIOE};
 use hal::{clock, sys, wr};
 
-/// The mic's reply (`ferrite_core::mic::reply`) is never sent: the mic line's level isn't measured (HW.md rule 4).
-/// Nothing in this image could send it anyway (no transmitter is enabled on any port).
-#[allow(dead_code)]
-const MIC_REPLY: bool = false;
+/// The mic's reply (`ferrite_core::mic::reply`, status idle): sent as stock does, once per good frame after its burst
+/// has ended, with stock's half duplex on PC10 (`listen::mic_reply`). The user, Dec 7, 2026: "for the test image you
+/// can answer the mic keypad". The only bytes this image ever sends.
+const MIC_REPLY: bool = true;
 
 // ---- start-up (as the reader) ----
 
@@ -291,7 +295,9 @@ fn main() -> ! {
         s.enc = ENC.load(Relaxed);
         s.enc_bad = ENC_BAD.load(Relaxed);
         let n = pages::count(s);
-        match nav.step(t, s.keys, s.enc, page == pages::SERIAL) {
+        let ptt = [s.idr[4] >> 2 & 1 == 0, s.idr[4] >> 3 & 1 == 0];
+        s.grid.update(t, s.keys, ptt, s.enc);
+        match nav.step(t, s.keys, s.enc, page == pages::SERIAL, page == pages::KEYS) {
             Action::Next => page = (page + 1) % n,
             Action::Prev => page = (page + n - 1) % n,
             Action::ToggleBt => bt(!s.bt_on, s),
@@ -310,10 +316,15 @@ fn main() -> ! {
         }
         // serial bytes
         while let Some((b, gap)) = listen::pop(listen::MIC) {
-            s.mic.push(b, gap);
+            if let Some(f) = s.mic.push(b, gap) {
+                s.grid.mic(f, t);
+            }
         }
         if listen::idle_ms(listen::MIC) >= snap::MIC_GAP_MS {
             s.mic.close();
+            if MIC_REPLY && s.mic.take_reply() {
+                listen::mic_reply(ferrite_core::mic::reply(ferrite_core::mic::Status::Idle));
+            }
         }
         s.mic.uart = listen::stats(listen::MIC);
         while let Some((b, _)) = listen::pop(listen::GPS) {

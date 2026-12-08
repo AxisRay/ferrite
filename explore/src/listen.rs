@@ -1,8 +1,10 @@
 //! Receive-only serial ports: UART4 (the mic, PC11), USART3 (GPS, PB11), USART1 (Bluetooth, PA10).
 //!
-//! Listen only, by construction: the ports are enabled with the receiver alone (CTRL1 UEN | REN | RDBFIEN, never
-//! TEN), the TX pins (PC10, PB10, PA9) are never given to the UART (they stay inputs), and nothing here writes a
-//! data register. tools/explore_check.py checks the built image for a store to any of these data registers.
+//! Listen only, by construction, with one exception: the ports are enabled with the receiver alone (CTRL1 UEN | REN |
+//! RDBFIEN, never TEN), the TX pins (PB10, PA9) are never given to a UART, and nothing writes a data register, except
+//! [`mic_reply`]: the 3-byte answer stock gives the hand mic after each good frame (the user, Dec 7, 2026: "for the
+//! test image you can answer the mic keypad"), sent with stock's half duplex on PC10. tools/explore_check.py checks
+//! the built image: a data-register store or a transmitter-on CTRL1 anywhere else fails it.
 use crate::hal::gpio::{pin, Mode, Pin, GPIOA, GPIOB, GPIOC};
 use crate::hal::regs::*;
 use crate::hal::{irq, modify, rd, time, wr};
@@ -140,4 +142,30 @@ pub fn stats(id: usize) -> Uart {
         overrun: OVERRUN[id].load(Relaxed),
         noise: NOISE[id].load(Relaxed),
     }
+}
+
+/// Stock's answer to a good mic frame (`ferrite_core::mic::reply`), with stock's half duplex (0x08026420, putc
+/// 0x0802BB2C; `analysis/keypad.md`): the receiver off (PC10 and PC11 are joined at jack pin 6, so it would hear the
+/// radio's own bytes), PC10 from input pull-up to the UART's push-pull output, each byte written and its last stop bit
+/// waited for, then PC10 back to input pull-up and the receiver on again. Only UART4, only from here, only these three
+/// bytes; every wait is bounded (a byte at 9600 is ~1 ms), so a stuck flag can't hang the image.
+#[inline(never)]
+pub fn mic_reply(frame: [u8; 3]) {
+    const BASE: u32 = UART4;
+    const PC10: Pin = pin(GPIOC, 10);
+    const SEND: u32 = USART_CTRL1_UEN | USART_CTRL1_TEN;
+    let limit = 3 * 1000 * crate::hal::clock::mhz(); // 3 ms in cycles
+    let wait = |flag: u32| {
+        let t = time::cycles();
+        while rd(BASE + USART_STS) & flag == 0 && time::cycles().wrapping_sub(t) < limit {}
+    };
+    wr(BASE + USART_CTRL1, SEND);
+    PC10.config(Mode::AfPp);
+    for b in frame {
+        wait(USART_STS_TDBE);
+        wr(BASE + USART_DT, b as u32);
+        wait(USART_STS_TDC);
+    }
+    PC10.config(Mode::InPu);
+    receiver_on::<MIC>();
 }

@@ -58,6 +58,12 @@ fn sample() -> Snap {
         s.gps.push(c);
     }
     s.gps.uart = snap::Uart { bytes: 50_342, framing: 0, overrun: 0, noise: 0 };
+    // the Keys page: MENU held on the front, the mic's 5 held, some pressed before
+    s.grid.mic([0xA5, 0x10, 0x0E, 0], 0);
+    s.grid.mic([0xA5, 0x80, 0x0E, 0], 50);
+    s.grid.mic([0xA5, 0x10, 0x0F, 0], 60);
+    s.grid.update(100, 1 << 2 | 1 << 1, [false, false], 0);
+    s.grid.update(110, 1 << 2, [true, false], 0);
     s.sys = snap::Sys { idcode: 0x7005_0344, flash_kb: 1024, uid: [0x1234_5678, 0x9ABC_DEF0, 0x0BAD_F00D], reset_cause: 0x05, mhz: 8 };
     s
 }
@@ -66,7 +72,7 @@ static TOO_WIDE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new(
 
 fn fits(sc: &Screen, what: &str) {
     for r in sc.rows.iter().chain(sc.foot.iter()) {
-        let end = pages::row_end(r.text.as_bytes());
+        let end = pages::row_end_in(r.text.as_bytes(), r.grid);
         if end > W - 2 {
             TOO_WIDE.lock().unwrap().push(format!("{what}: {end} px: {}", String::from_utf8_lossy(r.text.as_bytes())));
         }
@@ -94,15 +100,15 @@ fn draw(sc: &Screen, name: &str) {
 fn every_page() {
     let mut s = sample();
     let n = pages::count(&s);
-    assert_eq!(n, 7 + 6, "16 MB: 256 blocks, 20 on the flash page, 40 a page after");
-    let names = ["1-inputs", "2-mic", "3-analog", "4-flash", "5-chips", "6-serial", "7-about"];
+    assert_eq!(n, 8 + 6, "16 MB: 256 blocks, 20 on the flash page, 40 a page after");
+    let names = ["0-keys", "1-inputs", "2-mic", "3-analog", "4-flash", "5-chips", "6-serial", "7-about"];
     let mut sc = Screen::default();
     for p in 0..n {
         if p == pages::ABOUT {
             s.note = Some("PC15 low did not switch off: still running");
         }
         pages::compose(p, &s, &mut sc);
-        let name = names.get(p).map(|x| x.to_string()).unwrap_or_else(|| format!("8-crc{}", p - 6));
+        let name = names.get(p).map(|x| x.to_string()).unwrap_or_else(|| format!("8-crc{}", p - 7));
         draw(&sc, &name);
     }
     s.hold = Some((Hold::Off, 1400));
@@ -123,9 +129,9 @@ fn every_page() {
 #[test]
 fn empty_snapshot_draws() {
     let s = Snap::default();
-    assert_eq!(pages::count(&s), 7);
+    assert_eq!(pages::count(&s), 8);
     let mut sc = Screen::default();
-    for p in 0..7 {
+    for p in 0..8 {
         pages::compose(p, &s, &mut sc);
         fits(&sc, "empty");
     }

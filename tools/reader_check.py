@@ -168,25 +168,6 @@ def step(t, ins, img, lo, hi):
     return None
 
 
-# The RM-08 images' way into the bootloader (firmware/src/board/rm08_boot.rs), stock's jump (explore_check.STOCK_JUMP)
-# with what a power-on leaves: VTOR at 0x08000000 and interrupts unmasked. cpsid i; mov.w r2, #0x08000000;
-# ldr r3, =0xE000ED08; str r2, [r3]; dsb; isb; ldr r0, [r2, #4]; movs r1, #0; msr CONTROL, r1; ldr r1, [r2];
-# msr MSP, r1; cpsie i; blx r0. The one free byte is the literal's offset, checked to load 0xE000ED08.
-BOOT_JUMP = re.compile(re.escape(bytes.fromhex("72b64ff00062")) + b"(.)" + re.escape(bytes.fromhex(
-    "4b1a60bff34f8fbff36f8f5068002181f314881168" "81f3088862b68047")), re.S)
-
-
-def check_boot_jump(img, msgs):
-    found = list(BOOT_JUMP.finditer(img))
-    if len(found) != 1:
-        ec.fail(msgs, f"the bootloader jump found {len(found)} times (want exactly once)")
-        return
-    m = found[0]
-    at = m.start() + 6                                   # the ldr r3, [pc, #imm8 * 4]
-    lit = ((at + 4) & ~3) + m.group(1)[0] * 4
-    if img[lit:lit + 4] != (0xE000ED08).to_bytes(4, "little"):
-        ec.fail(msgs, f"the bootloader jump's VTOR literal at {lit:#x} is {img[lit:lit + 4].hex()}, not 0xE000ED08")
-
 
 def main(argv):
     if len(argv) not in (2, 3):
@@ -200,7 +181,7 @@ def main(argv):
             img = open(t.name, "rb").read()
     msgs, seen = [], {}
     ec.check_bin(img, elf, msgs)
-    check_boot_jump(img, msgs)
+    ec.check_boot_jump(img, msgs)
     syms = symbols(elf)
     tables = [(a, a + s) for a, s, nm in syms if nm.endswith(UART_TABLE)]
     # explore_check's constant checks; its UART-addresses-in-a-table finding is redone here, the HAL's table allowed

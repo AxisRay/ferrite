@@ -45,13 +45,16 @@ pub struct MicLog {
     /// Four-byte bursts starting A5 whose sum is wrong.
     pub frames_bad: u32,
     pub last_ok: Option<[u8; 4]>,
+    /// Answers sent (stock's 3-byte reply, one per good frame once its burst has ended).
+    pub replies: u32,
     parser: mic::Parser,
     open: bool,
+    reply_due: bool,
 }
 
 impl MicLog {
     /// One received byte; `gap` true when it came [`MIC_GAP_MS`] or more after the one before.
-    pub fn push(&mut self, b: u8, gap: bool) {
+    pub fn push(&mut self, b: u8, gap: bool) -> Option<[u8; 4]> {
         if gap || !self.open {
             self.close();
             self.bursts.copy_within(0..MIC_BURSTS - 1, 1);
@@ -67,7 +70,10 @@ impl MicLog {
         if let Some((_, f)) = self.parser.push(b) {
             self.frames_ok += 1;
             self.last_ok = Some(f);
+            self.reply_due = true;
+            return Some(f);
         }
+        None
     }
 
     /// The newest burst is over (its gap has passed): counted as bad if it looks like a frame and isn't one.
@@ -80,6 +86,19 @@ impl MicLog {
         if c.len == 4 && c.b[0] == mic::START && !sum_ok(&c.b[..4]) {
             self.frames_bad += 1;
         }
+    }
+}
+
+impl MicLog {
+    /// A good frame came in and its burst has ended (stock answers once the frame's 10 ms of silence is over): true
+    /// once, then false until the next good frame. Counts the reply as sent.
+    pub fn take_reply(&mut self) -> bool {
+        if self.open || !self.reply_due {
+            return false;
+        }
+        self.reply_due = false;
+        self.replies += 1;
+        true
     }
 }
 
@@ -207,6 +226,8 @@ pub struct Sys {
 #[derive(Default)]
 pub struct Snap {
     pub now_ms: u32,
+    /// The Keys page: every key, held and seen.
+    pub grid: KeyGrid,
     /// GPIOA-GPIOE input data registers.
     pub idr: [u16; 5],
     /// Debounced front keys (bit i: [`crate::nav::KEY_PIN`] i held down).
@@ -277,5 +298,119 @@ mod tests {
     fn blank_block_crc() {
         // zlib's CRC-32 of 65536 bytes of 0xFF
         assert_eq!(blank_crc(), 0xDEAB_7E4E);
+    }
+}
+
+/// The Keys page's cells: the six front keys (as [`crate::nav::KEY_PIN`]), PTT PE2 and PE3, the channel knob each
+/// way, the mic's keys (wire codes 0x01-0x15) and the mic's knob (0x16-0x19).
+pub const CELL_FRONT: usize = 0;
+pub const CELL_PTT: usize = 6;
+pub const CELL_KNOB: usize = 8;
+pub const CELL_MIC: usize = 10;
+pub const CELL_MIC_KNOB: usize = CELL_MIC + 0x15;
+pub const CELLS: usize = CELL_MIC_KNOB + 4;
+/// A knob step lights its cell this long.
+pub const PULSE_MS: u32 = 300;
+/// A mic key with no frame for this long is let go (a lost up frame; while held the mic repeats).
+pub const MIC_HOLD_MS: u32 = 1500;
+
+/// Every key's state for the Keys page: held now (`hot`) and pressed at least once (`seen`), bit per cell.
+#[derive(Default, Clone, Copy)]
+pub struct KeyGrid {
+    pub hot: u64,
+    pub seen: u64,
+    mic_held: u32,
+    mic_at: [u32; 0x16],
+    pulse_until: [u32; 6],
+    enc_last: Option<i32>,
+}
+
+impl KeyGrid {
+    /// A good mic frame: down, repeat and long hold its key; up lets go; the knob's steps pulse.
+    pub fn mic(&mut self, f: [u8; 4], now: u32) {
+        let (ty, code) = (f[1], f[2] as usize);
+        match code {
+            0x01..=0x15 => {
+                if ty == 0x80 {
+                    self.mic_held &= !(1 << code);
+                } else {
+                    self.mic_held |= 1 << code;
+                    self.mic_at[code] = now;
+                }
+                self.seen |= 1 << (CELL_MIC + code - 1);
+            }
+            0x16..=0x19 => {
+                let k = code - 0x16;
+                self.pulse_until[2 + k] = now.wrapping_add(PULSE_MS);
+                self.seen |= 1 << (CELL_MIC_KNOB + k);
+            }
+            _ => {}
+        }
+    }
+
+    /// One poll: the front keys (bit i held), the PTT lines (held), the channel knob's count.
+    pub fn update(&mut self, now: u32, keys: u8, ptt: [bool; 2], enc: i32) {
+        let last = *self.enc_last.get_or_insert(enc);
+        if enc != last {
+            let k = if enc.wrapping_sub(last) > 0 { 1 } else { 0 };
+            self.pulse_until[k] = now.wrapping_add(PULSE_MS);
+            self.seen |= 1 << (CELL_KNOB + k);
+            self.enc_last = Some(enc);
+        }
+        for c in 1..=0x15 {
+            if self.mic_held & 1 << c != 0 && now.wrapping_sub(self.mic_at[c]) > MIC_HOLD_MS {
+                self.mic_held &= !(1 << c);
+            }
+        }
+        let mut hot = keys as u64;
+        for (i, p) in ptt.into_iter().enumerate() {
+            hot |= (p as u64) << (CELL_PTT + i);
+        }
+        let live = |until: u32| (until.wrapping_sub(now) as i32) > 0;
+        for k in 0..2 {
+            hot |= (live(self.pulse_until[k]) as u64) << (CELL_KNOB + k);
+        }
+        for k in 0..4 {
+            hot |= (live(self.pulse_until[2 + k]) as u64) << (CELL_MIC_KNOB + k);
+        }
+        hot |= ((self.mic_held >> 1) as u64) << CELL_MIC;
+        self.hot = hot;
+        self.seen |= hot;
+    }
+}
+
+#[cfg(test)]
+mod grid_tests {
+    use super::*;
+
+    #[test]
+    fn mic_key_held_from_down_to_up_through_repeats() {
+        let mut g = KeyGrid::default();
+        g.mic([0xA5, 0x10, 0x05, 0], 0);
+        g.update(10, 0, [false; 2], 0);
+        assert!(g.hot & 1 << (CELL_MIC + 4) != 0);
+        g.mic([0xA5, 0x20, 0x05, 0], 900);
+        g.update(2000, 0, [false; 2], 0);
+        assert!(g.hot & 1 << (CELL_MIC + 4) != 0, "repeats keep it held");
+        g.mic([0xA5, 0x80, 0x05, 0], 2100);
+        g.update(2110, 0, [false; 2], 0);
+        assert_eq!(g.hot, 0);
+        assert!(g.seen & 1 << (CELL_MIC + 4) != 0, "seen stays");
+    }
+
+    #[test]
+    fn lost_up_frame_lets_go_and_knobs_pulse() {
+        let mut g = KeyGrid::default();
+        g.mic([0xA5, 0x10, 0x0A, 0], 0);
+        g.update(MIC_HOLD_MS + 1, 0, [false; 2], 0);
+        assert_eq!(g.hot, 0);
+        g.update(5000, 0, [false; 2], 7);
+        g.update(5001, 0, [false; 2], 9);
+        assert!(g.hot & 1 << (CELL_KNOB + 1) != 0);
+        g.update(5000 + PULSE_MS + 5, 0b10_0001, [true, false], 9);
+        assert_eq!(g.hot, 0b10_0001 | 1 << CELL_PTT);
+        g.mic([0xA5, 0x30, 0x17, 0], 6000);
+        g.update(6001, 0, [false; 2], 9);
+        assert!(g.hot & 1 << (CELL_MIC_KNOB + 1) != 0);
     }
 }

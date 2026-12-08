@@ -29,7 +29,7 @@ clock (HICK). The crystal isn't started: its value isn't checked yet.
 | writes a BK4829 register | the chips page reads REG_00 only (a read is an address byte 0x80 out, 16 bits in; no write is needed) |
 | transmits | RF paths, PE6 (TX enable) and PA5 (PA drive) stay as the board's safe state sets them; bk4829 is built without `tx` |
 | powers the SI4732 | held in reset (PA6 low) |
-| answers the mic | `MIC_REPLY = false`, and no transmitter is on anyway (HW.md rule 4) |
+| answers the mic | only stock's 3-byte reply after each good mic frame, UART4 alone, PC10 driven only while it goes out (`listen::mic_reply`; the user, Dec 7, 2026). The check allows a UART4 data store and CTRL1 = 0x2008 in that function only |
 
 `tools/explore_check.py` follows each register's constant value through the disassembly and checks every store
 whose address it can work out. It fails if it sees nothing: each UART's CTRL1 write, the SPI data register and
@@ -41,7 +41,8 @@ assembles small programs that do each forbidden thing and makes sure the check c
 The key names in `keypad.md` come from stock's code and haven't been checked on a radio, so moving between pages
 doesn't depend on them:
 
-- **Next page:** turn the channel knob, or tap any front key (PC0-PC4).
+- **Next page:** turn the channel knob, or tap any front key (PC0-PC4). On the **Keys** page (the first) the keys
+  and the knob are under test: only a tap of the power knob (PE0) goes on.
 - **Previous page:** turn the knob the other way, or tap the power knob (PE0).
 - A key counts only after it has been seen up once. The knob is still held from switching on, and a pin that is
   stuck low never fires anything.
@@ -51,10 +52,9 @@ doesn't depend on them:
 - **Off: hold the power knob (PE0) for 2 s, then let go.** PC15 (the power hold) goes low, as stock does when it
   switches off. If the radio is still on 1.5 s after you let go, PC15 goes high again, and the About page says
   "PC15 low did not switch off". Write that down.
-- **Bootloader: hold the key on PC1 (EXIT in stock's table) for 2 s.** This jumps to the stock bootloader the way
-  stock's app does on the CPS 'U' command (V0.14 0x08010F82): `cpsid i`, CONTROL = 0, MSP and reset vector from
-  0x08000000. Stock sets no RAM flag, so neither does this image. It first turns off its own interrupts and the
-  GPS and Bluetooth power.
+- **Bootloader: hold the key on PC1 (EXIT in stock's table) for 2 s.** This jumps to the stock bootloader with no
+  reset and the two update keys reading as held (`firmware/src/board/rm08_boot.rs` `jump_into_bootloader`): the
+  radio stays on and the update screen comes up (bench, Dec 7, 2026). Stock's own jump switches the RM-08 off.
 - The footer shows both exits on every page, and counts down while you hold one ("OFF in 1.4 s: let go to cancel").
 - **After a fault**, the screen turns red, shows the pc, and the same two holds work. Keys must be let go once first.
   The safe state is set, the red LED is on, and nothing else runs.
@@ -64,6 +64,7 @@ doesn't depend on them:
 
 | Page | Shows |
 | --- | --- |
+| Keys | every key as a cell: the six front keys, PTT PE2 / PE3, the channel knob each way, the mic's 21 keys and its knob's four codes; amber while held, green once pressed, a count of those pressed |
 | Inputs | IDR of GPIOA-GPIOE as bits and hex; the six keys by pin with stock's name, up or DOWN (`*` = not armed yet); PTT PE2 / PE3; PC7 / PC8 (Bluetooth lines); encoder PB5 / PB4, count, bad transitions |
 | Mic | UART4 receive at 9600 on PC11: byte, burst and frame counts; framing / overrun / noise errors; the last good frame decoded (`A5 type code sum`: down / up / long / repeat / knob, key by stock's wire table); the last five bursts in hex. A burst ends after 10 ms of silence, as stock's frame does |
 | Analog | PA0 (VOX / mic level), PA1 (supply sense) raw and mV, the divider PA1 would have if the supply is 13.8 V now, PA2 (receive audio) with min / max over 1 s, the MCU's temperature and VREFINT (VDDA) |

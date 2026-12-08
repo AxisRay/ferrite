@@ -68,7 +68,9 @@ impl Nav {
     }
 
     /// One poll: `keys` debounced (bit i = key i held down), `enc` the knob's running count. At most one action.
-    pub fn step(&mut self, now: u32, keys: u8, enc: i32, serial_page: bool) -> Action {
+    /// On the Keys page (`keys_page`) the keys and the knob are under test: only a short tap of the power knob (PE0)
+    /// steps (to the next page); the two exits work as everywhere.
+    pub fn step(&mut self, now: u32, keys: u8, enc: i32, serial_page: bool, keys_page: bool) -> Action {
         let mut act = Action::None;
         for i in 0..KEYS {
             let bit = 1u8 << i;
@@ -79,7 +81,12 @@ impl Nav {
                     self.down &= !bit;
                     let held = now.wrapping_sub(self.since[i]);
                     if self.used & bit == 0 && held < LONG_MS && act == Action::None {
-                        act = if i == PE0 { Action::Prev } else { Action::Next };
+                        act = match (i == PE0, keys_page) {
+                            (true, true) => Action::Next,
+                            (true, false) => Action::Prev,
+                            (false, true) => Action::None,
+                            (false, false) => Action::Next,
+                        };
                     }
                     self.used &= !bit;
                 }
@@ -120,6 +127,9 @@ impl Nav {
             self.enc_acc += enc.wrapping_sub(last);
             self.enc_last = Some(enc);
             self.enc_at = now;
+        }
+        if keys_page {
+            self.enc_acc = 0;
         }
         if act == Action::None
             && self.enc_acc != 0
@@ -184,11 +194,26 @@ impl FaultExits {
 mod tests {
     use super::*;
 
+    #[test]
+    fn keys_page_only_the_knob_tap_steps() {
+        let mut n = Nav::new();
+        let mut acts = vec![];
+        for t in (0..3000).step_by(10) {
+            let keys = if (100..300).contains(&t) { 1 << 2 } else if (1000..1200).contains(&t) { 1 << PE0 } else { 0 };
+            let enc = if t >= 500 { 8 } else { 0 };
+            let a = n.step(t, keys, enc, false, true);
+            if a != Action::None {
+                acts.push((t, a));
+            }
+        }
+        assert_eq!(acts, vec![(1200, Action::Next)]);
+    }
+
     fn run(n: &mut Nav, from: u32, to: u32, keys: u8, enc: i32, serial: bool) -> Vec<(u32, Action)> {
         let mut v = Vec::new();
         let mut t = from;
         while t < to {
-            let a = n.step(t, keys, enc, serial);
+            let a = n.step(t, keys, enc, serial, false);
             if a != Action::None {
                 v.push((t, a));
             }

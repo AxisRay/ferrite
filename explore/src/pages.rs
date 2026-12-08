@@ -19,15 +19,19 @@ const FOOT_Y: i32 = H - 2 * ROW_H - 1;
 const X: i32 = 6;
 
 /// The fixed pages, then the CRC pages (as many as the chip needs).
-pub const INPUTS: usize = 0;
-pub const MIC: usize = 1;
-pub const ANALOG: usize = 2;
-pub const FLASH: usize = 3;
-pub const CHIPS: usize = 4;
-pub const SERIAL: usize = 5;
-pub const ABOUT: usize = 6;
-const FIXED: usize = 7;
-const NAMES: [&str; FIXED] = ["Inputs", "Mic", "Analog", "SPI flash", "Chips", "Serial", "About"];
+pub const KEYS: usize = 0;
+pub const INPUTS: usize = 1;
+pub const MIC: usize = 2;
+pub const ANALOG: usize = 3;
+pub const FLASH: usize = 4;
+pub const CHIPS: usize = 5;
+pub const SERIAL: usize = 6;
+pub const ABOUT: usize = 7;
+const FIXED: usize = 8;
+const NAMES: [&str; FIXED] = ["Keys", "Inputs", "Mic", "Analog", "SPI flash", "Chips", "Serial", "About"];
+/// The Keys page: cells per row and their pitch.
+const GRID_COLS: usize = 5;
+const GRID_W: i32 = 62;
 
 /// CRC rows on the flash page, and on each CRC page; four blocks a row.
 const FLASH_CRC_ROWS: usize = 5;
@@ -46,11 +50,16 @@ pub type Text = Buf<64>;
 pub struct Row {
     pub text: Text,
     pub color: u16,
+    /// A grid row (the Keys page): `\t`-separated cells at [`GRID_W`], each amber when its bit in `hot` is set,
+    /// green when in `seen`, else `color`.
+    pub grid: bool,
+    pub hot: u8,
+    pub seen: u8,
 }
 
 impl Default for Row {
     fn default() -> Self {
-        Row { text: Text::new(), color: TEXT }
+        Row { text: Text::new(), color: TEXT, grid: false, hot: 0, seen: 0 }
     }
 }
 
@@ -151,6 +160,7 @@ pub fn compose(page: usize, s: &Snap, out: &mut Screen) {
     let _ = uwrite!(out.page, "{}/{}", page + 1, n);
     let mut w = W8(out, 0);
     match page {
+        KEYS => keys(s, &mut w),
         INPUTS => inputs(s, &mut w),
         MIC => mic(s, &mut w),
         ANALOG => analog(s, &mut w),
@@ -163,16 +173,20 @@ pub fn compose(page: usize, s: &Snap, out: &mut Screen) {
             crc_rows(s, &mut w, first, ROWS);
         }
     }
-    footer(s, out);
+    footer(s, page, out);
 }
 
-fn footer(s: &Snap, out: &mut Screen) {
+fn footer(s: &Snap, page: usize, out: &mut Screen) {
     let f = &mut out.foot;
     match s.hold {
         Some((h, left)) => {
             f[0].color = AMBER;
             f[0].text.push(if h == Hold::Off { b"OFF in " } else { b"BOOTLOADER in " });
             let _ = uwrite!(f[0].text, "{}.{} s: let go to cancel", left / 1000, left % 1000 / 100);
+        }
+        None if page == KEYS => {
+            f[0].color = SUB;
+            f[0].text.push(b"Keys under test. Next page: tap PE0 (knob)");
         }
         None => {
             f[0].color = SUB;
@@ -181,6 +195,48 @@ fn footer(s: &Snap, out: &mut Screen) {
     }
     f[1].color = TEXT;
     f[1].text.push(b"Hold PE0 (knob) 2s: OFF. Hold PC1 2s: BOOT");
+}
+
+/// The Keys page's names: the front keys by pin and stock's name, then the rest (mic names by stock's wire table).
+const GRID_FRONT: [&str; 10] = ["C0 \"-\"", "C1 EXIT", "C2 MENU", "C3 BAND", "C4 PUSH", "E0 KNOB", "PTT E2", "PTT E3", "Knob <", "Knob >"];
+
+fn cell_name(i: usize) -> &'static str {
+    if i < snap::CELL_MIC {
+        GRID_FRONT[i]
+    } else {
+        MIC_KEYS[i - snap::CELL_MIC + 1]
+    }
+}
+
+fn grid_row(w: &mut W8, g: &snap::KeyGrid, first: usize) {
+    let i = w.1.min(ROWS - 1);
+    w.1 += 1;
+    let r = &mut w.0.rows[i];
+    *r = Row { grid: true, color: SUB, ..Row::default() };
+    for k in 0..GRID_COLS {
+        let c = first + k;
+        if c >= snap::CELLS {
+            break;
+        }
+        if k > 0 {
+            r.text.push(b"\t");
+        }
+        r.text.push(cell_name(c).as_bytes());
+        r.hot |= ((g.hot >> c & 1) as u8) << k;
+        r.seen |= ((g.seen >> c & 1) as u8) << k;
+    }
+}
+
+fn keys(s: &Snap, w: &mut W8) {
+    w.row(SUB).push(b"Amber: held. Green: done. Grey: not yet");
+    grid_row(w, &s.grid, 0);
+    grid_row(w, &s.grid, GRID_COLS);
+    w.row(SUB).push(b"Mic (names from stock's wire table)");
+    for r in 0..5 {
+        grid_row(w, &s.grid, snap::CELL_MIC + r * GRID_COLS);
+    }
+    let n = (s.grid.seen & ((1u64 << snap::CELLS) - 1)).count_ones();
+    let _ = uwrite!(w.row(if n as usize == snap::CELLS { GREEN } else { TEXT }), "pressed {} of {}", n, snap::CELLS);
 }
 
 fn inputs(s: &Snap, w: &mut W8) {
@@ -225,7 +281,7 @@ fn inputs(s: &Snap, w: &mut W8) {
 fn mic(s: &Snap, w: &mut W8) {
     let m = &s.mic;
     w.row(SUB).push(b"UART4 RX only, PC11 at 9600. PC10 not driven");
-    let _ = uwrite!(w.row(TEXT), "bytes {}  bursts {}  frames ok {}  bad {}", m.uart.bytes, m.n_bursts, m.frames_ok, m.frames_bad);
+    let _ = uwrite!(w.row(TEXT), "bytes {} bursts {} ok {} bad {} sent {}", m.uart.bytes, m.n_bursts, m.frames_ok, m.frames_bad, m.replies);
     let errs = m.uart.framing + m.uart.overrun + m.uart.noise;
     let _ = uwrite!(
         w.row(if errs > 0 { RED } else { TEXT }),
@@ -504,7 +560,7 @@ impl View {
     }
 
     fn row(&mut self, lcd: &mut impl Gfx, slot: usize, y: i32, r: &Row) {
-        let h = fnv(r.text.as_bytes(), r.color) | 1;
+        let h = fnv(r.text.as_bytes(), r.color ^ (r.hot as u16) << 8 ^ r.seen as u16 ^ (r.grid as u16) << 15) | 1;
         if h == self.hash[slot] {
             return;
         }
@@ -512,11 +568,16 @@ impl View {
         lcd.fill(0, y, X, ROW_H, BG);
         let mut x = X;
         for (k, seg) in r.text.as_bytes().split(|&c| c == b'\t').enumerate() {
-            let at = tab(k);
+            let at = if r.grid { grid_tab(k) } else { tab(k) };
             if at > x {
                 lcd.fill(x, y, at - x, ROW_H, BG);
             }
-            x = at + if seg.is_empty() { 0 } else { lcd.text4(at, y + 13, seg, &UI_12, r.color, BG) };
+            let color = match (r.grid, r.hot >> k & 1 != 0, r.seen >> k & 1 != 0) {
+                (true, true, _) => AMBER,
+                (true, false, true) => GREEN,
+                _ => r.color,
+            };
+            x = at + if seg.is_empty() { 0 } else { lcd.text4(at, y + 13, seg, &UI_12, color, BG) };
         }
         // the rest of the row
         lcd.fill(x, y, W - x, ROW_H, BG);
@@ -528,11 +589,25 @@ fn tab(k: usize) -> i32 {
     if k == 0 { X } else { X + 28 + (k as i32 - 1) * 72 }
 }
 
+/// Where a grid row's cell k starts.
+fn grid_tab(k: usize) -> i32 {
+    X + k as i32 * GRID_W
+}
+
 /// How far right a row's text reaches, px.
 pub fn row_end(text: &[u8]) -> i32 {
+    row_end_in(text, false)
+}
+
+/// The same for a grid row (`grid`), whose cells sit at [`GRID_W`]; a cell wider than its pitch counts as too wide.
+pub fn row_end_in(text: &[u8], grid: bool) -> i32 {
     let mut end = X;
     for (k, seg) in text.split(|&c| c == b'\t').enumerate() {
-        end = tab(k) + ferrite_ui::gfx::text4_width(seg, &UI_12);
+        let w = ferrite_ui::gfx::text4_width(seg, &UI_12);
+        if grid && w > GRID_W - 4 {
+            return W;
+        }
+        end = if grid { grid_tab(k) } else { tab(k) } + w;
     }
     end
 }

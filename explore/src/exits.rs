@@ -57,17 +57,11 @@ pub fn power_off(mut lcd: Option<&mut Screen>) -> &'static str {
     STILL_ON
 }
 
-/// The stock bootloader, entered as stock's app does on the CPS 'U' command (V0.14 0x08010F76: an ack, a
-/// "firmware upgrading" popup with the backlight on, then 0x08010F82):
-///
-/// ```text
-/// cpsid i; r2 = 0x08000000; r0 = [r2 + 4]; CONTROL = 0; MSP = [r2]; blx r0
-/// ```
-///
-/// No RAM flag is set (0x0800F69C only draws the popup and sets the backlight), VTOR isn't touched (stock's app
-/// sets its own at start, so the bootloader must set its own too). Before it, this image's own interrupts are
-/// stopped (its three receivers and SysTick off, every NVIC line disabled and cleared) and the GPS and Bluetooth
-/// modules powered down: stock jumps with its own left running, but the bootloader has no handlers for ours.
+/// The stock bootloader, entered with no reset and the two update keys reading as held
+/// (`firmware/src/board/rm08_boot.rs` `jump_into_bootloader`, bench-confirmed Dec 7, 2026). Stock's own jump (its
+/// 'U', V0.14 0x08010F82) switches the RM-08 off: with no keys held the bootloader hands back to the app through a
+/// reset of every GPIO port, PC15 (the power hold) with them. Before it, this image's receivers are stopped and the
+/// GPS and Bluetooth modules powered down; the jump then turns every interrupt and peripheral off but the GPIO ports.
 pub fn bootloader(lcd: Option<&mut Screen>) -> ! {
     say(lcd, b"Bootloader", &[b"Starting the stock bootloader.", b"Nothing was written."]);
     wait_ms(300);
@@ -77,22 +71,5 @@ pub fn bootloader(lcd: Option<&mut Screen>) -> ! {
     crate::board::GPS_PWR_N.output(true, Mode::OutPp);
     crate::board::BT_CTL.output(false, Mode::OutPp);
     crate::board::BT_PWR.output(false, Mode::OutPp);
-    wr(crate::SYST_CSR, 0);
-    irq::disable_all();
-    // SAFETY: the jump never returns; the vector table at 0x08000000 is the bootloader's (MSP, reset vector).
-    unsafe {
-        core::arch::asm!(
-            "cpsid i",
-            "mov.w r2, #0x08000000",
-            "ldr r0, [r2, #4]",
-            "movs r1, #0",
-            "msr CONTROL, r1",
-            "ldr r1, [r2, #0]",
-            "msr MSP, r1",
-            "blx r0",
-            "2:",
-            "b 2b",
-            options(noreturn)
-        )
-    }
+    crate::boot::jump_into_bootloader()
 }
