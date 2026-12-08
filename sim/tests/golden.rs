@@ -266,7 +266,11 @@ fn quick_mute_matches_its_goldens() {
             r.event(Event::Layout);
         }
         r.home();
-        r.press(Key::Slot).press(Key::Star).press(Key::Slot).press(Key::Slot).press(Key::Star);
+        if ferrite_app::C_DATA_ONLY {
+            r.press(Key::Slot).press(Key::Star).press(Key::Slot).press(Key::Star); // (the RM-08: A/B toggles A and B)
+        } else {
+            r.press(Key::Slot).press(Key::Star).press(Key::Slot).press(Key::Slot).press(Key::Star);
+        }
         // B's fake carrier: 20-22 s of every 25.
         while !r.sim.radio().live.slots[1].squelch_open {
             r.wait(20);
@@ -416,6 +420,9 @@ fn pager_card_matches_its_goldens() {
     r.run("menu 0 4 2 2; press OK; home");
     r.wait(26_000);
     let mut failures: Vec<String> = check("pager-card-small", &r.sim.screen_rgb()).into_iter().collect();
+    if ferrite_app::C_DATA_ONLY {
+        r.sim.app_mut().select_slot(2); // the RM-08: A/B doesn't go to C
+    }
     while r.sim.app().active() != 2 {
         r.press(Key::Slot).wait(300);
     }

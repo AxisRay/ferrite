@@ -101,7 +101,9 @@ fn a_still_home_frame_costs_nothing() {
 /// takes no peak and sends nothing afterwards (the closed meter is empty, SQL-12.4); a running scan marks none.
 #[test]
 fn a_held_peak_costs_one_segment_to_let_go() {
-    for layout in [0, 1] {
+    // (the RM-08's mobile face has no bars, its reading on the pill: single + scope's meter only)
+    for layout in if ferrite_ui::panel::W > ferrite_ui::panel::H { &[1u8][..] } else { &[0, 1][..] } {
+        let layout = *layout;
         let (mut t, mut p) = home();
         t.app.set_layout(layout);
         t.wait(300); // settled on A's signal
@@ -154,7 +156,7 @@ fn slot_draws_the_large_card_first_and_once() {
         let runs = frame(&mut new, &mut pn);
         let a = new.app.active();
         // (landscape: the active slot's row)
-        let (y, h) = if ferrite_ui::panel::W > ferrite_ui::panel::H { crate::screens::home_land::place(a, a) } else { crate::screens::home::card(a, a) };
+        let (y, h) = if ferrite_ui::panel::W > ferrite_ui::panel::H { (crate::screens::home_land::m_row(a), crate::screens::home_land::M_ROW) } else { crate::screens::home::card(a, a) };
         assert!((y..y + h).contains(&pn.order[0]), "the large card first: rows {:?}", &pn.order[..4]);
         assert!(runs <= 4, "each card's drawing once (and the hint bar's): {runs}");
         assert!(pn.most(21, w::HINT_Y) <= 1, "a pixel written twice");

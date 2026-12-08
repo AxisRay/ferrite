@@ -132,6 +132,19 @@ impl View for Quick {
             w::field(lcd, W - 40, 32, 21, 39, 35, m.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
             lcd.fill(0, 40, W, 1, LINE);
         }
+        let mut gone = Buf::<24>::new();
+        if w::SHORT {
+            // the RM-08's menus: five rows under the header, scrolling (no Battery Save row: 0 More in its place)
+            use super::land::{nm, val};
+            let skip = |j: usize| if crate::NO_BSAVE && j >= GONE as usize { j + 1 } else { j };
+            let n = QUICK.len() - crate::NO_BSAVE as usize;
+            let sel = if crate::NO_BSAVE && row > GONE { row as usize - 1 } else { row as usize };
+            gone = app.menu_list(lcd, 41, super::land::M_ROWS - 1, n, sel, |app, j| {
+                let i = skip(j);
+                let item = QUICK[i];
+                (Some(((i + 1) % 10) as u8), nm(item.name().as_bytes()), val(row_value(app, item).as_bytes()), !app.is_default(item), app.greyed(item).is_some())
+            });
+        }
         for (i, item) in QUICK.into_iter().enumerate() {
             if crate::NO_BSAVE && i == GONE as usize {
                 continue; // the RM-08: no Battery Save row; 0 More moves up into its place
@@ -146,7 +159,7 @@ impl View for Quick {
                 grey: app.greyed(item).is_some(),
             };
             if w::SHORT {
-                land_row(app, lcd, if crate::NO_BSAVE && i > GONE as usize { i - 1 } else { i }, &r);
+                // (drawn by menu_list above)
             } else {
                 app.menu_row(lcd, i, 41 + 22 * i as i32, 22, &r); // ten rows: 22 px, the menus' text (decision 372)
             }
@@ -162,7 +175,7 @@ impl View for Quick {
             None => Help::Note(Some(item.help(!sl.on_channel()))),
         };
         if w::SHORT {
-            land_help(app, lcd, help, p.as_bytes());
+            app.menu_help(lcd, 41, help, p.as_bytes(), gone.as_bytes());
         } else {
             app.help_note(lcd, HELP.0, HELP.1, help, p.as_bytes());
         }
@@ -236,6 +249,21 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
         w::field(lcd, 92, W - 100, 21, 39, 35, "Broadcast FM".as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
         lcd.fill(0, 40, W, 1, LINE);
     }
+    let mut gone = Buf::<24>::new();
+    if w::SHORT {
+        // the RM-08's menus: five rows under the header, scrolling
+        gone = app.menu_list(lcd, 41, super::land::M_ROWS - 1, FM_ROWS as usize + 2, row as usize, |app, i| {
+            let i = i as u8;
+            let mut v = Buf::<24>::new();
+            let (name, dot) = if i < FM_ROWS {
+                (fm::OPTIONS[i as usize].0, fm::option_text(app, cx.dev, i, &mut v))
+            } else {
+                v.set(b">");
+                (if i == FM_ROWS { "Saved stations" } else { "More" }, false)
+            };
+            (Some(if i <= FM_ROWS { i + 1 } else { 0 }), super::land::nm(name.as_bytes()), v, dot, false)
+        });
+    }
     for i in 0..=FM_ROWS + 1 {
         let mut v = Buf::<24>::new();
         let (name, dot) = if i < FM_ROWS {
@@ -247,7 +275,7 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
         let num = if i <= FM_ROWS { i + 1 } else { 0 };
         let r = Row { num: Some(num), name: name.as_bytes(), value: v.as_bytes(), dot, selected: i == row, grey: false };
         if w::SHORT {
-            land_row(app, lcd, i as usize, &r);
+            // (drawn by menu_list above)
         } else {
             app.menu_row(lcd, i as usize, 41 + 25 * i as i32, 25, &r);
         }
@@ -261,7 +289,7 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
     let mut p = Buf::<16>::new();
     let _ = uwrite!(p, "MENU {}", if i <= FM_ROWS { i + 1 } else { 0 });
     if w::SHORT {
-        land_help(app, lcd, super::groups::Help::Note(Some(help)), p.as_bytes());
+        app.menu_help(lcd, 41, super::groups::Help::Note(Some(help)), p.as_bytes(), gone.as_bytes());
     } else {
         app.help_txt(lcd, HELP.0, HELP.1, help, p.as_bytes());
     }
@@ -271,46 +299,12 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
 /// for the ten settings, 25 px for FM's six): blank the rows' area and redraw every row, or the old layout's rows
 /// stay where the new one draws none (the monkey's seed 1001: Quick, then an FM station retunes the slot).
 fn body_relayout(app: &mut App, lcd: &mut impl Panel) {
-    lcd.fill(0, 41, if w::SHORT { LIST_W } else { W }, HELP.0 - 41, BG);
+    lcd.fill(0, 41, if w::SHORT { super::land::M_LIST_W } else { W }, HELP.0 - 41, BG);
     app.forget(R_ROW, QUICK.len());
 }
 
 /// The help box under the rows: (y, height); the short screen's rows end there too.
 const HELP: (i32, i32) = if w::SHORT { (w::HINT_Y, 0) } else { (265, 33) };
-
-/// The short (landscape) screen: the rows in a list at the left, 17 px in the 12 px text so the ten settings fit
-/// without scrolling, and the highlighted row's help at the right (the parked mock-up's list and detail).
-const LIST_W: i32 = W - 112;
-
-/// A short screen's row `i`.
-#[inline(always)] // only on the short screen: nothing of it in a portrait build
-fn land_row(app: &mut App, lcd: &mut impl Panel, i: usize, r: &Row) {
-    const H: i32 = 17;
-    if app.dirty(R_ROW + i, Mix::new().h(&r.num).h(&r.name).h(&r.value).h(&r.dot).h(&r.selected).h(&r.grey).get()) {
-        w::list_row_in(lcd, 0, LIST_W, 42 + H * i as i32, H, r, false);
-    }
-}
-
-/// A short screen's help: the highlighted row's words wrapped at the right of the list, its MENU path under them.
-#[inline(always)] // only on the short screen: nothing of it in a portrait build
-fn land_help(app: &mut App, lcd: &mut impl Panel, help: super::groups::Help, path: &[u8]) {
-    use super::groups::Help;
-    let m = match help {
-        Help::Note(t) => Mix::new().h(&1u8).h(&t.map_or(0xFFFF, |t| t.0)),
-        Help::Why(w) => Mix::new().h(&2u8).h(w),
-    };
-    if app.dirty(R_HELP, m.h(&path).get()) {
-        const X: i32 = LIST_W + 8;
-        let t = help.load();
-        ferrite_ui::canvas::banded(lcd, LIST_W, 42, W - LIST_W, w::HINT_Y - 46, BG, |lcd| {
-            lcd.fill(LIST_W, 42, W - LIST_W, w::HINT_Y - 46, BG);
-            lcd.fill(LIST_W + 2, 42, 1, w::HINT_Y - 50, LINE);
-            let n = w::wrap(lcd, X, W - 8 - X, 42, w::HINT_Y - 24, 56, 15, t.as_bytes(), &UI_12, TEXT, BG);
-            let py = 56 + 15 * n + 6;
-            w::field(lcd, X, W - 8 - X, py - 13, py + 4, py, path, const { &w::st(&UI_12, SUB, BG, Align::Left) });
-        });
-    }
-}
 
 /// The row the RM-08 has no setting for: 9 Battery Save (it has no receiver sleep, `crate::NO_BSAVE`).
 const GONE: u8 = 8;

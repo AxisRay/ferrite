@@ -27,38 +27,28 @@ fn px(fb: &FrameBuffer, x: i32, y: i32, w: i32, h: i32, c: u16) -> usize {
 const LAND: bool = ferrite_ui::panel::W > ferrite_ui::panel::H;
 const W: i32 = ferrite_ui::panel::W;
 
-/// HOME-15.2 on the landscape rows (A off, B active): A's row powered down (no surface, a dashed outline dim, or blue
-/// while A is active, "OFF" and the hint beside it, "Off" at the header's right), B's row as before; on again, a
-/// normal row.
+/// HOME-15.2 on the RM-08's mobile face (A off, B active): A's row dim (its frequency, no mode or power, "* turns it
+/// back on" at the second line's right), B's row as before; A active, its letter still dim; on again, a normal row.
 fn off_row_landscape(t: &mut T, fb: &mut FrameBuffer) {
-    use crate::screens::home_land::place;
-    let (y, h) = place(0, 1);
-    assert!(px(fb, 8, y + 2, W - 16, h - 4, SURFACE) < 200, "no surface");
-    let top = px(fb, 4, y, W - 8, 1, DIM);
-    assert!(top > 110 && top < 240, "a dashed top edge: {top}");
-    let side = px(fb, 4, y + 3, 1, h - 6, DIM) as i32;
-    assert!(side > 20 && side < h - 6, "a dashed side: {side}");
-    assert!(px(fb, 12, y + 36, 80, 26, DIM) > 60, "OFF");
-    let hint = (140..W - 12).flat_map(|x| (y + 44..y + 64).map(move |yy| (x, yy))).filter(|&(x, yy)| fb.at(x, yy) != BG).count();
-    assert!(hint > 150, "the hint beside it: {hint}");
-    assert!(px(fb, W - 12 - 36, y + 5, 36, 17, SUB) > 10, "Off at the header's right");
-    assert_eq!(fb.at(4, place(1, 1).0 + 40), BLUE, "B's row as before");
-    // A active: the outline blue
-    t.tap(Key::Slot);
+    use crate::screens::home_land::{m_row, M_BASE, M_DIG_R, M_ROW};
+    use ferrite_ui::gfx::TEXT;
+    let y = m_row(0);
+    assert!(px(fb, 40, y + 10, M_DIG_R - 40, 50, DIM) > 300, "the frequency dim");
+    assert_eq!(px(fb, 40, y + 10, M_DIG_R - 40, 50, TEXT), 0, "nothing bright");
+    let hint = (W / 2..W - 8).flat_map(|x| (y + M_BASE.3 - 15..y + M_BASE.3 + 4).map(move |yy| (x, yy))).filter(|&(x, yy)| fb.at(x, yy) != BG).count();
+    assert!(hint > 150, "the hint at the right: {hint}");
+    assert_eq!(fb.at(1, m_row(1) + 40), AMBER, "B's row as before, selected (B's colour)");
+    // A active: its row still dim, the selection bar blue
     t.tap(Key::Slot);
     t.wait(3500);
     t.render(fb);
-    let (y, h) = place(0, 0);
-    assert!(px(fb, 8, y + 2, W - 16, h - 4, SURFACE) < 200);
-    let top = px(fb, 4, y, W - 8, 1, BLUE);
-    assert!(top > 110 && top < 240, "dashed blue: {top}");
-    assert!(px(fb, 12, y + 36, 80, 26, DIM) > 60, "OFF");
+    assert!(px(fb, 40, y + 10, M_DIG_R - 40, 50, DIM) > 300, "still dim");
+    assert_eq!(fb.at(1, y + 40), BLUE);
     // on again: a normal row
     t.tap(Key::Star);
     t.wait(3500);
     t.render(fb);
-    assert!(px(fb, 8, y + 30, W - 16, 20, SURFACE) > 1000, "the surface back");
-    assert_eq!(fb.at(4, y + 40), BLUE);
+    assert!(px(fb, 40, y + 10, M_DIG_R - 40, M_ROW - 50, DIM) < 50, "bright again");
 }
 
 /// The toast's two lines.
@@ -114,6 +104,9 @@ fn a_later_star_only_unmutes() {
 fn aprs_slot_is_never_off() {
     let mut t = T::new();
     t.app.set_aprs_mode(true);
+    if crate::C_DATA_ONLY {
+        t.app.select_slot(crate::aprs::APRS_SLOT); // the RM-08: A/B doesn't go to C
+    }
     while t.app.active() != crate::aprs::APRS_SLOT {
         t.tap(Key::Slot);
     }
@@ -129,8 +122,12 @@ fn aprs_slot_is_never_off() {
 #[test]
 fn aprs_mode_turns_c_back_on() {
     let mut t = T::new();
-    t.tap(Key::Slot);
-    t.tap(Key::Slot);
+    if crate::C_DATA_ONLY {
+        t.app.select_slot(2); // the RM-08: A/B doesn't go to C
+    } else {
+        t.tap(Key::Slot);
+        t.tap(Key::Slot);
+    }
     t.tap(Key::Star);
     t.tap(Key::Star);
     assert_eq!(t.app.off, 0b100);
@@ -247,21 +244,20 @@ fn muted_receiving_shows_muted_and_rx() {
     t.render(&mut fb);
     assert!(line(&t, "card A").contains("state=\"RX muted\""));
     if LAND {
-        // the rows (active or not): the RX tag at the right, Muted left of it, the reading before; the border blue on
-        // the active row, green on the other
-        use crate::screens::home_land::place;
-        for (active, border) in [(0, BLUE), (1, GREEN)] {
+        // the mobile face (active or not): the RX pill green at the top right, Muted in amber at the second line's
+        // right; the selection bar blue on the active row only
+        use crate::screens::home_land::{m_row, M_BASE, M_PILL};
+        for active in [0, 1] {
             if active == 1 {
                 t.tap(Key::Slot);
                 t.wait(3500);
                 t.render(&mut fb);
             }
-            let (y, _) = place(0, active);
-            let tag = (W - 12 - 26, 26);
-            assert!(px(&fb, tag.0, y + 5, tag.1, 16, GREEN) > 20, "the RX tag");
-            assert_eq!(px(&fb, tag.0, y + 5, tag.1, 16, AMBER), 0);
-            assert!(px(&fb, W / 2, y + 5, tag.0 - W / 2, 17, AMBER) > 20, "Muted left of it");
-            assert_eq!(fb.at(4, y + 40), border);
+            let y = m_row(0);
+            assert!(px(&fb, M_PILL.0, y + M_PILL.1, W - 8 - M_PILL.0, M_PILL.2, GREEN) > 200, "the RX pill");
+            assert_eq!(px(&fb, M_PILL.0, y + M_PILL.1, W - 8 - M_PILL.0, M_PILL.2, AMBER), 0);
+            assert!(px(&fb, W / 2, y + M_BASE.3 - 15, W / 2 - 8, 19, AMBER) > 20, "Muted at the right");
+            assert_eq!(fb.at(1, y + 40) == BLUE, active == 0);
         }
         return;
     }

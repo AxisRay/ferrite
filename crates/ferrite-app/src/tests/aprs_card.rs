@@ -59,6 +59,9 @@ impl A {
 
     /// C active (the large card), toasts gone.
     fn c_active(&mut self) {
+        if crate::C_DATA_ONLY {
+            self.app.select_slot(APRS_SLOT); // the RM-08: A/B doesn't go to C
+        }
         while self.app.active() != APRS_SLOT {
             self.press(Key::Slot, 100);
         }
@@ -102,7 +105,8 @@ const W: i32 = ferrite_ui::panel::W;
 /// C's place (y, height): its card, or on a landscape screen its row (active) or the strip.
 fn c_place(active: u8) -> (i32, i32) {
     if LAND {
-        crate::screens::home_land::place(APRS_SLOT, active)
+        let _ = active;
+        (ferrite_ui::widgets::HINT_Y, ferrite_ui::panel::H - ferrite_ui::widgets::HINT_Y) // the RM-08: C's strip, always
     } else {
         crate::screens::home::card(APRS_SLOT, active)
     }
@@ -137,6 +141,9 @@ fn aprs_card_mode() {
     let l = a.card_line();
     assert!(l.contains("head=\"APRS Mode \u{b7} VHF\"") && l.contains("holder=mode") && l.contains("power=\"LOW\"") && l.contains("kind=aprs"), "{l}");
     // The header's holder word is drawn in C's colour (the small card: C is not active).
+    if LAND {
+        a.wait(3500); // the RM-08: C's strip is in the hint bar's place, under the toast until it goes
+    }
     let (y, _) = c_place(a.app.active());
     let fb = a.fb();
     let (hx, hy) = if LAND { (28, y + 4) } else { (34, y + 5) }; // the strip's holder, the small card's header
@@ -209,6 +216,9 @@ fn aprs_card_beacon_and_mute() {
     a.wait(1000);
     // APRS-15.2: APRS mode muted C as it came on
     assert!(a.card_line().contains("state=\"Muted\""), "{}", a.card_line());
+    if LAND {
+        return; // the RM-08: C is never a row, its strip has no header (the strip's own checks: aprs_card_mode)
+    }
     let (y, _) = c_place(a.app.active());
     let fb = a.fb();
     // the header's right half, the beacon row (landscape: the row's last line), the holder
@@ -261,6 +271,9 @@ fn aprs_card_header_priority() {
     let (muted, prio, hy) = if LAND { ((W - 12 - 40, 40), (W - 12 - 40 - 8 - 90, 88), y + 5) } else { ((186, 40), (100, 85), y + 7) };
     assert_eq!(a.app.aprs_priority(), Some(("APRS first", false)));
     assert!(aprs_line(&a).contains("priority=\"APRS first\""), "{}", aprs_line(&a));
+    if LAND {
+        return; // the RM-08: C is never a row, its strip has no header
+    }
     // muted (APRS-15.2): "APRS Mode", "APRS first" in grey, "Muted" in amber: all three fit
     let fb = a.fb();
     let muted_amber = ink(&fb, muted.0, hy, muted.1, 17, AMBER);
@@ -336,6 +349,9 @@ fn aprs_card_large_rows() {
     assert_eq!(k.bottom.as_bytes(), b"Beacon off");
     let l = aprs_line(&a);
     assert!(l.contains("r1=\"VE3OTW-10|") && l.contains("r2=\"VE3BTV|") && l.contains("|via digi\"") && l.contains("unread=2 from=\"VE3KPW-9\"") && l.contains("fate=\"Last beacon digi'd by VE3RSB-1\"") && l.contains("bottom=\"Beacon off\""), "{l}");
+    if LAND {
+        return; // the RM-08: C is never a row (its strip: the newest station, or the messages on amber)
+    }
     let (y, _) = c_place(a.app.active());
     // landscape: the row's lines, the newest station with the unread messages beside it, the fate with the beacon
     // row at its right
@@ -504,6 +520,9 @@ fn aprs_card_counts_and_countdown() {
     a.app.set_aprs_mode(true);
     a.app.set_aprs(AprsCfg { beacon: 5, ..*a.app.aprs_cfg() }); // every 10 min
     a.tick();
+    if LAND {
+        a.wait(3500); // the RM-08: C's strip is in the hint bar's place, under the toast until it goes
+    }
     let k = a.app.aprs_card(&a.s).unwrap();
     assert!(!k.next.is_empty(), "beacons on: a countdown or a reason");
     let (y, _) = c_place(a.app.active());
@@ -531,9 +550,12 @@ fn aprs_tx_shows_on_the_card() {
     let mut a = A::new();
     a.app.set_aprs_mode(true);
     a.tick();
+    if LAND {
+        a.wait(3500); // the RM-08: C's strip is in the hint bar's place, under the toast until it goes
+    }
     let (y, _) = c_place(a.app.active());
     // landscape: C's strip, which has the TX word and no border
-    let (x, wd, h, least) = if LAND { (0, W, 24, 20) } else { (6, 228, 30, 60) };
+    let (x, wd, h, least) = if LAND { (0, W, 20, 20) } else { (6, 228, 30, 60) };
     let red = |a: &mut A| {
         let fb = a.fb();
         count(&fb, x, y, wd, h, RED)

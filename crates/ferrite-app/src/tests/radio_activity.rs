@@ -1993,9 +1993,9 @@ fn knob_holds_the_heavier_redraws() {
         }
     }
     // per layout: the active slot's rows (the frequency and what goes with it) and where the held parts start
-    // landscape (the RM-08): A's row (22..109, the gap under it), then B's row and the strip; the single page's
-    // strip from 148
-    let parts = if ferrite_ui::panel::W > ferrite_ui::panel::H { [(0u8, 111, 111), (1, 148, 148), (2, 111, 111)] } else { [(0u8, 150, 155), (1, 200, 200), (2, 87, 87)] };
+    // landscape (the RM-08's mobile face): A's row (20..119, the line under it), then B's row (C's strip is the hint
+    // bar's); the single page's strip from 148
+    let parts = if ferrite_ui::panel::W > ferrite_ui::panel::H { [(0u8, 120, 120), (1, 148, 148), (2, 120, 120)] } else { [(0u8, 150, 155), (1, 200, 200), (2, 87, 87)] };
     let end = ferrite_ui::widgets::HINT_Y;
     for (layout, live_end, held_from) in parts {
         let mut t = ready();
@@ -2631,7 +2631,9 @@ fn bluetooth_icon_on_and_connected() {
             let mut v = ferrite_ui::text::Buf::<8>::new();
             let dv = ferrite_core::model::decivolts(dev.battery_mv);
             let _ = ufmt::uwrite!(v, "{}.{}V", dv / 10, dv % 10);
-            W - 8 - ferrite_ui::gfx::text4_width(v.as_bytes(), &ferrite_ui::assets::UI_12B) - 2
+            // (the landscape bar's volts in 16 px)
+            let f = if W > ferrite_ui::panel::H { &ferrite_ui::assets::UI_16B } else { &ferrite_ui::assets::UI_12B };
+            W - 8 - ferrite_ui::gfx::text4_width(v.as_bytes(), f) - 2
         } else {
             W - 30
         };

@@ -267,6 +267,14 @@ fn slot_cycles_and_edit_in_place() {
     assert_eq!(t.app.active(), 1);
     assert!(t.cmds().contains(&RadioCmd::Active(1)));
     t.tap(Key::Slot);
+    if crate::C_DATA_ONLY {
+        // the RM-08: A/B toggles A and B, never C (its data receiver)
+        assert_eq!(t.app.active(), 0);
+        for _ in 0..5 {
+            t.tap(Key::Slot);
+            assert_ne!(t.app.active(), 2);
+        }
+    }
     t.tap(Key::Slot);
     assert_eq!(t.app.active(), 0);
     t.hold(Key::Slot); // EDIT-1: first setting focused
@@ -752,9 +760,16 @@ fn screens_draw() {
     // Home: a blue-bordered big card, a green meter (receiving), a hint bar. (Landscape: A's row, its meter along
     // the bottom.)
     let land = ferrite_ui::panel::W > ferrite_ui::panel::H;
-    let (edge, meter) = if land { (4, crate::screens::home_land::place(0, 0).0 + crate::screens::home_land::METER_Y) } else { (6, 134) };
-    assert_eq!(fb.at(edge, 80), BLUE);
-    assert!(count_px(&fb, meter, meter + 8, |c| c == GREEN) > 100, "meter lit green");
+    if land {
+        // the RM-08's mobile face: A's row marked blue at its left, its RX pill green, C's strip in the hint bar's place
+        use crate::screens::home_land::{m_row, M_PILL};
+        assert_eq!(fb.at(1, 80), BLUE);
+        let y = m_row(0) + M_PILL.1;
+        assert!(count_px(&fb, y, y + M_PILL.2, |c| c == GREEN) > 300, "the RX pill green");
+    } else {
+        assert_eq!(fb.at(6, 80), BLUE);
+        assert!(count_px(&fb, 134, 142, |c| c == GREEN) > 100, "meter lit green");
+    }
     assert!(count_px(&fb, ferrite_ui::widgets::HINT_Y + 1, ferrite_ui::panel::H, |c| c != BG) > 50, "hint bar text");
     for (k, hold) in [(Key::Slot, 800), (Key::Exit, 100), (Key::Menu, 100), (Key::Digit(0), 100), (Key::Exit, 100)] {
         t.press(k, hold);
@@ -800,16 +815,16 @@ fn redraws_only_what_changed() {
     t.live.slots[0].rssi = -90;
     t.app.render(&mut lcd, &t.live, &dev, &store());
     if ferrite_ui::panel::W > ferrite_ui::panel::H {
-        // landscape: A's row; the reading is on the state's tag at the header's right, its own box
-        use crate::screens::home_land::{place, METER_Y};
-        let (y, h) = place(0, 0);
-        assert!(lcd.2 > 0 && lcd.2 < 1500 + 80 * 19, "meter and tag only: {} px", lcd.2);
-        assert!(lcd.1.iter().all(|r| r.1 >= y + METER_Y || r.1 < y + 23 && r.0 >= ferrite_ui::panel::W - 100), "the meter and the tag: {:?}", lcd.1);
+        // the RM-08's mobile face: the reading is on A's RX pill, its own box; a new frequency redraws A's row
+        use crate::screens::home_land::{m_row, M_PILL, M_ROW};
+        let y = m_row(0);
+        assert!(lcd.2 > 0 && lcd.2 <= ((ferrite_ui::panel::W - 8 - M_PILL.0) * M_PILL.2) as u64, "the pill only: {} px", lcd.2);
+        assert!(lcd.1.iter().all(|r| r.1 >= y + M_PILL.1 && r.3 < y + M_PILL.1 + M_PILL.2 && r.0 >= M_PILL.0), "the pill: {:?}", lcd.1);
         lcd.1.clear();
         lcd.2 = 0;
         t.tap(Key::Up);
         t.app.render(&mut lcd, &t.live, &dev, &store());
-        assert!(lcd.1.iter().all(|r| r.1 >= y + 23 && r.3 < y + h), "frequency only: {:?}", lcd.1);
+        assert!(lcd.1.iter().all(|r| r.1 >= y && r.3 <= y + M_ROW), "A's row only: {:?}", lcd.1);
         return;
     }
     assert!(lcd.2 > 0 && lcd.2 < 1500, "meter only: {} px", lcd.2);
@@ -965,11 +980,18 @@ fn slot_change_leaves_no_trace() {
     // A is large (25..149). After SLOT, B is large: A shrinks to 25..92 and the gap 92..98 must be background.
     t.tap(Key::Slot);
     t.render(&mut fb);
-    // (landscape: the rows keep their places; the gap between A's and B's rows)
-    let card = |s, a| if ferrite_ui::panel::W > ferrite_ui::panel::H { crate::screens::home_land::place(s, a) } else { crate::screens::home::card(s, a) };
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // landscape: the rows keep their places; the line between A's and B's rows is a line, nothing else
+        let y = crate::screens::home_land::m_row(1) - 1;
+        for x in 10..ferrite_ui::panel::W - 10 {
+            assert_eq!(fb.at(x, y), ferrite_ui::gfx::LINE, "stale pixel at {x},{y} between A and B");
+        }
+        return;
+    }
+    let card = |s, a| crate::screens::home::card(s, a);
     let (ya, ha) = card(0, 1);
     let (yb, _) = card(1, 1);
-    let gap = if ferrite_ui::panel::W > ferrite_ui::panel::H { ya + ha..yb } else { ya + ha + 1..yb - 1 };
+    let gap = ya + ha + 1..yb - 1;
     for y in gap {
         for x in 10..ferrite_ui::panel::W - 10 {
             assert_eq!(fb.at(x, y), BG, "stale pixel at {x},{y} between A and B");
@@ -1446,44 +1468,41 @@ fn chip_slots_never_move() {
     assert!(SLOT_POWER.0 + SLOT_POWER.1 == 226 && SLOT_SHIFT.0 + SLOT_SHIFT.1 < SLOT_POWER.0);
 }
 
-/// HOME-4 on a landscape screen: a row has mode and power at fixed places at its right, and the tone and shift as
-/// one text at its bottom right, the shift last. Turning the tone off blanks the tone and leaves the shift, mode and
-/// power as they were; simplex blanks the shift too.
+/// HOME-4 on a landscape screen (the RM-08's mobile face): a row has mode over power at fixed places at its right,
+/// and the tone and shift as one text at the second line's right, the shift last. Turning the tone off blanks the
+/// tone and leaves the shift, mode and power as they were; simplex blanks the shift too.
 fn chip_places_never_move_landscape(t: &mut T, fb: &mut FrameBuffer, base: crate::slot::SlotCfg) {
-    use crate::screens::home_land::{place, INFO_X, RIGHT_X};
-    use ferrite_ui::assets::{UI_12, UI_15B};
-    use ferrite_ui::gfx::{text4_width, SURFACE};
-    use ferrite_ui::panel::W;
-    let (y, h) = place(0, 0);
+    use crate::screens::home_land::{m_row, M_BASE, M_DIG_R, M_RIGHT};
+    use ferrite_ui::assets::UI_18B;
+    use ferrite_ui::gfx::{text4_width, BG};
+    let y = m_row(0);
     let grab = |fb: &FrameBuffer, x: i32, wd: i32, y0: i32, y1: i32| (x..x + wd).flat_map(|x| (y0..y1).map(move |y| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<Vec<_>>();
     let mut shift = ferrite_ui::text::Buf::<16>::new();
     crate::slot::shift_chip(&base, &mut shift);
-    let sw = text4_width(shift.as_bytes(), &UI_12);
-    let (iy0, iy1) = (y + h - 18, y + h - 2);
-    let mode = grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 26, y + 44);
-    let power = grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 44, y + 62);
-    let shift_px = grab(fb, W - 12 - sw, sw, iy0, iy1);
-    let tone_area = |fb: &FrameBuffer| grab(fb, INFO_X, W - 12 - sw - 2 - INFO_X, iy0, iy1);
-    assert!(tone_area(fb).iter().any(|&c| c != SURFACE), "a tone shows");
-    assert!(shift_px.iter().any(|&c| c != SURFACE), "the shift shows");
-    // Tone off: its place is blank, the shift, mode and power untouched.
+    let sw = text4_width(shift.as_bytes(), &UI_18B);
+    let (iy0, iy1) = (y + M_BASE.3 - 15, y + M_BASE.3 + 4);
+    let col = |b: i32| (M_DIG_R + 4, M_RIGHT - M_DIG_R - 4, y + b - 15, y + b + 4);
+    let (mx, mw, my0, my1) = col(M_BASE.1);
+    let (px, pw, py0, py1) = col(M_BASE.2);
+    let mode = grab(fb, mx, mw, my0, my1);
+    let power = grab(fb, px, pw, py0, py1);
+    let shift_px = grab(fb, M_RIGHT - sw, sw, iy0, iy1);
+    let tone_x = M_RIGHT - sw - 2 - 7 * 11;
+    let tone_area = |fb: &FrameBuffer| grab(fb, tone_x, 7 * 11, iy0, iy1);
+    assert!(tone_area(fb).iter().any(|&c| c != BG), "a tone shows");
+    assert!(shift_px.iter().any(|&c| c != BG), "the shift shows");
     t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, ..base });
     t.render(fb);
-    assert!(tone_area(fb).iter().all(|&c| c == SURFACE), "the tone's place is empty");
-    assert_eq!(grab(fb, W - 12 - sw, sw, iy0, iy1), shift_px, "the shift stays at the right");
-    assert_eq!(grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 26, y + 44), mode);
-    assert_eq!(grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 44, y + 62), power, "power never moves");
-    // Simplex: the shift empties too; power still where it was.
+    assert!(tone_area(fb).iter().all(|&c| c == BG), "the tone's place is empty");
+    assert_eq!(grab(fb, M_RIGHT - sw, sw, iy0, iy1), shift_px, "the shift stays at the right");
+    assert_eq!(grab(fb, mx, mw, my0, my1), mode);
+    assert_eq!(grab(fb, px, pw, py0, py1), power, "power never moves");
     t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, offset: 0, ..base });
     t.render(fb);
-    assert!(grab(fb, INFO_X, W - 12 - INFO_X, iy0, iy1).iter().all(|&c| c == SURFACE), "nothing left of the shift");
-    assert_eq!(grab(fb, RIGHT_X, W - 12 - RIGHT_X, y + 44, y + 62), power);
-    // The widest texts fit their places: mode and power, the tone and shift together.
+    assert!(grab(fb, M_RIGHT - sw, sw, iy0, iy1).iter().all(|&c| c == BG), "nothing left of the shift");
+    assert_eq!(grab(fb, px, pw, py0, py1), power);
     for s in ["NFM", "No TX"] {
-        assert!(text4_width(s.as_bytes(), &UI_15B) <= W - 12 - RIGHT_X, "{s} fits");
-    }
-    for s in ["T 254.1 R-12.5M", "T 254.1 R SPLIT"] {
-        assert!(text4_width(s.as_bytes(), &UI_12) <= W - 12 - INFO_X, "{s} fits");
+        assert!(text4_width(s.as_bytes(), &UI_18B) <= M_RIGHT - M_DIG_R - 4, "{s} fits");
     }
 }
 

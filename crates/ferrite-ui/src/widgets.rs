@@ -1076,6 +1076,9 @@ impl StatusBar {
 
     /// Draws what differs from `old` (everything with None).
     pub fn draw(&self, lcd: &mut impl Panel, old: Option<&StatusBar>) {
+        if const { W > H } {
+            return self.draw_land(lcd, old); // the RM-08's, bigger (a constant: not in the RT-950's build)
+        }
         if old.is_none() {
             lcd.fill(0, SBAR_H - 1, W, 1, RULE);
         }
@@ -1309,6 +1312,148 @@ impl StatusBar {
     }
 }
 
+/// The landscape status bar (the RM-08's, a mobile read at arm's length): the same marks in the same places, in 16 px
+/// text (bold for the clock, the inbox count and the supply) inside the same 20 rows, so every screen's content area
+/// is unchanged. The capitals sit on row 15; descenders stop above the rule.
+const LB: i32 = 15;
+const LCLOCK: (i32, i32) = (W / 2 - 32, 64);
+
+impl StatusBar {
+    #[inline(always)]
+    fn draw_land(&self, lcd: &mut impl Panel, old: Option<&StatusBar>) {
+        if old.is_none() {
+            lcd.fill(0, SBAR_H - 1, W, 1, RULE);
+        }
+        if old.is_none_or(|o| !self.left_eq(o)) {
+            crate::canvas::banded(lcd, 0, 0, LCLOCK.0, SBAR_H - 1, BG, |b| self.draw_left_land(b));
+        }
+        if old.is_none_or(|o| (o.clock, o.utc, o.h12, o.call) != (self.clock, self.utc, self.h12, self.call)) {
+            let mut b = Buf::<8>::new();
+            let t = match self.clock {
+                Some(m) => {
+                    let _ = ufmt::uwrite!(b, "{}", crate::text::Clock(m, self.h12 && !self.utc));
+                    if self.utc {
+                        b.push(b"Z");
+                    }
+                    b.as_bytes()
+                }
+                None => self.call.as_bytes(),
+            };
+            field(lcd, LCLOCK.0, LCLOCK.1, 0, SBAR_H - 1, LB, fit(t, &UI_16B, LCLOCK.1), const { &st(&UI_16B, KEYS, BG, Align::Center) });
+        }
+        if old.is_none_or(|o| !self.right_eq(o)) {
+            let x0 = LCLOCK.0 + LCLOCK.1;
+            crate::canvas::banded(lcd, x0, 0, W - x0, SBAR_H - 1, BG, |b| self.draw_right_land(b));
+        }
+    }
+
+    #[inline(always)]
+    fn draw_left_land(&self, lcd: &mut impl Panel) {
+        let (y0, y1, gap, x_end) = (0, SBAR_H - 1, 7, LCLOCK.0);
+        let f = &UI_16;
+        let mut count = Buf::<4>::new();
+        let _ = ufmt::uwrite!(count, "{}", self.inbox.min(99));
+        let icons = if self.locked { 14 + gap } else { 0 }
+            + if self.scan { text4_width(b"SCN", f) + gap } else { 0 }
+            + if self.watch >= 2 { text4_width(b"DW", f) + gap } else { 0 }
+            + if self.vox { text4_width(b"VOX", f) + gap } else { 0 }
+            + if self.spk { text4_width(b"SPK", f) + gap } else { 0 }
+            + if self.inbox > 0 { 15 + text4_width(count.as_bytes(), &UI_16B) + gap } else { 0 }
+            + if self.alerts_paused { 11 + gap } else { 0 };
+        lcd.fill(0, y0, x_end, y1, BG);
+        let mut x = 8;
+        if !self.name.is_empty() {
+            let name = fit(self.name.as_bytes(), f, x_end - 8 - icons);
+            x += lcd.text4_rows(x, LB, name, f, SUB, BG, y0, y1) + gap;
+        }
+        if self.locked {
+            lcd.mask4(x, 2, &ICON_LOCK, if self.lock_ptt { RED } else { SUB }, None, BG);
+            lcd.fill(x, 16, 14, 3, BG);
+            x += 14 + gap;
+        }
+        for (on, t, c) in [
+            (self.scan, b"SCN".as_slice(), SUB),
+            (self.watch >= 2, if self.watch >= 3 { b"TW".as_slice() } else { b"DW" }, SUB),
+            (self.vox, b"VOX".as_slice(), AMBER),
+            (self.spk, b"SPK".as_slice(), SUB),
+        ] {
+            if on {
+                x += lcd.text4_rows(x, LB, t, f, c, BG, y0, y1) + gap;
+            }
+        }
+        if self.inbox > 0 {
+            envelope(lcd, x, 5, if self.alert { RED } else { AMBER });
+            x += 15;
+            x += lcd.text4_rows(x, LB, count.as_bytes(), &UI_16B, if self.alert { RED } else { AMBER }, BG, y0, y1) + gap;
+        }
+        if self.alerts_paused {
+            bell(lcd, x, 4, SUB, BG, true);
+        }
+    }
+
+    #[inline(always)]
+    fn draw_right_land(&self, lcd: &mut impl Panel) {
+        let x0 = LCLOCK.0 + LCLOCK.1;
+        lcd.fill(x0, 0, W - x0, SBAR_H - 1, BG);
+        let mut x = {
+            let mut b = Buf::<8>::new();
+            let _ = ufmt::uwrite!(b, "{}.{}V", self.battery / 10, self.battery % 10);
+            let c = match self.battery_tier {
+                0 => TEXT,
+                1 => AMBER,
+                _ => RED,
+            };
+            let w = text4_width(b.as_bytes(), &UI_16B);
+            lcd.text4_rows(W - 8 - w, LB, b.as_bytes(), &UI_16B, c, BG, 0, SBAR_H - 1);
+            W - 8 - w
+        };
+        if self.bt_on || self.bt {
+            x -= 17;
+            if crate::theme::get() == crate::theme::NIGHT_RED && self.bt {
+                lcd.fill_r(x - 1, 3, 13, 13, 2, BLUE);
+                lcd.mask4(x, 4, &ICON_BT, BG, None, BLUE);
+            } else {
+                lcd.mask4(x, 4, &ICON_BT, if self.bt { BLUE } else { SUB }, None, BG);
+            }
+        }
+        if self.gps != GpsState::Off {
+            x -= 18;
+            if self.gps == GpsState::Fix {
+                lcd.mask4(x, 4, &ICON_GPS, GREEN, None, BG);
+                lcd.fill_r(x + 3, 7, 6, 6, 3, GREEN);
+            } else {
+                lcd.mask4(x, 4, &ICON_GPS, DIM, None, BG);
+            }
+        }
+        // (the marks in 12 px bold, as the portrait bar's: the right half holds them beside the supply's volts)
+        for (on, t, c) in [(self.dry, b"DRY".as_slice(), AMBER), (self.lpm, b"LOW".as_slice(), BATT)] {
+            let w = text4_width(t, &UI_12B);
+            if on && x - w - 5 >= x0 {
+                x -= w + 5;
+                lcd.text4_rows(x, 14, t, &UI_12B, c, BG, 0, SBAR_H - 1);
+            }
+        }
+        if self.sat != 0 && x - 22 >= x0 {
+            x -= 22;
+            let m = self.sat & SAT_UP;
+            let c = if m == SAT_UP { GREEN } else if m <= 60 { AMBER } else { TEXT };
+            if self.sat & SAT_TEXT != 0 {
+                let mut b = Buf::<4>::new();
+                if m == SAT_UP {
+                    b.set(b"UP");
+                } else if m <= 99 {
+                    let _ = ufmt::uwrite!(b, "{}", crate::text::Zero(m as u32, 2));
+                } else {
+                    let _ = ufmt::uwrite!(b, "{}H", (m / 60).min(9));
+                }
+                field(lcd, x, 20, 0, SBAR_H - 1, LB, b.as_bytes(), &st(&UI_16B, c, BG, Align::Center));
+            } else {
+                sat_icon(lcd, x + 3, 3, c);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1477,7 +1622,8 @@ mod tests {
         assert_eq!(lcd.1, 0, "nothing changed, nothing drawn");
         let b = StatusBar { clock: Some(14 * 60 + 33), ..a };
         b.draw(&mut lcd, Some(&a));
-        assert!(lcd.1 > 0 && lcd.1 <= 44 * 19, "only the clock (its 44 px field): {} px", lcd.1);
+        let cw = if W > H { LCLOCK.1 } else { 44 };
+        assert!(lcd.1 > 0 && lcd.1 <= cw as u64 * 19, "only the clock (its {cw} px field): {} px", lcd.1);
     }
 
     /// SBAR-22, TX-48: Dry TX's "DRY" sits left of the GPS and Bluetooth marks, inside the right half, in every
@@ -1632,7 +1778,8 @@ mod tests {
         let field_px = |s: &StatusBar| {
             let mut fb = FrameBuffer::new();
             s.draw(&mut fb, None);
-            (0..SBAR_H - 1).flat_map(|y| (W / 2 - 22..W / 2 + 22).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<std::vec::Vec<u16>>()
+            let (x0, x1) = if W > H { (LCLOCK.0, LCLOCK.0 + LCLOCK.1) } else { (W / 2 - 22, W / 2 + 22) };
+            (0..SBAR_H - 1).flat_map(|y| (x0..x1).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<std::vec::Vec<u16>>()
         };
         let local = field_px(&StatusBar { clock: Some(14 * 60 + 32), ..Default::default() });
         let utc = field_px(&StatusBar { clock: Some(14 * 60 + 32), utc: true, ..Default::default() });
@@ -1647,6 +1794,7 @@ mod tests {
         assert!(h12 != local);
         assert_eq!(field_px(&StatusBar { clock: Some(14 * 60 + 32), utc: true, h12: true, ..Default::default() }), utc);
         assert!(crate::gfx::text4_width(b"12:32p", &UI_12B) <= 44, "the longest fits the 44 px field");
+        assert!(crate::gfx::text4_width(b"12:32p", &UI_16B) <= LCLOCK.1, "and the landscape bar's");
     }
 
     /// A tag is outlined in its colour; in night red it is filled (red, with black text: DISP-18).
@@ -1703,7 +1851,8 @@ mod tests {
         if ferrite_core::model::FIXED_SUPPLY {
             let mut b = Buf::<8>::new();
             let _ = ufmt::uwrite!(b, "{}.{}V", s.battery / 10, s.battery % 10);
-            W - 8 - text4_width(b.as_bytes(), &UI_12B)
+            let f = if W > H { &UI_16B } else { &UI_12B };
+            W - 8 - text4_width(b.as_bytes(), f) - (W > H) as i32
         } else {
             W - 28
         }
@@ -1727,7 +1876,7 @@ mod tests {
             (x0, inks)
         };
         let (x0, ink) = bar(13_800);
-        assert!(x0 > W - 50 && x0 < W - 20, "at the right edge: {x0}");
+        assert!(x0 > W - if W > H { 70 } else { 50 } && x0 < W - 20, "at the right edge: {x0}");
         assert!(ink.contains(&TEXT) && !ink.contains(&AMBER) && !ink.contains(&RED), "13.8 V: the normal colour");
         assert!(!ink.contains(&BATT), "no battery icon");
         assert!(bar(11_500).1.contains(&AMBER) && !bar(11_500).1.contains(&TEXT), "11.5 V: amber");

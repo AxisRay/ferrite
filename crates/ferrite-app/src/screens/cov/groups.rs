@@ -86,6 +86,7 @@ fn dry_tx_reasons_fit() {
         t.draw();
         t.app.screen = Screen::Group(Group { g: 8, sub: 8, row: 0 }); // another row picked: the reason as 5's value
         t.draw();
-        t.shows(why);
+        // (the RM-08's menus: the reason's start beside the name, all of it beside the help when the row is picked)
+        t.shows(if ferrite_ui::panel::W > ferrite_ui::panel::H { &why[..6] } else { why });
     }
 }

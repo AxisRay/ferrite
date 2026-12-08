@@ -67,11 +67,15 @@ fn broadcast_card_readback() {
     assert!(card.starts_with("bcast A \""), "{card}");
     let rds = card.split('"').nth(1).unwrap().to_owned();
     assert!(!rds.is_empty(), "the sample station sends RDS: {card}");
-    drawn(&mut r, &rds);
+    // (the RM-08's mobile face: the RDS text fitted to the row's second line, no SNR on home)
+    let land = ferrite_ui::panel::W > ferrite_ui::panel::H;
+    drawn(&mut r, if land { &rds[..rds.len().min(12)] } else { &rds });
     if field(&card, "stereo") == "1" {
         drawn(&mut r, "STEREO");
     }
-    drawn(&mut r, &format!("SNR {} dB", field(&card, "snr")));
+    if !land {
+        drawn(&mut r, &format!("SNR {} dB", field(&card, "snr")));
+    }
 }
 
 /// SCOPE-5: the band scope's readback counts the blank bars: across 64 MHz the bars past it stay blank.

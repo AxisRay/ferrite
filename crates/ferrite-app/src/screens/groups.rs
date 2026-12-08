@@ -23,7 +23,7 @@ use ferrite_core::msg::{CalState, Device, RadioCmd};
 use ferrite_core::VERSION;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
-use ferrite_ui::widgets::Row;
+use ferrite_ui::widgets::{self as w, Row};
 use ufmt::uwrite;
 
 /// One item: name, value shown until it is wired (a list shows a summary) and help line, in one string as
@@ -1532,17 +1532,16 @@ impl Group {
         app.help_note(lcd, 252, 44, help, path.as_bytes());
     }
 
-    /// A landscape screen: the rows in the list's column, 22 px (nine fill the screen), the help and path in the
-    /// detail column beside them.
+    /// A landscape screen (the RM-08's menus): six rows, scrolling, the help and MENU number beside them.
     #[inline(always)]
     fn draw_land(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
-        for i in 0..self.items().len() {
+        use super::land::{nm, val};
+        let gone = app.menu_list(lcd, w::SBAR_H, super::land::M_ROWS, self.items().len(), self.row as usize, |app, i| {
             let (name, v, dot, grey) = self.row(app, cx.dev, cx.store, i as u8);
-            let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot, selected: i as u8 == self.row, grey };
-            app.land_row(lcd, i, super::land::TOP + 22 * i as i32, 22, &r, true);
-        }
+            (Some(i as u8 + 1), nm(name.as_bytes()), val(v.as_bytes()), dot, grey)
+        });
         let (path, help) = self.help(app);
-        app.land_help(lcd, super::land::TOP, help, path.as_bytes());
+        app.menu_help(lcd, w::SBAR_H, help, path.as_bytes(), gone.as_bytes());
     }
 
     /// OK (or its digit) on the highlighted row: its screen, its list, or (OK only) a toggle.

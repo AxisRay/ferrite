@@ -83,8 +83,12 @@ fn slot_changes_the_active_slot() {
     assert_eq!(r.sim.app().active(), 0);
     r.press(Key::Slot);
     assert_eq!(r.sim.app().active(), 1);
-    r.press(Key::Slot).press(Key::Slot);
-    assert_eq!(r.sim.app().active(), 0);
+    r.press(Key::Slot);
+    if !ferrite_app::C_DATA_ONLY {
+        assert_eq!(r.sim.app().active(), 2);
+        r.press(Key::Slot);
+    }
+    assert_eq!(r.sim.app().active(), 0, "(the RM-08: A/B toggles A and B, C is its data receiver)");
 }
 
 /// A watched slot that is heard plays and is highlighted, and the active slot never moves by itself (WATCH-3.2,
@@ -211,7 +215,12 @@ fn dtmf_dialer() {
 fn aprs_mode_compose() {
     let mut r = Radio::new();
     r.run("menu 0 5 3; press OK; press OK; expect text \"APRS mode On\""); // APRS-29.2: Off, Tracker, On
-    r.run("home; expect text \"APRS\"; press SLOT; press SLOT");
+    if ferrite_app::C_DATA_ONLY {
+        r.run("home; wait 3s");
+        r.sim.app_mut().select_slot(2); // the RM-08: A/B doesn't go to C
+    } else {
+        r.run("home; expect text \"APRS\"; press SLOT; press SLOT");
+    }
     assert_eq!(r.sim.app().active(), 2);
     r.run("down PTT; wait 300ms; up PTT; wait 300ms; expect screen \"Compose message\"");
     assert!(!r.sim.radio().live.tx.keyed);
@@ -278,7 +287,12 @@ fn crossband_setup_screen() {
 #[test]
 fn pocsag_and_popups_settings() {
     let mut r = Radio::new();
-    r.run("menu 0 4 2; expect text \"Decode Off\"; expect text \"Capcode filter None\"");
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // the RM-08's menus: a short value whole beside the name's start
+        r.run("menu 0 4 2; expect text \"Decode Off\"; expect text \"Capcode filt None\"");
+    } else {
+        r.run("menu 0 4 2; expect text \"Decode Off\"; expect text \"Capcode filter None\"");
+    }
     r.run("menu 0 4; expect text \"Popups On\"");
     r.run("menu 0 4 4; press OK; expect text \"Popups Off\"");
 }
@@ -364,8 +378,11 @@ fn quick_settings() {
     let mut r = Radio::new();
     r.run("press OK; expect screen \"Quick\"; expect text \"1 Squelch\"");
     if ferrite_core::model::MODEL.id == 2 {
-        r.run("expect text \"8 Channel\"");
+        // (its menus show five rows under the slot's line: up wraps to More, the list's end in sight)
+        r.run("press UP; expect text \"8 Channel\"; expect text \"0 More\"");
         assert!(!r.sim.screen_text().contains("Battery Save"), "no Battery Save row");
+        r.run("type 0; expect screen \"More\"; expect text \"1 Watch and\""); // (its value whole, the name cut)
+        return;
     } else {
         r.run("expect text \"9 Battery Save\"");
     }
@@ -427,13 +444,18 @@ fn power_cycle_keeps_settings() {
 fn pocsag_page_with_popups() {
     let mut r = Radio::new();
     r.run("menu 0 4 2 2; press OK; expect text \"Decode On\"");
-    r.run("home; wait 1s; expect text \"No pages yet\"");
+    // (the RM-08: C's strip is in the hint bar's rows, under the pager's toast until it goes)
+    r.run(if ferrite_app::C_DATA_ONLY { "home; wait 3500ms; expect text \"No pages yet\"" } else { "home; wait 1s; expect text \"No pages yet\"" });
     let toast = (0..44).any(|_| {
         r.wait(500);
         r.has("Pager 12345")
     });
     assert!(toast, "the page's toast (Popups on)");
-    r.run("wait 1s; expect text \"1 page\"");
+    if ferrite_app::C_DATA_ONLY {
+        r.run("wait 3s; expect text \"new page\""); // the RM-08: C's strip, after the toast, the pages unread
+    } else {
+        r.run("wait 1s; expect text \"1 page\"");
+    }
     r.run("menu 0 0; expect text \"Inbox 3 unread\""); // DEC-22: the sample's message and page, and this page
     r.run("menu 0 5 2; expect text \"Page\"");
 }
@@ -456,10 +478,15 @@ fn pocsag_page_without_popups() {
 fn pager_card_ok_and_ptt_open_pages() {
     let mut r = Radio::new();
     r.run("menu 0 5 3; press LEFT; expect text \"Pager\"; home; wait 1s");
+    if ferrite_app::C_DATA_ONLY {
+        r.sim.app_mut().select_slot(2); // the RM-08: A/B doesn't go to C
+    }
     while r.sim.app().active() != 2 {
         r.press(Key::Slot).wait(300);
     }
-    r.expect_text(&format!("{} Pages", ferrite_ui::widgets::shown_key("OK")));
+    if !ferrite_app::C_DATA_ONLY {
+        r.expect_text(&format!("{} Pages", ferrite_ui::widgets::shown_key("OK"))); // (the RM-08's home: no hint bar)
+    }
     r.run("press OK; expect text \"Pager slot\"; press OK; expect screen \"Event log\"; expect text \"NET TONIGHT\"");
     r.run("home; wait 500ms");
     r.run("down PTT; wait 300ms; expect screen \"Event log\"; up PTT");
@@ -538,7 +565,11 @@ fn strip_beside_broadcast() {
     r.expect_text("100.500").expect_text("SNR").expect_text("dBuV").expect_text("STEREO");
     r.expect_no_text(&edge("+"));
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Fm { .. }), "B active: the broadcast alone");
-    r.press(Key::Slot).press(Key::Slot).wait(1000); // C, then A
+    if ferrite_app::C_DATA_ONLY {
+        r.press(Key::Slot).wait(1000); // A (the RM-08: A/B toggles A and B)
+    } else {
+        r.press(Key::Slot).press(Key::Slot).wait(1000); // C, then A
+    }
     assert_eq!(r.sim.app().active(), 0);
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Scope { centre, .. } if centre == mhz(146) + 52_000), "the strip sweeps around A");
     r.expect_text(&edge("-")).expect_text(&edge("+")).expect_no_text("SNR").expect_text("100.500");
@@ -596,7 +627,11 @@ fn vfo_fm_survives_slot_switch_and_power_cycle() {
     r.run("home; wait 500ms");
     let mode = |r: &Radio| (r.sim.app().slot(0).vfo_mode, r.sim.app().slot(0).cfg.mode);
     assert_eq!(mode(&r), (true, 0), "A is a VFO on FM");
-    r.run("press SLOT; wait 300ms; press SLOT; wait 300ms; press SLOT; wait 500ms");
+    if ferrite_app::C_DATA_ONLY {
+        r.run("press SLOT; wait 300ms; press SLOT; wait 500ms"); // (the RM-08: A/B toggles A and B)
+    } else {
+        r.run("press SLOT; wait 300ms; press SLOT; wait 300ms; press SLOT; wait 500ms");
+    }
     assert_eq!(r.sim.app().active(), 0, "back on A");
     assert_eq!(mode(&r), (true, 0), "a slot switch keeps FM");
     r.run("wait 3s");

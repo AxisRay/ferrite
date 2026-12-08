@@ -317,10 +317,12 @@ fn broadcast_slot_and_audio_priority() {
     r.home();
     // C's airband scan stops on a carrier every few seconds, each a slot heard: stop it, so B's signal (2 s in
     // every 25) is the one that interrupts.
-    r.run("press SLOT; press SLOT; press SIDE2; press SLOT; wait 3s");
+    r.stop_c_scan().wait(3000);
     assert!(!r.sim.radio().live.slots[2].scanning);
     r.event(Event::FmStation).wait(2500);
-    r.expect_text("100.5").expect_text("Harvest Moon").expect_text("STEREO");
+    // (the RM-08's mobile face: the RDS text's start on the row's second line)
+    let rds = if ferrite_ui::panel::W > ferrite_ui::panel::H { "Now playing" } else { "Harvest Moon" };
+    r.expect_text("100.5").expect_text(rds).expect_text("STEREO");
     assert_eq!(r.sim.app().bcast_slot(), Some(0));
     let (mut last_open, mut muted, mut back) = (0u32, 0, 0);
     let mut was = true;
@@ -346,7 +348,11 @@ fn broadcast_slot_and_audio_priority() {
     // B tuned in too: the broadcast moves; A says where it plays.
     r.press(Key::Slot).event(Event::FmStation).wait(2500);
     assert_eq!(r.sim.app().bcast_slot(), Some(1));
-    r.expect_text("WFM on B").expect_text("Broadcast plays on B");
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        r.expect_text("Broadcast plays on B"); // (the RM-08's mobile face: the where, not the state word too)
+    } else {
+        r.expect_text("WFM on B").expect_text("Broadcast plays on B");
+    }
 }
 
 
@@ -375,7 +381,7 @@ fn quick_mute() {
     let mut r = Radio::new();
     r.home();
     // C's airband scan holds chip 0 on its hits: stop it, so A gets the chip.
-    r.run("press SLOT; press SLOT; press SIDE2; press SLOT; wait 1s");
+    r.stop_c_scan().wait(1000);
     r.take_cmds();
     r.press(Key::Star).expect_text("Muted");
     assert!(r.take_cmds().contains(&RadioCmd::Mute(0b001)));
@@ -389,7 +395,11 @@ fn quick_mute() {
         }
     }
     assert!(seen, "A still receives");
-    r.wait(100).expect_text("Muted RX");
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        r.wait(100).expect_text("RX").expect_text("Muted"); // the RM-08: RX on the pill, Muted on the second line
+    } else {
+        r.wait(100).expect_text("Muted RX");
+    }
     r.press(Key::Star).wait(100).expect_text("OFF");
     assert!(r.take_cmds().contains(&RadioCmd::SlotOff(0b001)));
     r.press(Key::Star).wait(100);

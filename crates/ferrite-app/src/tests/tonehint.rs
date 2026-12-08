@@ -56,9 +56,17 @@ fn hint_shows_on_the_card() {
     let amber = |t: &mut T| {
         let mut fb = FrameBuffer::new();
         t.render(&mut fb);
-        // (landscape: the header's rows of A's row; mode and power sit under it, at the right)
-        let rows = if ferrite_ui::panel::W > ferrite_ui::panel::H { 20..46 } else { 20..80 };
-        rows.flat_map(|y| (ferrite_ui::panel::W - 94..ferrite_ui::panel::W - 8).map(move |x| (x, y))).filter(|&(x, y)| fb.at(x, y) == map(AMBER)).count()
+        // (landscape: single + scope's header rows; the mobile face's second line, at its right)
+        let land = ferrite_ui::panel::W > ferrite_ui::panel::H;
+        let (rows, x0) = match t.app.home_layout() {
+            1 if land => (20..46, ferrite_ui::panel::W - 94),
+            _ if land => {
+                let y = crate::screens::home_land::m_row(0) + crate::screens::home_land::M_BASE.3;
+                (y - 15..y + 4, ferrite_ui::panel::W / 2)
+            }
+            _ => (20..80, ferrite_ui::panel::W - 94),
+        };
+        rows.flat_map(|y| (x0..ferrite_ui::panel::W - 8).map(move |x| (x, y))).filter(|&(x, y)| fb.at(x, y) == map(AMBER)).count()
     };
     for layout in 0..3 {
         let mut t = T::new();

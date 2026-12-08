@@ -28,6 +28,9 @@ fn vfo_editor() {
     // C as the APRS slot: greyed, the note in amber
     t.tap(Key::Exit);
     t.app.set_aprs_mode(true);
+    if crate::C_DATA_ONLY {
+        t.app.select_slot(crate::aprs::APRS_SLOT); // the RM-08: A/B doesn't go to C
+    }
     while t.app.active() != crate::aprs::APRS_SLOT {
         t.tap(Key::Slot);
     }

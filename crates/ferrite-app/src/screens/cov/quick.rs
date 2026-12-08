@@ -23,7 +23,9 @@ fn broadcast_rows() {
     t.shows("100.5 MHz");
     t.shows("Broadcast FM");
     t.shows("Radio monitor");
-    t.shows("More");
+    if ferrite_ui::panel::W < ferrite_ui::panel::H {
+        t.shows("More"); // (the RM-08's menus: five rows at a time, More the sixth)
+    }
     t.reads("hints \"^v\" \"Move\" \"OK\" \"Open\" \"BACK\" \"Back\"");
     let step = t.app.set.fm_step;
     t.tap(Key::Right);

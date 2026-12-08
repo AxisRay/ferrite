@@ -664,7 +664,8 @@ impl View for Home {
             (Key::Slot, Short) => {
                 // NAV-5
                 let old = app.active;
-                app.active = (app.active + 1) % SLOTS as u8;
+                // the RM-08: A/B toggles A and B; C is its data receiver (APRS, the pager), not a slot to select
+                app.active = if const { crate::C_DATA_ONLY } { (app.active == 0) as u8 } else { (app.active + 1) % SLOTS as u8 };
                 app.out.push(RadioCmd::Active(app.active));
                 app.monitor_off_leaving(old); // SQL-14.1
             }

@@ -392,8 +392,8 @@ impl View for Options {
             if const { W > H } {
                 // landscape: the help beside the rows
                 match all[self.row as usize % all.len()].1 {
-                    Act::Open(Dest::AprsTraffic) if bad.0 > 0 => app.land_help_text(lcd, super::land::TOP, bad.2.as_bytes(), p.as_bytes()),
-                    _ => app.land_help(lcd, super::land::TOP, super::groups::Help::Note(Some(help)), p.as_bytes()),
+                    Act::Open(Dest::AprsTraffic) if bad.0 > 0 => app.menu_help_text(lcd, ferrite_ui::widgets::SBAR_H, bad.2.as_bytes(), p.as_bytes(), b""),
+                    _ => app.menu_help(lcd, ferrite_ui::widgets::SBAR_H, super::groups::Help::Note(Some(help)), p.as_bytes(), b""),
                 }
                 return;
             }
@@ -445,9 +445,6 @@ pub(crate) const OPTS_HELP_Y: i32 = 140;
 /// An options page's rows (decision 372: the menus' 14 px text in 25 px rows).
 pub(crate) const OPTS_ROW_H: i32 = 25;
 
-/// A landscape options page's rows: up to nine and "0 Full menu" fill the list's column.
-const LAND_ROW_H: i32 = 22;
-
 /// The help box's place under `rows` rows and "0 Full menu".
 pub(crate) fn opts_help_y(rows: usize) -> i32 {
     OPTS_HELP_Y.max(23 + OPTS_ROW_H * (rows as i32 + 1) + 6)
@@ -456,21 +453,28 @@ pub(crate) fn opts_help_y(rows: usize) -> i32 {
 /// An options page's rows, the one style (MENU-25): numbered 1-n with their values, the selected one
 /// highlighted, then "0 Full menu".
 pub(crate) fn options_page<'a>(app: &mut App, lcd: &mut impl Panel, rows: impl Iterator<Item = (&'a [u8], &'a [u8])>, sel: u8) {
+    if const { W > H } {
+        // the RM-08's menus: six rows, scrolling, "0 Full menu" the last
+        let mut all: [(&[u8], &[u8]); 10] = [(b"", b""); 10];
+        let mut n = 0;
+        for r in rows.take(9) {
+            all[n] = r;
+            n += 1;
+        }
+        all[n] = (b"Full menu", b">");
+        let last = n;
+        app.menu_list(lcd, ferrite_ui::widgets::SBAR_H, super::land::M_ROWS, n + 1, sel as usize, |_, i| {
+            (Some(if i == last { 0 } else { i as u8 + 1 }), super::land::nm(all[i].0), super::land::val(all[i].1), false, false)
+        });
+        return;
+    }
     let mut n = 0;
     for (i, (name, value)) in rows.enumerate() {
         let r = Row { num: Some(i as u8 + 1), name, value, dot: false, selected: i as u8 == sel, grey: false };
-        if const { W > H } {
-            app.land_row(lcd, i, super::land::TOP + LAND_ROW_H * i as i32, LAND_ROW_H, &r, true);
-        } else {
-            app.menu_row(lcd, i, 23 + OPTS_ROW_H * i as i32, OPTS_ROW_H, &r);
-        }
+        app.menu_row(lcd, i, 23 + OPTS_ROW_H * i as i32, OPTS_ROW_H, &r);
         n = i + 1;
     }
     let r = Row { num: Some(0), name: b"Full menu", value: b">", dot: false, selected: false, grey: false };
-    if const { W > H } {
-        app.land_row(lcd, n, super::land::TOP + LAND_ROW_H * n as i32, LAND_ROW_H, &r, true);
-        return;
-    }
     app.menu_row(lcd, n, 23 + OPTS_ROW_H * n as i32, OPTS_ROW_H, &r);
 }
 

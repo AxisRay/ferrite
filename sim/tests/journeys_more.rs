@@ -44,7 +44,13 @@ fn hf_channels() {
 #[test]
 fn compose_typing() {
     let mut r = Radio::new();
-    r.run("menu 0 5 3; press OK; home; press SLOT; press SLOT; down PTT; wait 300ms; up PTT; wait 300ms");
+    if ferrite_app::C_DATA_ONLY {
+        r.run("menu 0 5 3; press OK; home");
+        r.sim.app_mut().select_slot(2); // the RM-08: A/B doesn't go to C
+        r.run("down PTT; wait 300ms; up PTT; wait 300ms");
+    } else {
+        r.run("menu 0 5 3; press OK; home; press SLOT; press SLOT; down PTT; wait 300ms; up PTT; wait 300ms");
+    }
     r.expect_screen("Compose message");
     r.type_("43");
     r.expect_text("GD");
@@ -63,7 +69,12 @@ fn compose_typing() {
 fn no_ssb_patch() {
     let mut r = Radio::new();
     r.sim.device_mut().selftest.ssb_patch = false;
-    r.run("menu 0 9; expect text \"SSB patch Not installed\"");
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // the RM-08's menus: the row's value beside the help when it has no room in the row
+        r.run("menu 0 9; press DOWN; press DOWN; press DOWN; press DOWN; press DOWN; expect text \"installed\"");
+    } else {
+        r.run("menu 0 9; expect text \"SSB patch Not installed\"");
+    }
     r.run("menu 0 3 3; wait 3s; expect screen \"HF mode\"");
     for _ in 0..4 {
         r.press(Key::Side(2)); // HF-12: SIDE2 the mode (decision 349)

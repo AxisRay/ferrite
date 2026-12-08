@@ -138,6 +138,12 @@ fn toast_replaces_the_hint_bar() {
     assert!(toast.y0 >= ferrite_ui::widgets::HINT_Y, "the toast is in the hint bar's rows: {}", toast.y0);
     assert!(items.iter().any(|t| t.s.contains("443.475") || t.s.contains("146.520")), "frequencies still shown");
     r.wait(3200);
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // the RM-08's home has no hint bar: C's strip back in its rows
+        r.expect_no_text("Copied");
+        assert!(r.sim.screen_texts().iter().any(|t| t.y0 >= ferrite_ui::widgets::HINT_Y), "C's strip back");
+        return;
+    }
     r.expect_no_text("Copied").expect_text(ferrite_ui::widgets::shown_key("Hold ABC")); // the hint bar back
 }
 
@@ -259,9 +265,19 @@ fn layout_grid_on_every_screen() {
 fn idle_screen_is_still() {
     let mut r = Radio::new();
     r.sim.radio_mut().quiet = true;
-    r.press(Key::Slot).press(Key::Slot); // C, scanning
+    if ferrite_app::C_DATA_ONLY {
+        r.sim.app_mut().select_slot(2); // the RM-08: A/B doesn't go to C
+    } else {
+        r.press(Key::Slot).press(Key::Slot); // C, scanning
+    }
     r.press(Key::Side(2)).wait(500); // stop its scan
-    r.home().press(Key::Slot).wait(2000);
+    if ferrite_app::C_DATA_ONLY {
+        r.home();
+        r.sim.app_mut().select_slot(0);
+        r.wait(2000);
+    } else {
+        r.home().press(Key::Slot).wait(2000);
+    }
     let a = r.sim.screen_rgb();
     r.wait(2000);
     let b = r.sim.screen_rgb();

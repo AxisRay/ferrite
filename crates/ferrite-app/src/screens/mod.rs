@@ -519,7 +519,11 @@ impl App {
         }
         ferrite_ui::prof::add(ferrite_ui::prof::SCREEN, t0);
         let t0 = ferrite_ui::prof::now();
-        self.render_hint(lcd);
+        if const { W > ferrite_ui::panel::H } && home_land::strip_here(self) {
+            home_land::c_strip(self, lcd, &cx); // the RM-08's home: C in the hint bar's place (a constant: not in the RT-950's build)
+        } else {
+            self.render_hint(lcd);
+        }
         qmenu::draw(self, lcd);
         // A shortcut's popup sits over the screen: drawn after it every time, as the screen may have drawn under it.
         if let Some(t) = self.toast.filter(|t| t.center) {

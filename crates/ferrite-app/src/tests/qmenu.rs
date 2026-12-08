@@ -285,8 +285,12 @@ fn channel_only_and_the_aprs_slot() {
     assert_eq!(t.app.toast.map(|x| x.head.as_bytes().to_vec()), Some(b"Channel-only".to_vec()));
     let mut t = ready();
     t.app.set_aprs_mode(true);
-    t.tap(Key::Slot);
-    t.tap(Key::Slot);
+    if crate::C_DATA_ONLY {
+        t.app.select_slot(2); // the RM-08: A/B doesn't go to C
+    } else {
+        t.tap(Key::Slot);
+        t.tap(Key::Slot);
+    }
     assert_eq!(t.app.active(), 2);
     open(&mut t);
     assert_eq!(shown(&t, 0), "-");

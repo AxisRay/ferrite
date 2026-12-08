@@ -680,6 +680,15 @@ impl App {
         self.active
     }
 
+    /// Makes slot `s` the active one as the SLOT key does (NAV-5), as Ferrite Console's slot command can: the tests'
+    /// and the simulator's way to C where the key doesn't go there ([`C_DATA_ONLY`]).
+    pub fn select_slot(&mut self, s: u8) {
+        let old = self.active;
+        self.active = s % SLOTS as u8;
+        self.out.push(RadioCmd::Active(self.active));
+        self.monitor_off_leaving(old); // SQL-14.1
+    }
+
     pub fn slot(&self, i: u8) -> &Slot {
         &self.slots[i as usize % SLOTS]
     }
@@ -2523,6 +2532,10 @@ pub(crate) fn after(now: u32, t: u32) -> bool {
 /// No Battery Save on this radio: the RM-08, a mobile on a 13.8 V supply, keeps its receivers on (receiver sleep
 /// off, MENU 0 7 7 1 greyed, no quick settings row, no setup page). Low Power Mode stays (by supply voltage there).
 pub(crate) const NO_BSAVE: bool = ferrite_core::model::MODEL.id == 2;
+
+/// The RM-08: C is its data receiver (APRS, the pager), not a third slot to tune. Home shows A and B as its rows and
+/// C as a strip, and the A/B key toggles A and B; C keeps its settings in the APRS and pager menus.
+pub const C_DATA_ONLY: bool = ferrite_core::model::MODEL.id == 2;
 /// Why 0 7 7 1 Battery Save is greyed where there is none.
 pub(crate) const NO_BSAVE_WHY: &str = "RT-950 only";
 /// Battery Save's default level: 1 on the RT-950 Pro, off where there is none.

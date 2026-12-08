@@ -137,6 +137,22 @@ impl Radio {
         self.hold(Key::Exit)
     }
 
+    /// From home on A: C's scan stopped (SIDE2 on C), A active again. The SLOT key on the RT-950 Pro; on the RM-08,
+    /// whose A/B key doesn't go to C, C made active as Ferrite Console's slot command can.
+    #[allow(dead_code)]
+    pub fn stop_c_scan(&mut self) -> &mut Self {
+        if ferrite_app::C_DATA_ONLY {
+            // (as long as the four presses take: the sample's traffic keeps its timing)
+            self.wait(400);
+            self.sim.app_mut().select_slot(2);
+            self.press(Key::Side(2));
+            self.sim.app_mut().select_slot(0);
+            self.wait(200)
+        } else {
+            self.press(Key::Slot).press(Key::Slot).press(Key::Side(2)).press(Key::Slot)
+        }
+    }
+
     /// A number path from home, as the manual writes it: `menu("0 5 3")` is MENU (quick settings), 0
     /// (advanced), 5, 3.
     pub fn menu(&mut self, path: &str) -> &mut Self {

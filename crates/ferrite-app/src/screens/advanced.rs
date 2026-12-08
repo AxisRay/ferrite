@@ -129,13 +129,18 @@ impl View for Advanced {
                 lcd.fill(54, 39, RECENT_W, 1, BG);
             }
         }
-        for (i, (name, _)) in GROUPS.iter().enumerate() {
-            let v = group_value(app, cx.store.count(), dev, i);
-            let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i as u8 == row, grey: false };
-            if const { W > H } {
-                // landscape: nine 20 px rows under Recent fill the list's column; the help goes beside them
-                app.land_row(lcd, i, 40 + 20 * i as i32, 20, &r, true);
-            } else {
+        let mut gone = Buf::<24>::new();
+        if const { W > H } {
+            // landscape (the RM-08's menus): five rows under Recent, scrolling; the help beside them
+            use super::land::{nm, val};
+            let count = cx.store.count();
+            gone = app.menu_list(lcd, 40, super::land::M_ROWS - 1, GROUPS.len(), if sel.is_some() { usize::MAX } else { row as usize }, |app, i| {
+                (Some(i as u8 + 1), nm(GROUPS[i].0.as_bytes()), val(group_value(app, count, dev, i).as_bytes()), false, false)
+            });
+        } else {
+            for (i, (name, _)) in GROUPS.iter().enumerate() {
+                let v = group_value(app, cx.store.count(), dev, i);
+                let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i as u8 == row, grey: false };
                 app.menu_row(lcd, i, 41 + 24 * i as i32, 24, &r);
             }
         }
@@ -148,14 +153,14 @@ impl View for Advanced {
                 t.push(b"; arrows pick another.");
                 p.set(b"Recent");
                 if const { W > H } {
-                    return app.land_help_text(lcd, super::land::TOP, t.as_bytes(), p.as_bytes());
+                    return app.menu_help_text(lcd, w::SBAR_H, t.as_bytes(), p.as_bytes(), b"");
                 }
                 app.help_box(lcd, 260, 36, t.as_bytes(), p.as_bytes());
             }
             None => {
                 let _ = uwrite!(p, "MENU 0 {}", row.min(8) + 1);
                 if const { W > H } {
-                    return app.land_help(lcd, super::land::TOP, super::groups::Help::Note(Some(GROUPS[row.min(8) as usize].1)), p.as_bytes());
+                    return app.menu_help(lcd, w::SBAR_H, super::groups::Help::Note(Some(GROUPS[row.min(8) as usize].1)), p.as_bytes(), gone.as_bytes());
                 }
                 app.help_txt(lcd, 260, 36, GROUPS[row.min(8) as usize].1, p.as_bytes());
             }
@@ -168,7 +173,7 @@ impl View for Advanced {
 }
 
 /// The Recent chips' room: the list's column on a landscape screen.
-const RECENT_W: i32 = if const { W > H } { super::land::LIST_W - 62 } else { W - 62 };
+const RECENT_W: i32 = if const { W > H } { super::land::M_LIST_W - 62 } else { W - 62 };
 
 /// Group `i`'s value as drawn (the UI readback reads it too, LINK-19).
 pub(crate) fn group_value(app: &App, channels: u16, dev: &Device, i: usize) -> Buf<24> {

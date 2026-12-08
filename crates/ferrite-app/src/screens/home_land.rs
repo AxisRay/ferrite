@@ -82,6 +82,9 @@ pub(crate) fn uncover(app: &mut App, (y, h): (i32, i32)) -> bool {
     if !matches!(app.home_layout(), 0 | 2) {
         return false; // single + scope, Low Power Mode's page
     }
+    if !app.drive_view() {
+        return m_uncover(app, (y, h)); // the mobile face
+    }
     let a = app.active.min(SLOTS as u8 - 1);
     for s in 0..SLOTS as u8 {
         let (ry, rh) = place(s, a);
@@ -135,7 +138,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
     if app.home_layout() == 1 {
         return single(app, lcd, cx);
     }
-    rows(app, lcd, cx, u8::MAX);
+    mobile(app, lcd, cx);
 }
 
 /// The rows and the strip; `only` one slot's (the drive view's strip, [`super::home_drive`]), u8::MAX all.
@@ -1029,5 +1032,619 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
                 }
             });
         }
+    }
+}
+
+// The mobile face (layouts 0 and 2; the mock-up's m1-m5). A and B are two equal full-width rows; C is not a row:
+// on the RM-08 it is the data receiver (APRS, the pager), shown as one strip in the hint bar's rows ([`c_strip`]),
+// as home has no hint bar here (the keys are printed on the front panel). Read at arm's length: the frequency in
+// 58 px without the 10 Hz digits, mode and power in 18 px bold beside it, under it one 18 px line (the channel
+// number or VFO, the name or band, then tone and offset or the state). The state is a pill at the row's top right
+// (RX with the reading); a transmitting row turns red. Each row is drawn whole when anything on it changed, the
+// pill alone when only it did.
+
+/// The rows: A under the status bar, a 1 px line, B down to the strip.
+pub(crate) const M_TOP: i32 = w::SBAR_H;
+pub(crate) const M_ROW: i32 = (w::HINT_Y - M_TOP - 1) / 2;
+/// The frequency's right edge; the right column's (the pill over mode over power).
+pub(crate) const M_DIG_R: i32 = 242;
+pub(crate) const M_RIGHT: i32 = W - 8;
+/// The state pill's box: its left edge, its top below the row's, its height.
+pub(crate) const M_PILL: (i32, i32, i32) = (M_DIG_R + 4, 7, 23);
+/// Baselines below the row's top: the frequency, mode, power, the second line.
+pub(crate) const M_BASE: (i32, i32, i32, i32) = (56, 51, 73, 92);
+
+/// Slot `s`'s row (A or B): its top.
+#[inline(always)]
+pub(crate) fn m_row(s: u8) -> i32 {
+    M_TOP + (s > 0) as i32 * (M_ROW + 1)
+}
+
+/// A box over home went: the rows and the strip it covered are drawn again whole.
+#[inline(always)]
+fn m_uncover(app: &mut App, (y, h): (i32, i32)) -> bool {
+    for s in 0..2u8 {
+        let ry = m_row(s);
+        if ry < y + h && ry + M_ROW + 1 > y {
+            let p = s as usize;
+            app.drawn.hash[R_FRAME + p] = 0;
+            app.drawn.hash[R_INFO + p] = 0;
+            app.drawn.hash[R_SUB + p] = 0;
+            app.drawn.hash[R_HEAD + p] = 0;
+            app.drawn.hash[R_FREQ + p] = 0;
+        }
+    }
+    if y + h > w::HINT_Y {
+        app.drawn.hash[R_HINT] = 0;
+    }
+    true
+}
+
+/// "146.520": MHz to the kHz; "146.5125" where the 100 Hz digit is used (6.25 and 8.33 kHz channels).
+#[inline(always)]
+fn m_freq(f: Freq10) -> Buf<12> {
+    let mut t = w::freq3(f);
+    let sub = (f & !ferrite_core::freq::NAMED) % 100;
+    if sub >= 10 && f & ferrite_core::freq::NAMED == 0 {
+        t.push(&[b'0' + (sub / 10) as u8]);
+    }
+    t
+}
+
+/// "T 100.0  +5M": the values that fit in `wd` at `f`, two spaces between (one where two don't fit), the later ones
+/// dropped first.
+#[inline(always)]
+fn m_join(parts: &[&[u8]], f: &'static Font4, wd: i32) -> Buf<40> {
+    let mut t = Buf::<40>::new();
+    for n in (1..=parts.len()).rev() {
+        for gap in [&b"  "[..], b" "] {
+            t.clear();
+            for p in parts[..n].iter().filter(|p| !p.is_empty()) {
+                if !t.is_empty() {
+                    t.push(gap);
+                }
+                t.push(p);
+            }
+            if text4_width(t.as_bytes(), f) <= wd {
+                return t;
+            }
+        }
+    }
+    t.clear();
+    t
+}
+
+/// What a row shows: the key hashes it and the drawing reads it.
+struct MRow {
+    s: u8,
+    sel: bool,
+    kind: u8,
+    tx: bool,
+    digits: Buf<12>,
+    /// The frequency with its 10 Hz digits (a 6.25 kHz or 8.33 kHz frequency, VFO-18.3): drawn as the cards draw it.
+    full: Option<Freq10>,
+    mode: Buf<16>,
+    power: Buf<16>,
+    pc: u16,
+    lead: Buf<16>,
+    text: Buf<32>,
+    info: Buf<40>,
+    ic: u16,
+    /// The state pill: its text (empty: none) and colour.
+    pill: Buf<16>,
+    pill_c: u16,
+}
+
+/// The pill's text: the state with the reading ("RX S7"); for RX the reading alone where both don't fit ("S9+20");
+/// else the state, and true: the reading goes on the second line (a dBm reading, SQL-12.3).
+#[inline(always)]
+fn m_pill(state: &str, sig: &[u8]) -> (Buf<16>, bool) {
+    const WD: i32 = M_RIGHT - M_PILL.0 - 10;
+    let mut t = Buf::<16>::from(state.as_bytes());
+    if sig.is_empty() {
+        return (t, false);
+    }
+    t.push(b" ");
+    t.push(sig);
+    if text4_width(t.as_bytes(), &UI_18B) > WD && state == "RX" {
+        t.set(sig);
+    }
+    if text4_width(t.as_bytes(), &UI_18B) > WD {
+        return (Buf::from(state.as_bytes()), true);
+    }
+    (t, false)
+}
+
+#[inline(always)]
+fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
+    let live = cx.live;
+    let p = s as usize;
+    let lv = live.slots[p];
+    let (state, sc) = app.state(s, live);
+    let kind = super::home::card_kind(app, s);
+    let cfg = *app.slots[p].cfg();
+    let tx = state == "TX";
+    // the second line's lead: the header's first word (the channel number, VFO, SCAN), then the name, else the
+    // header's rest (the band)
+    let mut head = Buf::<32>::new();
+    app.head_text(s, live, cx.store, &mut head);
+    let hb = head.as_bytes();
+    let dot = " \u{b7} ".as_bytes();
+    let (word, rest) = match hb.windows(dot.len()).position(|x| x == dot) {
+        Some(n) => (&hb[..n], &hb[n + dot.len()..]),
+        None => (hb, &b""[..]),
+    };
+    let lead = Buf::<16>::from(&word[..word.len().min(16)]);
+    let name = app.card_name(s, live, cx.store);
+    let mut text = Buf::<32>::from(if name.is_empty() { rest } else { name.as_bytes() });
+    let shown = app.shown_freq(s, live);
+    let f = app.label(s, shown);
+    let (mut mode, mut tone, mut shift) = (Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new());
+    mode_chip(&cfg, &mut mode);
+    card_tone(&cfg, &mut tone);
+    if cfg.split {
+        shift.set(b"TX ");
+        shift.push(slot::mhz3(cfg.offset.max(0) as Freq10).as_bytes());
+    } else {
+        shift_chip(&cfg, &mut shift);
+    }
+    let mut power = Buf::<16>::from(super::transmit::power_name(app, s).as_bytes());
+    let pc = if tx {
+        WHITE
+    } else if super::transmit::tx_block(app, s).is_some() {
+        AMBER
+    } else {
+        TEXT
+    };
+    let mut digits = m_freq(f);
+    let fl = f & !ferrite_core::freq::NAMED;
+    // (an 8.33 kHz step's frequency by its frequency, 0 7 3 4: always with them, VFO-18.3)
+    let mut full = (f & ferrite_core::freq::NAMED == 0 && (!fl.is_multiple_of(10) || cfg.step == crate::slot::STEP_833)).then_some(f);
+    // the state: a tag's in the pill (with the reading while the squelch is open), the others on the second line
+    let sig = match () {
+        _ if !lv.squelch_open || kind != 0 => Buf::new(),
+        _ if app.set.smeter_dbm => w::dbm_text(lv.rssi),
+        _ => Buf::from(w::s_text(lv.rssi).as_bytes()),
+    };
+    let (mut pill, mut pill_c) = (Buf::<16>::new(), sc);
+    let mut info = Buf::<40>::new();
+    let mut ic = if tx { WHITE } else { TEXT };
+    let mut wide = Buf::<24>::new();
+    let mut spilled = false;
+    let values = match state {
+        "RX" | "TX" | "MON" | "WFM" => {
+            (pill, spilled) = m_pill(state, sig.as_bytes());
+            true
+        }
+        "RX muted" => {
+            ((pill, spilled), pill_c) = (m_pill("RX", sig.as_bytes()), GREEN);
+            (info, ic) = (Buf::from(b"Muted"), AMBER);
+            false
+        }
+        _ if wide_state(state, &lv, cfg.rx_tone, &mut wide) => {
+            (info, ic) = (Buf::from(wide.as_bytes()), sc);
+            false
+        }
+        "idle" | "scanning" => true,
+        _ => {
+            (info, ic) = (Buf::from(state.as_bytes()), sc);
+            false
+        }
+    };
+    // the room the values leave the name: at least the lead and 6 characters of it
+    let info_w = W - 10 - 10 - text4_width(lead.as_bytes(), &UI_18B) - 8 - 6 * 11 - 12;
+    if values && lv.scanning {
+        // a scan's hits in power's place (HOME-4.1), its last hit at the right
+        power.clear();
+        let _ = ufmt::uwrite!(power, "{} hits", lv.hits);
+        let mut last = Buf::<24>::new();
+        if lv.hits > 0 && lv.last_hit != shown {
+            last.push(b"last ");
+            let hn = app.hit_name(s, live, cx.store);
+            if hn.is_empty() {
+                last.push(w::freq3(lv.last_hit).as_bytes());
+            } else {
+                last.push(hn.as_bytes());
+            }
+        }
+        info = m_join(&[last.as_bytes()], &UI_18B, info_w);
+    } else if values {
+        // tone and shift, the clarifier, the channel's distance and direction (HOME-19)
+        let mut clr = Buf::<16>::new();
+        if app.slots[p].clar != 0 {
+            slot::clar_text(app.slots[p].clar, &mut clr);
+        }
+        let pl = if name.is_empty() { Buf::new() } else { super::home::place(app, s, live, cx.store) };
+        info = m_join(&[tone.as_bytes(), shift.as_bytes(), clr.as_bytes(), pl.as_bytes()], &UI_18B, info_w);
+    }
+    if spilled {
+        // the reading the pill had no room for, first on the second line's right
+        let was = info;
+        info = m_join(&[sig.as_bytes(), was.as_bytes()], &UI_18B, info_w);
+    }
+    // a broadcast slot: its MHz, the RDS text (or the channel's name) on the second line, ST for the stereo pilot
+    if kind == 2 {
+        digits = Buf::from(fm_text(app, s).as_bytes());
+        full = None;
+        mode.set(b"MHz");
+        let bc = super::home::bcast_shown(app, live, s);
+        power = if bc.0 { Buf::from(b"STEREO") } else { Buf::new() };
+        // a channel's name (BCR-26.9), else the RDS text (or where the broadcast plays, BCR-22), else "No RDS";
+        // the programme type at the right (BCR-26.8), or the RDS text beside a name
+        let rds = &bc.3.as_bytes()[..bc.3.len().min(32)];
+        let elsewhere = state.starts_with("WFM on");
+        if name.is_empty() {
+            text = Buf::from(if rds.is_empty() { b"No RDS".as_slice() } else { rds });
+        }
+        // the state on the pill where it fits (muted, off), the programme type at the right where one is sent
+        if !values && !elsewhere {
+            (pill, _) = m_pill(state, b"");
+            if text4_width(pill.as_bytes(), &UI_18B) > M_RIGHT - M_PILL.0 - 10 {
+                pill.clear();
+            }
+        }
+        let side = if !name.is_empty() {
+            rds
+        } else if rest == b"Broadcast" || elsewhere {
+            b""
+        } else {
+            rest
+        };
+        (info, ic) = (m_join(&[side], &UI_18B, info_w), SUB);
+    }
+    // an off slot (HOME-15.2): dim, and how to turn it back on
+    if kind == 3 {
+        (mode, power, pill) = (Buf::from(b"OFF"), Buf::new(), Buf::new());
+        (info, ic) = (Buf::from(b"* turns it back on"), SUB);
+    }
+    MRow { s, sel: s == a, kind, tx, digits, full, mode, power, pc, lead, text, info, ic, pill, pill_c }
+}
+
+/// The slot's letter, 24 px: solid in its colour while selected, outlined otherwise.
+#[inline(always)]
+fn m_letter(b: &mut canvas::Band, x: i32, y: i32, s: u8, solid: bool, c: u16, bg: u16) {
+    let l = [w::LETTERS[s as usize % 3]];
+    let lx = x + 12 - text4_width(&l, &UI_18B) / 2;
+    if solid {
+        b.fill_r(x, y, 24, 24, 4, c);
+        b.text4_rows(lx, y + 19, &l, &UI_18B, bg, c, y + 3, y + 22);
+    } else {
+        b.frame_r(x, y, 24, 24, 4, c);
+        b.text4_rows(lx, y + 19, &l, &UI_18B, c, bg, y + 3, y + 22);
+    }
+}
+
+/// The pill's box (the row's background where there is none).
+#[inline(always)]
+fn m_pill_draw(b: &mut canvas::Band, y: i32, r: &MRow) {
+    let bg = if r.tx { RED } else { BG };
+    let (x0, top, h) = (M_PILL.0, y + M_PILL.1, M_PILL.2);
+    b.fill(x0, top, M_RIGHT - x0, h, bg);
+    if r.pill.is_empty() {
+        return;
+    }
+    let (c, fg) = if r.tx { (WHITE, RED) } else { (r.pill_c, BG) };
+    let pw = (text4_width(r.pill.as_bytes(), &UI_18B) + 10).min(M_RIGHT - x0);
+    b.fill_r(M_RIGHT - pw, top, pw, h, 4, c);
+    b.text4_rows(M_RIGHT - pw + 5, top + 18, r.pill.as_bytes(), &UI_18B, fg, c, top + 2, top + h - 1);
+}
+
+/// A row whole, from y.
+#[inline(always)]
+fn m_draw(b: &mut canvas::Band, y: i32, r: &MRow) {
+    let bg = if r.tx { RED } else { BG };
+    let off = r.kind == 3;
+    let c = w::slot_colour(r.s);
+    let lc = if r.tx {
+        WHITE
+    } else if off {
+        DIM
+    } else {
+        c
+    };
+    b.fill(0, y, W, M_ROW, bg);
+    if r.sel && !r.tx {
+        b.fill(0, y + 3, 4, M_ROW - 6, c);
+    }
+    m_letter(b, 10, y + 9, r.s, r.sel && !off, lc, bg);
+    m_freq_col(b, y, r);
+    m_col(b, y, r);
+    m_pill_draw(b, y, r);
+    m_line(b, y, r);
+}
+
+/// The frequency's box and the mode-and-power column: (x, top below the row's, width, height) each.
+const M_DIGITS: (i32, i32, i32, i32) = (36, 8, M_DIG_R + 2 - 36, M_BASE.0 + 3 - 8);
+const M_COL: (i32, i32, i32, i32) = (M_PILL.0, M_BASE.1 - 15, M_RIGHT - M_PILL.0, M_BASE.2 + 4 - (M_BASE.1 - 15));
+
+/// The frequency, its box painted whole (the digits' own rows only: their line box would cover the row; 46 px where
+/// 58 doesn't fit).
+#[inline(always)]
+fn m_freq_col(b: &mut canvas::Band, y: i32, r: &MRow) {
+    let bg = if r.tx { RED } else { BG };
+    let (fg, sub) = if r.tx {
+        (WHITE, WHITE)
+    } else if r.kind == 3 {
+        (DIM, DIM)
+    } else {
+        (FREQ, TEXT)
+    };
+    b.fill(M_DIGITS.0, y + M_DIGITS.1, M_DIGITS.2, M_DIGITS.3, bg);
+    let f: &'static Font4 = if text4_width(r.digits.as_bytes(), &DIG_58) > M_DIG_R - 40 { &DIG_46 } else { &DIG_58 };
+    let base = y + M_BASE.0;
+    if let Some(full) = r.full {
+        // its 10 Hz digits small beside it, as the cards have them
+        let mut fb = [0u8; 16];
+        let n = ferrite_core::freq::format(full, &mut fb);
+        let fw = text4_width(&fb[..n - 3], &DIG_46) + 4 + text4_width(&fb[n - 2..n], &DIG_28);
+        w::freq(b, M_DIG_R - fw, M_DIG_R, base, full, &DIG_46, &DIG_28, fg, sub, bg);
+    } else {
+        let fw = text4_width(r.digits.as_bytes(), f);
+        b.text4_rows(M_DIG_R - fw, base, r.digits.as_bytes(), f, fg, bg, base - w::digit_h(f) - 2, base + 2);
+    }
+}
+
+/// Mode over power at the right, the column's box painted whole.
+#[inline(always)]
+fn m_col(b: &mut canvas::Band, y: i32, r: &MRow) {
+    let bg = if r.tx { RED } else { BG };
+    let sub = if r.tx {
+        WHITE
+    } else if r.kind == 3 {
+        DIM
+    } else {
+        TEXT
+    };
+    b.fill(M_COL.0, y + M_COL.1, M_COL.2, M_COL.3, bg);
+    for (t, base, col) in [(&r.mode, y + M_BASE.1, sub), (&r.power, y + M_BASE.2, r.pc)] {
+        // (16 px where 18 doesn't fit the column: STEREO, a scan's hits)
+        let f: &'static Font4 = if text4_width(t.as_bytes(), &UI_18B) > M_RIGHT - M_DIG_R - 4 { &UI_16B } else { &UI_18B };
+        let tw = text4_width(t.as_bytes(), f);
+        b.text4_rows(M_RIGHT - tw, base, t.as_bytes(), f, col, bg, base - 15, base + 4);
+    }
+}
+
+/// The second line's rows: from its top, how many.
+const M_LINE: (i32, i32) = (M_BASE.3 - 14, 19);
+
+/// A row's second line, its rows whole (the selection bar's part too): the lead in the slot's colour, the name, the
+/// values (or the state) at the right.
+#[inline(always)]
+fn m_line(b: &mut canvas::Band, y: i32, r: &MRow) {
+    let bg = if r.tx { RED } else { BG };
+    let off = r.kind == 3;
+    let (sub, lc) = if r.tx {
+        (WHITE, WHITE)
+    } else if off {
+        (DIM, DIM)
+    } else {
+        (TEXT, w::slot_colour(r.s))
+    };
+    let (y0, y1) = (y + M_LINE.0, y + M_LINE.0 + M_LINE.1);
+    b.fill(0, y0, W, y1 - y0, bg);
+    if r.sel && !r.tx {
+        b.fill(0, y0, 4, (y + M_ROW - 3).min(y1) - y0, w::slot_colour(r.s));
+    }
+    let base = y + M_BASE.3;
+    let mut x = 10 + b.text4_rows(10, base, r.lead.as_bytes(), &UI_18B, lc, bg, y0, y1) + 8;
+    let iw = text4_width(r.info.as_bytes(), &UI_18B);
+    let ic = if off { SUB } else { r.ic };
+    b.text4_rows(M_RIGHT - iw, base, r.info.as_bytes(), &UI_18B, ic, bg, y0, y1);
+    let room = M_RIGHT - iw - 12 - x;
+    if room > 0 {
+        x += b.text4_rows(x, base, w::fit(r.text.as_bytes(), &UI_18B, room), &UI_18B, sub, bg, y0, y1);
+    }
+    let _ = x;
+}
+
+/// Watch + activity (HOME-3's layout 2): the slot's last minute under its frequency, a bar per 1.2 s heard, newest
+/// at the right, on a dotted baseline.
+#[inline(always)]
+fn m_act(lcd: &mut canvas::Band, y: i32, s: u8, bits: u32, bg: u16) {
+    let n = super::activity::ACT_BUCKETS as i32;
+    let (x0, by, bh) = (40, y + M_BASE.0 + 6, 5);
+    canvas::banded(lcd, x0, by, n * 6, bh, bg, |b| {
+        for i in 0..n {
+            let x = x0 + (n - 1 - i) * 6;
+            if bits & 1 << i != 0 {
+                b.fill(x, by, 4, bh, w::slot_colour(s));
+            } else {
+                b.fill(x, by, 4, bh - 1, bg);
+                b.fill(x, by + bh - 1, 2, 1, DIM);
+                b.fill(x + 2, by + bh - 1, 2, 1, bg);
+            }
+            b.fill(x + 4, by, 2, bh, bg);
+        }
+    });
+}
+
+/// The rows, each drawn whole when anything on it changed, the pill alone when only it did.
+#[inline(always)] // only in the landscape render: nothing of it in a portrait build
+fn mobile(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
+    let a = app.active.min(SLOTS as u8 - 1);
+    let act = app.home_layout() == 2;
+    // DISP-29: the selected row first, where the eye goes
+    for s in if a == 1 { [1u8, 0] } else { [0, 1] } {
+        let p = s as usize;
+        // HOME-13: while the knob turns only the selected row follows
+        if s != a && app.held(R_FRAME + p) {
+            continue;
+        }
+        let r = m_gather(app, cx, s, a);
+        let y = m_row(s);
+        // the row's key leaves the pill and the second line out: a new reading redraws the pill alone, a new RDS
+        // text or state the second line alone
+        let key = Mix::new().h(&(r.s, r.sel, r.kind, r.tx)).h(&act).get() | 1;
+        let fkey = Mix::new().h(&(r.kind, r.tx)).h(&(r.digits, r.full)).h(&(r.mode, r.power, r.pc)).get() | 1;
+        let lkey = Mix::new().h(&(r.s, r.sel, r.kind, r.tx)).h(&(r.lead, r.text)).h(&(r.info, r.ic)).get() | 1;
+        let pkey = Mix::new().h(&(r.pill, r.pill_c, r.tx)).get() | 1;
+        let bits = if act && r.kind != 3 { Some(app.radio.act[p]) } else { None };
+        let akey = Mix::new().h(&bits).get() | 1;
+        let bg = if r.tx { RED } else { BG };
+        if app.dirty(R_FRAME + p, key) {
+            canvas::banded(lcd, 0, y, W, if s == 0 { M_ROW + 1 } else { M_ROW }, BG, |b| {
+                m_draw(b, y, &r);
+                if let Some(bits) = bits {
+                    m_act(b, y, s, bits, bg);
+                }
+                if s == 0 {
+                    b.fill(0, y + M_ROW, W, 1, LINE);
+                }
+            });
+            app.drawn.hash[R_INFO + p] = pkey;
+            app.drawn.hash[R_SUB + p] = akey;
+            app.drawn.hash[R_HEAD + p] = lkey;
+            app.drawn.hash[R_FREQ + p] = fkey;
+            continue;
+        }
+        if app.dirty(R_FREQ + p, fkey) {
+            // a tuning step: the frequency's box and the column beside it, not the whole row
+            canvas::banded(lcd, M_DIGITS.0, y + M_DIGITS.1, M_DIGITS.2, M_DIGITS.3, BG, |b| m_freq_col(b, y, &r));
+            canvas::banded(lcd, M_COL.0, y + M_COL.1, M_COL.2, M_COL.3, BG, |b| m_col(b, y, &r));
+        }
+        if app.dirty(R_HEAD + p, lkey) {
+            canvas::banded(lcd, 0, y + M_LINE.0, W, M_LINE.1, BG, |b| m_line(b, y, &r));
+        }
+        if app.dirty(R_INFO + p, pkey) {
+            canvas::banded(lcd, M_PILL.0, y + M_PILL.1, M_RIGHT - M_PILL.0, M_PILL.2, BG, |b| m_pill_draw(b, y, &r));
+        }
+        if let Some(bits) = bits.filter(|_| app.dirty(R_SUB + p, akey)) {
+            m_act(lcd, y, s, bits, bg);
+        }
+    }
+}
+
+/// Home's strip is up in the hint bar's place: the mobile face on home (not the single + scope page, the drive view,
+/// Low Power Mode's page) with no toast over it.
+#[inline(always)]
+pub(crate) fn strip_here(app: &App) -> bool {
+    matches!(app.screen, crate::Screen::Home)
+        && !app.toast_shown()
+        && !app.lpm_home()
+        && !app.drive_view()
+        && matches!(app.home_layout(), 0 | 2)
+}
+
+/// C, the data receiver, as one strip in the hint bar's rows (the mock-up's): its letter, then on the APRS slot the
+/// newest station heard with its distance and direction and the count at the right ("14 heard"), a message for us
+/// on amber ("2 new from VE7ABC"); on a plain slot its frequency or name, its header and its state. Drawn when what
+/// it shows changed, and again after a toast over it (its region is the hint bar's).
+#[inline(always)] // only in the landscape render: nothing of it in a portrait build
+pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx: &Cx<impl ChannelStore>) {
+    const S: u8 = 2;
+    let live = cx.live;
+    let (state, sc) = app.state(S, live);
+    let kind = super::home::card_kind(app, S);
+    let active = app.active == S;
+    let (mut left, mut lc) = (Buf::<48>::new(), TEXT);
+    let mut more = Buf::<48>::new();
+    let (mut right, mut rc) = (Buf::<32>::new(), sc);
+    let mut msg = false;
+    let mut holder: &'static str = "";
+    match app.aprs_card_as(cx.store.data(), false).filter(|_| kind == 1) {
+        Some(k) => {
+            msg = k.unread > 0 && k.holder != Holder::Beacon;
+            holder = if msg { "" } else { k.holder.name() };
+            if msg {
+                if k.holder == Holder::Pager {
+                    let _ = ufmt::uwrite!(left, "{} new page{}", k.unread, if k.unread == 1 { "" } else { "s" });
+                } else {
+                    let _ = ufmt::uwrite!(left, "{} new from {}", k.unread, super::lists::Txt(k.unread_from.as_bytes()));
+                }
+                lc = BG;
+            } else if k.rows_n > 0 && !matches!(k.holder, Holder::Kiss | Holder::Pager | Holder::Beacon) {
+                let r = &k.rows[0];
+                left.set(r.call.as_bytes());
+                more.set(if r.right.is_empty() { r.age.as_bytes() } else { r.right.as_bytes() });
+            } else {
+                (left, lc) = (Buf::from(k.line.as_bytes()), if k.line_warn { AMBER } else { SUB });
+            }
+            // the fact at the right: the count, the beacon's countdown; TX while a packet goes out (HOME-18)
+            if state == "TX" {
+                right.set(b"TX");
+            } else {
+                if k.countdown {
+                    right.push(b"Beacon in ");
+                }
+                right.push(k.right.as_bytes());
+                rc = if k.right_warn { AMBER } else { VIOLET };
+            }
+        }
+        None => {
+            let name = app.card_name(S, live, cx.store);
+            let f = app.label(S, app.shown_freq(S, live));
+            left = if !name.is_empty() {
+                Buf::from(name.as_bytes())
+            } else if kind == 2 {
+                let mut t = Buf::from(fm_text(app, S).as_bytes());
+                t.push(b" MHz");
+                t
+            } else {
+                Buf::from(w::freq3(f).as_bytes())
+            };
+            lc = if kind == 3 { DIM } else { TEXT };
+            let lv = live.slots[S as usize];
+            if lv.scanning {
+                // a scan's hits and last hit (HOME-4.1)
+                let _ = ufmt::uwrite!(more, "{} hits", lv.hits);
+                if lv.hits > 0 && lv.last_hit != app.shown_freq(S, live) {
+                    more.push(" \u{b7} last ".as_bytes());
+                    let hn = app.hit_name(S, live, cx.store);
+                    more.push(if hn.is_empty() { w::freq3(lv.last_hit) } else { Buf::from(hn.as_bytes()) }.as_bytes());
+                }
+            } else {
+                let mut head = Buf::<32>::new();
+                app.head_text(S, live, cx.store, &mut head);
+                more.set(head.as_bytes());
+            }
+            if state != "idle" {
+                right.set(if state == "RX muted" { b"Muted".as_slice() } else { state.as_bytes() });
+            }
+        }
+    }
+    // the key's low bits: the strip's ground and letter, kept while only its texts change
+    let geo = 1 | (msg as u32) << 1 | (active as u32) << 2;
+    let key = Mix::new().h(&2u8).h(&(left, lc, more)).h(&(right, rc, msg, active)).h(&holder).get() & !7 | geo;
+    let prev = app.drawn.hash[R_HINT];
+    if !app.dirty(R_HINT, key) {
+        return;
+    }
+    // the strip as it was drawn last (not a toast or another screen's hints since): its texts' rows only
+    let texts_only = prev == app.drawn.card[2] && prev & 7 == geo;
+    app.drawn.card[2] = key;
+    let y = w::HINT_Y;
+    let bg = if msg { AMBER } else { BG };
+    let draw = |b: &mut canvas::Band| {
+        b.fill(0, y, W, ferrite_ui::panel::H - y, bg);
+        if !msg {
+            b.fill(0, y, W, 1, LINE);
+        }
+        w::badge(b, 6, y + 4, S, active, bg);
+        let base = y + 16;
+        let (y0, y1) = (y + 1, ferrite_ui::panel::H);
+        let mut x = 28;
+        if msg {
+            w::envelope(b, x, y + 7, BG);
+            x += 18;
+        }
+        let rw = text4_width(right.as_bytes(), &UI_16B);
+        b.text4_rows(W - 8 - rw, base, right.as_bytes(), &UI_16B, if msg { BG } else { rc }, bg, y0, y1);
+        let end = W - 8 - rw - if rw > 0 { 10 } else { 0 };
+        if !holder.is_empty() {
+            // what holds C (APRS mode, KISS, Tracker, Pager), in C's colour
+            let h = w::fit(holder.as_bytes(), &UI_16B, end - x);
+            x += b.text4_rows(x, base, h, &UI_16B, VIOLET, bg, y0, y1) + 10;
+        }
+        let l = w::fit(left.as_bytes(), &UI_16B, end - x);
+        x += b.text4_rows(x, base, l, &UI_16B, lc, bg, y0, y1) + 10;
+        if end - x > 20 {
+            let m = w::fit(more.as_bytes(), &UI_16B, end - x);
+            b.text4_rows(x, base, m, &UI_16B, if msg { BG } else { SUB }, bg, y0, y1);
+        }
+    };
+    if texts_only {
+        canvas::banded_part(lcd, 24, y + 1, W - 24, ferrite_ui::panel::H - y - 1, bg, draw);
+    } else {
+        canvas::banded(lcd, 0, y, W, ferrite_ui::panel::H - y, bg, draw);
     }
 }

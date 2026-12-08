@@ -984,7 +984,9 @@ fn vfo_fm_kept_across_slot_switch() {
     t.tap(Key::Slot);
     assert_eq!(t.app.active(), 1);
     t.tap(Key::Slot);
-    t.tap(Key::Slot);
+    if !crate::C_DATA_ONLY {
+        t.tap(Key::Slot); // (the RM-08: A/B toggles A and B)
+    }
     assert_eq!(t.app.active(), 0);
     assert_eq!(mode(&t), (0, false), "still FM after A -> B -> C -> A");
     t.tap(Key::VfoMem);
