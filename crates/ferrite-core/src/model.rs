@@ -85,6 +85,12 @@ pub enum Supply {
 /// folds away.
 pub const LINK_AUDIO: bool = MODEL.id == 1;
 
+/// The way back to stock over the link (`STOCK_RESTORE`, BACKUP-7): the RT-950 Pro's Ferrite writes the backup back
+/// and resets into its bootloader. On the RM-08 a reset switches the radio off (its power hold drops), and Ferrite
+/// started again would set up its storage over the restored data, so its way back is the restorer image over USB
+/// instead (BACKUP-16): `STOCK_RESTORE` is refused there. A constant, so a check of it folds away.
+pub const LINK_STOCK_RESTORE: bool = MODEL.id == 1;
+
 /// This radio runs on a fixed supply ([`Supply::Fixed13v8`]): volts where the RT-950 shows its battery. A constant,
 /// so a check of it folds away.
 pub const FIXED_SUPPLY: bool = matches!(MODEL.supply, Supply::Fixed13v8 { .. });

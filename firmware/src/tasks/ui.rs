@@ -563,10 +563,6 @@ pub async fn task() {
             app.open(ferrite_app::screens::nav::Dest::KeyTest);
         }
         app.notice(b"Bring-up build", b"nothing is saved");
-    } else if store::READ_ONLY {
-        // A radio whose SPI flash map isn't known yet (the RM-08): the store isn't mounted, so no setup, reset or PIN
-        // either; the settings are the defaults until power off.
-        app.notice(b"Test build", b"nothing is saved");
     } else if store.first_boot() {
         app.first_boot();
     } else if menu_held {

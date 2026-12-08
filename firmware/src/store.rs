@@ -59,13 +59,12 @@ pub(crate) fn sus_of(maker: u8) -> Option<Sus> {
 const WAIT_READ_US: u32 = 2_000_000;
 
 /// Nothing is ever written to the SPI flash, and the store is never mounted (the settings are the defaults, in RAM for
-/// the power-on): the bring-up build, and every build for a radio whose flash map isn't known yet
-/// (`ferrite_core::layout::RADIO_WRITABLE` empty: the RM-08, ~/Code/rm08/HW.md rule 1).
-pub(crate) const READ_ONLY: bool = cfg!(feature = "bringup") || ferrite_core::layout::RADIO_WRITABLE.is_empty();
+/// the power-on): the bring-up build.
+pub(crate) const READ_ONLY: bool = cfg!(feature = "bringup");
 
-/// Where writes may go: this radio's `ferrite_core::layout::RADIO_WRITABLE` (layout 3's WRITABLE on the RT-950), or
-/// nowhere in a [`READ_ONLY`] build.
-pub(crate) const WRITE_OK: &[core::ops::Range<u32>] = if READ_ONLY { &[] } else { ferrite_core::layout::RADIO_WRITABLE };
+/// Where writes may go: layout 3's `ferrite_core::layout::WRITABLE` (every radio's), or nowhere in a [`READ_ONLY`]
+/// build.
+pub(crate) const WRITE_OK: &[core::ops::Range<u32>] = if READ_ONLY { &[] } else { &ferrite_core::layout::WRITABLE };
 
 /// The W25Q (None when it didn't answer at power on: nothing is stored this power-on).
 pub struct Chip {
@@ -116,8 +115,7 @@ impl Chip {
     }
 
     fn start(&mut self, op: u8, addr: u32, data: &[u8]) -> ferrite_store::Result {
-        // A read-only build (bring-up, the RM-08) never programs or erases, whatever asks (the store isn't even
-        // mounted there).
+        // A read-only build (bring-up) never programs or erases, whatever asks (the store isn't even mounted there).
         if READ_ONLY {
             return Err(NorError);
         }
