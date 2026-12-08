@@ -34,11 +34,13 @@ fn list_shows_states() {
     t.open(Dest::AprsMessages);
     t.shows("new");
     t.shows("acked");
-    t.shows("try 2/5");
     t.reads("title=\"Messages\"");
     t.reads("hints \"OK\" \"Open\" \"#\" \"New\" \"Hold MENU\" \"More\"");
-    // below the RM-08's five rows: the selection on the last brings it into view
-    for _ in 0..7 {
+    // below the RM-08's four rows: the selection on the last brings it into view
+    for i in 0..7 {
+        if i == 4 || !ferrite_ui::fonts::LARGE && i == 0 {
+            t.shows("try 2/5");
+        }
         t.tap(Key::Down);
     }
     t.shows("failed");
@@ -257,7 +259,7 @@ fn send_refusals() {
     t.s.request(Op::Draft(d));
     t.app.set.predictive = false;
     t.tap(Key::Menu);
-    assert_eq!(t.toast(), "Nothing to send / write a message");
+    assert_eq!(t.toast(), by_radio!("Nothing to send / write a message", rm08 = "Nothing to send / type a message"));
     t.s.call.set(Some(Buf::from(b"VA7FERXY")));
     msgs::send(&mut t.app, &t.s);
     assert_eq!(t.toast(), "Callsign over 6 / no APRS");
@@ -314,7 +316,7 @@ fn gwall_is_a_service() {
     for (call, _, f) in crate::screens::contacts::SERVICES {
         let line = std::format!("Format: {f}");
         let w = ferrite_ui::gfx::text4_width(line.as_bytes(), &ferrite_ui::fonts::BODY);
-        assert!(w <= 224, "{call}'s format line is {w} px");
+        assert!(w <= ferrite_ui::panel::W - 16, "{call}'s format line is {w} px");
     }
     let mut t = T::new();
     compose(&mut t, b"GWALL", b"");
@@ -351,7 +353,7 @@ fn comment_limit() {
     t.reads("title=\"Comment\"");
     t.wait(1100);
     t.tap(Key::Digit(2));
-    assert_eq!(t.toast(), "40 characters / the comment limit");
+    assert_eq!(t.toast(), by_radio!("40 characters / the comment limit", rm08 = "40 characters / comment limit"));
 }
 
 /// APRS-46.1, MENU-23: hold MENU on a message, then Delete message and OK again: that one goes (an unread one

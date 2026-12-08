@@ -32,7 +32,7 @@ fn course_stopped_when_still() {
 fn hf_channels() {
     let mut r = Radio::new();
     r.run("menu 0 3 3; wait 9s; expect screen \"HF mode\"; expect text \"9.580\"");
-    r.run("hold 9").expect_wrapped("Save this HF frequency"); // wrapped in its column on a landscape screen
+    r.run("hold 9").expect_wrapped(if ferrite_ui::fonts::LARGE { "Save as a channel" } else { "Save this HF frequency" }); // wrapped in its column on a landscape screen
     r.run("expect text \"CH 005\"; press OK; wait 500ms");
     r.home();
     r.press(Key::VfoMem).wait(300); // A to channel mode
@@ -71,7 +71,8 @@ fn no_ssb_patch() {
     r.sim.device_mut().selftest.ssb_patch = false;
     if ferrite_ui::panel::W > ferrite_ui::panel::H {
         // the RM-08's menus: the row's value beside the help when it has no room in the row
-        r.run("menu 0 9; press DOWN; press DOWN; press DOWN; press DOWN; press DOWN; expect text \"installed\"");
+        // (the RM-08's 16 px column: "Not" over "install", the rest fitted)
+        r.run("menu 0 9; press DOWN; press DOWN; press DOWN; press DOWN; press DOWN; expect text \"Not\"");
     } else {
         r.run("menu 0 9; expect text \"SSB patch Not installed\"");
     }

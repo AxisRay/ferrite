@@ -18,8 +18,9 @@ fn vfo_editor() {
     t.hold(Key::Slot);
     assert_eq!(t.name(), "Edit");
     assert_eq!(t.screen().mockup(), Some("HomeEdit.png"));
-    t.shows(&String::from_utf8_lossy(t.app.slot(b).ch.unwrap().name()));
-    t.shows("2 hits");
+    // (the other slots: on the RM-08 they are on home, the 16 px grid takes the width)
+    t.shows_unless_large(&String::from_utf8_lossy(t.app.slot(b).ch.unwrap().name()));
+    t.shows_unless_large("2 hits");
     let sq = t.app.slot(t.app.active).cfg().squelch;
     t.knob(2);
     t.reads("hints \"Knob\" \"Change\" \"*\" \"Undo\" \"BACK\" \"Done\"");

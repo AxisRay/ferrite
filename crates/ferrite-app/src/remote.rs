@@ -123,7 +123,7 @@ impl App {
         }
         // TX-35: not a person pressing PTT, so never an emergency frequency, and never the prompt's second press.
         if matches!(self.screen, Screen::Emergency(_)) || txplan::emergency(transmit::tx_freq(self, s)) {
-            self.show_toast(b"No remote TX", b"emergency frequency", false);
+            self.show_toast(b"No remote TX", by_radio!(b"emergency frequency", rm08 = b"emergency freq"), false);
             return Err("emergency frequency: only PTT on the radio, twice");
         }
         // APRS-21.3: the APRS frequency on A or B is data only while C is the APRS slot: PTT on the radio, twice.

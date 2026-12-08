@@ -360,7 +360,9 @@ impl View for Setup {
         if app.dirty(R_TOP, Mix::new().h(&page).get()) {
             w::field(lcd, 10, W - 20, 24, 50, 45, head.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Left) });
             let text = crate::text::load(text); // UPD-22: read when the page is drawn
-            if !text.is_empty() {
+            if LARGE {
+                setup_text_large(lcd, text.as_bytes(), ask);
+            } else if !text.is_empty() {
                 w::wrap(lcd, 10, W - 20, 50, if ask == Ask::Nothing { 200 } else { 94 }, 63, 15, text.as_bytes(), &BODY, SUB, BG);
             }
         }
@@ -492,6 +494,22 @@ impl View for Setup {
     }
 }
 
+/// A page's text on the RM-08 (16 px, 19 apart) in the room above its rows: what doesn't fit ends at its last
+/// whole line (the manual has the rest; the page's rows say what it asks).
+#[inline(always)]
+fn setup_text_large(lcd: &mut impl Panel, text: &[u8], ask: Ask) {
+    let bottom = match ask {
+        Ask::Nothing => w::HINT_Y - 2,
+        Ask::Callsign => 118,
+        Ask::Time => 110,
+        Ask::Look => 71,
+        _ => 80,
+    };
+    let lines = (bottom - 50) / BODY_STEP;
+    let t = super::land::wrap_prefix(text, &BODY, W - 20, lines);
+    w::wrap(lcd, 10, W - 20, 50, bottom, 50 + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
+}
+
 /// Landscape: the Look page's previews, name and theme row, 30 px higher (the text above them is one line).
 const LOOK_DY: i32 = if const { W > H } { -30 } else { 0 };
 const LOOK_THEME_Y: i32 = if const { W > H } { 196 } else { 222 };
@@ -615,9 +633,11 @@ fn choice(lcd: &mut impl Panel, y: i32, h: i32, name: &[u8], note: &[u8], sel: b
     ferrite_ui::canvas::banded(lcd, 0, y - 1, W, h + 2, BG, |lcd| {
         lcd.fill_r(10, y, W - 20, h, 1, bg);
         lcd.frame_r(10, y, W - 20, h, 1, edge);
-        let base = y + h / 2 + 5;
+        let base = y + h / 2 + BODY_MID;
+        // (the RM-08's 16 px: "UTC+1, GPS" is 100 px)
+        const NW: i32 = if LARGE { 116 } else { 86 };
         w::field(lcd, 17, 120, y + 2, y + h - 2, base, name, &w::st(&BODY, TEXT, bg, Align::Left));
-        w::field(lcd, W - 103, 86, y + 2, y + h - 2, base, note, &w::st(&BODY, SUB, bg, Align::Right));
+        w::field(lcd, W - 17 - NW, NW, y + 2, y + h - 2, base, note, &w::st(&BODY, SUB, bg, Align::Right));
     });
 }
 
@@ -702,8 +722,8 @@ impl View for ExtendTx {
             // (a short screen: closer under the heading and between the paragraphs, all above the hint bar)
             let mut y = if w::SHORT { 52 } else { 60 };
             for (t, c) in WARNING {
-                let n = w::wrap(lcd, 10, W - 20, y, y + 60, y + 14, 15, t.as_bytes(), &BODY, c, BG);
-                y += 15 * n + if w::SHORT { 5 } else { 10 };
+                let n = w::wrap(lcd, 10, W - 20, y, y + 60 + 16 * LARGE as i32, y + 14 + 3 * LARGE as i32, 15 + 4 * LARGE as i32, t.as_bytes(), &BODY, c, BG);
+                y += (15 + 4 * LARGE as i32) * n + if w::SHORT { 5 } else { 10 };
             }
         }
     }
@@ -721,7 +741,7 @@ const RW: i32 = W - RX - 8;
 const LAND_ROW: i32 = 19;
 const _: () = assert!(W <= H || w::SBAR_H + 5 + LAND_ROW * REGION_ROWS as i32 + 4 + LAND_ROW - 2 <= w::HINT_Y);
 /// The summary: its rows at the left (their values are long: "UTC-5, from GPS"), its heading and note right of them.
-const SUM_TX: i32 = 186;
+const SUM_TX: i32 = if LARGE { 204 } else { 186 };
 
 impl Setup {
     /// Landscape: the region, owner card and summary pages in two columns. Its texts come from the pages' tables
@@ -738,7 +758,9 @@ impl Setup {
             w::field(lcd, tx, tw, TOP, TOP + 26, TOP + 21, head.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Left) });
             let text = crate::text::load(text); // UPD-22: read when the page is drawn
             if !text.is_empty() {
-                w::wrap(lcd, tx, tw, TOP + 28, w::HINT_Y - 2, TOP + 42, 15, text.as_bytes(), &BODY, SUB, BG);
+                // (16 px lines; what the column doesn't hold ends at its last whole line)
+                let t = super::land::wrap_prefix(text.as_bytes(), &BODY, tw, (w::HINT_Y - 2 - (TOP + 28)) / BODY_STEP);
+                w::wrap(lcd, tx, tw, TOP + 28, w::HINT_Y - 2, TOP + 28 + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
             }
         }
         match ask {
@@ -763,7 +785,8 @@ impl Setup {
                         }
                     }
                 }
-                if app.dirty(R_HELP, 1) {
+                // (the RM-08's 16 px: the page's text fills the column; Extend TX warns when turned on)
+                if !LARGE && app.dirty(R_HELP, 1) {
                     w::wrap(lcd, LX, tw, 140, w::HINT_Y - 2, 154, 15, crate::text::load(txt!("On: transmit outside the amateur bands too. Warns first.")).as_bytes(), &BODY, SUB, BG);
                 }
             }
@@ -799,7 +822,9 @@ impl Setup {
                 let no_call = app.set.callsign.is_empty();
                 if app.dirty(R_HELP, Mix::new().h(&no_call).get()) {
                     ferrite_ui::canvas::banded(lcd, SUM_TX, TOP + 28, tw, w::HINT_Y - TOP - 28, BG, |lcd| {
-                        w::wrap(lcd, SUM_TX, tw, TOP + 28, w::HINT_Y - 2, TOP + 42, 15, summary_note(app).as_bytes(), &BODY, SUB, BG);
+                        let note = summary_note(app);
+                        let t = super::land::wrap_prefix(note.as_bytes(), &BODY, tw, (w::HINT_Y - 2 - (TOP + 28)) / BODY_STEP);
+                        w::wrap(lcd, SUM_TX, tw, TOP + 28, w::HINT_Y - 2, TOP + 28 + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
                     });
                 }
             }

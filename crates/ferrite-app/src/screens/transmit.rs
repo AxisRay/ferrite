@@ -260,6 +260,9 @@ pub fn sstv_key(app: &mut App, slot: u8, power: u8) -> bool {
 /// them (WFM's after some: never an automatic transmission's slot but SSTV's, which fits).
 #[inline(never)]
 pub fn not_sent(app: &mut App, what: &[u8], why: &[u8]) {
+    if LARGE {
+        return not_sent_large(app, what, why);
+    }
     use ferrite_ui::widgets as w;
     let mut h = Buf::<24>::new();
     for i in 0..3 {
@@ -274,6 +277,32 @@ pub fn not_sent(app: &mut App, what: &[u8], why: &[u8]) {
                 h.push(b":");
             }
             _ => h.push(b"Not sent:"),
+        }
+        if h.as_bytes().len() <= 20 && w::toast_fits(h.as_bytes(), why, false) {
+            break;
+        }
+    }
+    app.show_toast(h.as_bytes(), w::fit(why, &ferrite_ui::fonts::BODY, w::toast_room(h.as_bytes(), false)), false);
+}
+
+/// [`not_sent`] in the RM-08's 16 px: the same heads, then "Not sent" alone (its colon's room is the reason's).
+#[inline]
+fn not_sent_large(app: &mut App, what: &[u8], why: &[u8]) {
+    use ferrite_ui::widgets as w;
+    let mut h = Buf::<24>::new();
+    for i in 0..4 {
+        h.clear();
+        match i {
+            0 => {
+                h.push(what);
+                h.push(b" not sent:");
+            }
+            1 => {
+                h.push(what);
+                h.push(b":");
+            }
+            2 => h.push(b"Not sent:"),
+            _ => h.push(b"Not sent"),
         }
         if h.as_bytes().len() <= 20 && w::toast_fits(h.as_bytes(), why, false) {
             break;
@@ -529,8 +558,8 @@ impl View for Transmit {
             } else {
                 w::badge(lcd, 15, y + 26, s, true, SURFACE);
             }
-            w::field(lcd, 35, W - 130, y + 24, y + 42, y + 38, w::fit(head.as_bytes(), &BODY, W - 132), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
-            w::field(lcd, W - 95, 80, y + 24, y + 42, y + 38, r.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
+            w::field(lcd, 35, W - 130 - RX_EXTRA, y + 24, y + 42, y + 38, w::fit(head.as_bytes(), &BODY, W - 132 - RX_EXTRA), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+            w::field(lcd, W - 95 - RX_EXTRA, 80 + RX_EXTRA, y + 24, y + 42, y + 38, r.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
         }
         if app.dirty(4, Mix::new().h(&f).get()) {
             w::freq(lcd, 15, W - 14, y + 77, f, &DIG_46, &DIG_28, TEXT, SUB, SURFACE);
@@ -549,7 +578,9 @@ impl View for Transmit {
             // Fixed slots (HOME-4): the tone being sent is the red chip; power is pinned right, wide enough for
             // "No TX".
             let cy = y + 89;
-            w::chip_slot(lcd, w::SLOT_MODE, cy, m.as_bytes(), TEXT, LINE, SURFACE);
+            if !ferrite_ui::fonts::LARGE {
+                w::chip_slot(lcd, w::SLOT_MODE, cy, m.as_bytes(), TEXT, LINE, SURFACE); // Large: no room for the mode
+            }
             w::chip_slot(lcd, w::SLOT_TONE, cy, tone.as_bytes(), RED, RED, SURFACE);
             lcd.fill(w::SLOT_TONE.0 + w::SLOT_TONE.1, cy, W - 104 - w::SLOT_TONE.0 - w::SLOT_TONE.1, 17, SURFACE);
             lcd.fill(W - 104, cy, 90, 17, SURFACE);
@@ -563,26 +594,26 @@ impl View for Transmit {
         let mic = if mine { live.tx.mic } else { 0 };
         let src = if mine { live.tx.mic_src } else { ferrite_core::msg::MIC_SRC_NONE };
         if app.dirty(6, Mix::new().h(&mic).h(&src).get()) {
-            w::field(lcd, 15, 40, y + 110, y + 127, y + 123, b"Mic", const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 15, 40, y + MIC_Y0, y + MIC_Y1, y + MIC_B, b"Mic", const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
             let lit = ((mic as u32 * MIC_SEGS as u32 + 50) / 100) as u8;
-            parts::segs(lcd, 56, y + 115, MIC_SEGS, lit, 8, 10, 8, if mic >= 90 { AMBER } else { GREEN }, SURFACE);
+            parts::segs(lcd, 56, y + MIC_SEG, MIC_SEGS, lit, 8, 10, 8, if mic >= 90 { AMBER } else { GREEN }, SURFACE);
             let which: &[u8] = match src {
                 ferrite_core::msg::MIC_SRC_SPK => b"Spk mic",
                 ferrite_core::msg::MIC_SRC_RADIO => b"Radio mic",
                 _ => b"",
             };
-            w::field(lcd, W - 84, 70, y + 110, y + 127, y + 123, which, const { &w::st(&BODY, TEXT, SURFACE, Align::Right) });
+            w::field(lcd, W - 84 - RX_EXTRA, 70 + RX_EXTRA, y + MIC_Y0, y + MIC_Y1, y + MIC_B, which, const { &w::st(&BODY, TEXT, SURFACE, Align::Right) });
         }
         // Timeout: the bar fills to the limit; amber from the pre-alert (TX-30).
         if app.dirty(7, Mix::new().h(&secs).get()) {
-            w::field(lcd, 15, 40, y + 127, y + 144, y + 140, b"TOT", const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 15, 40, y + TOT_Y0, y + TOT_Y1, y + TOT_B, b"TOT", const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
             let limit = app.set.tx_timeout_s();
             let c = if secs + PREALERT_S >= limit { AMBER } else { SUB };
-            parts::bar(lcd, 56, y + 132, W - 130, 6, secs, limit, c, SURFACE);
+            parts::bar(lcd, 56, y + TOT_BAR, W - 130 - RX_EXTRA, 6, secs, limit, c, SURFACE);
             let mut b = Buf::<16>::new();
             b.push(b"of ");
             mmss(limit, &mut b);
-            w::field(lcd, W - 72, 58, y + 127, y + 144, y + 140, b.as_bytes(), const { &w::st(&BODY, TEXT, SURFACE, Align::Right) });
+            w::field(lcd, W - 72 - RX_EXTRA, 58 + RX_EXTRA, y + TOT_Y0, y + TOT_Y1, y + TOT_B, b.as_bytes(), const { &w::st(&BODY, TEXT, SURFACE, Align::Right) });
         }
         let mv = cx.dev.battery_mv as u32;
         // TX-48: with the PA drive held at 0 (Dry TX) the row says so first; the battery
@@ -594,19 +625,23 @@ impl View for Transmit {
             let c = if if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::MODEL.supply.tier(mv as u16) > 0 } else { cx.dev.battery_low } { AMBER } else { SUB };
             if dry {
                 let _ = uwrite!(b, "{}.{} V", mv / 1000, mv % 1000 / 100);
-                w::field(lcd, 15, 130, y + 144, y + 161, y + 157, DRY_NOTE, const { &w::st(&BODY_B, AMBER, SURFACE, Align::Left) });
-                w::field(lcd, W - 95, 81, y + 144, y + 161, y + 157, b.as_bytes(), &w::st(&BODY, c, SURFACE, Align::Right));
+                w::field(lcd, 15, 130 + RX_EXTRA, y + SUP_Y0, y + SUP_Y1, y + SUP_B, DRY_NOTE, const { &w::st(&BODY_B, AMBER, SURFACE, Align::Left) });
+                w::field(lcd, W - 95, 81, y + SUP_Y0, y + SUP_Y1, y + SUP_B, b.as_bytes(), &w::st(&BODY, c, SURFACE, Align::Right));
             } else {
                 if ferrite_core::model::supply_above(mv as u16) {
-                    // the RM-08's PA1 at full scale: no number
+                    // the RM-08's PA1 at full scale: no number (its 16 px line has no room for "under load")
                     let dv = ferrite_core::model::decivolts(ferrite_core::model::SUPPLY_TOP_MV);
-                    let _ = uwrite!(b, "Supply under load above {}.{} V", dv / 10, dv % 10);
+                    if LARGE {
+                        let _ = uwrite!(b, "Supply above {}.{} V", dv / 10, dv % 10);
+                    } else {
+                        let _ = uwrite!(b, "Supply under load above {}.{} V", dv / 10, dv % 10);
+                    }
                 } else if const { ferrite_core::model::FIXED_SUPPLY } {
                     let _ = uwrite!(b, "Supply under load {}.{} V", mv / 1000, mv % 1000 / 100);
                 } else {
                     let _ = uwrite!(b, "Battery under load {}.{} V", mv / 1000, mv % 1000 / 100);
                 }
-                w::field(lcd, 15, W - 29, y + 144, y + 161, y + 157, b.as_bytes(), &w::st(&BODY, c, SURFACE, Align::Left));
+                w::field(lcd, 15, W - 29, y + SUP_Y0, y + SUP_Y1, y + SUP_B, b.as_bytes(), &w::st(&BODY, c, SURFACE, Align::Left));
             }
         }
         // The other slots, one row each in their fixed places: watched ones pause while transmitting (TX-34).
@@ -662,8 +697,26 @@ impl View for Transmit {
     }
 }
 
-const TOP: i32 = 25;
-const CARD_H: i32 = 164;
+const TOP: i32 = if LARGE { 22 } else { 25 };
+const CARD_H: i32 = if LARGE { 170 } else { 164 };
+/// The card's three lines under the chips (Mic, TOT, the supply), below the card's top; the RM-08's 16 px lines 19
+/// apart.
+/// (Each a whole offset: the firmware checks overflow, so `y + a + b` isn't `y + c`.) The Mic line's top, bottom,
+/// baseline and its segments' top; TOT's top, bottom, baseline and its bar's top; the supply line's top, bottom,
+/// baseline.
+const MIC_Y0: i32 = if LARGE { 112 } else { 110 };
+const MIC_Y1: i32 = if LARGE { 131 } else { 127 };
+const MIC_B: i32 = if LARGE { 127 } else { 123 };
+const MIC_SEG: i32 = if LARGE { 118 } else { 115 };
+const TOT_Y0: i32 = if LARGE { 131 } else { 127 };
+const TOT_Y1: i32 = if LARGE { 150 } else { 144 };
+const TOT_B: i32 = if LARGE { 146 } else { 140 };
+const TOT_BAR: i32 = if LARGE { 137 } else { 132 };
+const SUP_Y0: i32 = if LARGE { 150 } else { 144 };
+const SUP_Y1: i32 = if LARGE { 169 } else { 161 };
+const SUP_B: i32 = if LARGE { 165 } else { 157 };
+/// The right-hand fields (RX, the mic, the timeout) grow left for the 16 px text.
+const RX_EXTRA: i32 = if LARGE { 20 } else { 0 };
 const ROW_H: i32 = 23;
 const GAP: i32 = 6;
 
@@ -688,7 +741,7 @@ pub(crate) fn place_short(s: u8, k: usize) -> (i32, i32) {
 }
 
 /// Where the short screen's row of other slots sits.
-pub(crate) const SHORT_Y: i32 = TOP + CARD_H + GAP;
+pub(crate) const SHORT_Y: i32 = TOP + CARD_H + if LARGE { 4 } else { GAP };
 
 /// The short screen's row of the other slots under the card: a channel by its name alone (half the width), a
 /// VFO by frequency and band, C held by APRS mode and the like by what holds it. (Its own function, so the RT-950's build of the render stays as it was.)
@@ -720,12 +773,14 @@ fn short_row(lcd: &mut impl Panel, bx: i32, bw: i32, o: u8, t: &[u8], st: &[u8])
     const BY: i32 = SHORT_Y;
     ferrite_ui::canvas::banded(lcd, bx, BY, bw, ROW_H, BG, |lcd| {
         lcd.frame_r(bx, BY, bw, ROW_H, 3, LINE);
-        let ry = BY + 3;
-        w::badge(lcd, bx + 5, ry + 2, o, false, BG);
+        // (the RM-08's 16 px: the letter's bigger box, the text's rows the row's)
+        const R: (i32, i32, i32, i32, i32) = if LARGE { (1, 21, 17, 24, 3) } else { (3, 20, 16, 22, 5) };
+        let ry = BY + R.0;
+        w::badge(lcd, bx + 5 - LARGE as i32, BY + R.4, o, false, BG);
         let sw = text4_width(st, &BODY) + 4;
-        let tw = bw - 26 - sw;
-        w::field(lcd, bx + 22, tw, ry, ry + 17, ry + 13, w::fit(t, &BODY, tw), const { &w::st(&BODY, DIM, BG, Align::Left) });
-        w::field(lcd, bx + bw - 4 - sw, sw, ry, ry + 17, ry + 13, st, const { &w::st(&BODY, DIM, BG, Align::Right) });
+        let tw = bw - R.3 - 4 - sw;
+        w::field(lcd, bx + R.3, tw, ry, BY + R.1, BY + R.2, w::fit(t, &BODY, tw), const { &w::st(&BODY, DIM, BG, Align::Left) });
+        w::field(lcd, bx + bw - 4 - sw, sw, ry, BY + R.1, BY + R.2, st, const { &w::st(&BODY, DIM, BG, Align::Right) });
     });
 }
 
@@ -882,17 +937,17 @@ impl View for TxRefused {
         }
         lcd.fill(0, w::SBAR_H, W, w::HINT_Y - w::SBAR_H, BG);
         // The dialog sized to its text: title, the reason, what fixes it, the path.
-        let n = parts::lines(a.as_bytes(), &BODY, 204, 4);
-        let m = parts::lines(more, &BODY, 204, 2);
+        let n = parts::lines(a.as_bytes(), &BODY, DLG_W, 4);
+        let m = parts::lines(more, &BODY, DLG_W, 2);
         let fixes = fx.is_some();
-        let h = 38 + 17 * n + if m > 0 { 15 * m + 4 } else { 0 } + if fixes { 26 } else { 0 };
+        let h = 38 + DLG_STEP.0 * n + if m > 0 { DLG_STEP.1 * m + 4 } else { 0 } + if fixes { 26 } else { 0 };
         let y = (w::SBAR_H + w::HINT_Y) / 2 - 10 - h / 2;
         parts::dialog(lcd, y, h, b"Can't transmit", RED);
-        wrap(lcd, 19, 204, y + 45, 17, n, a.as_bytes(), &BODY, TEXT, SURFACE);
-        let mut ty = y + 45 + 17 * n + 4;
+        wrap(lcd, 19, DLG_W, y + 45, DLG_STEP.0, n, a.as_bytes(), &BODY, TEXT, SURFACE);
+        let mut ty = y + 45 + DLG_STEP.0 * n + 4;
         if m > 0 {
-            wrap(lcd, 19, 204, ty, 15, m, more, &BODY, SUB, SURFACE);
-            ty += 15 * m - 8;
+            wrap(lcd, 19, DLG_W, ty, DLG_STEP.1, m, more, &BODY, SUB, SURFACE);
+            ty += DLG_STEP.1 * m - 8;
         }
         if fixes {
             let wd = parts::path_chip(lcd, 19, ty, path.as_bytes(), SURFACE);
@@ -908,6 +963,25 @@ impl View for TxRefused {
         }
     }
 }
+
+/// The dialogs' text: its width (the screen's less the card's margins, 204 on the RT-950) and line steps (the
+/// reason's, the extra's); the emergency prompt's "PTT again" line (top, bottom, baseline below the card's top).
+/// The RM-08's 16 px lines are 19 apart.
+const DLG_W: i32 = W - 36;
+const DLG_STEP: (i32, i32) = if LARGE { (19, 19) } else { (17, 15) };
+// The emergency prompt's card, its lines, the "PTT again" line, the bar and the seconds: the RM-08's 16 px lines
+// 19 apart in a taller card. (Plain constants, not a tuple: a tuple constant changed the RT-950's code.)
+const EM_Y: i32 = if LARGE { 62 } else { 80 };
+const EM_H: i32 = if LARGE { 134 } else { 120 };
+const EM_STEP: i32 = if LARGE { 19 } else { 17 };
+const EM_P0: i32 = if LARGE { 86 } else { 70 };
+const EM_P1: i32 = if LARGE { 106 } else { 92 };
+const EM_PB: i32 = if LARGE { 102 } else { 86 };
+const EM_BAR: i32 = if LARGE { 116 } else { 100 };
+const EM_SW: i32 = if LARGE { 40 } else { 30 };
+const EM_S0: i32 = if LARGE { 111 } else { 95 };
+const EM_S1: i32 = if LARGE { 129 } else { 111 };
+const EM_SB: i32 = if LARGE { 123 } else { 107 };
 
 /// "430" or "24.89": a band edge in MHz, as short as it goes.
 fn mhz_text(f: Freq10, b: &mut Buf<96>) {
@@ -958,7 +1032,7 @@ impl View for Emergency {
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, _: &Cx<impl ChannelStore>) {
-        let (y, h) = (80, 120);
+        let (y, h) = (EM_Y, EM_H);
         let f = tx_freq(app, self.slot);
         if app.dirty(1, Mix::new().h(&f).get()) {
             let mut a = Buf::<64>::new();
@@ -970,16 +1044,16 @@ impl View for Emergency {
                 parts::dialog(lcd, y, h, b"Emergency frequency", AMBER);
                 let _ = uwrite!(a, "{} MHz is kept for distress and rescue.", txt(w::freq3(f).as_bytes()));
             }
-            wrap(lcd, 19, 204, y + 45, 17, 2, a.as_bytes(), &BODY, TEXT, SURFACE);
-            w::field(lcd, 19, 204, y + 70, y + 92, y + 86, b"PTT again to transmit", const { &w::st(&BODY_B, AMBER, SURFACE, Align::Left) });
+            wrap(lcd, 19, DLG_W, y + 45, EM_STEP, 2, a.as_bytes(), &BODY, TEXT, SURFACE);
+            w::field(lcd, 19, DLG_W, y + EM_P0, y + EM_P1, y + EM_PB, b"PTT again to transmit", const { &w::st(&BODY_B, AMBER, SURFACE, Align::Left) });
         }
         let left = app.radio.t0.wrapping_sub(app.now).min(EMERGENCY_MS);
         let s = left.div_ceil(1000);
         if app.dirty(2, Mix::new().h(&(left / 100)).get()) {
-            parts::bar(lcd, 19, y + 100, 170, 6, left, EMERGENCY_MS, AMBER, SURFACE);
+            parts::bar(lcd, 19, y + EM_BAR, 170, 6, left, EMERGENCY_MS, AMBER, SURFACE);
             let mut b = Buf::<8>::new();
             let _ = uwrite!(b, "{} s", s);
-            w::field(lcd, 192, 30, y + 95, y + 111, y + 107, b.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
+            w::field(lcd, 192, EM_SW, y + EM_S0, y + EM_S1, y + EM_SB, b.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
         }
     }
 

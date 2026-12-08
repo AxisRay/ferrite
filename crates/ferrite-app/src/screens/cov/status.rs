@@ -73,7 +73,7 @@ fn lower_rows() {
         // the RM-08: the supply's volts and where they turn amber and red
         has(&s, "Supply 11.4 V");
         has(&s, "Supply levels");
-        has(&s, "Amber 11.7 V \u{b7} red <10.6 V");
+        has(&s, if ferrite_ui::fonts::LARGE { "11.7 / 10.6 V" } else { "Amber 11.7 V \u{b7} red <10.6 V" });
         assert!(!s.contains('%'), "no %: {s}");
     } else {
         has(&s, "Battery levels");

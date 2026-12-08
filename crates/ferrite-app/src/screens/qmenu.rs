@@ -34,10 +34,10 @@ const ROW_H: i32 = 20;
 const ROWS: usize = 5;
 /// Where each row's columns start: the key (bold), the feature; the state is right-aligned to the box's edge.
 const KEY_X: i32 = BOX.0 + 10;
-const NAME_X: i32 = BOX.0 + 56;
+const NAME_X: i32 = BOX.0 + if LARGE { 64 } else { 56 };
 const VAL_R: i32 = BOX.0 + BOX.2 - 10;
 /// The state's width: "auto" (GPS-1) the widest.
-const VAL_W: i32 = 30;
+const VAL_W: i32 = if LARGE { 40 } else { 30 };
 /// The box closes after this long with no key or knob input.
 pub const IDLE_MS: u32 = 5000;
 
@@ -278,7 +278,7 @@ mod tests {
             assert!(text4_width(n.as_bytes(), &BODY) <= VAL_R - VAL_W - NAME_X - 4, "{n}");
         }
         for v in ["off", "on", "red", "day", "10"] {
-            assert!(text4_width(v.as_bytes(), &BODY_B) <= 24, "{v}");
+            assert!(text4_width(v.as_bytes(), &BODY_B) <= VAL_W - 6, "{v}");
         }
         assert!(BOX.0 >= 16 && BOX.0 + BOX.2 <= W - 16, "inside the screen with room either side");
         assert!(row_box(ROWS - 1).0 + ROW_H <= BOX.1 + BOX.3 - 4, "the rows fit the box");

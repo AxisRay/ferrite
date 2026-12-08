@@ -33,6 +33,9 @@ pub(crate) const ROW_Y: i32 = w::HINT_Y - 24 - 2 - ROW_H;
 pub(crate) const CARD_H: i32 = ROW_Y - 2 - CARD_Y;
 /// The card's state (or power and tone) at the header's right, a fixed box so a new reading draws it alone.
 const RIGHT_W: i32 = 130;
+/// The card's header line and a row's second line in the title role: box (top, bottom) and baseline.
+const DH: (i32, i32, i32) = if LARGE { (3, 29, 24) } else { (4, 25, 20) };
+const DL: (i32, i32, i32) = if LARGE { (30, 51, 48) } else { (31, 50, 46) };
 
 /// The slot in the row while `a` is active: the one neither active nor along the bottom.
 #[inline(always)]
@@ -184,7 +187,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
 fn card(b: &mut canvas::Band, y: i32, s: u8, c: &Part) {
     w::badge(b, 12, y + 7, s, true, c.fill);
     let lw = W - 12 - RIGHT_W - 8 - 32;
-    w::field(b, 32, lw, y + 4, y + 25, y + 20, w::fit(c.line.as_bytes(), &TITLE, lw), &w::st(&TITLE, c.ink(SUB), c.fill, Align::Left));
+    w::field(b, 32, lw, y + DH.0, y + DH.1, y + DH.2, w::fit(c.line.as_bytes(), &TITLE, lw), &w::st(&TITLE, c.ink(SUB), c.fill, Align::Left));
     const MW: i32 = W - 28;
     if c.name.is_empty() {
         w::freq(b, 14, 14 + MW, y + 92, c.f, &DIG_46, &DIG_28, c.ink(FREQ), c.ink(SUB), c.fill);
@@ -205,7 +208,7 @@ fn card(b: &mut canvas::Band, y: i32, s: u8, c: &Part) {
 #[inline(always)]
 fn right(b: &mut canvas::Band, y: i32, c: &Part) {
     let st = w::st(&TITLE, c.ink(c.rc), c.fill, Align::Right);
-    w::field(b, W - 12 - RIGHT_W, RIGHT_W, y + 4, y + 25, y + 20, w::fit(c.right.as_bytes(), &TITLE, RIGHT_W), &st);
+    w::field(b, W - 12 - RIGHT_W, RIGHT_W, y + DH.0, y + DH.1, y + DH.2, w::fit(c.right.as_bytes(), &TITLE, RIGHT_W), &st);
 }
 
 /// The other slot's row: the letter, its name (with the frequency at the right) or its frequency, and under them
@@ -225,8 +228,8 @@ fn row(b: &mut canvas::Band, y: i32, s: u8, r: &Part) {
     }
     let sw = if r.right.is_empty() { 0 } else { text4_width(r.right.as_bytes(), &TITLE).min(120) };
     let lw = wd - sw - if sw > 0 { 10 } else { 0 };
-    w::field(b, x, lw, y + 31, y + 50, y + 46, w::fit(r.line.as_bytes(), &TITLE, lw), &w::st(&TITLE, r.ink(SUB), r.fill, Align::Left));
+    w::field(b, x, lw, y + DL.0, y + DL.1, y + DL.2, w::fit(r.line.as_bytes(), &TITLE, lw), &w::st(&TITLE, r.ink(SUB), r.fill, Align::Left));
     if sw > 0 {
-        w::field(b, x + lw, wd - lw, y + 31, y + 50, y + 46, w::fit(r.right.as_bytes(), &TITLE, sw), &w::st(&TITLE, r.ink(r.rc), r.fill, Align::Right));
+        w::field(b, x + lw, wd - lw, y + DL.0, y + DL.1, y + DL.2, w::fit(r.right.as_bytes(), &TITLE, sw), &w::st(&TITLE, r.ink(r.rc), r.fill, Align::Right));
     }
 }

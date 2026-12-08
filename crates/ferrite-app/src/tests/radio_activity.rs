@@ -307,8 +307,10 @@ fn aprs_frequency_voice_needs_ptt_twice() {
     // The prompt's words fit: the title on the dialog's bar (210 px), the text in its two lines (204 px each).
     use ferrite_ui::gfx::text4_width;
     use ferrite_ui::fonts::{BODY, BODY_B};
-    assert!(text4_width(b"APRS frequency: data only", &BODY_B) <= 210);
-    assert!(text4_width(b"144.390 MHz carries APRS packets; voice blocks them.", &BODY) <= 2 * 204 - 40);
+    // (the dialog's width: the screen's less its margins, 204 on the RT-950)
+    let dw = ferrite_ui::panel::W - 36;
+    assert!(text4_width(b"APRS frequency: data only", &BODY_B) <= dw + 6);
+    assert!(text4_width(b"144.390 MHz carries APRS packets; voice blocks them.", &BODY) <= 2 * dw - 40);
 }
 
 /// APRS-21.2: A on the APRS frequency while C is the APRS slot reads "APRS on C" until C receives, then RX; on
@@ -1043,17 +1045,20 @@ fn side2_held_alone_is_the_counter() {
 #[test]
 fn transmit_keeps_slot_order() {
     use crate::screens::transmit::{place, HF_SLOT};
-    // PTT B: A stays on top as a row, B grows in the middle, C below it.
-    assert_eq!(place(1, 0), (25, 23));
-    assert_eq!(place(1, 1), (54, 164));
-    assert_eq!(place(1, 2), (224, 23));
-    // Slot A keyed: the card on top; slot C keyed: the card at the bottom.
-    assert_eq!(place(0, 0), (25, 164));
-    assert_eq!(place(2, 2), (83, 164));
-    // HF mode: its card on top, A, B, C below.
-    assert_eq!(place(HF_SLOT, HF_SLOT), (25, 164));
-    assert_eq!(place(HF_SLOT, 0), (195, 23));
-    assert!(place(2, 2).0 + 164 <= 300 && place(HF_SLOT, 2).0 + 23 <= 300);
+    // (the portrait places: the RM-08 draws the short screen's card, taller for its 16 px text)
+    if !ferrite_ui::fonts::LARGE {
+        // PTT B: A stays on top as a row, B grows in the middle, C below it.
+        assert_eq!(place(1, 0), (25, 23));
+        assert_eq!(place(1, 1), (54, 164));
+        assert_eq!(place(1, 2), (224, 23));
+        // Slot A keyed: the card on top; slot C keyed: the card at the bottom.
+        assert_eq!(place(0, 0), (25, 164));
+        assert_eq!(place(2, 2), (83, 164));
+        // HF mode: its card on top, A, B, C below.
+        assert_eq!(place(HF_SLOT, HF_SLOT), (25, 164));
+        assert_eq!(place(HF_SLOT, 0), (195, 23));
+        assert!(place(2, 2).0 + 164 <= 300 && place(HF_SLOT, 2).0 + 23 <= 300);
+    }
     // The short screen (the RM-08): the card on top, the others in slot order in one row under it, above the hint bar.
     if ferrite_ui::widgets::SHORT {
         use crate::screens::transmit::{place_short, SHORT_Y};

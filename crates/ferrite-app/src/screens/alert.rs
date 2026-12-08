@@ -68,6 +68,10 @@ fn hhmm(b: &mut Buf<28>, m: u16) {
     let _ = uwrite!(b, "{}:{}", Zero((m / 60) as u32, 2), Zero((m % 60) as u32, 2));
 }
 
+/// The rows (Issued, Until, From, Heard): the first's top, the step, the label's width, the value's left edge (the
+/// RM-08's 16 px: 18 apart, a wider label).
+const AR: (i32, i32, i32, i32) = if LARGE { (118, 18, 66, 84) } else { (122, 16, 52, 70) };
+
 impl View for Alert {
     fn own_hold_menu(self) -> bool {
         true
@@ -107,8 +111,8 @@ impl View for Alert {
             w::warn_icon(lcd, 16, 34, RED, ALERT_BG);
             lcd.text4(34, 45, KINDS[a.kind as usize % 3].as_bytes(), &BODY_B, RED, ALERT_BG);
             let ev: &[u8] = if a.event.is_empty() { b"Alert" } else { a.event.as_bytes() };
-            w::wrap(lcd, 15, W - 30, 52, 96, 70, 21, ev, &TITLE, TEXT, ALERT_BG);
-            w::field(lcd, 15, W - 30, 98, 116, 112, a.areas.as_bytes(), const { &w::st(&BODY_B, TEXT, ALERT_BG, Align::Left) });
+            w::wrap(lcd, 15, W - 30, 52, 96, 70, 21 + LARGE as i32, ev, &TITLE, TEXT, ALERT_BG);
+            w::field(lcd, 15, W - 30, 98, 116 + LARGE as i32, 112 + LARGE as i32, a.areas.as_bytes(), const { &w::st(&BODY_B, TEXT, ALERT_BG, Align::Left) });
         }
         // Issued, until (minutes left), from, heard (WX-5).
         let now = cx.dev.clock_min;
@@ -129,16 +133,16 @@ impl View for Alert {
             rows[3].push(w::freq3(a.freq).as_bytes());
         }
         for (i, (label, v)) in ["Issued", "Until", "From", "Heard"].iter().zip(&rows).enumerate() {
-            let y = 122 + 16 * i as i32;
+            let y = AR.0 + AR.1 * i as i32;
             if app.dirty(R_ROW + i, Mix::new().h(&v).get()) {
-                w::field(lcd, 15, 52, y, y + 16, y + 12, label.as_bytes(), const { &w::st(&BODY, SUB, ALERT_BG, Align::Left) });
-                w::field(lcd, 70, W - 80, y, y + 16, y + 12, v.as_bytes(), const { &w::st(&BODY, TEXT, ALERT_BG, Align::Left) });
+                w::field(lcd, 15, AR.2, y, y + AR.1, y + AR.1 - 4 + LARGE as i32, label.as_bytes(), const { &w::st(&BODY, SUB, ALERT_BG, Align::Left) });
+                w::field(lcd, AR.3, W - 10 - AR.3, y, y + AR.1, y + AR.1 - 4 + LARGE as i32, v.as_bytes(), const { &w::st(&BODY, TEXT, ALERT_BG, Align::Left) });
             }
         }
         if app.dirty(R_HELP, Mix::new().h(&self.silenced).get()) {
             let (c, t): (u16, &[u8]) = if self.silenced { (SUB, "Tone off \u{b7} in the event log".as_bytes()) } else { (rgb565(0xF2, 0x8B, 0x8E), b"Tone sounding") };
-            w::bell(lcd, 16, w::HINT_Y - 28, c, ALERT_BG, self.silenced);
-            w::field(lcd, 32, W - 44, w::HINT_Y - 32, w::HINT_Y - 14, w::HINT_Y - 18, t, &w::st(&BODY, c, ALERT_BG, Align::Left));
+            w::bell(lcd, 16, w::HINT_Y - 28 + LARGE as i32 * 2, c, ALERT_BG, self.silenced);
+            w::field(lcd, 32, W - 44, w::HINT_Y - 32 + LARGE as i32 * 2, w::HINT_Y - 14 + 2 * LARGE as i32, w::HINT_Y - 18 + LARGE as i32 * 3, t, &w::st(&BODY, c, ALERT_BG, Align::Left));
         }
     }
 

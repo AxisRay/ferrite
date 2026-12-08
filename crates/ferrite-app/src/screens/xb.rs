@@ -474,7 +474,8 @@ fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
         let (col, row) = (i as i32 % 3, i as i32 / 3);
         let cw = (W - 9) / 3;
         let x = 6 + col * cw;
-        app.grid_cell(lcd, 3 + i, x, if w::SHORT { 84 + row * 31 } else { 121 + row * 32 }, cw - 3, 29, label.as_bytes(), v.as_bytes(), s.cell as usize == 2 + i, false);
+        let (gy, gp, gh) = if LARGE { (84, 41, 40) } else if w::SHORT { (84, 31, 29) } else { (121, 32, 29) };
+        app.grid_cell(lcd, 3 + i, x, gy + row * gp, cw - 3, gh, label.as_bytes(), v.as_bytes(), s.cell as usize == 2 + i, false);
     }
     // XB-2's pre-flight checks, then the button.
     let mut out = [(Check::Ok, Buf::new()); 4];
@@ -514,6 +515,9 @@ fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
 /// the hints the knob).
 #[inline(always)]
 fn side_card_short(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, border: u16, tag: (&[u8], u16), fill: u16) {
+    if LARGE {
+        return side_card_large(app, lcd, x, y, slot, border, tag, b"", fill);
+    }
     let (wd, h) = (CARD_W, 57);
     ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
         lcd.fill_r(x, y, wd, h, 3, fill);
@@ -536,6 +540,9 @@ fn side_card_short(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, bo
 /// XB-2's checks on the short screen: under the grid, 12 px a line; the button under them.
 #[inline(always)]
 fn short_checks(lcd: &mut impl Panel, out: &[(Check, Buf<40>); 4], fail: bool) {
+    if LARGE {
+        return checks_large(lcd, out);
+    }
     const Y: i32 = 84 + 62 + 1;
     const BH: i32 = 52;
     ferrite_ui::canvas::banded(lcd, 6, Y, W - 12, BH, BG, |lcd| {
@@ -562,7 +569,214 @@ fn short_checks(lcd: &mut impl Panel, out: &[(Check, Buf<40>); 4], fail: bool) {
     });
 }
 
+/// A side's card in the RM-08's 16 px text, 58 px (74 with a last line): letter, band and its tag; the frequency;
+/// the tone; the last line.
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn side_card_large(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, border: u16, tag: (&[u8], u16), last: &[u8], fill: u16) {
+    let (wd, h) = (CARD_W, if last.is_empty() { 58 } else { 74 });
+    ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
+        lcd.fill_r(x, y, wd, h, 3, fill);
+        lcd.frame_r(x, y, wd, h, 3, border);
+        let f = app.slot(slot).freq();
+        w::badge(lcd, x + 5, y + 4, slot, true, fill);
+        lcd.text4_rows(x + 27, y + 18, band_name(f).as_bytes(), &BODY, SUB, fill, y + 3, y + 22);
+        w::field(lcd, x + CARD_W - 68, 62, y + 3, y + 22, y + 18, tag.0, &w::st(&BODY_B, tag.1, fill, Align::Right));
+        let fq = w::freq3(f);
+        w::field(lcd, x + 6, wd - 10, y + 22, y + 42, y + 41, fq.as_bytes(), &w::st(&DIG_26, TEXT, fill, Align::Left));
+        let mut t = Buf::<16>::new();
+        tone_text(app.slot(slot).cfg().tx_tone, &mut t);
+        if t.is_empty() {
+            t.set(b"no tone");
+        }
+        w::field(lcd, x + 6, wd - 10, y + 42, y + 57, y + 56, t.as_bytes(), &w::st(&BODY, TEXT, fill, Align::Left));
+        if !last.is_empty() {
+            w::field(lcd, x + 6, wd - 10, y + 57, y + 73, y + 71, w::fit(last, &BODY, wd - 10), &w::st(&BODY, SUB, fill, Align::Left));
+        }
+    });
+}
+
+/// XB-2's checks on the RM-08 (16 px): under the grid to the hint bar, two lines, what isn't OK first (a fail, then
+/// a warning); the hint bar's # Start is the button.
+#[inline(always)]
+fn checks_large(lcd: &mut impl Panel, out: &[(Check, Buf<40>); 4]) {
+    const Y: i32 = 84 + 82 + 1;
+    const BH: i32 = w::HINT_Y - 2 - Y;
+    // the checks in order of severity (a fail, a warning, then the passed), each kind in its own order
+    let mut order = [0usize; 4];
+    let mut n = 0;
+    for kind in [Check::Fail, Check::Warn, Check::Ok] {
+        for (i, c) in out.iter().enumerate() {
+            if c.0 == kind {
+                order[n] = i;
+                n += 1;
+            }
+        }
+    }
+    ferrite_ui::canvas::banded(lcd, 6, Y, W - 12, BH, BG, |lcd| {
+        lcd.fill_r(6, Y, W - 12, BH, 3, SURFACE);
+        for (n, &i) in order.iter().take(2).enumerate() {
+            let (k, t) = &out[i];
+            let base = Y + 18 + 21 * n as i32;
+            match k {
+                Check::Ok => parts::tick(lcd, 13, base - 9, GREEN),
+                Check::Warn => {
+                    lcd.text4(15, base, b"!", &BODY_B, AMBER, SURFACE);
+                }
+                Check::Fail => {
+                    lcd.text4(14, base, b"x", &BODY_B, RED, SURFACE);
+                }
+            }
+            lcd.text4(28, base, w::fit(t.as_bytes(), &BODY, W - 40), &BODY, if *k == Check::Fail { RED } else { TEXT }, SURFACE);
+        }
+    });
+}
+
+/// The running page on the RM-08 (16 px): the state line, the two sides (IN with its meter, OUT with its power, or
+/// what opens each while ready), the timeout or the last pass, and the four facts (XB-17) as lines across the
+/// screen. The last 30 minutes' strip (XB-16) is left out for room.
+#[inline(always)]
+fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
+    let c = app.set.xb;
+    let passing = matches!(x.state, 1 | 2);
+    let (inp, outp) = if x.state == 2 { (c.side2, c.side1) } else { (c.side1, c.side2) };
+    let mut t = Buf::<16>::new();
+    if passing {
+        mmss(x.pass_s as u32, &mut t);
+    } else {
+        let m = x.run_s / 60;
+        let _ = uwrite!(t, "{}h {}m", m / 60, m % 60);
+    }
+    if app.dirty(1, Mix::new().h(&x.state).h(&t).get()) {
+        let (border, fill) = if passing { (GREEN, rgb565(0x10, 0x22, 0x16)) } else { (LINE, SURFACE) };
+        ferrite_ui::canvas::banded(lcd, 6, 22, W - 12, 24, BG, |lcd| {
+            lcd.fill_r(6, 22, W - 12, 24, 2, fill);
+            lcd.frame_r(6, 22, W - 12, 24, 2, border);
+            parts::dot(lcd, 14, 30, 7, if passing { RED } else { GREEN }, fill);
+            if passing {
+                let wd = lcd.text4_rows(26, 40, b"PASSING ", &BODY_B, GREEN, fill, 24, 45);
+                dir_label(lcd, 26 + wd, 40, inp, outp, GREEN, fill);
+            } else {
+                let wd = lcd.text4_rows(26, 40, b"READY ", &BODY_B, TEXT, fill, 24, 45);
+                let state: &[u8] = match x.state {
+                    3 => b"hang",
+                    4 => b"timed out",
+                    _ => b"listening both",
+                };
+                lcd.text4_rows(26 + wd, 40, state, &BODY, SUB, fill, 24, 45);
+            }
+            w::field(lcd, W - 86, 74, 24, 45, 40, t.as_bytes(), &w::st(&BODY, TEXT, fill, Align::Right));
+        });
+    }
+    let lit_in = (w::meter_level(x.rssi) as u32 * 8 / 20) as u8;
+    for side in 0..2u8 {
+        let slot = if side == 0 { c.side1 } else { c.side2 };
+        let is_in = passing && slot == inp;
+        let is_out = passing && slot == outp;
+        let key = (x.state, slot, if is_in { lit_in } else { 0 }, is_out && x.reduced);
+        if !app.dirty(2 + side as usize, Mix::new().h(&key).get()) {
+            continue;
+        }
+        let px = 6 + side as i32 * (CARD2_X - 6);
+        let (border, tag): (u16, (&[u8], u16)) = if is_in {
+            (GREEN, (b"IN", GREEN))
+        } else if is_out {
+            (RED, (b"OUT", RED))
+        } else {
+            (LINE, (b"", SUB))
+        };
+        let mut last = Buf::<16>::new();
+        let mut col = SUB;
+        if is_out {
+            if x.reduced {
+                (last, col) = (Buf::from(b"Power reduced"), AMBER);
+            } else {
+                last.set(b"TX ");
+                let mut l = Buf::<16>::new();
+                grid_value(&c, 0, &mut l);
+                last.push(l.as_bytes());
+            }
+        } else if is_in {
+            last.set(b"S");
+        } else {
+            let cfg = app.slot(slot).cfg();
+            if c.flags & XbCfg::TONE_GATE == 0 || cfg.rx_tone == 0 {
+                last.set(b"on carrier");
+            } else if cfg.rx_tone == cfg.tx_tone {
+                last.set(b"on its tone");
+            } else {
+                let mut tn = Buf::<16>::new();
+                tone_text(cfg.rx_tone, &mut tn);
+                last.push(b"needs ");
+                last.push(tn.as_bytes());
+            }
+        }
+        let _ = col;
+        side_card_large(app, lcd, px, 49, slot, border, tag, last.as_bytes(), SURFACE);
+        if is_in {
+            parts::segs(lcd, px + 20, 49 + 61, 8, lit_in, 6, 8, 6, GREEN, SURFACE);
+        } else if is_out && x.reduced {
+            w::field(lcd, px + 6, CARD_W - 10, 49 + 57, 49 + 73, 49 + 71, b"Power reduced", const { &w::st(&BODY, AMBER, SURFACE, Align::Left) });
+        }
+    }
+    if app.dirty(4, Mix::new().h(&passing).h(&(x.state == 2)).get()) {
+        ferrite_ui::canvas::banded(lcd, W / 2 - 10, 75, 20, 14, BG, |lcd| {
+            if passing {
+                parts::arrow(lcd, W / 2 - 8, 82, 16, if x.state == 1 { 3 } else { 2 }, GREEN);
+            } else {
+                parts::arrow2(lcd, W / 2 - 9, 82, 18, SUB);
+            }
+        });
+    }
+    let mut line = Buf::<40>::new();
+    if passing {
+        mmss(x.pass_s as u32, &mut line);
+        line.push(b" / ");
+        mmss(c.timeout_10s as u32 * 10, &mut line);
+    } else if x.last_dir != 0 {
+        let mut a = Buf::<16>::new();
+        super::scan::ago(x.idle_s as u32 * 1000, &mut a);
+        if a.as_bytes() != b"now" {
+            a.push(b" ago");
+        }
+        let _ = uwrite!(line, ", {}, ", super::activity::txt(a.as_bytes()));
+        mmss(x.pass_s as u32, &mut line);
+    } else {
+        line.set(b"No passes yet");
+    }
+    const LY: (i32, i32, i32) = (126, 146, 142);
+    if app.dirty(5, Mix::new().h(&line).get()) {
+        ferrite_ui::canvas::banded(lcd, 0, LY.0, W, LY.1 - LY.0, BG, |lcd| {
+            if passing {
+                w::field(lcd, 8, 80, LY.0, LY.1, LY.2, b"Timeout", const { &w::st(&BODY, SUB, BG, Align::Left) });
+                parts::bar(lcd, 90, LY.2 - 7, W - 216, 6, x.pass_s as u32, c.timeout_10s as u32 * 10, SUB, BG);
+                w::field(lcd, W - 120, 112, LY.0, LY.1, LY.2, line.as_bytes(), const { &w::st(&BODY, TEXT, BG, Align::Right) });
+            } else if x.last_dir != 0 {
+                let wd = lcd.text4_rows(8, LY.2, b"Last ", &BODY, SUB, BG, LY.0, LY.1);
+                let (a, b) = if x.last_dir == 2 { (c.side2, c.side1) } else { (c.side1, c.side2) };
+                let dw = dir_label(lcd, 8 + wd, LY.2, a, b, SUB, BG);
+                lcd.text4_rows(8 + wd + dw, LY.2, w::fit(line.as_bytes(), &BODY, W - 16 - wd - dw), &BODY, SUB, BG, LY.0, LY.1);
+            } else {
+                lcd.text4_rows(8, LY.2, line.as_bytes(), &BODY, SUB, BG, LY.0, LY.1);
+            }
+        });
+    }
+    // the four facts (XB-17), each always in its place: two columns of two lines
+    let v = cells(&c, x);
+    for (i, (l, val)) in CELLS.iter().zip(v.iter().map(|b| b.as_bytes())).enumerate() {
+        if app.dirty(R_ROW + 7 + i, Mix::new().h(l).h(&val).get()) {
+            let y = 148 + 18 * i as i32;
+            let lw = text4_width(l, &BODY) + 10;
+            w::field(lcd, 8, lw, y, y + 18, y + 14, l, const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::field(lcd, 8 + lw, W - 16 - lw, y, y + 18, y + 14, val, const { &w::st(&BODY, TEXT, BG, Align::Right) });
+        }
+    }
+}
+
 fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
+    if LARGE {
+        return running_large(app, lcd, x);
+    }
     let c = app.set.xb;
     let passing = matches!(x.state, 1 | 2);
     let (inp, outp) = if x.state == 2 { (c.side2, c.side1) } else { (c.side1, c.side2) };

@@ -34,7 +34,7 @@ fn top_cells() {
     t.tap(Key::Up);
     assert_eq!(cell(&t), 0);
     t.tap(Key::Down);
-    t.shows(by_radio!("OK: type the name, 16 at most", rm08 = "Push: type the name, 16 at most"));
+    t.shows(by_radio!("OK: type the name, 16 at most", rm08 = "Push: type a name, 16 at most"));
     t.reads("hints \"<^v>\" \"Pick\" \"OK\" \"Type\" \"BACK\" \"Done\"");
     t.tap(Key::Down);
     t.shows(by_radio!("Knob: step \u{b7} OK: type it", rm08 = "Knob: step \u{b7} Push: type it"));

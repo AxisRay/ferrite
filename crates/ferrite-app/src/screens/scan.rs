@@ -367,13 +367,13 @@ impl View for Scan {
         head.push(band_name(lv.freq).as_bytes());
         if app.dirty(2, Mix::new().h(&head).h(&state).get()) {
             w::badge(lcd, 14, y + 8, s, true, SURFACE);
-            w::field(lcd, 34, W - 120, y + 7, y + 24, y + 20, head.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 34, W - 120 - ST_EXTRA, y + 7, y + 24, y + 20, head.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
             if state == "RX" {
-                ferrite_ui::canvas::banded(lcd, W - 86, y + 6, 74, 18, SURFACE, |lcd| {
+                ferrite_ui::canvas::banded(lcd, W - 86 - ST_EXTRA, y + 6, 74 + ST_EXTRA, 18, SURFACE, |lcd| {
                     w::tag(lcd, W - 14, y + 7, b"RX", GREEN, SURFACE);
                 });
             } else {
-                w::field(lcd, W - 86, 72, y + 7, y + 24, y + 20, state.as_bytes(), &w::st(&BODY, sc, SURFACE, Align::Right));
+                w::field(lcd, W - 86 - ST_EXTRA, 72 + ST_EXTRA, y + 7, y + 24, y + 20, state.as_bytes(), &w::st(&BODY, sc, SURFACE, Align::Right));
             }
         }
         if app.dirty(3, Mix::new().h(&lv.freq).get()) {
@@ -429,8 +429,11 @@ impl View for Scan {
         ];
         for (i, (l, v)) in rows.iter().enumerate() {
             if w::SHORT {
-                // on the short screen the left half, the last hits beside them
-                let y = 121 + 19 * i as i32;
+                // on the short screen the left half, the last hits beside them (the RM-08's 16 px rows: 20 px)
+                let y = HALF_Y + HALF_H * i as i32;
+                if y + HALF_H > w::HINT_Y {
+                    continue;
+                }
                 if app.dirty(R_ROW + 4 + i, Mix::new().h(l).h(v).get()) {
                     half_kv(lcd, y, l, v);
                 }
@@ -440,7 +443,7 @@ impl View for Scan {
         }
         // The last hits: how long ago, what (a channel scan's by name), how long it lasted (SCAN-23.1), how strong.
         if w::SHORT && app.dirty(10, 1) {
-            w::field(lcd, HX, W - 8 - HX, 119, 134, 131, b"Last hits", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
+            w::field(lcd, HX, W - 8 - HX, HITS_Y.0, HITS_Y.1, HITS_Y.2, b"Last hits", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
         }
         if !w::SHORT && app.dirty(10, 1) {
             w::field(lcd, 8, W - 16, 214, 230, 226, b"Last hits", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
@@ -466,7 +469,9 @@ impl View for Scan {
             }
             let y = 232 + 18 * i as i32;
             if w::SHORT && app.dirty(11 + i, Mix::new().h(&a).h(&what).h(&len).h(&sig).get()) {
-                half_hit(lcd, 135 + 28 * i as i32, a.as_bytes(), what.as_bytes(), len.as_bytes(), sig.as_bytes());
+                if HITS_Y.1 + 1 + HIT_H * (i as i32 + 1) <= w::HINT_Y {
+                    half_hit(lcd, HITS_Y.1 + 1 + HIT_H * i as i32, a.as_bytes(), what.as_bytes(), len.as_bytes(), sig.as_bytes());
+                }
                 continue;
             }
             if !w::SHORT && app.dirty(11 + i, Mix::new().h(&a).h(&what).h(&len).h(&sig).get()) {
@@ -495,29 +500,46 @@ impl View for Scan {
     }
 }
 
+/// The card's state field grows left for the RM-08's 16 px "scanning".
+const ST_EXTRA: i32 = if LARGE { 18 } else { 0 };
+
 /// The short screen's right half, for the last hits.
-const HX: i32 = W / 2 + 16;
+const HX: i32 = if LARGE { W / 2 + 40 } else { W / 2 + 16 };
+
+/// The short screen's left half: its rows' top and height, the label's width (the RM-08's 16 px: 22 px rows, four
+/// of them above the hint bar).
+const HALF_Y: i32 = if LARGE { 120 } else { 121 };
+const HALF_H: i32 = if LARGE { 20 } else { 19 };
+const HALF_LW: i32 = if LARGE { 88 } else { 56 };
 
 /// The value's width in a short-screen left-half row ([`half_kv`]).
-const HALF_VW: i32 = HX - 4 - 64;
+const HALF_VW: i32 = HX - 12 - HALF_LW;
 
-/// A label + value row in the short screen's left half, 19 px, a line under it.
+/// The right half's "Last hits" line (top, bottom, baseline) and a hit's height (two lines).
+const HITS_Y: (i32, i32, i32) = if LARGE { (118, 138, 134) } else { (119, 134, 131) };
+const HIT_H: i32 = if LARGE { 40 } else { 28 };
+
+/// A label + value row in the short screen's left half, [`HALF_H`] px, a line under it.
 #[inline(always)]
 fn half_kv(lcd: &mut impl Panel, y: i32, l: &[u8], v: &[u8]) {
     const VW: i32 = HALF_VW;
-    w::field(lcd, 8, 56, y, y + 18, y + 13, l, const { &w::st(&BODY, SUB, BG, Align::Left) });
-    w::field(lcd, 64, VW, y, y + 18, y + 13, w::fit(v, &BODY, VW), const { &w::st(&BODY, TEXT, BG, Align::Right) });
-    lcd.fill(0, y + 18, HX - 4, 1, LINE);
+    const H: i32 = HALF_H - 1;
+    w::field(lcd, 8, HALF_LW, y, y + H, y + H - 5 - LARGE as i32, l, const { &w::st(&BODY, SUB, BG, Align::Left) });
+    w::field(lcd, 8 + HALF_LW, VW, y, y + H, y + H - 5 - LARGE as i32, w::fit(v, &BODY, VW), const { &w::st(&BODY, TEXT, BG, Align::Right) });
+    lcd.fill(0, y + H, HX - 4, 1, LINE);
 }
 
 /// A last hit in the short screen's right half, on two lines: what and how strong; how long ago and how long.
 #[inline(always)]
 fn half_hit(lcd: &mut impl Panel, y: i32, a: &[u8], what: &[u8], len: &[u8], sig: &[u8]) {
     const CW: i32 = W - 8 - HX;
-    w::field(lcd, HX, CW - 34, y, y + 15, y + 12, w::fit(what, &BODY, CW - 34), const { &w::st(&BODY, TEXT, BG, Align::Left) });
-    w::field(lcd, W - 42, 34, y, y + 15, y + 12, sig, const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
-    w::field(lcd, HX, CW / 2, y + 15, y + 28, y + 26, a, const { &w::st(&BODY, SUB, BG, Align::Left) });
-    w::field(lcd, HX + CW / 2, CW - CW / 2, y + 15, y + 28, y + 26, len, const { &w::st(&BODY, SUB, BG, Align::Right) });
+    // (the RM-08's 16 px: the lines 19 apart)
+    const L: (i32, i32, i32, i32) = if LARGE { (20, 16, 40, 36) } else { (15, 12, 28, 26) };
+    const SW: i32 = if LARGE { 30 } else { 34 };
+    w::field(lcd, HX, CW - SW, y, y + L.0, y + L.1, w::fit(what, &BODY, CW - SW), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+    w::field(lcd, W - 8 - SW, SW, y, y + L.0, y + L.1, sig, const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
+    w::field(lcd, HX, CW / 2, y + L.0, y + L.2, y + L.3, a, const { &w::st(&BODY, SUB, BG, Align::Left) });
+    w::field(lcd, HX + CW / 2, CW - CW / 2, y + L.0, y + L.2, y + L.3, len, const { &w::st(&BODY, SUB, BG, Align::Right) });
 }
 
 /// SCAN-23: the hits, newest first, each with how often it stopped the scan, how long its last stop lasted

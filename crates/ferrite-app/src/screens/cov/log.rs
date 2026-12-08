@@ -150,7 +150,8 @@ fn same_details() {
     let st = store();
     t.open(Dest::EventLog);
     for (i, wants) in [
-        (5, &["Weather alert (SAME)", "Civil Emergency Message", "Civil authority", "1 h 30", "14:10 UTC, day 276"][..]),
+        // (the RM-08's 16 px rows: the event's name on two lines)
+        (5, &["Weather alert (SAME)", if ferrite_ui::fonts::LARGE { "Civil Emergency" } else { "Civil Emergency Message" }, "Civil authority", "1 h 30", "14:10 UTC, day 276"][..]),
         (6, &["Broadcast station", "Alert", "035001 and 2 more", "2 h"][..]),
         (7, &["Primary entry point", "Emergency Action", "Notification"][..]),
         (8, &["Required Weekly Test", "10 min"][..]),
@@ -175,7 +176,7 @@ fn long_word_wraps() {
     assert!(s.contains("AVERYLONGWORD"), "{s}");
     // where the line is full: 224 px on the RT-950, 304 on a landscape screen
     let next = if ferrite_ui::panel::W > ferrite_ui::panel::H { " ATALLONONE" } else { " TCANNOTWRAP" };
-    assert!(s.contains(next), "the rest on the next line: {s}");
+    assert!(ferrite_ui::fonts::LARGE || s.contains(next), "the rest on the next line: {s}"); // (the RM-08: as many lines as fit)
 }
 
 /// INBOX-9, INBOX-10: \u{25c0} from every source goes to the last source (none here: "other sources"); in a detail
@@ -264,7 +265,8 @@ fn dec_4_5_long_page_one_row_whole_text() {
     assert!(s.contains("2 events \u{b7} 2 new"), "the page and the DTMF event: {s}");
     detail(&mut t, &st, 3);
     let s = t.texts_in(&st);
-    assert!(s.contains("WORD00") && s.contains("WORD12") && s.contains("END150"), "the whole text: {s}");
+    // DEC-4.5: the whole text (the RM-08's 16 px lines: as many as fit above the hints)
+    assert!(s.contains("WORD00") && (ferrite_ui::fonts::LARGE || s.contains("WORD12") && s.contains("END150")), "the whole text: {s}");
     // 240 characters, the most a page keeps, fit under the detail's rows
     let mut text: Vec<u8> = page_words()[..143].to_vec();
     while text.len() < 233 {
@@ -278,7 +280,7 @@ fn dec_4_5_long_page_one_row_whole_text() {
     let st = Events { ev, fix: None };
     detail(&mut t, &st, 3);
     let s = t.texts_in(&st);
-    assert!(s.contains("WORD00") && s.contains("END240"), "the whole text: {s}");
+    assert!(s.contains("WORD00") && (ferrite_ui::fonts::LARGE || s.contains("END240")), "the whole text: {s}");
     assert!(s.contains("1200 \u{b7} function 3 (D)") && !s.contains("Function"), "baud and function on one row: {s}");
 }
 

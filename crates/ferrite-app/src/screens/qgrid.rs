@@ -104,7 +104,7 @@ impl QGrid {
 }
 
 /// The room a value has in its cell (6 px in, 4 clear of the border).
-const VALUE_W: i32 = 62;
+const VALUE_W: i32 = (W - 9) / 3 - 15;
 
 /// A value as its cell shows it: whole when it fits, else cut at the last word break that fits ("WIDE1-1,WIDE2-1"
 /// shows "WIDE1-1", "Every 10 min" "Every 10"); true when cut, and the help box then shows it whole (MENU-34).

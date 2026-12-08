@@ -309,6 +309,18 @@ const BUDGET_WIDE: &[(&str, u64)] = &[
     // the same rows as the RT-950's (145,648 px there, a budget with no headroom), between the same 12 px margins:
     // 296 px wide against 216, x 1.37 (200,048 px measured Dec 1, 2026)
     ("A5 Value editor", 201000),
+    // the RM-08's 16 px rows (24 px, the preset's seven) and its help column: 79,156 px measured Dec 7, 2026
+    ("A11 Range preset", 80000),
+    // the RM-08's 43 px two-line rows (16 px): 121,856 px measured Dec 7, 2026
+    ("A16a Quick messages", 123000),
+    ("C1 Event log", 123000),
+    ("C3 APRS heard", 123000),
+    ("C3a APRS sent", 121000),
+    ("C5 APRS messages", 123000),
+    ("C12 Range presets", 121000),
+    ("C13 Skip list", 121000),
+    ("B26 ACARS", 123000),
+    ("C3b APRS traffic", 123000),
 ];
 
 /// DISP-25: no live update on any screen shows a pixel that is neither its old value nor its new one, and none

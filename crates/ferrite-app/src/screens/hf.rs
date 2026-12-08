@@ -119,13 +119,37 @@ const KEY_GRID: [(&str, &str); 8] = [
     ("hold 7", "Recent"),
     ("hold 9", "Save"),
 ];
-/// The short screen's held keys' column, right of the frequency.
-const KEYS_X: i32 = W - 100;
+/// The short screen's held keys' column, right of the frequency (the RM-08's 16 px text: none, the held keys are a
+/// line under the meter, [`held_line`]).
+const KEYS_X: i32 = if LARGE { W } else { W - 100 };
+
+/// The RM-08's held keys (16 px): one line under the meter, in the meter scale's place ("Hold 3 Seek 4 AGC ...").
+#[inline(always)]
+fn held_line(lcd: &mut impl Panel) {
+    ferrite_ui::canvas::banded(lcd, 0, 166, W, 16, BG, |lcd| {
+        let mut x = 12 + lcd.text4(12, 179, b"Hold", &BODY, DIM, BG) + 6;
+        for (k, what) in &KEY_GRID[4..] {
+            let d = &k.as_bytes()[k.len() - 1..];
+            x += lcd.text4(x, 179, d, &BODY, DIM, BG) + 4;
+            x += lcd.text4(x, 179, what.as_bytes(), &BODY_B, TEXT, BG) + 8;
+        }
+    });
+}
 
 /// [`KEY_GRID`] on the short screen: the held four in a column right of the frequency ("hold" over them), the
 /// others along the foot, each its key dim and what it does.
 #[inline(always)]
 fn short_keys(lcd: &mut impl Panel) {
+    if LARGE {
+        // the plain keys but the digits (they type a frequency, as everywhere)
+        return ferrite_ui::canvas::banded(lcd, 0, 201, W, 18, BG, |lcd| {
+            let mut x = 12;
+            for (k, what) in &KEY_GRID[..3] {
+                x += lcd.text4(x, 214, w::shown_key(k).as_bytes(), &BODY, DIM, BG) + 4;
+                x += lcd.text4(x, 214, what.as_bytes(), &BODY_B, TEXT, BG) + 10;
+            }
+        });
+    }
     ferrite_ui::canvas::banded(lcd, KEYS_X, 43, W - 8 - KEYS_X, 52, BG, |lcd| {
         for (i, (k, what)) in KEY_GRID[4..].iter().enumerate() {
             let base = 54 + 13 * i as i32;
@@ -141,6 +165,21 @@ fn short_keys(lcd: &mut impl Panel) {
         }
     });
 }
+
+/// HF mode's first row on the RM-08 (16 px): the mode's badge in the bold body text (its 20 px title wouldn't fit
+/// the badge's 18 rows), the filter and AGC chips, the band at the right.
+#[inline(always)]
+fn head_large(lcd: &mut impl Panel, name: &[u8], c: u16, band: &[u8], bw_t: &[u8], agc: &[u8]) {
+    let bw = text4_width(name, &BODY_B) + 12;
+    lcd.fill_r(10, 23, bw, 18, 3, c);
+    lcd.text4_rows(16, 37, name, &BODY_B, BG, c, 23, 41);
+    let left = W - 10 - w::tag(lcd, W - 10, 25, band, TEXT, BG);
+    w::chips(lcd, 16 + bw, 24, left - 22 - bw, &[bw_t, agc], BG);
+}
+
+/// The step line's fields: the step and receiver, the S reading (wider for the RM-08's 16 px text).
+const STEP_W: i32 = if LARGE { 192 } else { 140 };
+const SU_W: i32 = if LARGE { 104 } else { 80 };
 
 /// HF-12: how long SIDE2's mode row shows.
 const PICK_MS: u32 = 1_500;
@@ -498,7 +537,7 @@ pub(crate) fn in_hf(app: &App) -> bool {
 /// MENU 0 3 3 (HF-1): HF mode starts, everything else pauses; refused while transmitting or repeating (HF-2).
 pub fn open(app: &mut App) -> Screen {
     if app.radio.keyed.is_some() || app.radio.mode == Mode::Xb {
-        app.show_toast(b"HF mode", if app.radio.mode == Mode::Xb { b"stop the repeater first" } else { b"not while transmitting" }, false);
+        app.show_toast(b"HF mode", if app.radio.mode == Mode::Xb { by_radio!(b"stop the repeater first", rm08 = b"stop the repeater") } else { b"not while transmitting" }, false);
         return app.screen;
     }
     Screen::Hf(Hf::new()) // MODE-2: the reconciler starts HF mode
@@ -990,6 +1029,9 @@ impl View for Hf {
             ferrite_ui::canvas::banded(lcd, 0, 22, W, 20, BG, |lcd| {
                 let name = mode_name(h.mode).as_bytes();
                 let c = mode_colour(h.mode);
+                if LARGE {
+                    return head_large(lcd, name, c, band.as_bytes(), h.bw_text().as_bytes(), agc.as_bytes());
+                }
                 let bw = text4_width(name, &TITLE) + 12;
                 lcd.fill_r(10, 23, bw, 18, 3, c);
                 lcd.text4(16, 37, name, &TITLE, BG, c);
@@ -1019,11 +1061,12 @@ impl View for Hf {
             // The field holds about 20 characters: the word "step" gives its room to a long step ("12.5 kHz", which
             // overflowed with chip 1) and to the experiment's mark (HF-10.1)
             let rx = if chip1 { "chip 1" } else if exp { "SI4732 exp" } else { "SI4732" };
-            let _ = if exp || step.len() > 6 { uwrite!(t, "{} \u{b7} {}", step, rx) } else { uwrite!(t, "{} step \u{b7} {}", step, rx) };
+            // (the RM-08's 16 px: never the word, the S reading and SNR need the room)
+            let _ = if exp || step.len() > 6 || LARGE { uwrite!(t, "{} \u{b7} {}", step, rx) } else { uwrite!(t, "{} step \u{b7} {}", step, rx) };
             // DISP-31: to y 119, above the band strip (from 118, its marker from 119): to 120 each signal change cut the
             // marker's top pixel row
-            w::field(lcd, 12, 140, 104, 119, 116, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
-            w::field(lcd, W - 88, 80, 104, 119, 116, su.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
+            w::field(lcd, 12, STEP_W, 104, 119, 116, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::field(lcd, W - 8 - SU_W, SU_W, 104, 119, 116, su.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
         }
         // SIDE2's mode row for a moment (HF-12), over the band strip and the meter; else those.
         // HF-3, HF-19: the patch's progress in a box of the same place while it streams.
@@ -1053,7 +1096,10 @@ impl View for Hf {
         if !covered && app.dirty(R_SUB, Mix::new().h(&lit).get()) {
             w::meter(lcd, 12, 158, None, lit, GREEN, BG);
         }
-        if !covered && app.dirty(R_SCROLL, 1) {
+        if !covered && LARGE && app.dirty(R_SCROLL, 1) {
+            held_line(lcd); // (the RM-08: the held keys in the scale's place, the meter's segments are its reading)
+        }
+        if !covered && !LARGE && app.dirty(R_SCROLL, 1) {
             ferrite_ui::canvas::banded(lcd, 0, 166, W, 16, BG, |lcd| {
                 // S1, S3, S5, S7, S9 and +20 under their segments (meter_level's scale)
                 for (seg, t) in [(1, "1"), (5, "3"), (9, "5"), (13, "7"), (17, "9"), (18, "+20")] {

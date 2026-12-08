@@ -72,7 +72,7 @@ fn help_pages_draw_and_hints_fit() {
         let name = t.app.screen().name();
         assert!(crate::screens::short_title(name).len() <= 8, "{name}: status bar name over 8 characters (SBAR-5)");
         let h = t.app.screen().hints(&t.app);
-        assert!(hint_width(&mut fb, h.as_slice()) <= 224, "{:?}: hint bar overflows", page(&t));
+        assert!(hint_width(&mut fb, h.as_slice()) <= ferrite_ui::panel::W - 16, "{:?}: hint bar overflows", page(&t));
     }
 }
 
@@ -90,7 +90,8 @@ fn manual_qr_is_scannable() {
         assert!(!dark(cx + 1, cy + 1), "finder ring");
     }
     assert!(MANUAL_URL.starts_with("https://"));
-    assert!(text4_width(MANUAL_URL.as_bytes(), &BODY) <= 224, "the address fits one line under the code");
+    // (the RM-08 writes it beside the code, on a line at each slash)
+    assert!(ferrite_ui::fonts::LARGE || text4_width(MANUAL_URL.as_bytes(), &BODY) <= 224, "the address fits one line under the code");
     for theme in 0..3 {
         let mut t = T::new();
         t.app.settings_mut().theme = theme;
@@ -119,9 +120,13 @@ fn manual_qr_is_scannable() {
 #[test]
 fn key_rows_fit_one_line() {
     let mut fb = FrameBuffer::new();
-    for (key, action) in HOME_KEYS.iter().chain(SIDE_KEYS.iter()).chain(CARD_HOME.iter()).chain(CARD_SIDE.iter()).chain(MENU_NOS.iter()).chain(LEDS.iter()) {
+    // (the RM-08 shows its own cards and the menu numbers, in one column of 16 px text: those fit it whole)
+    let rt950: &[_] = if ferrite_ui::fonts::LARGE { &[] } else { &HOME_KEYS[..] };
+    let rt950_side: &[_] = if ferrite_ui::fonts::LARGE { &[] } else { &SIDE_KEYS[..] };
+    let leds: &[_] = if ferrite_ui::fonts::LARGE { &[] } else { &LEDS[..] };
+    for (key, action) in rt950.iter().chain(rt950_side.iter()).chain(CARD_HOME.iter()).chain(CARD_SIDE.iter()).chain(MENU_NOS.iter()).chain(leds.iter()) {
         if key.is_empty() {
-            assert!(text4_width(action.as_bytes(), &BODY_B) <= 224, "heading {action}");
+            assert!(text4_width(action.as_bytes(), &BODY_B) <= ferrite_ui::panel::W - 16, "heading {action}");
             continue;
         }
         assert!(key_label(&mut fb, 0, 0, key, "", 0, false) <= ACTION_X - 8 - 4, "key {key:?} reaches the action column");
@@ -133,8 +138,8 @@ fn key_rows_fit_one_line() {
 #[test]
 fn land_key_rows_fit_their_columns() {
     use crate::screens::help::{land_keys, COL_W};
-    if ferrite_ui::panel::W <= ferrite_ui::panel::H {
-        return;
+    if ferrite_ui::panel::W <= ferrite_ui::panel::H || ferrite_ui::fonts::LARGE {
+        return; // (the RM-08's 16 px cards are one column: key_rows_fit_one_line)
     }
     let mut fb = FrameBuffer::new();
     for card in [&CARD_HOME[..], &CARD_SIDE[..]] {

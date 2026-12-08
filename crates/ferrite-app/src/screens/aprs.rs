@@ -680,7 +680,9 @@ fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &dyn Data, li
             t.push(s.sym.name().as_bytes());
             t.push(" \u{b7} ".as_bytes());
             t.push(if moving { b"moving".as_slice() } else if s.course.is_some() { b"stopped" } else { b"fixed" });
-            lcd.text4(8, 61, t.as_bytes(), &BODY, SUB, BG);
+            // (the RM-08's narrower heading: the kind and state fitted to it)
+            let t = if LARGE { w::fit(t.as_bytes(), &BODY, HEAD_W - 12) } else { t.as_bytes() };
+            lcd.text4(8, 61, t, &BODY, SUB, BG);
             match where_ {
                 Some((m, deg)) => {
                     // the distance big: "4.2" in the digit font, the unit beside it
@@ -695,7 +697,7 @@ fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &dyn Data, li
                 }
                 None => {
                     lcd.text4(8, 98, b"-", &DIG_28, SUB, BG);
-                    lcd.text4(8, 117, if s.pos.is_none() { b"No position".as_slice() } else { b"No GPS fix here" }, &BODY, SUB, BG);
+                    lcd.text4(8, 117, if s.pos.is_none() { b"No position".as_slice() } else if LARGE { b"No fix" } else { b"No GPS fix here" }, &BODY, SUB, BG);
                 }
             }
             // DISP-31, DISP-25: the line under the heading, in its band (y 121), not on the table's first row (122):
@@ -717,7 +719,8 @@ fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &dyn Data, li
 
 /// The station's heading column (the call, what and where it is): the screen's width less the compass at its right,
 /// or on a landscape screen a column at the left with the compass under the heading and the rows beside it.
-const HEAD_W: i32 = if W > ferrite_ui::panel::H { 118 } else { 156 };
+/// (The RM-08's 16 px: a narrower heading, so the rows' values have the room.)
+const HEAD_W: i32 = if LARGE { 124 } else if W > ferrite_ui::panel::H { 118 } else { 156 };
 const COMPASS: (i32, i32) = if W > ferrite_ui::panel::H { (HEAD_W / 2, 172) } else { (W - 46, 71) };
 
 /// Landscape: the station's rows in a column right of the heading, each on two lines where its value needs them,
@@ -725,8 +728,8 @@ const COMPASS: (i32, i32) = if W > ferrite_ui::panel::H { (HEAD_W / 2, 172) } el
 #[inline(always)]
 fn station_rows_land(app: &mut App, lcd: &mut impl Panel, s: &Station, live: &LiveAll, dev: &Device) {
     let rows = if s.mic_e != 0 { STATION_MIC.rows } else { STATION.rows };
-    let t = Table { rows, go: &[], y: 22, h: 18, style: w::KV_DETAIL };
-    app.table_in(lcd, &t, live, dev, s, HEAD_W + 2, W - HEAD_W - 4, 30);
+    let t = Table { rows, go: &[], y: 22, h: 22, style: w::KV_DETAIL };
+    app.table_in(lcd, &t, live, dev, s, HEAD_W + 2, W - HEAD_W - 4, 42);
     if app.dirty(R_HELP, 1) {
         lcd.fill(HEAD_W, 22, 1, w::HINT_Y - 24, LINE);
     }

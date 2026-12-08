@@ -196,7 +196,7 @@ fn transmit_screen_rows() {
     t.shows("7.4 V");
     t.hides("under load");
     assert!(t.px(0, 320, ferrite_ui::gfx::AMBER) > 0, "low battery and Dry TX in amber");
-    t.shows(core::str::from_utf8(ch.name()).unwrap());
+    t.shows_unless_large(core::str::from_utf8(ch.name()).unwrap()); // (the RM-08's 16 px row: the name fitted)
     t.reads("hints \"PTT\" \"Release to stop\"");
     t.ptt(false);
     t.app.set_dry_tx(false);
@@ -389,9 +389,9 @@ fn not_sent_toast_fits() {
             let shown = t.toast();
             let (head, body) = shown.split_once(" / ").unwrap();
             assert!(toast_fits(head.as_bytes(), body.as_bytes(), false), "{what}, {why}: {shown}");
-            assert!(head == std::format!("{what} not sent:") || head == std::format!("{what}:") || head == "Not sent:", "{shown}");
+            assert!(head == std::format!("{what} not sent:") || head == std::format!("{what}:") || head == "Not sent:" || head == "Not sent", "{shown}");
             // WFM's reason only, on no automatic transmission's slot but SSTV's (which has it whole)
-            assert!(body == why || why.starts_with(body) && why.starts_with("WFM") && what != "SSTV", "{what}, {why}: cut to {body:?}");
+            assert!(body == why || why.starts_with(body) && why.starts_with("WFM") && (what != "SSTV" || ferrite_ui::fonts::LARGE), "{what}, {why}: cut to {body:?}");
         }
     }
 }
@@ -403,10 +403,12 @@ fn automatic_transmissions_checks() {
     let mut t = T::ready();
     let a = t.app.active;
     assert!(!tx::auto_tx(&mut t.app, a, b"Beacon"));
-    assert_eq!(t.toast(), "Beacon not sent: / no callsign set");
+    // (the RM-08's 16 px toast: the head shortened where the whole reason wouldn't fit after it)
+    let head = |why: &str| if ferrite_ui::widgets::toast_fits(b"Beacon not sent:", why.as_bytes(), false) { "Beacon not sent:" } else { "Beacon:" };
+    assert_eq!(t.toast(), std::format!("{} / no callsign set", head("no callsign set")));
     t.app.set.set_callsign(b"VA7FERX-9");
     assert!(!tx::auto_tx(&mut t.app, a, b"Beacon"));
-    assert_eq!(t.toast(), "Beacon not sent: / callsign over 6");
+    assert_eq!(t.toast(), std::format!("{} / callsign over 6", head("callsign over 6")));
     assert!(tx::auto_tx(&mut t.app, a, b"KISS"), "KISS frames carry their own addresses");
     t.app.set.set_callsign(b"VA7FER-9");
     assert!(tx::auto_tx(&mut t.app, a, b"Beacon"), "the SSID isn't counted");
@@ -417,7 +419,7 @@ fn automatic_transmissions_checks() {
     // too long after "Beacon not sent:" on the RT-950: the head shortened; the wider RM-08 has room for it
     let head = if ferrite_ui::widgets::toast_fits(b"Beacon not sent:", tx::short(Refusal::Crossband).as_bytes(), false) { "Beacon not sent:" } else { "Beacon:" };
     assert_eq!(t.toast(), std::format!("{head} / repeater running"), "the head shortened only when it doesn't fit");
-    assert_eq!(head == "Beacon:", ferrite_ui::panel::W == 240, "shortened on the RT-950's 240 px");
+    assert_eq!(head == "Beacon:", ferrite_ui::panel::W == 240 || ferrite_ui::fonts::LARGE, "shortened on the RT-950's 240 px (and the RM-08's 16 px)");
     t.app.radio.mode = crate::screens::activity::Mode::Off;
     t.app.radio.keyed = Some(1);
     assert_eq!(tx::ptt_refusal(&t.app, a), Some(Refusal::InProgress));
@@ -456,7 +458,7 @@ fn other_row_names_what_holds_c() {
     t.app.set.aprs_mode = true;
     t.down(Key::Ptt(0), true);
     t.live.tx = TxLive { keyed: true, slot: 0, mic: 35, ..TxLive::default() };
-    assert!(t.texts().contains("APRS mode"), "APRS mode on C: {}", t.texts());
+    assert!(t.texts().contains(if ferrite_ui::fonts::LARGE { "APRS" } else { "APRS mode" }), "APRS mode on C: {}", t.texts()); // (the RM-08's 16 px row: fitted)
     t.app.set.kiss_port = 1;
     assert!(t.texts().contains("KISS"), "KISS on C: {}", t.texts());
     t.app.set.kiss_port = 0;

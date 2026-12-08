@@ -104,6 +104,9 @@ pub(crate) const COL_W: i32 = (W - 4) / 2;
 
 #[inline(always)]
 fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clone, h: i32) {
+    if LARGE {
+        return rows_large(lcd, head, rows);
+    }
     let mut top = 37;
     if !head.is_empty() {
         w::field(lcd, 8, W - 16, 22, 40, 36, head, const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
@@ -128,6 +131,30 @@ fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> 
         w::field(lcd, x + 4 + kc, COL_W - kc - 8, b - 13, b + 4, b, w::fit(action.as_bytes(), &BODY, COL_W - kc - 8), &w::st(&BODY, SUB, BG, Align::Left));
     }
     lcd.fill(4 + COL_W - 2, 24, 1, w::HINT_Y - 28, LINE);
+}
+
+/// The RM-08's help page (16 px): one column, a key and its action on each line, 19 px apart; the rows past the
+/// hint bar are left out (the manual has every key), an action too long for its line fitted.
+#[inline(always)]
+fn rows_large(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clone) {
+    let mut b = 38;
+    if !head.is_empty() {
+        w::field(lcd, 8, W - 16, 21, 41, 37, head, const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+        lcd.fill(0, 42, W, 1, LINE);
+        b = 61;
+    }
+    for (key, action) in rows {
+        if b + 4 > w::HINT_Y {
+            break;
+        }
+        if key.is_empty() {
+            w::field(lcd, 8, W - 16, b - 15, b + 4, b, w::fit(action.as_bytes(), &BODY_B, W - 16), const { &w::st(&BODY_B, BLUE, BG, Align::Left) });
+        } else {
+            w::key_label(lcd, 8, b, key, "", BG, true);
+            w::field(lcd, ACTION_X, ACTION_W, b - 15, b + 4, b, w::fit(action.as_bytes(), &BODY, ACTION_W), const { &w::st(&BODY, SUB, BG, Align::Left) });
+        }
+        b += BODY_STEP;
+    }
 }
 
 /// A page of rows from the top of the content area, `h` px apart, with an optional heading line.
@@ -170,7 +197,8 @@ pub(crate) const HOLD_KEYS: [Row; 6] = [
 /// Where the QR code is drawn: x, y and the pixels a module. Centred with the address under it; on a landscape
 /// screen at the left with the address beside it, 5 px a module.
 pub(crate) const QR_AT: (i32, i32, i32) = if const { W > H } {
-    (8, 26, 5)
+    // (4 px a module: the 16 px heading and address beside it)
+    (4, 30, 4)
 } else {
     // 5 px a module, smaller when the code, its gap and the two lines under it wouldn't fit above the hint bar
     const SCALE: i32 = { let s = (w::HINT_Y - 30 - 8 - 36) / (QR_SIZE + 8); if s < 5 { s } else { 5 } };
@@ -191,7 +219,7 @@ fn manual(lcd: &mut impl Panel) {
         let a = u.iter().position(|&c| c == b'/').map_or(0, |i| i + 2).min(u.len());
         let b = u[a..].iter().position(|&c| c == b'/').map_or(u.len(), |i| a + i);
         for (i, part) in [&u[..a], &u[a..b], &u[b..]].into_iter().enumerate() {
-            let t = 100 + 16 * i as i32;
+            let t = 100 + 16 * i as i32 + 3 * LARGE as i32 * i as i32;
             w::field(lcd, x, W - 8 - x, t - 13, t + 3, t, part, const { &w::st(&BODY, SUB, BG, Align::Left) });
         }
         return;

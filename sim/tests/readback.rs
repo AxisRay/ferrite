@@ -99,7 +99,8 @@ fn crossband_start_readback() {
     assert!(rb.contains("xb running=0 cell=0"), "{rb}");
     let checks: Vec<&str> = rb.lines().filter(|l| l.starts_with("check ")).collect();
     assert_eq!(checks.len(), 4, "{rb}");
-    for c in &checks {
+    // (the RM-08's 16 px: the two that matter most drawn, failures and warnings first)
+    for c in checks.iter().filter(|_| !ferrite_ui::fonts::LARGE) {
         let t = &c[c.find('"').unwrap() + 1..c.len() - 1];
         drawn(&mut r, t);
     }

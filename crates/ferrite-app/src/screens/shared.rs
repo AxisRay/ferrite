@@ -448,7 +448,10 @@ impl App {
             use ferrite_ui::fonts::{BODY, TITLE};
             w::field(lcd, 10, W - 20, 60, 86, 80, head, &w::st(&TITLE, c, BG, Align::Center));
             w::field(lcd, 10, W - 20, 92, 116, 110, line, const { &w::st(&TITLE, TEXT, BG, Align::Center) });
-            w::wrap(lcd, 16, W - 32, 124, w::HINT_Y - 10, 140, 15, text, &BODY, SUB, BG);
+            // (the RM-08's 16 px lines: what doesn't fit above the hints ends at its last whole line)
+            const MS: (i32, i32) = if ferrite_ui::fonts::LARGE { (141, 19) } else { (140, 15) };
+            let text = if ferrite_ui::fonts::LARGE { super::land::wrap_prefix(text, &BODY, W - 32, (w::HINT_Y - 10 - 124) / MS.1) } else { text };
+            w::wrap(lcd, 16, W - 32, 124, w::HINT_Y - 10, MS.0, MS.1, text, &BODY, SUB, BG);
         }
     }
 

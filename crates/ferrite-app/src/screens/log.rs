@@ -183,7 +183,7 @@ impl View for Log {
                     dot: e.unread,
                     selected: i == self.cur.sel,
                     sub_c: if matches!(e.src, Src::Same) || is_distress(&e) { AMBER } else { 0 },
-                    tag_w: 58,
+                    tag_w: if LARGE { 78 } else { 58 },
                     ..Row2::default()
                 };
                 app.row2(lcd, row, &r);
@@ -329,7 +329,7 @@ fn detail(app: &mut App, lcd: &mut impl Panel, e: &Event, i: u16, cx: &Cx<impl C
     title(e, &mut t, false);
     clock_text(cx.dev.clock_min, e.ago_s, &mut time);
     age_text(e.ago_s, &mut age);
-    let top = Row2 { tag: e.src.name().as_bytes(), title: t.as_bytes(), big: e.src == Src::Aprs, right: time.as_bytes(), sub: e.src_text(), tag_w: 58, ..Row2::default() };
+    let top = Row2 { tag: e.src.name().as_bytes(), title: t.as_bytes(), big: e.src == Src::Aprs, right: time.as_bytes(), sub: e.src_text(), tag_w: if LARGE { 78 } else { 58 }, ..Row2::default() };
     if app.dirty(R_TOP, Mix::new().any(&top).get()) {
         row2(lcd, 22, &top, w::Cue::default());
     }
@@ -426,9 +426,12 @@ fn detail(app: &mut App, lcd: &mut impl Panel, e: &Event, i: u16, cx: &Cx<impl C
         let y = long_rows(app, lcd, &rows[..n]);
         return long_page(app, lcd, cx.store.data(), i, e, y);
     }
-    let mut y = 58;
+    let mut y = DETAIL_Y;
     for (i, (label, v)) in rows.iter().enumerate().take(n) {
         let c = if i == 0 && is_distress(e) { RED } else { TEXT };
+        if LARGE && y + w::kv_h(&w::KV_DETAIL, v.as_bytes(), 0) > w::HINT_Y {
+            break; // (the RM-08's 16 px: the rows that fit above the hints)
+        }
         y = app.kv(lcd, i, y, 0, &w::KV_DETAIL, label.as_bytes(), v.as_bytes(), c, false);
     }
     // The message itself, wrapped, under the rows.
@@ -461,14 +464,20 @@ fn long_rows(app: &mut App, lcd: &mut impl Panel, rows: &[(&str, Buf<40>)]) -> i
         t.push(b" ");
         t.push(v.as_bytes());
     }
-    const Y: i32 = 58;
+    const Y: i32 = DETAIL_Y;
     if app.dirty(R_ROW, Mix::new().h(&t).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, Y - 2, W, 2 * 17 + 4, BG, |lcd| {
-            wrap(lcd, 8, Y, W - 16, Y + 2 * 17, t.as_bytes(), SUB);
+        ferrite_ui::canvas::banded(lcd, 0, Y - 2, W, 2 * LS.0 + 4, BG, |lcd| {
+            wrap(lcd, 8, Y, W - 16, Y + 2 * LS.0, t.as_bytes(), SUB);
         });
     }
-    Y + 2 * 17 + 6
+    Y + 2 * LS.0 + 6
 }
+
+/// [`wrap`]'s line step and baseline (the RM-08's 16 px: 19 and 17).
+const LS: (i32, i32) = if LARGE { (19, 17) } else { (17, 13) };
+
+/// The detail's rows start under its two-line top row.
+const DETAIL_Y: i32 = if LARGE { 22 + ROW2_H + 2 } else { 58 };
 
 /// The detail's message, wrapped from `y` down to the hint bar.
 fn note(app: &mut App, lcd: &mut impl Panel, body: &[u8], y: i32) {
@@ -499,7 +508,7 @@ impl Event {
 pub(crate) fn wrap(lcd: &mut impl Panel, x: i32, y: i32, w: i32, y_end: i32, text: &[u8], c: u16) -> i32 {
     let mut rest = text;
     let mut line = 0;
-    while !rest.is_empty() && y + (line + 1) * 17 <= y_end {
+    while !rest.is_empty() && y + (line + 1) * LS.0 <= y_end {
         let mut cut = rest.len();
         if text4_width(rest, &BODY) > w {
             cut = rest.iter().enumerate().filter(|&(i, &ch)| ch == b' ' && text4_width(&rest[..i], &BODY) <= w).map(|(i, _)| i).next_back().unwrap_or(0);
@@ -507,7 +516,7 @@ pub(crate) fn wrap(lcd: &mut impl Panel, x: i32, y: i32, w: i32, y_end: i32, tex
                 cut = w::fit(rest, &BODY, w).len().max(1);
             }
         }
-        lcd.text4(x, y + 13 + line * 17, &rest[..cut], &BODY, c, BG);
+        lcd.text4(x, y + LS.1 + line * LS.0, &rest[..cut], &BODY, c, BG);
         rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
         line += 1;
     }

@@ -1449,7 +1449,7 @@ fn quick_page_cells_are_menu_settings() {
             assert!(crate::screens::groups::entry_of(p).is_some(), "{page:?} {label}: {p:?} is a menu item");
             let w = text4_width(label.as_bytes(), &ferrite_ui::fonts::BODY);
             // 6 px in from the cell's left, 3 px clear of its right border
-            assert!(w <= 63, "{page:?}: {label} fits its cell ({w} px)");
+            assert!(w <= (ferrite_ui::panel::W - 9) / 3 - 13, "{page:?}: {label} fits its cell ({w} px)");
         }
     }
 }

@@ -266,6 +266,9 @@ fn hash_picks_the_receive_mode() {
     }
     assert_eq!(a.sstv.view, 1);
     let fits = |l: &[String; 3]| {
+        if ferrite_ui::fonts::LARGE {
+            return; // (the RM-08's 16 px: the lines wrap in the column beside the picture)
+        }
         assert!(text4_width(l[0].as_bytes(), &BODY_B) <= 216, "{l:?}");
         assert!(text4_width(l[1].as_bytes(), &BODY) <= 216 && text4_width(l[2].as_bytes(), &BODY) <= 216, "{l:?}");
     };

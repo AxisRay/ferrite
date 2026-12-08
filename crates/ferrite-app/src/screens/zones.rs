@@ -27,7 +27,7 @@ use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::ICON_GPS;
-use ferrite_ui::fonts::{BODY, BODY_B};
+use ferrite_ui::fonts::{BODY, BODY_ADV, BODY_B, LARGE};
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -68,7 +68,8 @@ pub(crate) const ZROWS: u16 = if const { LAND } { 7 } else { ((w::HINT_Y - PV_FO
 const LAND: bool = W > H;
 /// The list's row height and width.
 const ZH: i32 = if const { LAND } { 25 } else { ZROW_H };
-pub(crate) const ZW: i32 = if const { LAND } { 168 } else { W };
+/// (The RM-08's 16 px: 206, "Repeaters" whole beside its chips; the preview narrower.)
+pub(crate) const ZW: i32 = if LARGE { 206 } else if const { LAND } { 168 } else { W };
 /// The preview's column: x from PV_X, its text from PV_X + 8 to PV_R.
 pub(crate) const PV_X: i32 = if const { LAND } { ZW + 4 } else { 0 };
 pub(crate) const PV_R: i32 = W - 8;
@@ -76,17 +77,18 @@ pub(crate) const PV_R: i32 = W - 8;
 const PV_FOOT_H: i32 = 20;
 /// The preview panel: from under the list (y 188) to the hint bar.
 pub(crate) const PV_Y: i32 = if const { LAND } { LIST_Y } else { LIST_Y + ZROWS as i32 * ZROW_H };
-pub(crate) const PV_ROWS: usize = 4;
+/// (Three on the RM-08: its 16 px rows are taller.)
+pub(crate) const PV_ROWS: usize = if LARGE { 3 } else { 4 };
 /// A previewed channel's row: one line, or two on a landscape screen (the name, then the place and frequency).
-pub(crate) const PV_ROW_H: i32 = if const { LAND } { 32 } else { 18 };
+pub(crate) const PV_ROW_H: i32 = if LARGE { 38 } else if const { LAND } { 32 } else { 18 };
 pub(crate) const PV_HEAD_H: i32 = 20;
 /// The preview's header band (CHAN-27, decision 178): LINE, the theme's strongest neutral fill, between the list's
 /// BG and the channels' SURFACE, so the three parts read apart in every theme.
 pub(crate) const PV_BAND: u16 = LINE;
 /// Preview columns: the frequency right-aligned at 232 in a column for "439.9875" (8 characters), the distance
 /// left-aligned in a column for the widest place ("NW 23.4km", 9), the name in what is left, clipped.
-pub(crate) const FREQ_W: i32 = 8 * 7;
-pub(crate) const DIST_W: i32 = 9 * 7;
+pub(crate) const FREQ_W: i32 = 8 * BODY_ADV;
+pub(crate) const DIST_W: i32 = 9 * BODY_ADV;
 const GAP: i32 = 6;
 /// Regions: the list rows are R_ROW..; the preview's header, four rows and footer follow them.
 const R_PV: usize = R_ROW + ZROWS as usize;
@@ -587,12 +589,14 @@ fn pv_row_land(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>) {
         b.fill(PV_X, y, W - PV_X, PV_ROW_H, SURFACE);
         let Some(r) = r else { return };
         let (name, dx, fx) = pv_columns_land(r);
-        b.text4_rows(PV_X + 8, y + 13, name, &BODY, TEXT, SURFACE, y, y + 16);
+        // (the RM-08's 16 px lines: 19 apart)
+        const L: (i32, i32, i32) = if LARGE { (16, 19, 35) } else { (13, 16, 28) };
+        b.text4_rows(PV_X + 8, y + L.0, name, &BODY, TEXT, SURFACE, y, y + L.1);
         if !r.place.is_empty() {
             let place = w::fit(r.place.as_bytes(), &BODY, fx - GAP - dx);
-            b.text4_rows(dx, y + 28, place, &BODY, GREEN, SURFACE, y + 16, y + PV_ROW_H);
+            b.text4_rows(dx, y + L.2, place, &BODY, GREEN, SURFACE, y + L.1, y + PV_ROW_H);
         }
-        b.text4_rows(fx, y + 28, r.freq.as_bytes(), &BODY, SUB, SURFACE, y + 16, y + PV_ROW_H);
+        b.text4_rows(fx, y + L.2, r.freq.as_bytes(), &BODY, SUB, SURFACE, y + L.1, y + PV_ROW_H);
     });
 }
 
@@ -605,8 +609,10 @@ impl App {
             ferrite_ui::canvas::banded(lcd, PV_X, PV_Y, W - PV_X, PV_HEAD_H, PV_BAND, |b| {
                 b.fill(PV_X, PV_Y, W - PV_X, PV_HEAD_H, PV_BAND);
                 b.fill(PV_X, PV_Y, W - PV_X, 2, DIM);
-                let sw = text4_width(p.state.as_bytes(), &BODY);
-                b.text4_rows(W - 8 - sw, PV_Y + 16, p.state.as_bytes(), &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+                // (the RM-08's narrower preview: the state fitted to what the zone's name leaves)
+                let state = if LARGE { w::fit(p.state.as_bytes(), &BODY, W - 16 - PV_X - 50) } else { p.state.as_bytes() };
+                let sw = text4_width(state, &BODY);
+                b.text4_rows(W - 8 - sw, PV_Y + 16, state, &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
                 let name = w::fit(p.head.as_bytes(), &BODY_B, W - 8 - sw - 8 - 8 - PV_X);
                 b.text4_rows(PV_X + 8, PV_Y + 16, name, &BODY_B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
             });
@@ -668,6 +674,10 @@ const ROWS: [(&str, crate::text::Txt); 8] = [
 
 /// The implicit zone's name (CHAN-37), as the browser calls channels in no zone.
 pub(crate) const NO_ZONE_NAME: &[u8] = b"No zone";
+
+/// The zone editor's rows on a landscape screen: 22 px, 21 under the RM-08's taller list header (its eight rows
+/// above the hint bar).
+const ZE_H: i32 = if LARGE { 21 } else { 22 };
 
 /// The defaults, for the dot (MENU-12) and # (MENU-18).
 const DEFAULT: ZoneCfg = ZoneCfg { scan_all: false, shown: true, by_distance: false, resume: 0, dwell: 255, pri: [None, None] };
@@ -920,7 +930,7 @@ impl View for Zones {
                 let mut dv = Buf::<24>::new();
                 value(store, z, &DEFAULT, i, &mut dv);
                 if const { LAND } {
-                    app.land_row1(lcd, i, LIST_Y + 22 * i as i32, 22, label.as_bytes(), v.as_bytes(), i > 0 && v != dv, i as u8 == row, false);
+                    app.land_row1(lcd, i, LIST_Y + ZE_H * i as i32, ZE_H, label.as_bytes(), v.as_bytes(), i > 0 && v != dv, i as u8 == row, false);
                 } else {
                     app.row1(lcd, i, label.as_bytes(), v.as_bytes(), i > 0 && v != dv, i as u8 == row, false);
                 }

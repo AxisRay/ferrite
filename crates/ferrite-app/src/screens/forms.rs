@@ -59,20 +59,25 @@ impl App {
         mode_chip(sl.cfg(), &mut m);
         let f = sl.freq();
         if self.dirty(R_TOP, Mix::new().h(&a).h(&head).h(&m).h(&f).get()) {
-            w::badge(lcd, 8, 23, a, true, BG);
-            w::field(lcd, 22, 4, 21, 39, 35, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::badge(lcd, EH.3 - 18, 23 - LARGE as i32, a, true, BG);
+            w::field(lcd, EH.3 - 4, 4, EH.0, EH.1, EH.2, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
             // the frequency right after the head, whose width varies: "VFO · Airband" is 91 px (ferrite#144: a
             // fixed 66 cut it); "1300.000 00" still fits before the mode
-            let fx = 26 + text4_width(head.as_bytes(), &BODY).clamp(66, 94);
-            w::field(lcd, 26, fx - 26, 21, 39, 35, head.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            let fx = EH.3 + text4_width(head.as_bytes(), &BODY).clamp(HC.0, HC.1) + LARGE as i32 * 8;
+            w::field(lcd, EH.3, fx - EH.3, EH.0, EH.1, EH.2, head.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             let mut fb = [0u8; 16];
             let n = ferrite_core::freq::format(f, &mut fb);
-            w::field(lcd, fx, W - 40 - fx, 21, 39, 35, &fb[..n], const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
-            w::field(lcd, W - 40, 32, 21, 39, 35, m.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+            w::field(lcd, fx, W - 40 - fx, EH.0, EH.1, EH.2, &fb[..n], const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+            w::field(lcd, W - 40, 32, EH.0, EH.1, EH.2, m.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
             lcd.fill(0, 40, W, 1, LINE);
         }
     }
 }
+
+/// The editor head's rows (top, bottom, baseline) and the head's left edge; the head's width bounds (the RM-08's
+/// 16 px: "VFO · Airband" is 130 px).
+const EH: (i32, i32, i32, i32) = if LARGE { (20, 40, 36, 30) } else { (21, 39, 35, 26) };
+const HC: (i32, i32) = if LARGE { (90, 130) } else { (66, 94) };
 
 /// A labelled box: small label, then the value in bold, a block cursor after it when typing; blue when
 /// focused (the name and zone boxes of the channel editor, the callsign field). From 36 px tall the label
@@ -87,12 +92,12 @@ pub(crate) fn field_box(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, h: i32, l
             lcd.text4_rows(x + 8, y + 15, label, &BODY, lc, bg, y + 2, y + 18);
             (x + 8, y + h - 10)
         } else if label.is_empty() {
-            (x + 8, y + h / 2 + 5)
+            (x + 8, y + h / 2 + BODY_MID)
         } else {
-            (x + 14 + lcd.text4_rows(x + 8, y + h / 2 + 5, label, &BODY, lc, bg, y + 2, y + h - 2), y + h / 2 + 5)
+            (x + 14 + lcd.text4_rows(x + 8, y + h / 2 + BODY_MID, label, &BODY, lc, bg, y + 2, y + h - 2), y + h / 2 + BODY_MID)
         };
         let v = w::fit(value, &BODY_B, x + w_ - vx - if cursor { 14 } else { 4 });
-        let vw = lcd.text4_rows(vx, vb, v, &BODY_B, TEXT, bg, vb - 15, vb + 4);
+        let vw = lcd.text4_rows(vx, vb, v, &BODY_B, TEXT, bg, vb - 15 - LARGE as i32, vb + 4);
         if cursor {
             lcd.fill(vx + vw + 1, vb - 12, 7, 15, TEXT);
         }
@@ -114,7 +119,7 @@ pub(crate) fn picker(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, rows: i32, r
             continue;
         }
         text((cur + k).rem_euclid(n), &mut b);
-        let base = ry + rh / 2 + 5;
+        let base = ry + rh / 2 + BODY_MID;
         if k == 0 {
             ferrite_ui::canvas::banded(lcd, x, ry, w_, rh, bg, |lcd| {
                 lcd.fill_r(x, ry, w_, rh, 1, BLUE);

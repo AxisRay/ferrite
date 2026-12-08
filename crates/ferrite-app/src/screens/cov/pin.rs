@@ -31,7 +31,7 @@ fn power_on_misses_and_wait() {
     assert_eq!(t.name(), "PIN entry");
     t.reads("title=\"PIN\"");
     t.shows("Enter PIN");
-    t.shows("This radio has a PIN.");
+    t.shows_unless_large("This radio has a PIN."); // (the RM-08 at power on: the heading alone)
     t.reads("hints \"0-9\" \"Type\" \"OK\" \"Unlock\" \"BACK\" \"Delete\"");
     digits(&mut t, &[9, 9]);
     t.reads("pin \"Enter PIN\" typed=\"**\"");
@@ -77,8 +77,9 @@ fn power_on_shows_the_owner_card() {
     t.shows("IF FOUND, PLEASE CONTACT");
     t.shows("VA7FER");
     t.shows("Sam Fernandez");
-    t.shows("+1 604 555 0142");
-    t.shows("va7fer@example.org");
+    // (the RM-08's 16 px column: the longer lines fitted)
+    t.shows(if ferrite_ui::fonts::LARGE { "+1 604 555 01" } else { "+1 604 555 0142" });
+    t.shows(if ferrite_ui::fonts::LARGE { "va7fer@exampl" } else { "va7fer@example.org" });
     show_pin(&mut t, Pin::unlock());
     t.hides("Sam Fernandez"); // only at power on
     show_pin(&mut t, Pin::off());

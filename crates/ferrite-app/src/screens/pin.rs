@@ -246,14 +246,16 @@ fn owner_lines_land(app: &App, lcd: &mut impl Panel) {
         return;
     }
     lcd.fill(X - 4, 30, 1, 150, LINE);
-    lcd.text4_aligned(X + CW / 2, 50, Align::Center, b"IF FOUND,", &BODY, SUB, BG);
-    lcd.text4_aligned(X + CW / 2, 66, Align::Center, b"PLEASE CONTACT", &BODY, SUB, BG);
-    let mut y = 96;
+    // (the RM-08's 16 px: the lines 19 apart)
+    lcd.text4_aligned(X + CW / 2, 50 + 4 * LARGE as i32, Align::Center, b"IF FOUND,", &BODY, SUB, BG);
+    lcd.text4_aligned(X + CW / 2, 66 + 7 * LARGE as i32, Align::Center, b"PLEASE CONTACT", &BODY, SUB, BG);
+    let mut y = 96 + 4 * LARGE as i32;
     for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), s.owner[2].as_bytes()].into_iter().enumerate() {
         if line.is_empty() {
             continue;
         }
-        let (f, step) = if k == 0 { (&TITLE, 24) } else { (&BODY_B, 20) };
+        // (the RM-08's 16 px: the name in the bold role too, 13 characters in the column)
+        let (f, step) = if k == 0 && !LARGE { (&TITLE, 24) } else { (&BODY_B, 20) };
         lcd.text4_aligned(X + CW / 2, y, Align::Center, w::fit(line, f, CW), f, TEXT, BG);
         y += step;
     }
@@ -424,6 +426,8 @@ impl View for Pin {
         };
         // landscape at power on: the PIN at the left, the owner card beside it
         let (cx, half) = if const { W > H } && self.blocks() { (LAND_CX, LAND_CX - 6) } else { (W / 2, W / 2 - 10) };
+        // (the RM-08's 16 px at power on: the heading alone, the owner card beside it has the room)
+        let t = if LARGE && const { W > H } && self.blocks() && w::fit(t, &BODY, 2 * half).len() < t.len() { b"" } else { t };
         if app.dirty(R_TOP, Mix::new().h(&head).get()) {
             w::field(lcd, cx - half, 2 * half, 40, 66, 60, head, const { &w::st(&TITLE, TEXT, BG, Align::Center) });
             w::field(lcd, cx - half, 2 * half, 70, 88, 84, t, const { &w::st(&BODY, SUB, BG, Align::Center) });

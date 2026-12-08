@@ -98,7 +98,7 @@ fn hf_save_heading() {
     t.wait(100);
     t.hold(Key::Digit(9));
     assert!(matches!(t.screen(), Screen::Save(_)), "{}", t.name());
-    t.shows("Save this HF frequency");
+    t.shows(if ferrite_ui::fonts::LARGE { "Save as a channel" } else { "Save this HF frequency" });
 }
 
 trait KindName {

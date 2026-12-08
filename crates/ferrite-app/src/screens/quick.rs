@@ -245,8 +245,10 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
         }
         w::badge(lcd, 8, 23, a, true, BG);
         w::field(lcd, 22, 4, 21, 39, 35, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
-        w::field(lcd, 26, 66, 21, 39, 35, fb.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
-        w::field(lcd, 92, W - 100, 21, 39, 35, "Broadcast FM".as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+        // (the RM-08's 16 px: "100.6 MHz" is 90 px)
+        const FW: i32 = if LARGE { 96 } else { 66 };
+        w::field(lcd, 26, FW, 21, 39, 35, fb.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+        w::field(lcd, 26 + FW, W - 34 - FW, 21, 39, 35, "Broadcast FM".as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
         lcd.fill(0, 40, W, 1, LINE);
     }
     let mut gone = Buf::<24>::new();

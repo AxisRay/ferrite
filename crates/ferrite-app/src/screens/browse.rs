@@ -429,7 +429,7 @@ impl View for Browse {
         if rows == 0 {
             let (a, b): (&[u8], &[u8]) = match view {
                 V_NEARBY if data.fix().is_none() => (b"Needs a GPS fix", b"Nearby sorts by distance from it"),
-                V_NEARBY => (b"No channels with a position", b"Set them: ch N pos= or the link"),
+                V_NEARBY => (b"No channels with a position", if ferrite_ui::fonts::LARGE { b"Set: ch N pos= or the link".as_slice() } else { b"Set them: ch N pos= or the link" }),
                 V_RECENT => (b"Nothing recent", b"Channels you tune, use or hear"),
                 V_BROADCAST => (b"No stations saved", b"Hold 9 on broadcast saves one"),
                 _ => (b"No channels here", b"Hold 9 on a VFO to save one"),
@@ -568,7 +568,8 @@ fn picker(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, cur: C
         };
         if const { W > H } {
             let r = w::Row { num: None, name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i == cur.sel, grey: false };
-            return app.land_row_at(lcd, row, 0, super::zones::ZW, LIST_Y + row as i32 * PICK_H, PICK_H, &r);
+            // (the RM-08's 16 px: the menus' column, a zone's name whole beside its chips)
+            return app.land_row_at(lcd, row, 0, if ferrite_ui::fonts::LARGE { super::land::LIST_W } else { super::zones::ZW }, LIST_Y + row as i32 * PICK_H, PICK_H, &r);
         }
         app.row1(lcd, row, name.as_bytes(), v.as_bytes(), false, i == cur.sel, false);
     });

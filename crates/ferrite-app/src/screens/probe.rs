@@ -72,7 +72,7 @@ fn hit_rows(app: &mut App, lcd: &mut impl Panel, y: i32, region: usize, what: im
     // landscape: a column at the right (the counter's wider: its hits are frequencies); the RT-950: from x 8
     let hx = if const { W > H } { if region == COUNTER_HITS { COUNT_X } else { HITS_X } } else { 8 };
     if app.dirty(region, 1) {
-        w::field(lcd, hx, W - 8 - hx, y, y + 16, y + 12, b"Last hits", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
+        w::field(lcd, hx, W - 8 - hx, y, y + 16 + 3 * LARGE as i32, y + 12 + 3 * LARGE as i32, b"Last hits", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
     }
     for i in 0..HITS {
         let hit = app.radio.hits[i];
@@ -84,21 +84,36 @@ fn hit_rows(app: &mut App, lcd: &mut impl Panel, y: i32, region: usize, what: im
         } else if i == 0 {
             t.set(b"None yet");
         }
-        let ry = y + 18 + 18 * i as i32;
+        // (the RM-08's 16 px rows: 20 apart)
+        const RH: i32 = if LARGE { 20 } else { 18 };
+        let ry = y + RH + RH * i as i32;
         if app.dirty(region + 1 + i, Mix::new().h(&a).h(&t).h(&sig).get()) {
             // landscape: the column has room for what and the level only
             let tx = if const { W > H } { hx } else { 60 };
             if const { W <= H } {
                 w::field(lcd, 8, 52, ry, ry + 18, ry + 13, a.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             }
-            w::field(lcd, tx, W - 40 - tx, ry, ry + 18, ry + 13, t.as_bytes(), const { &w::st(&BODY, TEXT, BG, Align::Left) });
-            w::field(lcd, W - 40, 32, ry, ry + 18, ry + 13, sig.as_bytes(), const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
+            w::field(lcd, tx, W - 40 - tx, ry, ry + RH, ry + RH - 5, t.as_bytes(), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+            w::field(lcd, W - 40, 32, ry, ry + RH, ry + RH - 5, sig.as_bytes(), const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
         }
     }
 }
 
+/// The counter's S reading grows left for the RM-08's 16 px "+30".
+const ST_EXTRA: i32 = if LARGE { 10 } else { 0 };
+
+/// The tone search's result on the RM-08 (16 px): "Found" with the kind beside it, the tone large under them.
+#[inline(always)]
+fn found_large(lcd: &mut impl Panel, rw: i32, d: &Buf<16>, kind: &Buf<16>) {
+    // "Found" where the kind fits beside it, else the kind alone (the green tone under it says it was found)
+    let both = 8 + 50 + 10 + text4_width(kind.as_bytes(), &BODY) <= rw - 8;
+    let kx = if both { 8 + w::field(lcd, 8, 60, 100, 120, 116, b"Found", const { &w::st(&BODY, SUB, BG, Align::Left) }) + 10 } else { 8 };
+    w::field(lcd, kx, rw - 8 - kx, 100, 120, 116, kind.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+    lcd.text4_rows(8, 156, d.as_bytes(), &DIG_46, GREEN, BG, 120, 158);
+}
+
 /// Landscape: the columns for the last hits, at the right; the tone search's result is left of them.
-const HITS_X: i32 = W - 104;
+const HITS_X: i32 = if LARGE { W - 110 } else { W - 104 };
 const LEFT_W: i32 = HITS_X - 16;
 /// The counter's hits are frequencies: a wider column.
 const COUNT_X: i32 = W - 150;
@@ -211,13 +226,18 @@ impl View for ToneSearch {
             const RW: i32 = if const { W > H } { LEFT_W + 8 } else { W };
             ferrite_ui::canvas::banded(lcd, 0, 100, RW, 60, BG, |lcd| {
                 if t != 0 {
+                    if LARGE {
+                        return found_large(lcd, RW, &d, &kind);
+                    }
                     w::field(lcd, 8, RW - 16, 102, 118, 114, b"Found", const { &w::st(&BODY, SUB, BG, Align::Left) });
                     lcd.text4_rows(8, 152, d.as_bytes(), &DIG_46, GREEN, BG, 118, 154);
                     let x = 8 + text4_width(d.as_bytes(), &DIG_46) + 8;
                     w::field(lcd, x, RW - 8 - x, 138, 155, 151, kind.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
                 } else {
                     w::field(lcd, 8, RW - 16, 120, 140, 134, kind.as_bytes(), const { &w::st(&BODY_B, AMBER, BG, Align::Left) });
-                    w::field(lcd, 8, RW - 16, 140, 156, 152, b"Listening for CTCSS and DCS", const { &w::st(&BODY, SUB, BG, Align::Left) });
+                    // (the RM-08's 16 px: "Listening for tones")
+                    let l: &[u8] = if LARGE { b"Listening" } else { b"Listening for CTCSS and DCS" };
+                    w::field(lcd, 8, RW - 16, 140, 156 + 2 * LARGE as i32, 152 + 2 * LARGE as i32, l, const { &w::st(&BODY, SUB, BG, Align::Left) });
                 }
             });
         }
@@ -250,7 +270,7 @@ impl View for ToneSearch {
         if app.slot(self.slot).on_channel() && app.dirty(11, 1) {
             // landscape: across the screen under the result and the hits
             const Y: i32 = if const { W > H } { 200 } else { 266 };
-            w::field(lcd, 8, W - 16, Y, Y + 18, Y + 13, by_radio!(b"On a channel: OK loads, # saves", rm08 = b"On a channel: Push loads, # saves"), const { &w::st(&BODY, DIM, BG, Align::Left) });
+            w::field(lcd, 8, W - 16, Y, Y + 18, Y + 13, by_radio!(b"On a channel: OK loads, # saves", rm08 = b"Channel: Push loads, # saves"), const { &w::st(&BODY, DIM, BG, Align::Left) });
         }
     }
 
@@ -396,7 +416,7 @@ impl View for Counter {
         let st = if f == 0 { Buf::new() } else { w::s_text(rssi) };
         if app.dirty(3, Mix::new().h(&lit).h(&st).h(&live).get()) {
             w::meter(lcd, 8, 104, None, lit, if live { GREEN } else { DIM }, BG);
-            w::field(lcd, W - 32, 24, 98, 116, 112, st.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
+            w::field(lcd, W - 32 - ST_EXTRA, 24 + ST_EXTRA, 98, 116 + 2 * LARGE as i32, 112 + 2 * LARGE as i32, st.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
         }
         if app.dirty(4, 1) {
             let (key, rx): (&[u8], &[u8]) = (b"Key the other radio close by.", b"Receive only: never transmits.");
@@ -404,6 +424,11 @@ impl View for Counter {
                 // landscape: the notes wrapped left of the last hits
                 lcd.fill(0, 120, W, 1, LINE);
                 ferrite_ui::canvas::banded(lcd, 0, 121, COUNT_X - 8, w::HINT_Y - 123, BG, |lcd| {
+                    if LARGE {
+                        // (the RM-08's 16 px: the first note alone; the RM-08 counts, it never transmits here)
+                        w::wrap(lcd, 8, COUNT_X - 20, 124, w::HINT_Y - 2, 124 + BODY_ASC, BODY_STEP, key, &BODY, SUB, BG);
+                        return;
+                    }
                     let n = w::wrap(lcd, 8, COUNT_X - 20, 124, 190, 138, 15, key, &BODY, SUB, BG);
                     w::wrap(lcd, 8, COUNT_X - 20, 128 + 15 * n, w::HINT_Y - 2, 142 + 15 * n, 15, rx, &BODY, DIM, BG);
                 });

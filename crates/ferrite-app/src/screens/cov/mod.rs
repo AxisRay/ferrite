@@ -237,6 +237,25 @@ impl T {
         assert!(d.contains(text), "{text:?} not drawn on {}:\n{d}", self.name());
     }
 
+    /// [`T::shows`] for a help or note the RM-08's 16 px text may end early (its last whole line, the rest left
+    /// out on purpose): there its start is asserted, its first words; elsewhere all of it.
+    #[track_caller]
+    pub fn shows_start(&mut self, text: &str) {
+        if !ferrite_ui::fonts::LARGE {
+            return self.shows(text);
+        }
+        let start: String = text.split(' ').take(2).collect::<Vec<_>>().join(" ");
+        self.shows(&start);
+    }
+
+    /// Asserts the screen draws `text`, except on the RM-08 (16 px), where it is left out for room.
+    #[track_caller]
+    pub fn shows_unless_large(&mut self, text: &str) {
+        if !ferrite_ui::fonts::LARGE {
+            self.shows(text);
+        }
+    }
+
     /// Asserts the screen doesn't draw `text`.
     #[track_caller]
     pub fn hides(&mut self, text: &str) {
@@ -292,6 +311,9 @@ impl ferrite_ui::panel::Panel for Texts {
 /// with the not-default dot.
 #[test]
 fn menu_rows_fit_at_14px() {
+    if ferrite_ui::fonts::LARGE {
+        return; // the RM-08's menus (16 px values): a value that doesn't fit beside its name shows in the help column (land::menu_fit)
+    }
     use crate::screens::groups::{Group, GROUP_ITEMS, SUBS};
     use ferrite_ui::fonts::MENU;
     use ferrite_ui::gfx::text4_width;

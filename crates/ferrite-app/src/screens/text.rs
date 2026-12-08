@@ -421,7 +421,7 @@ fn keep(to: TextFor, app: &mut App, store: &impl ChannelStore) {
         TextFor::Clock => {
             // GPS-23: a manual set, in local time; GPS time takes over when a fix comes, if 0 6 6 says "GPS"
             let Some(local) = crate::gpsdata::parse_clock(t.as_bytes()) else {
-                return app.show_toast(b"Date and time", b"like 202610081430", false);
+                return app.show_toast(b"Date and time", by_radio!(b"like 202610081430", rm08 = b"as 202610081430"), false);
             };
             let utc = crate::gpsdata::local_to_utc(local, app.set.tz);
             app.set_clock_by_hand(utc);
@@ -442,7 +442,7 @@ fn keep(to: TextFor, app: &mut App, store: &impl ChannelStore) {
         TextFor::GridFixed | TextFor::GridWaypoint => {
             // GPS-21: 4 or 6 characters, the square's centre; anything else stays here to be fixed
             let Some(p) = super::lists::grid_pos(t.as_bytes()) else {
-                return app.show_toast(b"Grid square", b"like FN31 or FN31PR", false);
+                return app.show_toast(b"Grid square", by_radio!(b"like FN31 or FN31PR", rm08 = b"like FN31PR"), false);
             };
             app.back();
             if to == TextFor::GridFixed {

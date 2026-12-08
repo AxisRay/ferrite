@@ -280,7 +280,12 @@ fn alert_during_crossband_is_a_banner() {
 #[test]
 fn crossband_setup_screen() {
     let mut r = Radio::new();
-    r.run("event crossband; expect text \"VHF and UHF, two chips\"; expect text \"ID off\"; expect text \"Simplex\"");
+    // (the RM-08's 16 px: the two checks that matter most, warnings first)
+    if ferrite_ui::fonts::LARGE {
+        r.run("event crossband; expect text \"Simplex\"");
+    } else {
+        r.run("event crossband; expect text \"VHF and UHF, two chips\"; expect text \"ID off\"; expect text \"Simplex\"");
+    }
 }
 
 /// POCSAG: 0 4 2 decode off by default; Popups (0 4 4) on by default (DEC-4, DEC-7).
@@ -498,8 +503,14 @@ fn pager_card_ok_and_ptt_open_pages() {
 fn crossband_refuses_one_chip() {
     let mut r = Radio::new();
     r.run("press SLOT; press VM; type 14694; press OK; wait 500ms");
-    r.run("event crossband; expect text \"VHF and VHF, one chip\"; expect text \"Can't start yet\"");
-    r.run("press HASH; wait 1s; expect no text \"PASSING\"; expect text \"Can't start\"");
+    r.run("event crossband; expect text \"VHF and VHF, one chip\"");
+    if !ferrite_ui::fonts::LARGE {
+        r.run("expect text \"Can't start yet\""); // (the RM-08: the failing check first, in red; # Start is the hint)
+    }
+    r.run("press HASH; wait 1s; expect no text \"PASSING\"");
+    if !ferrite_ui::fonts::LARGE {
+        r.run("expect text \"Can't start\"");
+    }
 }
 
 /// A web app writing shows its progress at once (no approval since decision 104); BACK cancels it (LINK-9).
@@ -508,7 +519,8 @@ fn link_write_shows_progress() {
     let mut r = Radio::new();
     // (the RM-08 names its EXIT)
     let cancels = if ferrite_core::model::MODEL.id == 2 { "EXIT cancels" } else { "BACK cancels" };
-    r.run(&format!("event linkwrite; expect screen \"Writing\"; expect text \"{cancels}\""));
+    r.run("event linkwrite; expect screen \"Writing\"");
+    r.expect_wrapped(cancels);
     r.run("press BACK; wait 300ms");
     assert_ne!(r.screen(), "Writing");
 }

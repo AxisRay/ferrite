@@ -221,8 +221,8 @@ fn relay_guard_says_why() {
     t.cmds();
     t.live.relay_held = t.live.relay_held.wrapping_add(1);
     t.wait(100);
-    assert_eq!(t.toast(), "Relay / wait a moment, then retune");
+    assert_eq!(t.toast(), by_radio!("Relay / wait a moment, then retune", rm08 = "Relay / wait, then retune"));
     assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })), "no retune of its own");
     t.wait(4000);
-    assert_ne!(t.toast(), "Relay / wait a moment, then retune", "shown once");
+    assert_ne!(t.toast(), by_radio!("Relay / wait a moment, then retune", rm08 = "Relay / wait, then retune"), "shown once");
 }

@@ -338,7 +338,12 @@ pub(crate) fn above_text<const N: usize>(b: &mut Buf<N>) {
 fn supply_levels(b: &mut Buf<40>) -> u16 {
     if let ferrite_core::model::Supply::Fixed13v8 { amber_mv, red_mv } = ferrite_core::model::MODEL.supply {
         let (a, r) = (ferrite_core::model::decivolts(amber_mv), ferrite_core::model::decivolts(red_mv));
-        let _ = uwrite!(b, "Amber {}.{} V \u{b7} red <{}.{} V", a / 10, a % 10, r / 10, r % 10);
+        if ferrite_ui::fonts::LARGE {
+            // (the RM-08's 16 px row: the amber and red levels alone, "11.7 / 10.6 V")
+            let _ = uwrite!(b, "{}.{} / {}.{} V", a / 10, a % 10, r / 10, r % 10);
+        } else {
+            let _ = uwrite!(b, "Amber {}.{} V \u{b7} red <{}.{} V", a / 10, a % 10, r / 10, r % 10);
+        }
     }
     SUB
 }

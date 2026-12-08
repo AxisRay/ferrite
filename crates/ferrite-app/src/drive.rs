@@ -115,7 +115,7 @@ impl crate::App {
         self.keys.kill(Some(other));
         self.drive.toggle_hidden();
         if self.drive.hidden() {
-            self.show_toast(b"Drive view hidden", b"till you stop", false);
+            self.show_toast(b"Drive view hidden", by_radio!(b"till you stop", rm08 = b"till stopped"), false);
         } else {
             self.show_toast(b"Drive view back", b"", false);
         }

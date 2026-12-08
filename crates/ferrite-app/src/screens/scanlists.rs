@@ -254,7 +254,9 @@ impl View for ScanLists {
                         }
                     }
                     if const { W > H } {
-                        app.land_row1(lcd, i, LIST_Y + ROW1_H * i as i32, ROW1_H, label.as_bytes(), v.as_bytes(), false, i as u8 == row, i == 6);
+                        // (the RM-08's 16 px rows: 24 px, the seven above the hint bar)
+                        const RH: i32 = if ferrite_ui::fonts::LARGE { 24 } else { ROW1_H };
+                        app.land_row1(lcd, i, LIST_Y + RH * i as i32, RH, label.as_bytes(), v.as_bytes(), false, i as u8 == row, i == 6);
                     } else {
                         app.row1(lcd, i, label.as_bytes(), v.as_bytes(), false, i as u8 == row, i == 6);
                     }

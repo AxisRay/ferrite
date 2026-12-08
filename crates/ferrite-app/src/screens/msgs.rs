@@ -258,6 +258,11 @@ pub(crate) fn delete(app: &mut App, store: &impl ChannelStore) {
     app.show_toast(b"Message deleted", m.peer.as_bytes(), false);
 }
 
+/// A message's page: its rows under the two-line top row, its text under them (the RM-08's 16 px top row is taller).
+const DETAIL_Y: i32 = if LARGE { 67 } else { 58 };
+const TEXT_Y0: i32 = if LARGE { 108 } else { 100 };
+const TEXT_Y: i32 = if LARGE { 112 } else { 104 };
+
 impl View for Msgs {
     /// Hold MENU: the messages' options, with Stop sending or Send again first on one of ours (APRS-13.1, 13.2).
     fn own_hold_menu(self) -> bool {
@@ -377,12 +382,12 @@ impl View for Msgs {
                 }
                 let mut b = Buf::<40>::new();
                 // The clock time is in the header: here how long ago, and for a sent message its state.
-                let y = app.kv(lcd, 0, 58, 0, &w::KV_DETAIL, b"Age", if m.ago_s == crate::data::AGO_UNKNOWN { &b"Before restart"[..] } else { ferrite_ui::v!(b, "{} ago", Txt(age.as_bytes())) }, TEXT, false);
+                let y = app.kv(lcd, 0, DETAIL_Y, 0, &w::KV_DETAIL, b"Age", if m.ago_s == crate::data::AGO_UNKNOWN { &b"Before restart"[..] } else { ferrite_ui::v!(b, "{} ago", Txt(age.as_bytes())) }, TEXT, false);
                 let (l, v): (&[u8], &[u8]) = if m.inbound { (b"", b"") } else { (b"State", st.as_bytes()) };
                 app.kv(lcd, 1, y, 0, &w::KV_DETAIL, l, v, c, false);
                 if app.dirty(R_NOTE, Mix::new().h(&m.text).get()) {
-                    ferrite_ui::canvas::banded(lcd, 0, 100, W, w::HINT_Y - 104, BG, |b| {
-                        wrap(b, 8, 104, W - 16, w::HINT_Y - 4, m.text.as_bytes(), TEXT);
+                    ferrite_ui::canvas::banded(lcd, 0, TEXT_Y0, W, w::HINT_Y - TEXT_Y, BG, |b| {
+                        wrap(b, 8, TEXT_Y, W - 16, w::HINT_Y - 4, m.text.as_bytes(), TEXT);
                     });
                 }
             }
@@ -484,11 +489,11 @@ fn notice_page(app: &mut App, lcd: &mut impl Panel, clock_min: Option<u16>, n: &
         row2(lcd, 22, &top, w::Cue::default());
     }
     let mut b = Buf::<40>::new();
-    let y = app.kv(lcd, 0, 58, 0, &w::KV_DETAIL, b"Age", ferrite_ui::v!(b, "{} ago", Txt(age.as_bytes())), TEXT, false);
+    let y = app.kv(lcd, 0, DETAIL_Y, 0, &w::KV_DETAIL, b"Age", ferrite_ui::v!(b, "{} ago", Txt(age.as_bytes())), TEXT, false);
     app.kv(lcd, 1, y, 0, &w::KV_DETAIL, b"", b"", TEXT, false);
     if app.dirty(R_NOTE, Mix::new().h(&n.text).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 100, W, w::HINT_Y - 104, BG, |b| {
-            wrap(b, 8, 104, W - 16, w::HINT_Y - 4, n.text.as_bytes(), TEXT);
+        ferrite_ui::canvas::banded(lcd, 0, TEXT_Y0, W, w::HINT_Y - TEXT_Y, BG, |b| {
+            wrap(b, 8, TEXT_Y, W - 16, w::HINT_Y - 4, n.text.as_bytes(), TEXT);
         });
     }
 }
@@ -737,7 +742,7 @@ fn next_case(t: &[u8], pcase: u8) -> u8 {
 fn refuse_full(app: &mut App, s: Compose) {
     app.beep_refused();
     if s.comment_on() {
-        app.show_toast("40 characters".as_bytes(), "the comment limit".as_bytes(), false);
+        app.show_toast("40 characters".as_bytes(), by_radio!("the comment limit", rm08 = "comment limit").as_bytes(), false);
     } else if s.reply_on() {
         app.show_toast("45 characters".as_bytes(), "the reply limit".as_bytes(), false);
     } else {
@@ -933,7 +938,7 @@ pub(crate) fn send(app: &mut App, store: &impl ChannelStore) {
     }
     let text = full_of(app, store, s);
     if d.to.is_empty() || text.is_empty() {
-        return app.show_toast("Nothing to send".as_bytes(), if d.to.is_empty() { "add a recipient".as_bytes() } else { "write a message".as_bytes() }, false);
+        return app.show_toast("Nothing to send".as_bytes(), if d.to.is_empty() { by_radio!("add a recipient", rm08 = "add a callsign").as_bytes() } else { by_radio!("write a message", rm08 = "type a message").as_bytes() }, false);
     }
     if !data.send_room() {
         // APRS-13.3: four being tried already; the draft stays for later
@@ -1379,10 +1384,12 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
                 lcd.fill_r(10, ry, W - 20, 19, 1, BLUE);
             }
             lcd.text4(14, ry + 14, ["Saved", "Recent", "Heard", "Svc"][g].as_bytes(), &BODY, dim, rb);
-            lcd.text4(64, ry + 14, call.as_bytes(), &BODY_B, fg, rb);
+            // (the call after the kind's column: "Recent" whole in the RM-08's 16 px)
+            const CX: i32 = if LARGE { 84 } else { 64 };
+            lcd.text4(CX, ry + 14, call.as_bytes(), &BODY_B, fg, rb);
             let cx = text4_width(call.as_bytes(), &BODY_B);
             let sw = text4_width(sub.as_bytes(), &BODY);
-            if 64 + cx + 8 + sw <= W - 14 {
+            if CX + cx + 8 + sw <= W - 14 {
                 lcd.text4(W - 14 - sw, ry + 14, sub.as_bytes(), &BODY, dim, rb);
             }
         });
@@ -1473,7 +1480,8 @@ fn pop<const N: usize>(b: &mut Buf<N>) {
 /// A one-line field: label, a box with the value, a hint when empty.
 fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus: bool, pending: bool, empty: &[u8]) {
     ferrite_ui::canvas::banded(lcd, 0, y, W, h + 26, BG, |lcd| {
-        lcd.text4(8, y + 12, label, &BODY, SUB, BG);
+        // (the RM-08's 16 px label: 4 px lower, its line box under the status bar)
+        lcd.text4(8, y + 12 + 4 * LARGE as i32, label, &BODY, SUB, BG);
         let bg = if focus { focus_fill() } else { SURFACE };
         lcd.fill_r(8, y + 18, W - 16, h, 2, bg);
         lcd.frame_r(8, y + 18, W - 16, h, 2, if focus { BLUE } else { LINE });

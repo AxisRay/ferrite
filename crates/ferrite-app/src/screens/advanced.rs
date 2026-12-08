@@ -118,15 +118,19 @@ impl View for Advanced {
         let recent = app.recent;
         let sel = (row >= RECENT).then(|| (row - RECENT) as usize);
         if app.dirty(R_TOP, Mix::new().any(&recent).h(&sel).get()) {
-            w::field(lcd, 0, 54, 21, 40, 35, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
-            w::field(lcd, 8, 46, 21, 40, 35, b"Recent", &w::st(&BODY, if sel.is_some() { BLUE } else { SUB }, BG, Align::Left));
-            let names: [&[u8]; 3] = recent.map(|r| r.map_or(b"".as_slice(), |i| i.label().as_bytes()));
-            if names[0].is_empty() {
-                w::field(lcd, 54, RECENT_W, 21, 40, 35, b"nothing yet", const { &w::st(&BODY, DIM, BG, Align::Left) });
+            if const { W > H } {
+                land_recent(lcd, &recent, sel);
             } else {
-                lcd.fill(54, 21, RECENT_W, 1, BG);
-                w::chips_sel(lcd, 54, 22, RECENT_W, &names, sel, BG);
-                lcd.fill(54, 39, RECENT_W, 1, BG);
+                w::field(lcd, 0, 54, 21, 40, 35, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
+                w::field(lcd, 8, 46, 21, 40, 35, b"Recent", &w::st(&BODY, if sel.is_some() { BLUE } else { SUB }, BG, Align::Left));
+                let names: [&[u8]; 3] = recent.map(|r| r.map_or(b"".as_slice(), |i| i.label().as_bytes()));
+                if names[0].is_empty() {
+                    w::field(lcd, 54, RECENT_W, 21, 40, 35, b"nothing yet", const { &w::st(&BODY, DIM, BG, Align::Left) });
+                } else {
+                    lcd.fill(54, 21, RECENT_W, 1, BG);
+                    w::chips_sel(lcd, 54, 22, RECENT_W, &names, sel, BG);
+                    lcd.fill(54, 39, RECENT_W, 1, BG);
+                }
             }
         }
         let mut gone = Buf::<24>::new();
@@ -134,7 +138,7 @@ impl View for Advanced {
             // landscape (the RM-08's menus): five rows under Recent, scrolling; the help beside them
             use super::land::{nm, val};
             let count = cx.store.count();
-            gone = app.menu_list(lcd, 40, super::land::M_ROWS - 1, GROUPS.len(), if sel.is_some() { usize::MAX } else { row as usize }, |app, i| {
+            gone = app.menu_list(lcd, LAND_TOP, super::land::M_ROWS - 1, GROUPS.len(), if sel.is_some() { usize::MAX } else { row as usize }, |app, i| {
                 (Some(i as u8 + 1), nm(GROUPS[i].0.as_bytes()), val(group_value(app, count, dev, i).as_bytes()), false, false)
             });
         } else {
@@ -171,6 +175,28 @@ impl View for Advanced {
         Hints::new(&[(ARROWS_UD, "Move"), ("OK", "Open"), ("BACK", "Back")]) // digits jump: the rows show them
     }
 }
+
+/// The RM-08's Recent line (16 px, y 20 to [`LAND_TOP`]): "Recent" and the chips in the list's column.
+#[inline(always)]
+fn land_recent(lcd: &mut impl Panel, recent: &[Option<crate::slot::Item>; 3], sel: Option<usize>) {
+    const X: i32 = 76;
+    const RW: i32 = super::land::M_LIST_W - 6 - X;
+    let (y0, y1) = (w::SBAR_H, LAND_TOP);
+    let base = y0 + 17;
+    lcd.fill(0, y0, 8, y1 - y0, BG);
+    w::field(lcd, 8, X - 8, y0, y1, base, b"Recent", &w::st(&BODY, if sel.is_some() { BLUE } else { SUB }, BG, Align::Left));
+    let names: [&[u8]; 3] = recent.map(|r| r.map_or(b"".as_slice(), |i| i.label().as_bytes()));
+    if names[0].is_empty() {
+        w::field(lcd, X, RW, y0, y1, base, b"nothing yet", const { &w::st(&BODY, DIM, BG, Align::Left) });
+    } else {
+        lcd.fill(X, y0, RW, 1, BG);
+        w::chips_sel(lcd, X, y0 + 1, RW, &names, sel, BG);
+        lcd.fill(X, y0 + 1 + w::CHIP_H, RW, y1 - y0 - 1 - w::CHIP_H, BG);
+    }
+}
+
+/// The RM-08's rows start under its Recent line.
+const LAND_TOP: i32 = w::SBAR_H + 25;
 
 /// The Recent chips' room: the list's column on a landscape screen.
 const RECENT_W: i32 = if const { W > H } { super::land::M_LIST_W - 62 } else { W - 62 };

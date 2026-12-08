@@ -1489,20 +1489,23 @@ fn chip_places_never_move_landscape(t: &mut T, fb: &mut FrameBuffer, base: crate
     let shift_px = grab(fb, M_RIGHT - sw, sw, iy0, iy1);
     let tone_x = M_RIGHT - sw - 2 - 7 * 11;
     let tone_area = |fb: &FrameBuffer| grab(fb, tone_x, 7 * 11, iy0, iy1);
-    assert!(tone_area(fb).iter().any(|&c| c != BG), "a tone shows");
-    assert!(shift_px.iter().any(|&c| c != BG), "the shift shows");
+    // the row's ground: the selected row's is lighter than the screen's (the RM-08's selection)
+    let ground = fb.at(tone_x - 6, iy0 + 2);
+    let _ = BG;
+    assert!(tone_area(fb).iter().any(|&c| c != ground), "a tone shows");
+    assert!(shift_px.iter().any(|&c| c != ground), "the shift shows");
     t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, ..base });
     t.render(fb);
-    assert!(tone_area(fb).iter().all(|&c| c == BG), "the tone's place is empty");
+    assert!(tone_area(fb).iter().all(|&c| c == ground), "the tone's place is empty");
     assert_eq!(grab(fb, M_RIGHT - sw, sw, iy0, iy1), shift_px, "the shift stays at the right");
     assert_eq!(grab(fb, mx, mw, my0, my1), mode);
     assert_eq!(grab(fb, px, pw, py0, py1), power, "power never moves");
     t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, offset: 0, ..base });
     t.render(fb);
-    assert!(grab(fb, M_RIGHT - sw, sw, iy0, iy1).iter().all(|&c| c == BG), "nothing left of the shift");
+    assert!(grab(fb, M_RIGHT - sw, sw, iy0, iy1).iter().all(|&c| c == ground), "nothing left of the shift");
     assert_eq!(grab(fb, px, pw, py0, py1), power);
-    for s in ["NFM", "No TX"] {
-        assert!(text4_width(s.as_bytes(), &UI_18B) <= M_RIGHT - M_DIG_R - 4, "{s} fits");
+    for s in ["NFM", "No TX", "STEREO"] {
+        assert!(text4_width(s.as_bytes(), &ferrite_ui::assets::UI_16B) <= M_RIGHT - M_DIG_R - 2, "{s} fits");
     }
 }
 

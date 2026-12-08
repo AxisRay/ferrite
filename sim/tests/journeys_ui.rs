@@ -181,7 +181,9 @@ fn quick_menu_on_hold_star() {
     let rows = |r: &mut Radio| {
         // the box's state column (170..200 by 100..220 on the RT-950's 240 x 320), from the screen's size
         let (w, h) = (ferrite_ui::panel::W, ferrite_ui::panel::H);
-        let mut v: Vec<_> = r.sim.screen_texts().into_iter().filter(|t| t.y0 > h / 2 - 60 && t.y1 < h / 2 + 60 && t.x0 >= w - 70 && t.x1 <= w - 40).collect();
+        // (the RM-08's 16 px values start 10 px further left)
+        let x0 = if ferrite_ui::fonts::LARGE { w - 80 } else { w - 70 };
+        let mut v: Vec<_> = r.sim.screen_texts().into_iter().filter(|t| t.y0 > h / 2 - 60 && t.y1 < h / 2 + 60 && t.x0 >= x0 && t.x1 <= w - 40).collect();
         v.sort_by_key(|t| t.y0);
         v.into_iter().map(|t| t.s).collect::<Vec<_>>()
     };

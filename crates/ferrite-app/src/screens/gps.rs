@@ -203,6 +203,12 @@ fn tile(lcd: &mut impl Panel, k: i32, label: &[u8], value: &[u8], c: u16) {
 }
 
 /// C16: the fix at a glance.
+/// The list header's rows and its text's baseline, and where the position starts under it (the RM-08's 16 px header
+/// is 25 rows).
+const HEAD_ROWS: i32 = if LARGE { 25 } else { 21 };
+const HEAD_BASE: i32 = if LARGE { 18 } else { 14 };
+const POS_TOP: i32 = if LARGE { 46 } else { 42 };
+
 fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, dev: &Device) {
     let gps = dev.gps;
     let seen = data.sats();
@@ -215,7 +221,7 @@ fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fi
         // neither clears part of the other ("±5 m" lost its m)
         let aw = text4_width(age.as_bytes(), &BODY);
         head(lcd, w::fit(l.as_bytes(), &BODY, W - 8 - aw - 16 - 8), b"");
-        w::field(lcd, W - 8 - aw, aw, HEAD_Y, HEAD_Y + 20, HEAD_Y + 14, age.as_bytes(), &w::st(&BODY, if stale { AMBER } else { SUB }, BG, Align::Right));
+        w::field(lcd, W - 8 - aw, aw, HEAD_Y, HEAD_Y + HEAD_ROWS - 1, HEAD_Y + HEAD_BASE, age.as_bytes(), &w::st(&BODY, if stale { AMBER } else { SUB }, BG, Align::Right));
     }
     // Between a fix and none, the page's layout changes: clear it and redraw every part.
     let none: (&[u8], &[u8]) = if gps == GpsState::Off { (b"GPS is off", b"MENU 0 6 1 turns it on") } else { (b"No fix yet", by_radio!(b"Left or right: the satellites", rm08 = b"BAND: the satellites")) };
@@ -223,7 +229,7 @@ fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fi
         app.drawn.hash[R_ROW..R_ROW + 8].fill(0);
         app.drawn.hash[R_NOTE] = 0;
         // in bands, with the message when the fix went: no blank page between (DISP-25)
-        ferrite_ui::canvas::banded(lcd, 0, HEAD_Y + 21, W, w::HINT_Y - 2 - HEAD_Y - 21, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, HEAD_Y + HEAD_ROWS, W, w::HINT_Y - 2 - HEAD_Y - HEAD_ROWS, BG, |lcd| {
             if fix.is_none() {
                 App::empty_now(lcd, none.0, none.1);
             }
@@ -239,13 +245,13 @@ fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fi
     // The position, large (GPS-15): latitude and longitude in the 0 6 3 format; as a grid square, the square
     // large and the coordinates small under it.
     if app.dirty(R_ROW, Mix::new().any(&f.pos).h(&fmt).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 42, W, 64, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, POS_TOP, W, 106 - POS_TOP, BG, |lcd| {
             let (big, small) = position_lines(f, fmt);
             if fmt == 3 {
                 lcd.text4(10, 72, big.as_bytes(), &NAME_26, TEXT, BG);
                 lcd.text4_rows(10, 98, w::fit(small.as_bytes(), &BODY, W - 18), &BODY, SUB, BG, 84, 104);
             } else {
-                lcd.text4_rows(10, 67, w::fit(big.as_bytes(), &NAME_22, W - 16), &NAME_22, TEXT, BG, 42, 74);
+                lcd.text4_rows(10, 67, w::fit(big.as_bytes(), &NAME_22, W - 16), &NAME_22, TEXT, BG, POS_TOP, 74);
                 lcd.text4_rows(10, 97, w::fit(small.as_bytes(), &NAME_22, W - 16), &NAME_22, TEXT, BG, 74, 106);
             }
         });
@@ -255,6 +261,8 @@ fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fi
     for (k, (label, what)) in TILES.into_iter().enumerate() {
         let v = tile_value(app, f, dev, what);
         if app.dirty(R_ROW + 1 + k, Mix::new().h(&v.as_bytes()).h(&k).get()) {
+            // (the RM-08's 16 px tile: "Local", the UTC tile beside it says which time)
+            let label = if LARGE && what == 4 { b"Local".as_slice() } else { label };
             tile(lcd, k as i32, label, v.as_bytes(), if what == 3 && !moving { SUB } else { TEXT });
         }
     }
@@ -490,20 +498,37 @@ fn satellites(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<
         }
         let x = BARS.0 + i as i32 * bw;
         let h = (s.snr.min(50) as i32 * (base - top) / 50).max(2);
-        ferrite_ui::canvas::banded(lcd, x, top, bw, base - top + 21, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, x, top, bw, base - top + if LARGE { 1 } else { 21 }, BG, |lcd| {
             lcd.fill_r(x + 2, base - h, bw - 4, h, 1, match (s.used, s.beidou) {
                 (false, _) => DIM,
                 (true, false) => BLUE,
                 (true, true) => VIOLET,
             });
+            if LARGE {
+                return; // (the RM-08's numbers: staggered under the bars, prn_large)
+            }
             let mut p = Buf::<4>::new();
             let _ = uwrite!(p, "{}", s.prn);
             w::field(lcd, x, bw, base + 3, base + 20, base + 16, p.as_bytes(), &w::st(&BODY, if s.used { TEXT } else { SUB }, BG, Align::Center));
         });
+        if LARGE {
+            prn_large(lcd, x, bw, base, i, s.prn, s.used);
+        }
     }
-    if app.dirty(R_NOTE, 1) {
+    if !LARGE && app.dirty(R_NOTE, 1) {
         w::field(lcd, 8, W - 16, w::HINT_Y - 22, w::HINT_Y - 4, w::HINT_Y - 9, b"Used: blue GPS, violet BeiDou", const { &w::st(&BODY, DIM, BG, Align::Left) });
     }
+}
+
+/// A bar's number on the RM-08 (16 px, two digits are wider than a bar): the even bars' on a first line, the odd
+/// bars' on a second under it, each centred on its bar with its neighbours' room. The legend line ("Used: blue
+/// GPS, violet BeiDou") gives them its rows.
+#[inline(always)]
+fn prn_large(lcd: &mut impl Panel, x: i32, bw: i32, base: i32, i: u8, prn: u8, used: bool) {
+    let mut p = Buf::<4>::new();
+    let _ = uwrite!(p, "{}", prn);
+    let y = base + 2 + (i % 2) as i32 * 18;
+    w::field(lcd, x - bw / 2 + 1, 2 * bw - 2, y, y + 18, y + 15, p.as_bytes(), &w::st(&BODY, if used { TEXT } else { SUB }, BG, Align::Center));
 }
 
 fn src_name(s: WpSrc) -> &'static [u8] {
@@ -614,7 +639,7 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
         // the distance and bearing: under the dial, or on the short screen beside it (x GO_X on, y GO_DY higher)
         const GO_X: i32 = if w::SHORT { 140 } else { 0 };
         const GO_DY: i32 = if w::SHORT { 112 } else { 0 };
-        ferrite_ui::canvas::banded(lcd, GO_X, 222 - GO_DY, W - GO_X, 76, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, GO_X, 222 - GO_DY, W - GO_X, 76 + 20 * LARGE as i32, BG, |lcd| {
             match where_ {
                 Some((m, deg)) => {
                     let mut d = Buf::<16>::new();
@@ -626,6 +651,9 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
                     lcd.text4(x2 + 4, 270 - GO_DY, unit.trim_ascii_start(), &BODY_B, TEXT, BG);
                     let mut b = Buf::<40>::new();
                     let _ = uwrite!(b, "{} {}\u{b0}", compass_name(deg), deg);
+                    if LARGE {
+                        return go_where_large(lcd, &b, m, course);
+                    }
                     if let Some((_, kmh)) = course {
                         // ETA at the present speed
                         let s = m as u64 * 36 / (kmh as u64 * 10).max(1);
@@ -634,7 +662,9 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
                     w::field(lcd, GO_X + 8, W - 16 - GO_X, 277 - GO_DY, 296 - GO_DY, 292 - GO_DY, b.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Center) });
                 }
                 None => {
-                    w::field(lcd, GO_X + 8, W - 16 - GO_X, 240 - GO_DY, 260 - GO_DY, 255 - GO_DY, b"No GPS fix: no distance", const { &w::st(&BODY, SUB, BG, Align::Center) });
+                    // (the RM-08's 16 px: "No GPS fix" beside the dial)
+                    let t: &[u8] = if LARGE { b"No GPS fix" } else { b"No GPS fix: no distance" };
+                    w::field(lcd, GO_X + 8, W - 16 - GO_X, 240 - GO_DY, 260 - GO_DY, 255 - GO_DY, t, const { &w::st(&BODY, SUB, BG, Align::Center) });
                 }
             }
         });
@@ -645,7 +675,22 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
 /// RT-950's build of [`go`] stays as it was.)
 #[inline(always)]
 fn go_course_short(lcd: &mut impl Panel, t: &[u8]) {
-    w::field(lcd, 8, 140, 199, 216, 212, t, const { &w::st(&BODY, SUB, BG, Align::Center) });
+    // (the RM-08's 16 px: "Course up" alone, the speed's room is the ETA's line beside it)
+    let t = if LARGE { t.split(|&c| c == 0xC2).next().unwrap_or(t).trim_ascii_end() } else { t };
+    w::field(lcd, 8, 140, 199, 216 + 2 * LARGE as i32, 212 + 2 * LARGE as i32, t, const { &w::st(&BODY, SUB, BG, Align::Center) });
+}
+
+/// The RM-08's bearing (16 px): "SE 115°" under the distance, the ETA on a line of its own under it.
+#[inline(always)]
+fn go_where_large(lcd: &mut impl Panel, b: &Buf<40>, m: u32, course: Option<(u16, u16)>) {
+    const X: i32 = 140;
+    w::field(lcd, X + 8, W - 16 - X, 163, 183, 179, b.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Center) });
+    let mut e = Buf::<24>::new();
+    if let Some((_, kmh)) = course {
+        let s = m as u64 * 36 / (kmh as u64 * 10).max(1);
+        let _ = if s < 3600 { uwrite!(e, "ETA {} min", (s / 60).max(1) as u32) } else { uwrite!(e, "ETA {} h {}", (s / 3600) as u32, (s / 60 % 60) as u32) };
+    }
+    w::field(lcd, X + 8, W - 16 - X, 183, 203, 199, e.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Center) });
 }
 
 #[cfg(test)]

@@ -205,6 +205,12 @@ impl Scope {
     }
 }
 
+/// The info line in the RM-08's 16 px, fitted on purpose.
+#[inline(never)]
+fn info_line_large(lcd: &mut impl Panel, t: &[u8]) {
+    w::field(lcd, 8, W - 16, INFO_Y, INFO_Y + 17, INFO_Y + 13, w::fit(t, &BODY, W - 16), const { &w::st(&BODY, SUB, BG, Align::Left) });
+}
+
 impl View for Scope {
     /// SIDE1 or SIDE2 listens here (SCOPE-*), not the monitor key.
     fn own_side1(self) -> bool {
@@ -509,6 +515,10 @@ impl View for Scope {
             t.push(match app.set.scope_trig % 3 { 1 => "Mon", i => SCOPE_TRIGGERS[i as usize] }.as_bytes());
         }
         if app.dirty(13, Mix::new().h(&t).get()) {
+            // the RM-08's 16 px: the line fitted on purpose (its end is the trigger)
+            if LARGE {
+                return info_line_large(lcd, t.as_bytes());
+            }
             w::field(lcd, 8, W - 16, INFO_Y, INFO_Y + 17, INFO_Y + 13, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
         }
     }

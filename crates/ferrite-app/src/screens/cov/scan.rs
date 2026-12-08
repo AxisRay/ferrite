@@ -84,7 +84,7 @@ fn hit_list_tunes_the_vfo() {
     t.shows("2 of 16");
     t.shows("147.300");
     t.shows("1x");
-    t.shows(by_radio!("OK tunes the VFO there; hold 9 saves it.", rm08 = "Push tunes the VFO there; hold 9 saves it."));
+    t.shows_start(by_radio!("OK tunes the VFO there; hold 9 saves it.", rm08 = "Push tunes the VFO there; hold 9 saves it."));
     t.reads("hints \"OK\" \"Tune\" \"Hold 9\" \"Save\" \"BACK\" \"Back\"");
     t.tap(Key::Down);
     assert!(matches!(t.screen(), Screen::Scan(Scan { sel: 1, .. })));
@@ -133,7 +133,8 @@ fn scan_target_fits() {
         // the RM-08's left half: the name gives way, the added zones never do
         for (added, more) in [(0b1111, " +0123"), (0b11_1111_1111, " +10 zones")] {
             let s = show(added, b"Repeaters", false);
-            assert!(s.starts_with("Rep") && s.ends_with(more), "{s}");
+            // (the RM-08's 16 px half: "+10 zones" may leave the name no room at all)
+            assert!((ferrite_ui::fonts::LARGE || s.starts_with("Rep")) && s.ends_with(more), "{s}");
         }
     } else {
         assert_eq!(show(0b1111, b"Repeaters", false), "Zone Repeaters +0123");
@@ -142,7 +143,7 @@ fn scan_target_fits() {
     assert_eq!(show(0, b"No zone", true), "No zone");
     for added in [0u16, 1, 0b1111, 0b1_1111, 0b11_1111_1111] {
         let s = show(added, b"WWWWWWWWWWWWWWWW", false);
-        assert!(s.starts_with(if w::SHORT { "W" } else { "Zone W" }), "{s}");
+        assert!(ferrite_ui::fonts::LARGE || s.starts_with(if w::SHORT { "W" } else { "Zone W" }), "{s}"); // (the RM-08's 16 px half: the added zones may take it all)
         if added != 0 {
             assert!(s.contains(" +"), "the added zones kept: {s}");
         }

@@ -198,7 +198,7 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
                         let x = 8 + [0, 20, 40, 60, 80, 120, 160][i];
                         lcd.text4_rows(x, 192, t.as_bytes(), &BODY, SUB, BG, 180, 196);
                     }
-                    w::field(lcd, W - 32, 26, 178, 196, 192, s.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
+                    w::field(lcd, W - 6 - S_SW, S_SW, 178, 196, 192, s.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
                 }
             });
         }
@@ -394,6 +394,9 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
         }
     }
 }
+
+/// The S reading's width at the right of the single layout's meter scale ("+60" in Ferrite Large's text).
+const S_SW: i32 = if LARGE { 32 } else { 26 };
 
 /// HOME-19: the place on the activity layout's value line, empty where it wouldn't fit between the tone and the power
 /// (8 px clear after the tone, 12 before the power).

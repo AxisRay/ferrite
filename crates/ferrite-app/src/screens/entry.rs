@@ -494,6 +494,21 @@ impl View for Entry {
             });
         }
         let Info { rows, note } = self.info(app, cx.store, cx.dev);
+        if LARGE {
+            // the RM-08's 16 px: the rows across the screen, the note (why not) on the line under them; the tip
+            // (how typing goes) is left out: the hints name the keys
+            for (i, (label, v, c)) in rows.iter().enumerate() {
+                let y = 116 + 22 * i as i32;
+                if app.dirty(R_ROW + i, Mix::new().h(label).h(&v.as_bytes()).h(c).get()) {
+                    super::land::kv_in(lcd, 2, W - 4, y, 22, label, v.as_bytes(), *c, false);
+                }
+            }
+            let y = 116 + 22 * rows.len() as i32;
+            if y + 16 <= w::HINT_Y && app.dirty(R_HELP, Mix::new().h(&note).h(&y).get()) {
+                w::field(lcd, 8, W - 16, y, w::HINT_Y, y + 14, w::fit(note, &BODY, W - 16), const { &w::st(&BODY, AMBER, BG, Align::Left) });
+            }
+            return;
+        }
         if const { W > H } {
             // landscape: the rows at the left under the number, the note and the tip beside them
             const RX: i32 = 196;
@@ -623,7 +638,7 @@ fn commit(e: Entry, app: &mut App, store: &impl ChannelStore) {
         }
         EntryFor::ChannelFreq => {
             if f < crate::chan::HF_TOP {
-                return app.show_toast(b"Below 64 MHz", b"save it in HF mode", false); // CHAN-26
+                return app.show_toast(b"Below 64 MHz", by_radio!(b"save it in HF mode", rm08 = b"save in HF mode"), false); // CHAN-26
             }
             // The channel's own rules (CHAN-22: a TX apart from RX within 64-1000 MHz)
             let ch = app.slots[app.active as usize].ch;

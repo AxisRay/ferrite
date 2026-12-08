@@ -316,7 +316,9 @@ fn key_box(lcd: &mut impl Panel, x: i32, y: i32, cw: i32, h: i32, label: &[u8], 
         if b.len() == 1 && (0x18..=0x19).contains(&b[0]) {
             lcd.tri(x + cw / 2 - 4, y + h / 2 - 4, 8, [0, 1][(b[0] - 0x18) as usize], fg);
         } else {
-            lcd.text4_aligned(x + cw / 2, y + h / 2 + 5, Align::Center, b, &BODY, fg, bg);
+            // (the text's rows the box's own: a 16 px line box is taller than a mic key's 20 px)
+            let tw = text4_width(b, &BODY);
+            lcd.text4_rows(x + (cw - tw) / 2, y + h / 2 + BODY_MID, b, &BODY, fg, bg, y + 1, y + h - 1);
         }
     });
 }

@@ -596,9 +596,9 @@ fn themed(scale: u32) {
         Check { label: "SI4732", value: "not tested", state: State::Off },
         Check { label: "Calibration", value: "", state: State::Pending },
     ];
-    use ferrite_ui::theme::{COLOR, CYBERPUNK, DAYLIGHT, NIGHT_RED};
+    use ferrite_ui::theme::{COLOR, CYBERPUNK, DARK, DAYLIGHT, NIGHT_RED};
     let shots = [
-        (NIGHT_RED, 0, "night"), (DAYLIGHT, 0, "day"), (CYBERPUNK, 0, "cyber"), (COLOR, 0, "terminal"), (COLOR, 1, "amber"),
+        (DARK, 0, "dark"), (NIGHT_RED, 0, "night"), (DAYLIGHT, 0, "day"), (CYBERPUNK, 0, "cyber"), (COLOR, 0, "terminal"), (COLOR, 1, "amber"),
         (COLOR, 2, "teal"), (COLOR, 3, "ice"), (COLOR, 4, "purple"), (COLOR, 5, "pink"), (COLOR, 6, "white"),
     ];
     for (theme, color, suffix) in shots {
@@ -641,6 +641,15 @@ fn themed(scale: u32) {
         };
         run(&mut app, &mut fb, 7000, &mut t);
         save(&fb, &name("home"), scale);
+        // B active (the RM-08's selected row in every theme), then A again
+        press(&mut app, Key::Slot, 100, &mut t);
+        run(&mut app, &mut fb, t + 300, &mut t);
+        save(&fb, &name("home-b"), scale);
+        press(&mut app, Key::Slot, 100, &mut t);
+        if ferrite_core::model::MODEL.id != 2 {
+            press(&mut app, Key::Slot, 100, &mut t); // (the RT-950's slot key goes A-B-C)
+        }
+        run(&mut app, &mut fb, t + 300, &mut t);
         press(&mut app, Key::Menu, 100, &mut t);
         run(&mut app, &mut fb, t, &mut t);
         save(&fb, &name("menu-quick"), scale);

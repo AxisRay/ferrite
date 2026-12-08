@@ -21,7 +21,8 @@ use ferrite_ui::text::Buf;
 use ufmt::uwrite;
 
 /// DEC-20.1: the small card's line width with no power at its right (home's `211 - 8`), in pixels.
-pub const PAGER_LINE_W: i32 = 203;
+/// (The RM-08's: C's strip, in its 16 px text, 250.)
+pub const PAGER_LINE_W: i32 = if ferrite_ui::fonts::LARGE { 250 } else { 203 };
 
 /// One station row of the large card (APRS-17.2.2): call, age, and at the right the distance and bearing ("2.4 km
 /// NE") or "via digi" or nothing.

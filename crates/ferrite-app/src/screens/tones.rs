@@ -279,10 +279,10 @@ impl View for Tones {
                     lcd.fill_r(6, y, W - 12, RH, 2, bg);
                     let mut b = Buf::<16>::new();
                     text(t, &mut b);
-                    w::field(lcd, 14, 70, y + 2, y + RH - 3, y + RH / 2 + 5, label.as_bytes(), &w::st(&BODY, if f { BLUE } else { SUB }, bg, Align::Left));
+                    w::field(lcd, 14, VX.0 - 14, y + 2, y + RH - 3, y + RH / 2 + BODY_MID, label.as_bytes(), &w::st(&BODY, if f { BLUE } else { SUB }, bg, Align::Left));
                     // the value is 49 px at most ("T 123.4"); the kind takes the rest: "CTCSS custom" is 84 px
-                    w::field(lcd, 84, 54, y + 2, y + RH - 3, y + RH / 2 + 5, b.as_bytes(), &w::st(&BODY_B, TEXT, bg, Align::Left));
-                    w::field(lcd, W - 102, 88, y + 2, y + RH - 3, y + RH / 2 + 5, kind(t).as_bytes(), &w::st(&BODY, SUB, bg, Align::Right));
+                    w::field(lcd, VX.0, VX.1, y + 2, y + RH - 3, y + RH / 2 + BODY_MID, b.as_bytes(), &w::st(&BODY_B, TEXT, bg, Align::Left));
+                    w::field(lcd, W - 14 - VX.2, VX.2, y + 2, y + RH - 3, y + RH / 2 + BODY_MID, kind(t).as_bytes(), &w::st(&BODY, SUB, bg, Align::Right));
                     if f {
                         w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &BODY) + 4, y + RH / 2 - 7, BLUE, bg);
                     }
@@ -297,16 +297,16 @@ impl View for Tones {
         // (on the short screen the values at the left, the note beside them)
         if app.dirty(R_INFO, Mix::new().h(&page).h(&m).get()) {
             let names: [&[u8]; 4] = MODE_NAMES.map(|n| n.as_bytes());
-            ferrite_ui::canvas::banded(lcd, 8, CY, W - 16, 17, BG, |lcd| w::chips_sel(lcd, 8, CY, W - 16, &names, Some(m as usize), BG));
+            ferrite_ui::canvas::banded(lcd, 8, CY, W - 16, w::CHIP_H, BG, |lcd| w::chips_sel(lcd, 8, CY, W - 16, &names, Some(m as usize), BG));
         }
         if app.dirty(R_SUB, Mix::new().h(&page).h(&t).get()) {
             // (the short screen's starts under the modes' chips, which end 3 px under PY - 6)
-            ferrite_ui::canvas::banded(lcd, PX, PY - if w::SHORT { 3 } else { 6 }, 160, if w::SHORT { 59 } else { 72 }, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, PX, PY - if w::SHORT { 3 } else { 6 }, 160, if LARGE { 66 } else if w::SHORT { 59 } else { 72 }, BG, |lcd| {
                 if m == 0 {
-                    w::field(lcd, PX, 160, PY, PY + 54, PY + 31, b"No tone", const { &w::st(&BODY, DIM, BG, Align::Center) });
+                    w::field(lcd, PX, 160, PY, PY + 3 * PH, PY + 31, b"No tone", const { &w::st(&BODY, DIM, BG, Align::Center) });
                 } else {
                     let (lo, n) = mode_range(m);
-                    picker(lcd, PX, PY, 160, 3, 18, tone_index(t) - lo, n, |i, b| text(tone_at(lo + i), b), BG);
+                    picker(lcd, PX, PY, 160, 3, PH, tone_index(t) - lo, n, |i, b| text(tone_at(lo + i), b), BG);
                 }
             });
         }
@@ -352,8 +352,8 @@ impl Tones {
                 let (bg, border) = if f { (FOCUS, BLUE) } else { (BG, LINE) };
                 ferrite_ui::canvas::banded(lcd, 6, y, W - 12, RH, BG, |lcd| {
                     lcd.fill_r(6, y, W - 12, RH, 2, bg);
-                    w::field(lcd, 14, 70, y + 2, y + RH - 3, y + RH / 2 + 5, label.as_bytes(), &w::st(&BODY, if f { BLUE } else { SUB }, bg, Align::Left));
-                    w::field(lcd, 84, W - 90, y + 2, y + RH - 3, y + RH / 2 + 5, name.as_bytes(), &w::st(&BODY_B, TEXT, bg, Align::Left));
+                    w::field(lcd, 14, VX.0 - 14, y + 2, y + RH - 3, y + RH / 2 + BODY_MID, label.as_bytes(), &w::st(&BODY, if f { BLUE } else { SUB }, bg, Align::Left));
+                    w::field(lcd, VX.0, W - 6 - VX.0, y + 2, y + RH - 3, y + RH / 2 + BODY_MID, name.as_bytes(), &w::st(&BODY_B, TEXT, bg, Align::Left));
                     if f {
                         w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &BODY) + 4, y + RH / 2 - 7, BLUE, bg);
                     }
@@ -364,7 +364,7 @@ impl Tones {
         let (v, n) = ch_value(app, self.row);
         let end = self.row == 2;
         if app.dirty(R_SUB, Mix::new().h(&1u8).h(&self.row).h(&v).get()) {
-            picker(lcd, PX, CY, 160, if w::SHORT { 3 } else { 5 }, 18, v as i32, n as i32, |i, b| b.set(if end { END_TONES[i as usize] } else { TAILS[i as usize] }.as_bytes()), BG);
+            picker(lcd, PX, CY, 160, if w::SHORT { 3 } else { 5 }, PH, v as i32, n as i32, |i, b| b.set(if end { END_TONES[i as usize] } else { TAILS[i as usize] }.as_bytes()), BG);
         }
         if app.dirty(R_NOTE, Mix::new().h(&1u8).h(&end).get()) {
             // the radio's own setting for this row: End tone 0 8 4, Tail removal 0 8 8 2
@@ -385,16 +385,20 @@ impl Tones {
 const RY0: i32 = if w::SHORT { 44 } else { 46 };
 const RDY: i32 = if w::SHORT { 31 } else { 36 };
 const RH: i32 = if w::SHORT { 28 } else { 33 };
-const CY: i32 = if w::SHORT { 108 } else { 122 };
+const CY: i32 = if LARGE { 104 } else if w::SHORT { 108 } else { 122 };
 const PX: i32 = if w::SHORT { 8 } else { W / 2 - 80 };
-const PY: i32 = if w::SHORT { 128 } else { 146 };
-const HELP: (i32, i32) = if w::SHORT { (w::HINT_Y - 36, 34) } else { (250, 46) };
-const SIDE_X: i32 = 180;
+const PY: i32 = if LARGE { 130 } else if w::SHORT { 128 } else { 146 };
+const HELP: (i32, i32) = if LARGE { (w::HINT_Y - 27, 25) } else if w::SHORT { (w::HINT_Y - 36, 34) } else { (250, 46) };
+const SIDE_X: i32 = if LARGE { 176 } else { 180 };
+/// The picker's row height (20 for the RM-08's 16 px).
+const PH: i32 = if LARGE { 20 } else { 18 };
+/// A row's value: its left edge and width; the kind's width at the right ("CTCSS custom", 120 px in 16 px).
+const VX: (i32, i32, i32) = if LARGE { (104, 74, 124) } else { (84, 54, 88) };
 
 /// The short screen's note (what typing does, or the Global setting) beside the picker.
 #[inline(always)]
 fn side_note(lcd: &mut impl Panel, s: &[u8], c: u16) {
-    ferrite_ui::canvas::banded(lcd, SIDE_X, PY - 2, W - 8 - SIDE_X, 50, BG, |lcd| {
-        super::parts::wrap(lcd, SIDE_X, W - 8 - SIDE_X, PY + 12, 16, 3, s, &BODY, c, BG);
+    ferrite_ui::canvas::banded(lcd, SIDE_X, PY - 2, W - 8 - SIDE_X, 50 + 10 * LARGE as i32, BG, |lcd| {
+        super::parts::wrap(lcd, SIDE_X, W - 8 - SIDE_X, PY + 12 + 2 * LARGE as i32, 16 + 3 * LARGE as i32, 3, s, &BODY, c, BG);
     });
 }

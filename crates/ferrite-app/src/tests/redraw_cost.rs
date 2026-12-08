@@ -273,3 +273,19 @@ fn redraw_cost_report() {
     }
     set_single_pass(true);
 }
+
+/// A menu step's cost (the RM-08's six-row menus, 16 px): ▼ within the window (two rows redrawn and the help), and
+/// ▼ past its end (the window scrolls: every row). `cargo test ... menu_step_cost -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn menu_step_cost() {
+    let (mut t, mut p) = home();
+    t.app.open(Dest::Group(5));
+    frame(&mut t, &mut p);
+    for i in 0..7 {
+        t.tap(Key::Down);
+        let t0 = std::time::Instant::now();
+        let runs = frame(&mut t, &mut p);
+        std::println!("step {i}: {} B ({} px, {} windows), {} region runs, {} us host", p.bytes(), p.px, p.windows, runs, t0.elapsed().as_micros());
+    }
+}

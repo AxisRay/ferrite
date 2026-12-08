@@ -30,7 +30,8 @@ fn heard_text_fits() {
         widest = widest.max(text4_width(b.as_bytes(), &BODY));
     }
     let head = text4_width("VFO \u{b7} VHF".as_bytes(), &BODY);
-    assert!(widest + 2 + head <= 226 - 34, "the widest hint ({widest} px) leaves the head ({head} px) room");
+    let room = if ferrite_ui::fonts::LARGE { ferrite_ui::panel::W - 50 } else { 226 - 34 }; // (the RM-08: its row's width)
+    assert!(widest + 2 + head <= room, "the widest hint ({widest} px) leaves the head ({head} px) room");
 }
 
 /// TONE-20.5: a DCS code heard is also the other polarity's code sending the same bits: both show, the one with

@@ -204,8 +204,14 @@ impl View for Save {
                     Kind::Hf => b"Save this HF frequency",
                     Kind::Vfo => b"Save this VFO as a channel",
                 };
+                // (two lines of the RM-08's 16 px column)
+                let head: &[u8] = match s.kind {
+                    Kind::Hf if LARGE => b"Save as a channel",
+                    Kind::Vfo if LARGE => b"Save as a channel",
+                    _ => head,
+                };
                 if const { W > H } {
-                    w::wrap(lcd, 8, LAND_LW - 12, 22, 56, 36, 16, head, &BODY_B, TEXT, BG);
+                    w::wrap(lcd, 8, LAND_LW - 12, 22, 60 + 2 * LARGE as i32, 36 + 2 * LARGE as i32, 16 + 3 * LARGE as i32, head, &BODY_B, TEXT, BG);
                     w::freq(lcd, 8, LAND_LW - 4, 92, f, &DIG_28, &DIG_17, TEXT, SUB, BG);
                     return;
                 }
@@ -258,7 +264,7 @@ impl View for Save {
         if app.dirty(R_NOTE, Mix::new().h(&why).h(&tip.0).get()) {
             let y = if const { W > H } { 104 } else { 100 + 24 * s.rows().len() as i32 };
             // Add repeater's seven rows leave 28 px: two lines at 14 (at 16 only one, and the notes are two)
-            let lh = if s.repeater() { 14 } else { 16 };
+            let lh = if LARGE { BODY_STEP } else if s.repeater() { 14 } else { 16 };
             match why {
                 Some(t) => para(lcd, 8, y, if const { W > H } { LAND_LW - 14 } else { W - 16 }, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, t.as_bytes(), &BODY, AMBER, BG),
                 None => para(lcd, 8, y, if const { W > H } { LAND_LW - 14 } else { W - 16 }, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, crate::text::load(tip).as_bytes(), &BODY, SUB, BG),
@@ -276,7 +282,7 @@ impl View for Save {
 }
 
 /// Landscape: the left column's width (the heading, frequency and tip); the rows are right of it.
-const LAND_LW: i32 = 150;
+const LAND_LW: i32 = if LARGE { 132 } else { 150 };
 
 /// The knob or ◀▶ on a row.
 fn change(mut s: Save, app: &App, store: &impl ChannelStore, d: i32) -> Save {

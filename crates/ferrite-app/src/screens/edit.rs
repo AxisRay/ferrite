@@ -89,7 +89,9 @@ impl View for Edit {
         let cfg = *app.slots[a as usize].cfg();
         // three cells across the width from x 7, 5 px apart: 72 px cells on the 240 px screen
         // landscape: the RT-950's 72 px cells at the left, the other slots beside them
-        const CELL_PITCH: i32 = if const { W > H } { 74 } else { (W - 9) / 3 };
+        // (the RM-08's 16 px text: three cells across the whole width, 41 px apart; the other slots are on home)
+        const CELL_PITCH: i32 = (W - 9) / 3;
+        const G: (i32, i32, i32) = if LARGE { (82, 41, 40) } else { (85, 36, 31) };
         for (i, item) in GRID.into_iter().enumerate() {
             let mut v = Buf::<16>::new();
             item.text(&cfg, false, &mut v);
@@ -99,8 +101,8 @@ impl View for Edit {
             }
             let focused = i as u8 == cell;
             let grey = app.greyed(item).is_some();
-            let (x, y) = (7 + (i as i32 % 3) * CELL_PITCH, 85 + (i as i32 / 3) * 36);
-            app.grid_cell(lcd, i, x, y, CELL_PITCH - 5, 31, item.label().as_bytes(), v.as_bytes(), focused, grey);
+            let (x, y) = (7 + (i as i32 % 3) * CELL_PITCH, G.0 + (i as i32 / 3) * G.1);
+            app.grid_cell(lcd, i, x, y, CELL_PITCH - 5, G.2, item.label().as_bytes(), v.as_bytes(), focused, grey);
         }
         // The note under the grid: why the focused setting is greyed (EDIT-7), or what hold 9 does.
         let why = app.greyed(GRID[cell as usize]);
@@ -112,14 +114,14 @@ impl View for Edit {
                     b.push(GRID[cell as usize].label().as_bytes());
                     b.push(b": ");
                     b.push(t.as_bytes());
-                    w::field(lcd, 7, W - 14, 190, 207, 202, b.as_bytes(), const { &w::st(&BODY, AMBER, BG, Align::Left) });
+                    w::field(lcd, 7, W - 14, NOTE.0, NOTE.1, NOTE.2, b.as_bytes(), const { &w::st(&BODY, AMBER, BG, Align::Left) });
                 }
-                None if vfo => w::key_line(lcd, 7, W - 7, 202, "Hold 9", "save as a channel", BG),
-                None => w::key_line(lcd, 7, W - 7, 202, "Hold 0", "jumps to the home channel", BG),
+                None if vfo => w::key_line(lcd, 7, W - 7, NOTE.2, "Hold 9", "save as a channel", BG),
+                None => w::key_line(lcd, 7, W - 7, NOTE.2, "Hold 0", "jumps to the home channel", BG),
             }
         }
         if const { W > H } {
-            return other_slots_in(app, lcd, live, 7 + 3 * CELL_PITCH + 2, 85, 3);
+            return;
         }
         other_slots(app, lcd, live);
     }
@@ -134,6 +136,9 @@ impl View for Edit {
         }
     }
 }
+
+/// The line under the edit grid: top, bottom, baseline (the RM-08's under its taller cells).
+const NOTE: (i32, i32, i32) = if LARGE { (205, 220, 217) } else { (190, 207, 202) };
 
 /// [`other_slots`] on a landscape screen: in a column from x (to the screen's right edge), from y, each slot on
 /// `lines` lines (2 or 3): its frequency with its letter, then its channel name and state (3: each on its own).

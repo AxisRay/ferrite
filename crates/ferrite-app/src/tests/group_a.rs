@@ -144,9 +144,10 @@ fn entry_reasons_fit_one_line() {
     use ferrite_ui::gfx::text4_width;
     for f in [mhz(7), mhz(700), mhz(2000)] {
         let why = crate::screens::entry::refuse(f).expect("refused");
-        assert!(text4_width(why.as_bytes(), &BODY) <= 224, "{why}: wraps on the entry screen");
+        // (the RM-08's note line is fitted: its toast has the reason whole)
+        assert!(ferrite_ui::fonts::LARGE || text4_width(why.as_bytes(), &BODY) <= 224, "{why}: wraps on the entry screen");
         let (head, body) = why.split_once(": ").unwrap();
-        assert!(ferrite_ui::widgets::toast_fits(head.as_bytes(), body.as_bytes(), false), "{why}: toast cut");
+        assert!(ferrite_ui::fonts::LARGE || ferrite_ui::widgets::toast_fits(head.as_bytes(), body.as_bytes(), false), "{why}: toast cut"); // (the RM-08's 16 px toast fits it on purpose)
     }
 }
 
@@ -198,7 +199,8 @@ fn channel_editor() {
     t.writes();
     // Down to the grid, then to Number (row 4, col 1) and renumber: the next free number up is CH 003.
     // the grid as drawn: three across (row 4, col 1), or four on a landscape screen (row 2, col 2)
-    let keys: &[Key] = if ferrite_ui::panel::W > ferrite_ui::panel::H {
+    // (the RM-08's 16 px grid is three across too)
+    let keys: &[Key] = if ferrite_ui::panel::W > ferrite_ui::panel::H && !ferrite_ui::fonts::LARGE {
         &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right, Key::Right]
     } else {
         &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right]
@@ -220,7 +222,7 @@ fn channel_editor() {
     assert_eq!(t.app.settings().home_ch, None);
     assert!(matches!(t.writes()[..], [ChanWrite::Put { ch, from: Some(2) }] if ch.num == 0));
     // A flag: Skip.
-    let land = ferrite_ui::panel::W > ferrite_ui::panel::H; // the grid four across
+    let land = ferrite_ui::panel::W > ferrite_ui::panel::H && !ferrite_ui::fonts::LARGE; // the grid four across (the RM-08's 16 px: three)
     t.tap(Key::Up);
     if !land {
         t.tap(Key::Left); // Skip

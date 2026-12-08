@@ -327,6 +327,11 @@ const MAILBOX: [InfoRow; 4] = [
 
 const NONE: [InfoRow; 0] = [];
 
+/// About on the RM-08 (16 px text, five rows above the licence): what matters first, the version, whether it
+/// transmits, the self-test and calibration, the ID; the parts' rows (MCU, SPI flash, SI4732, SSB patch) after them,
+/// left out for room (the Self-test page has them).
+const ABOUT_LARGE: [InfoRow; 9] = [ABOUT[0], ABOUT[5], ABOUT[6], ABOUT[4], ABOUT[2], ABOUT[1], ABOUT[3], ABOUT[7], ABOUT[8]];
+
 /// HELP-1: About's pages in ◀▶ order; ▶ goes on, ◀ back, round.
 const CYCLE: [Page; 9] = [
     Page::About,
@@ -367,12 +372,13 @@ pub(crate) fn def(p: Page) -> PageDef {
     match p {
         Page::About => PageDef {
             title: "About",
-            rows: &ABOUT,
+            rows: if LARGE { &ABOUT_LARGE } else { &ABOUT },
             // SELF-10: the licence and the copyright holder, with the update hint.
             // (the RM-08 updates over USB, with its own bootloader)
             note: Note::Fixed(by_radio!(
                 "Copyright 2026 Alex Harvey. Free for any noncommercial use: PolyForm Noncommercial 1.0.0. To update, hold PF1 + PF2 while switching on.",
-                rm08 = "Copyright 2026 Alex Harvey. Free for any noncommercial use: PolyForm Noncommercial 1.0.0. Updates go over USB."
+                // (three lines of the RM-08's 16 px text: the licence and its holder; how to update is in the manual)
+                rm08 = "Copyright 2026 Alex Harvey. Free for any noncommercial use: PolyForm Noncommercial 1.0.0."
             )),
             hints: &[(ARROWS_LR, "System"), ("BACK", "Back")], // HELP-1: the page ▶ goes to
         },
@@ -433,6 +439,29 @@ pub(crate) fn def(p: Page) -> PageDef {
             note: Note::Txt(txt!("Callers connect to your callsign-SSID at 1200 baud to leave and read mail. Settings come with the packet station.")),
             hints: &BACK_ONLY,
         },
+    }
+}
+
+/// The RM-08's page (16 px text): the rows across the screen, 22 px each (42 on two lines), and the note under them,
+/// up to four lines kept for it; rows the page has no room for are left out from the last (About's MCU, SPI flash, SI4732 and SSB
+/// patch: the Self-test page shows them), and a note longer than the room left ends at its
+/// last whole line.
+#[inline(always)]
+fn land_page(app: &mut App, lcd: &mut impl Panel, page: Page, d: &PageDef, cx: &Cx<impl ChannelStore>) {
+    use super::land::{BOTTOM, TOP};
+    let note = note_text(page, d.note);
+    // About keeps its licence whole (SELF-10) and leaves rows out for it; the other pages keep their rows (a
+    // self-test's checks) and give the note what is left
+    let lines = super::land::word_lines(note.as_bytes(), &BODY, W - 16).unwrap_or(4).min(4);
+    let rows_h = d.rows.len() as i32 * 22;
+    let lines = if page == Page::About { lines } else { lines.min(((BOTTOM - TOP - rows_h - 12) / BODY_STEP).max(0)) };
+    let reserve = if lines == 0 { 0 } else { lines * BODY_STEP + 10 };
+    let t = Table { rows: d.rows, go: &[], y: TOP as i16, h: 22, style: w::KV_STATUS };
+    let end = app.table_upto(lcd, &t, cx.live, cx.dev, &(), 2, W - 4, 42, BOTTOM - reserve);
+    if !note.as_bytes().is_empty() && app.dirty(R_HELP, Mix::new().any(&page).h(&end).get()) {
+        let y = end + 2;
+        lcd.fill(0, end, W, y - end, BG);
+        super::land::note_in(lcd, 2, W - 4, y, note.as_bytes());
     }
 }
 
@@ -566,12 +595,7 @@ impl View for Info {
         if const { W > H } {
             // landscape: the rows in a column at the left, on two lines where a value needs it; the note beside
             // System's note is the long one: its short values give it more room
-            let split = if self.page == Page::System { 160 } else { 196 };
-            app.table_in(lcd, &Table { rows: d.rows, go: &[], y: 22, h: 18, style: w::KV_STATUS }, cx.live, cx.dev, &(), 2, split - 2, 30);
-            if !matches!(d.note, Note::None) && app.dirty(R_HELP, Mix::new().any(&self.page).get()) {
-                super::land::note_in(lcd, split + 6, W - split - 12, 24, note_text(self.page, d.note).as_bytes());
-            }
-            return;
+            return land_page(app, lcd, self.page, &d, cx);
         }
         app.table(lcd, &Table { rows: d.rows, go: &[], y: 22, h: 20, style: w::KV_STATUS }, cx.live, cx.dev, &(), None);
         if !matches!(d.note, Note::None) && app.dirty(R_HELP, Mix::new().any(&self.page).get()) {

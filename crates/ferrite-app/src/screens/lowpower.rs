@@ -62,6 +62,24 @@ const HEARD_BASE: i32 = if w::SHORT { 198 } else { 284 };
 const BOX: (i32, i32, i32, i32) = if w::SHORT { (8, 56, panel::W - 16, 76) } else { (8, 74, panel::W - 16, 96) };
 const BOX_ROWS: (i32, i32, i32) = if w::SHORT { (6, 30, 60) } else { (10, 36, 72) };
 
+/// The bottom band's hints on the RM-08 (16 px): where the three don't fit, the first pair keeps its key alone.
+#[inline(never)]
+fn band_large(lcd: &mut impl Panel, items: &[(&str, &str)], colours: (u16, u16, u16)) {
+    let n = items.len();
+    let total: i32 = items.iter().map(|(k, l)| w::key_label_in(lcd, 0, 0, k, l, colours, false) + 16).sum();
+    let tight = total > panel::W - 16;
+    for (i, &(k, l)) in items.iter().enumerate() {
+        let l = if tight && i == 0 { "" } else { l };
+        let width = w::key_label_in(lcd, 0, 0, k, l, colours, false);
+        let x = match i {
+            0 => 8,
+            _ if i == n - 1 => panel::W - 8 - width,
+            _ => (panel::W - width) / 2,
+        };
+        w::key_label_in(lcd, x, panel::H - 8, k, l, colours, true);
+    }
+}
+
 /// Low Power Mode's home, on the panel.
 pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     let live = cx.live;
@@ -83,7 +101,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         if let Some(m) = clock {
             let mut t = Buf::<8>::new();
             let _ = ufmt::uwrite!(t, "{}:{}", ferrite_ui::text::Zero((m / 60) as u32, 2), ferrite_ui::text::Zero((m % 60) as u32, 2));
-            w::field(lcd, panel::W / 2 - 22, 44, 0, TOP_H, 18, t.as_bytes(), const { &w::st(&BODY_B, LP_BLACK, LP_AMBER, Align::Center) });
+            w::field(lcd, panel::W / 2 - w::CLOCK_HALF, 2 * w::CLOCK_HALF, 0, TOP_H, 18, t.as_bytes(), const { &w::st(&BODY_B, LP_BLACK, LP_AMBER, Align::Center) });
         }
         let mut p = Buf::<6>::new();
         if const { ferrite_core::model::FIXED_SUPPLY } && pct == ferrite_core::model::DV_ABOVE {
@@ -222,7 +240,9 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         // a toast covers the hint bar's rows only: the band's top rows stay amber above it
         lcd.fill(0, BOTTOM_Y, panel::W, if toast { w::HINT_Y } else { panel::H } - BOTTOM_Y, LP_AMBER);
     }
-    if line && !toast {
+    if LARGE && line && !toast {
+        band_large(lcd, hints.as_slice(), (LP_BLACK, LP_BLACK, LP_AMBER));
+    } else if line && !toast {
         let items = hints.as_slice();
         let n = items.len();
         let colours = (LP_BLACK, LP_BLACK, LP_AMBER);
