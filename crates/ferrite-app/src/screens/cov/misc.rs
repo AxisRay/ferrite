@@ -113,7 +113,7 @@ fn advanced_recent_and_states() {
     t.tap(Key::Up); // onto the recent row
     t.tap(Key::Right);
     t.tap(Key::Left);
-    t.shows(by_radio!("Changed lately. OK opens ", rm08 = "Changed lately. Push opens "));
+    t.shows_start(by_radio!("Changed lately. OK opens ", rm08 = "Changed lately. Push opens "));
     t.tap(Key::Menu);
     assert!(matches!(t.screen(), Screen::Value(_)), "{}", t.name());
     t.tap(Key::Exit);
@@ -127,6 +127,11 @@ fn advanced_recent_and_states() {
         t.draw();
     }
     t.shows("Scanning"); // decision 372: the watch beside it no longer fit
+    if ferrite_ui::fonts::LARGE {
+        // (the RM-08's four rows under Recent: APRS, the fifth, in sight from it)
+        t.app.screen = Screen::Advanced(crate::screens::advanced::Advanced { row: 4, from_quick: false });
+        t.draw();
+    }
     t.shows("2 new");
     if ferrite_ui::panel::W < ferrite_ui::panel::H {
         t.shows("Searching"); // (the RM-08's menus: five rows at a time, GPS the sixth)

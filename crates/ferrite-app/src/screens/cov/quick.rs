@@ -37,7 +37,7 @@ fn broadcast_rows() {
     t.tap(Key::Up);
     t.tap(Key::Up); // wraps to More
     assert_eq!(row(&t), 5);
-    t.shows("Every setting, by group.");
+    t.shows_start("Every setting, by group.");
     t.knob(1); // nothing on More
     t.tap(Key::Digit(2));
     assert_eq!(row(&t), 1);

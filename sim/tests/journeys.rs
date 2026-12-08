@@ -293,8 +293,8 @@ fn crossband_setup_screen() {
 fn pocsag_and_popups_settings() {
     let mut r = Radio::new();
     if ferrite_ui::panel::W > ferrite_ui::panel::H {
-        // the RM-08's menus: a short value whole beside the name's start
-        r.run("menu 0 4 2; expect text \"Decode Off\"; expect text \"Capcode filt None\"");
+        // the RM-08's menus (rows across the screen): the name whole beside its value
+        r.run("menu 0 4 2; expect text \"Decode Off\"; expect text \"Capcode filter None\"");
     } else {
         r.run("menu 0 4 2; expect text \"Decode Off\"; expect text \"Capcode filter None\"");
     }

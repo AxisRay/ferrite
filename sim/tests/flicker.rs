@@ -317,6 +317,8 @@ const BUDGET_WIDE: &[(&str, u64)] = &[
     ("C3 APRS heard", 123000),
     ("C3a APRS sent", 121000),
     ("C5 APRS messages", 123000),
+    // the RM-08's menus across the screen with their help line (the user's pick, Dec 8, 2026): 100,060 px
+    ("D1 Quick", 102000),
     ("C12 Range presets", 121000),
     ("C13 Skip list", 121000),
     ("B26 ACARS", 123000),

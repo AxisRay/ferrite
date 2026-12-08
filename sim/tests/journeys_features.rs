@@ -172,7 +172,9 @@ fn broadcast() {
     r.wait(1000);
     r.expect_text("100.5");
     r.run("press UP; wait 300ms; expect text \"100.6\"");
-    r.run("press OK; expect text \"Step\"; expect text \"Radio monitor\"; expect text \"Saved stations\"");
+    r.run("press OK; expect text \"Step\"; expect text \"Radio monitor\"");
+    // (the RM-08's four rows under the header: Saved stations is the fifth, in sight once the list moves)
+    r.run("press DOWN; press DOWN; press DOWN; expect text \"Saved stations\"");
     r.run("press 5; expect screen \"Channel browser\"; expect text \"Broadcast\"");
 }
 

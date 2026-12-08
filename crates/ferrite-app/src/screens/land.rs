@@ -14,11 +14,12 @@ use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row};
 
-/// The list's width: the menus' ([`M_LIST_W`]), so every list and its help column line up.
-pub(crate) const LIST_W: i32 = M_LIST_W;
-/// The detail column: from here to the screen's right edge, as the menus'.
-pub(crate) const SIDE_X: i32 = M_SIDE_X;
-pub(crate) const SIDE_W: i32 = M_SIDE_W;
+/// The list's width (a list page that isn't a menu: the channel browser's zones, an editor's rows): its help column
+/// beside it (the menus have theirs on one line under the rows).
+pub(crate) const LIST_W: i32 = 220;
+/// The detail column: from here to the screen's right edge.
+pub(crate) const SIDE_X: i32 = LIST_W + 8;
+pub(crate) const SIDE_W: i32 = W - SIDE_X - 8;
 /// The content area: under the status bar to the hint bar.
 pub(crate) const TOP: i32 = w::SBAR_H + 2;
 pub(crate) const BOTTOM: i32 = w::HINT_Y;
@@ -238,22 +239,16 @@ pub(crate) fn note_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, text: &[u8]
     });
 }
 
-// The RM-08's menus and settings lists (one pattern for all of them): six 33 px rows in 18 px bold, the value in
-// 16 px at the right, the list scrolling one row at a time with the row after the selection in sight (the one before
-// it going up), a scroll cue at the list's right edge; the help in the column beside it in 16 px, its MENU number
-// above it.
+// The RM-08's menus and settings lists (one pattern for all of them): five 33 px rows across the screen in 18 px
+// bold, the value in 16 px at the right, the list scrolling one row at a time with the row after the selection in
+// sight (the one before it going up), a scroll cue at the list's right edge; under the rows a divider and the
+// selected row's help on one line with its MENU number (the user's pick of three, Dec 8, 2026).
 
-/// The menu list's width; its rows' height and how many show.
-pub(crate) const M_LIST_W: i32 = if M_STYLE == 1 { W } else if M_STYLE == 2 { 230 } else { 220 };
-/// The menus' look (renders for the user to pick, Dec 7, 2026): 0 the help pane at the right (rm08-screens'),
-/// 1 no pane: full-width rows, the selected row's help on one line at the foot with its MENU number,
-/// 2 a narrow pane with the MENU number and the selected row's value large, no help text.
-pub(crate) const M_STYLE: u8 = 0;
+/// The menu list's width (the screen's: no pane beside it, the user's pick of Dec 8, 2026); its rows' height and
+/// how many show above the help line ([`menu_foot`]).
+pub(crate) const M_LIST_W: i32 = W;
 pub(crate) const M_ROW_H: i32 = 33;
-pub(crate) const M_ROWS: usize = if M_STYLE == 1 { 5 } else { 6 };
-/// The help column: from here to the screen's edge, 6 px in.
-pub(crate) const M_SIDE_X: i32 = M_LIST_W + 8;
-pub(crate) const M_SIDE_W: i32 = W - M_SIDE_X - 8;
+pub(crate) const M_ROWS: usize = 5;
 
 /// The first row shown with `sel` selected of `n`, `shown` at a time: the selection is never in the last row
 /// while a row follows it, nor in the first while one comes before (the list moves a row a step, and a list as long
@@ -327,42 +322,10 @@ pub(crate) fn menu_row(lcd: &mut impl Panel, y: i32, h: i32, r: &Row) {
     });
 }
 
-/// The help column: the MENU number on top (bold, MENU over the digits where it doesn't fit on one line), the help
-/// under it wrapped in the largest font that holds it whole without breaking a word; a rule at its left.
+/// The selected row's help under the list (`y` is the list's top: the line sits under its rows); see [`menu_foot`].
 #[inline(always)]
-pub(crate) fn menu_side(lcd: &mut impl Panel, y: i32, text: &[u8], path: &[u8], value: &[u8]) {
-    if M_STYLE == 1 {
-        return menu_foot(lcd, text, path, value);
-    }
-    if M_STYLE == 2 {
-        return menu_pane_value(lcd, y, path, value);
-    }
-    ferrite_ui::canvas::banded(lcd, M_LIST_W, y, W - M_LIST_W, BOTTOM - y, BG, |lcd| {
-        lcd.fill(M_LIST_W + 1, y + 3, 1, BOTTOM - y - 6, LINE);
-        let mut base = y + 17;
-        if !path.is_empty() {
-            if text4_width(path, &UI_16B) <= M_SIDE_W {
-                lcd.text4(M_SIDE_X, base, path, &UI_16B, SUB, BG);
-            } else if let Some(sp) = path.iter().position(|&c| c == b' ') {
-                lcd.text4(M_SIDE_X, base, &path[..sp], &UI_16B, SUB, BG);
-                base += 19;
-                lcd.text4(M_SIDE_X, base, w::fit(&path[sp + 1..], &UI_16B, M_SIDE_W), &UI_16B, SUB, BG);
-            }
-            base += 26;
-        }
-        if !value.is_empty() {
-            // the selected row's value, where the row had no room for it: three lines at most
-            // (16 px bold where every word fits a line, else 16 px)
-            let f: &'static Font4 = if word_lines(value, &UI_16B, M_SIDE_W).is_some_and(|n| n <= 3) { &UI_16B } else { &UI_16 };
-            let n = w::wrap(lcd, M_SIDE_X, M_SIDE_W, base - 17, base - 17 + 3 * 19, base - 4, 19, value, f, TEXT, BG);
-            base += 19 * n + 7;
-        }
-        // the help in 16 px (the RM-08's text is never smaller): what the column doesn't hold is left out after its
-        // last whole line (the manual has it all)
-        let lines = (BOTTOM - 2 - (base - UI_16.ascent as i32)) / 19;
-        let text = wrap_prefix(text, &UI_16, M_SIDE_W, lines);
-        w::wrap(lcd, M_SIDE_X, M_SIDE_W, base - UI_16.ascent as i32 + 2, BOTTOM - 2, base, 19, text, &UI_16, TEXT, BG);
-    });
+pub(crate) fn menu_side(lcd: &mut impl Panel, _y: i32, text: &[u8], path: &[u8], value: &[u8]) {
+    menu_foot(lcd, text, path, value)
 }
 
 /// The start of `text` that [`w::wrap`] puts in `lines` lines of `wd` px: the rest left out on purpose, after the
@@ -395,37 +358,27 @@ pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &Font4, wd: i32, lines: i32) ->
     out
 }
 
-/// Style 1: the selected row's help on one line under the rows (its value first where the row had no room for it),
+/// The help line under the menu's rows: a divider along its top (the user, Dec 8, 2026), then on a SURFACE strip the
+/// selected row's help (its value instead, in blue, where the row had no room for it) ending at its last whole word,
 /// its MENU number at the right.
 #[inline(always)]
 fn menu_foot(lcd: &mut impl Panel, text: &[u8], path: &[u8], value: &[u8]) {
     const Y: i32 = w::SBAR_H + M_ROW_H * M_ROWS as i32 + 1;
     ferrite_ui::canvas::banded(lcd, 0, Y, W, BOTTOM - Y, BG, |lcd| {
         lcd.fill(0, Y, W, BOTTOM - Y, SURFACE);
+        // the divider between the list and its help line (the user, Dec 8, 2026)
+        lcd.fill(0, Y, W, 2, DIM);
         let pw = text4_width(path, &BODY_B);
         let base = Y + (BOTTOM - Y) / 2 + BODY_MID;
         lcd.text4_rows(W - 8 - pw, base, path, &UI_16B, SUB, SURFACE, Y, BOTTOM);
         let t = if value.is_empty() { text } else { value };
         let room = W - 24 - pw;
-        let t = wrap_prefix(t, &UI_16, room, 1);
-        lcd.text4_rows(8, base, t, &UI_16, if value.is_empty() { TEXT } else { BLUE }, SURFACE, Y, BOTTOM);
-    });
-}
-
-/// Style 2: the pane with the MENU number and the selected row's value large (two lines at most), no help.
-#[inline(always)]
-fn menu_pane_value(lcd: &mut impl Panel, y: i32, path: &[u8], value: &[u8]) {
-    ferrite_ui::canvas::banded(lcd, M_LIST_W, y, W - M_LIST_W, BOTTOM - y, BG, |lcd| {
-        lcd.fill(M_LIST_W + 1, y + 3, 1, BOTTOM - y - 6, LINE);
-        let mut base = y + 17;
-        if let Some(sp) = path.iter().position(|&c| c == b' ') {
-            lcd.text4(M_SIDE_X, base, &path[..sp], &UI_16B, SUB, BG);
-            base += BODY_STEP;
-            lcd.text4(M_SIDE_X, base, w::fit(&path[sp + 1..], &UI_16B, M_SIDE_W), &UI_16B, SUB, BG);
+        let mut t = wrap_prefix(t, &UI_16, room, 1);
+        // a line that ends mid-sentence doesn't end on a comma or an open bracket
+        while let [head @ .., b',' | b';' | b':' | b'(' | b' '] = t {
+            t = head;
         }
-        base += 36;
-        let v = wrap_prefix(value, &TITLE, M_SIDE_W, 2);
-        w::wrap(lcd, M_SIDE_X, M_SIDE_W, base - 20, BOTTOM - 2, base, 24, v, &TITLE, TEXT, BG);
+        lcd.text4_rows(8, base, t, &UI_16, if value.is_empty() { TEXT } else { BLUE }, SURFACE, Y, BOTTOM);
     });
 }
 
@@ -469,7 +422,7 @@ impl App {
                 continue;
             }
             let (num, name, value, dot, grey) = item(self, i);
-            if i == sel && (M_STYLE == 2 || menu_fit(name.as_bytes(), value.as_bytes(), dot).3) {
+            if i == sel && menu_fit(name.as_bytes(), value.as_bytes(), dot).3 {
                 gone = value;
             }
             let k = Mix::new().h(&(num, name, value)).h(&(dot, grey, i == sel)).get() | 2;
