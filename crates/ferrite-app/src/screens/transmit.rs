@@ -596,7 +596,11 @@ impl View for Transmit {
                 w::field(lcd, 15, 130, y + 144, y + 161, y + 157, DRY_NOTE, const { &w::st(&UI_12B, AMBER, SURFACE, Align::Left) });
                 w::field(lcd, W - 95, 81, y + 144, y + 161, y + 157, b.as_bytes(), &w::st(&UI_12, c, SURFACE, Align::Right));
             } else {
-                if const { ferrite_core::model::FIXED_SUPPLY } {
+                if ferrite_core::model::supply_above(mv as u16) {
+                    // the RM-08's PA1 at full scale: no number
+                    let dv = ferrite_core::model::decivolts(ferrite_core::model::SUPPLY_TOP_MV);
+                    let _ = uwrite!(b, "Supply under load above {}.{} V", dv / 10, dv % 10);
+                } else if const { ferrite_core::model::FIXED_SUPPLY } {
                     let _ = uwrite!(b, "Supply under load {}.{} V", mv / 1000, mv % 1000 / 100);
                 } else {
                     let _ = uwrite!(b, "Battery under load {}.{} V", mv / 1000, mv % 1000 / 100);

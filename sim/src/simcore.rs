@@ -137,7 +137,7 @@ pub enum Event {
     Gps,
     /// F6: Bluetooth on/off.
     Bluetooth,
-    /// F7: battery normal, low, cut-off (the RM-08's supply: 13.8, 11.4, 10.8 V).
+    /// F7: battery normal, low, cut-off (the RM-08's supply: above its sense's range, 11.4, 10.4 V).
     Battery,
     /// F8, or a click on VOL: the power switch (off: "Saving...", then dark; on: a fresh boot).
     PowerSwitch,
@@ -1107,8 +1107,8 @@ impl SimCore {
                 self.battery = (self.battery + 1) % 3;
                 let d = &mut self.dev;
                 (d.battery_low, d.battery_cutoff, d.battery_pct, d.battery_mv) = if ferrite_core::model::FIXED_SUPPLY {
-                    // the RM-08's supply: 13.8 V, low (amber), very low (red)
-                    [(false, false, 0, 13_800), (false, false, 0, 11_400), (false, false, 0, 10_800)][self.battery]
+                    // the RM-08's supply: 13.8 V (above its sense's range, about 12.3 V), low (amber), very low (red)
+                    [(false, false, 0, ferrite_core::model::SUPPLY_ABOVE), (false, false, 0, 11_400), (false, false, 0, 10_400)][self.battery]
                 } else {
                     [(false, false, 82, 7700), (true, false, 15, 7000), (true, true, 3, 6600)][self.battery]
                 };

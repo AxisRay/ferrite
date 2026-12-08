@@ -6,11 +6,11 @@ use crate::settings::Settings;
 fn dev(pct: u8, low: bool) -> Device {
     let mut d = Device { battery_pct: pct, battery_low: low, ..Default::default() };
     if ferrite_core::model::FIXED_SUPPLY {
-        // the RM-08's supply in the same colours: 13.8 V normal (green), 11.4 V amber, 10.8 V red
+        // the RM-08's supply in the same colours: above its sense's range normal (green), 11.4 V amber, 10.4 V red
         d.battery_mv = match pct {
-            p if p > 80 => 13_800,
+            p if p > 80 => ferrite_core::model::SUPPLY_ABOVE,
             p if p > 30 && !low => 11_400,
-            _ => 10_800,
+            _ => 10_400,
         };
     }
     d

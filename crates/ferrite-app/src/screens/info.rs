@@ -228,6 +228,10 @@ const SYSTEM: [InfoRow; 7] = [
     }),
     // "Supply" on a fixed supply (the RM-08); the same volts either way.
     (if ferrite_core::model::FIXED_SUPPLY { "Supply" } else { "Battery" }, |Ctx { dev: d, .. }, b| {
+        if ferrite_core::model::supply_above(d.battery_mv) {
+            super::status::above_text(b); // the RM-08's PA1 at full scale: no number
+            return TEXT;
+        }
         volts(b, d.battery_mv); // the trim is on Calibration and trims
         TEXT
     }),

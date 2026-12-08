@@ -752,10 +752,11 @@ pub async fn task() {
         let shown = if house || live.tx.keyed { battery.update(&gauge, raw, now_ms(), live.tx.keyed) } else { None };
         if let Some(s) = shown {
             if const { ferrite_core::model::FIXED_SUPPLY } {
-                // A fixed supply (the RM-08): its volts on PA1 (`ferrite_core::model::supply_mv`, scale still a guess),
-                // with the user trim; no percentage, low warning or cut-off. Low Power Mode's Auto by volts.
+                // A fixed supply (the RM-08): its volts on PA1 (`ferrite_core::model::supply_mv`, measured Dec 7, 2026),
+                // with the user trim; no percentage, low warning or cut-off. Low Power Mode's Auto by volts. PA1 at full
+                // scale: above the measurable range (about 12.3 V), `SUPPLY_ABOVE`, never a number.
                 let mv = ferrite_core::model::supply_mv(raw) as i32 + dev.selftest.battery_trim as i32 * 10;
-                dev.battery_mv = mv.max(0) as u16;
+                dev.battery_mv = if raw >= ferrite_core::model::SUPPLY_TOP_RAW { ferrite_core::model::SUPPLY_ABOVE } else { mv.clamp(0, ferrite_core::model::SUPPLY_ABOVE as i32 - 1) as u16 };
                 app.supply(dev.battery_mv);
             } else {
                 let mv = ferrite_core::txcal::battery_mv(raw) as i32 + dev.selftest.battery_trim as i32 * 10;

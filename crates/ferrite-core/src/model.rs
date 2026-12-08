@@ -61,8 +61,12 @@ pub const MODEL: Model = Model {
     mcu_pid: 0x7005_44D8,
     screen: (320, 240),
     madctl: 0x60,
-    // Stock reads the supply on PA1 through a divider (analysis/pinmap.md); the thresholds are Ferrite's (Dec 1, 2026).
-    supply: Supply::Fixed13v8 { amber_mv: 11_500, red_mv: 11_000 },
+    // Stock reads the supply on PA1 through a divider (analysis/pinmap.md). PA1 is a low-voltage detector, full scale at
+    // about 12.3 V ([`SUPPLY_UV_PER_COUNT`]): stock shows no number, it compares PA1's top 8 bits with seven factory
+    // thresholds (SPI 0xF200; the bench radio's 191 202 208 216 222 239 255, about 9.4-11.7 V). Amber below about
+    // 11.7 V (its 239), red below about 10.6 V (its 216), as agreed Dec 7, 2026 (FEEDBACK.md item 6). Reading the
+    // radio's own thresholds from SPI is a later step.
+    supply: Supply::Fixed13v8 { amber_mv: 11_700, red_mv: 10_600 },
 };
 
 // The app starts inside the flash, which ends on a 64 KB boundary at most at 1 MB.
@@ -102,20 +106,36 @@ impl Supply {
 }
 
 /// `mv` in tenths of a volt, rounded: 13.8 V is 138 (at most 254: 255 is "no reading" where it is kept in a byte).
+/// [`SUPPLY_ABOVE`] is 254, [`DV_ABOVE`]: above any level a setting can hold.
 #[inline(always)]
 pub const fn decivolts(mv: u16) -> u8 {
     let d = (mv as u32 + 50) / 100;
     if d > 254 { 254 } else { d as u8 }
 }
 
-/// A fixed supply's volts per count of the 12-bit PA1 reading, in microvolts. **A guess until a radio is measured**
-/// (supply volts on a meter against the reading). Stock V0.14 reads PA1 as 8 bits (the 12-bit result >> 4, 0x08016DB0)
-/// against seven thresholds it keeps from the RT-950's battery gauge (0x08009560; defaults 0x81 0x87 0x8E 0x93 0x98
-/// 0xA0 at 0x0802FB65, with the SPI flash's 0xF200 bytes in their place when set). The only one Radtel changed for
-/// the RM-08 is the top one, 0xBB to 0xE0 (224): taken as a mobile's usual over-voltage line, about 16 V, that is
-/// 71.4 mV an 8-bit step, 4.5 mV a 12-bit count, and 13.8 V reads 3067 (8-bit 191), mid-scale where a divider for a
-/// 13.8 V supply would put it. With the RT-950's divider (48.2 mV an 8-bit step) 13.8 V would be off the scale.
-pub const SUPPLY_UV_PER_COUNT: u32 = 4_500;
+/// A fixed supply's volts per count of the 12-bit PA1 reading, in microvolts. Measured on the bench (Dec 7, 2026): a
+/// metered 12.302 V supply reads 4084 on average (4095 at its peaks; VREFINT 1503, VDDA about 3.27 V), 12302 mV /
+/// 4084 counts. So PA1 reaches full scale at about 12.3 V: on the RM-08 it is a low-voltage detector, not a
+/// voltmeter (stock shows no number; it compares the top 8 bits with seven factory thresholds in SPI 0xF200). A
+/// 13.8 V supply reads full scale: [`SUPPLY_TOP_RAW`].
+pub const SUPPLY_UV_PER_COUNT: u32 = 3_012;
+
+/// PA1 at or above this is at full scale: the supply is at or above the top of the measurable range (about 12.3 V,
+/// [`SUPPLY_TOP_MV`]), and its volts aren't known. The firmware stores [`SUPPLY_ABOVE`] as the supply's mV then.
+pub const SUPPLY_TOP_RAW: u16 = 4_080;
+/// The supply's mV at [`SUPPLY_TOP_RAW`]: the top of the measurable range.
+pub const SUPPLY_TOP_MV: u16 = supply_mv(SUPPLY_TOP_RAW);
+/// The supply's mV while PA1 is at full scale ([`SUPPLY_TOP_RAW`]): above the range, above any level (Low Power
+/// Mode's Auto below, the amber and red tiers). Shown as the supply's icon or "OK (above 12.3 V)", never as volts.
+pub const SUPPLY_ABOVE: u16 = u16::MAX;
+/// [`SUPPLY_ABOVE`] in tenths of a volt ([`decivolts`]), where the supply is kept in a byte (the status bar).
+pub const DV_ABOVE: u8 = decivolts(SUPPLY_ABOVE);
+
+/// The supply is above the measurable range ([`SUPPLY_ABOVE`]).
+#[inline(always)]
+pub const fn supply_above(mv: u16) -> bool {
+    FIXED_SUPPLY && mv == SUPPLY_ABOVE
+}
 
 /// A fixed supply in mV from the 12-bit PA1 reading ([`SUPPLY_UV_PER_COUNT`]), before the user trim.
 pub const fn supply_mv(adc: u16) -> u16 {
@@ -145,19 +165,23 @@ mod tests {
     #[test]
     fn supply_tiers() {
         let s = Supply::Fixed13v8 { amber_mv: 11_500, red_mv: 11_000 };
+        assert_eq!(s.tier(SUPPLY_ABOVE), 0, "above the range: the normal colour");
+        assert_eq!(DV_ABOVE, 254);
         assert_eq!([13_800, 11_501, 11_500, 11_000, 10_999].map(|mv| s.tier(mv)), [0, 0, 1, 1, 2]);
         assert_eq!(Supply::Battery2S.tier(5_000), 0);
         assert_eq!([decivolts(13_800), decivolts(11_449), decivolts(11_450), decivolts(60_000)], [138, 114, 115, 254]);
         assert_eq!(FIXED_SUPPLY, MODEL.id == 2);
     }
 
-    /// The supply's scale (a guess, `SUPPLY_UV_PER_COUNT`): 13.8 V mid-scale, stock's top threshold (8-bit 224) about
-    /// 16 V, the whole 12-bit range under 20 V.
+    /// The supply's scale, measured (`SUPPLY_UV_PER_COUNT`): the bench's 12.302 V reads 4084; full scale
+    /// (`SUPPLY_TOP_RAW`) is about 12.3 V; stock's 239 and 216 thresholds (8 bits) near the amber and red levels.
     #[test]
     fn supply_scale() {
-        assert_eq!(supply_mv(3067), 13_801);
-        assert_eq!(supply_mv(224 << 4), 16_128);
-        assert!(supply_mv(4095) < 20_000);
+        assert_eq!(supply_mv(4084), 12_301);
+        assert_eq!(SUPPLY_TOP_MV, 12_288);
+        assert_eq!(supply_mv(239 << 4), 11_517);
+        assert_eq!(supply_mv(216 << 4), 10_409);
         assert_eq!(supply_mv(0), 0);
+        assert!(!supply_above(12_288) && supply_above(SUPPLY_ABOVE) == FIXED_SUPPLY);
     }
 }

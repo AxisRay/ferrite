@@ -1246,6 +1246,16 @@ impl StatusBar {
     }
 }
 
+/// A fixed supply above its sense's range (the RM-08's, about 12.3 V): a battery box with its two terminals, 19 x 13,
+/// filled green (the supply is fine).
+#[inline(always)]
+fn supply_icon(lcd: &mut impl Panel, x: i32, y: i32) {
+    lcd.fill(x + 3, y, 4, 2, SUB);
+    lcd.fill(x + 12, y, 4, 2, SUB);
+    lcd.frame_r(x, y + 2, 19, 11, 1, SUB);
+    lcd.fill(x + 2, y + 4, 15, 7, BATT);
+}
+
 /// SAT-20's mark, 15 x 12 from rectangles: a dashed arc (its path's dots, two on, two off) with the satellite's
 /// body and panels at the top.
 fn sat_icon(lcd: &mut impl Panel, x: i32, y: i32, c: u16) {
@@ -1395,7 +1405,11 @@ impl StatusBar {
     fn draw_right_land(&self, lcd: &mut impl Panel) {
         let x0 = LCLOCK.0 + LCLOCK.1;
         lcd.fill(x0, 0, W - x0, SBAR_H - 1, BG);
-        let mut x = {
+        let mut x = if self.battery == ferrite_core::model::DV_ABOVE {
+            // above the supply sense's range (about 12.3 V: ferrite_core::model::SUPPLY_ABOVE): its icon, no number
+            supply_icon(lcd, W - 8 - 19, 4);
+            W - 8 - 19
+        } else {
             let mut b = Buf::<8>::new();
             let _ = ufmt::uwrite!(b, "{}.{}V", self.battery / 10, self.battery % 10);
             let c = match self.battery_tier {
@@ -1858,8 +1872,8 @@ mod tests {
         }
     }
 
-    /// A fixed supply (the RM-08): its volts at the right edge where the battery is, `13.8V`, in the normal colour,
-    /// amber at or below 11.5 V, red under 11.0 V; no battery icon.
+    /// A fixed supply (the RM-08): its volts at the right edge where the battery is, `12.2V`, in the normal colour,
+    /// amber at or below 11.7 V, red under 10.6 V; no battery icon; above its sense's range (about 12.3 V) its icon.
     #[test]
     fn status_bar_supply_volts() {
         if !ferrite_core::model::FIXED_SUPPLY {
@@ -1875,12 +1889,15 @@ mod tests {
             let inks: std::vec::Vec<u16> = (0..SBAR_H - 1).flat_map(|y| (x0..W).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).filter(|&c| c != BG).collect();
             (x0, inks)
         };
-        let (x0, ink) = bar(13_800);
+        let (x0, ink) = bar(12_200);
         assert!(x0 > W - if W > H { 70 } else { 50 } && x0 < W - 20, "at the right edge: {x0}");
-        assert!(ink.contains(&TEXT) && !ink.contains(&AMBER) && !ink.contains(&RED), "13.8 V: the normal colour");
+        assert!(ink.contains(&TEXT) && !ink.contains(&AMBER) && !ink.contains(&RED), "12.2 V: the normal colour");
         assert!(!ink.contains(&BATT), "no battery icon");
         assert!(bar(11_500).1.contains(&AMBER) && !bar(11_500).1.contains(&TEXT), "11.5 V: amber");
-        assert!(bar(10_900).1.contains(&RED) && !bar(10_900).1.contains(&AMBER), "10.9 V: red");
-        assert_ne!(bar(13_800).1, bar(12_600).1, "the volts change");
+        assert!(bar(10_400).1.contains(&RED) && !bar(10_400).1.contains(&AMBER), "10.4 V: red");
+        assert_ne!(bar(12_200).1, bar(11_900).1, "the volts change");
+        // above the supply sense's range (about 12.3 V): the supply's icon, green, no number
+        let above = bar(ferrite_core::model::SUPPLY_ABOVE).1;
+        assert!(above.contains(&crate::theme::map(BATT)) && !above.contains(&TEXT), "above the range: the icon alone");
     }
 }

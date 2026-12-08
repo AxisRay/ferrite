@@ -313,6 +313,10 @@ fn lpm_row(c: &Ctx<()>, b: &mut Buf<40>) -> u16 {
 #[inline(always)]
 fn supply_row(c: &Ctx<()>, b: &mut Buf<40>) -> u16 {
     let mv = c.dev.battery_mv;
+    if ferrite_core::model::supply_above(mv) {
+        above_text(b); // PA1 at full scale: no number
+        return TEXT;
+    }
     let dv = ferrite_core::model::decivolts(mv);
     let _ = uwrite!(b, "{}.{} V", dv / 10, dv % 10);
     match ferrite_core::model::MODEL.supply.tier(mv) {
@@ -320,6 +324,13 @@ fn supply_row(c: &Ctx<()>, b: &mut Buf<40>) -> u16 {
         1 => AMBER,
         _ => RED,
     }
+}
+
+/// A fixed supply above its sense's range: "OK (above 12.3 V)" (`ferrite_core::model::SUPPLY_TOP_MV`).
+#[inline(always)]
+pub(crate) fn above_text<const N: usize>(b: &mut Buf<N>) {
+    let dv = ferrite_core::model::decivolts(ferrite_core::model::SUPPLY_TOP_MV);
+    let _ = uwrite!(b, "OK (above {}.{} V)", dv / 10, dv % 10);
 }
 
 /// The Supply levels row on a fixed supply: where the volts turn amber and red (`ferrite_core::model`).

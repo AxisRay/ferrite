@@ -85,7 +85,9 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
             w::field(lcd, panel::W / 2 - 22, 44, 0, TOP_H, 18, t.as_bytes(), const { &w::st(&UI_12B, LP_BLACK, LP_AMBER, Align::Center) });
         }
         let mut p = Buf::<6>::new();
-        if const { ferrite_core::model::FIXED_SUPPLY } {
+        if const { ferrite_core::model::FIXED_SUPPLY } && pct == ferrite_core::model::DV_ABOVE {
+            p.set(b"OK"); // above the supply sense's range: no number
+        } else if const { ferrite_core::model::FIXED_SUPPLY } {
             let _ = ufmt::uwrite!(p, "{}.{} V", pct / 10, pct % 10);
         } else {
             let _ = ufmt::uwrite!(p, "{}%", pct);

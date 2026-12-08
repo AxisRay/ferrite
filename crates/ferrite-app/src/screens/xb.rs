@@ -163,7 +163,11 @@ fn checks(app: &App, batt: u8, out: &mut [(Check, Buf<40>); 4]) -> Option<usize>
     // (`batt` in tenths), no hours.
     b.clear();
     if const { ferrite_core::model::FIXED_SUPPLY } {
-        let _ = uwrite!(b, "Supply {}.{} V: runs unattended", batt / 10, batt % 10);
+        if batt == ferrite_core::model::DV_ABOVE {
+            b.set(b"Supply OK: runs unattended"); // above the supply sense's range: no number
+        } else {
+            let _ = uwrite!(b, "Supply {}.{} V: runs unattended", batt / 10, batt % 10);
+        }
         put(3, Check::Warn, b.as_bytes(), &mut fail);
         return fail;
     }

@@ -73,7 +73,7 @@ fn lower_rows() {
         // the RM-08: the supply's volts and where they turn amber and red
         has(&s, "Supply 11.4 V");
         has(&s, "Supply levels");
-        has(&s, "Amber 11.5 V \u{b7} red <11.0 V");
+        has(&s, "Amber 11.7 V \u{b7} red <10.6 V");
         assert!(!s.contains('%'), "no %: {s}");
     } else {
         has(&s, "Battery levels");
@@ -83,9 +83,14 @@ fn lower_rows() {
     has(&s, "Mailbox");
     assert!(t.px(20, 300, ferrite_ui::gfx::AMBER) > 0, "a low battery in amber");
     t.dev.battery_cutoff = true;
-    t.dev.battery_mv = if ferrite_core::model::FIXED_SUPPLY { 10_900 } else { t.dev.battery_mv }; // under 11.0 V
+    t.dev.battery_mv = if ferrite_core::model::FIXED_SUPPLY { 10_400 } else { t.dev.battery_mv }; // under 10.6 V
     status(&mut t, 19);
     assert!(t.px(20, 300, ferrite_ui::gfx::RED) > 0, "at the cut-off in red");
+    if ferrite_core::model::FIXED_SUPPLY {
+        // above the supply sense's range (PA1 at full scale): no number
+        t.dev.battery_mv = ferrite_core::model::SUPPLY_ABOVE;
+        has(&status(&mut t, 19), "Supply OK (above 12.3 V)");
+    }
     // Weather alerts: US with SAME on; then off; then outside the US and Canada.
     t.app.set.same = true;
     has(&status(&mut t, 18), "Weather alerts On");
