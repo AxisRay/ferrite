@@ -405,9 +405,10 @@ fn dma2_clock_one_owner() {
 fn radio_cfg_stays_in_its_places() {
     // The images' `mod board` lines pick the board's file (firmware, reader and restorer share it).
     // The firmware's `tasks/mod.rs` picks the RM-08's input and link tasks from `board/` the same way.
-    const PLACES: [&str; 8] = [
+    const PLACES: [&str; 9] = [
         "crates/ferrite-core/src/model.rs",
         "crates/ferrite-ui/src/panel.rs",
+        "crates/ferrite-ui/src/fonts.rs",
         "crates/ferrite-app/src/keys.rs",
         BOARD,
         "firmware/src/main.rs",
@@ -420,13 +421,21 @@ fn radio_cfg_stays_in_its_places() {
     }
 }
 
-/// Ferrite Large (`ui-large`, `ferrite_ui::fonts`) is tested in one place: the fonts module, which maps the text roles
-/// to the Large fonts and sets the bars' metrics. Screens that lay out differently in it read `fonts::LARGE`, a
-/// constant, so the normal build's code is unchanged and a change to a screen is a change for both editions.
+/// The text's sizes are picked in one place: `ferrite_ui::fonts` maps the roles (BODY, BODY_B, MENU, TITLE) to each
+/// radio's fonts, by the radio feature (the RM-08's text is never under 16 px, decided Dec 7, 2026; it was the parked
+/// `ui-large` feature, an edition of its own, and is now simply how the RM-08 looks). So no file but the fonts
+/// module names the RT-950's role fonts (12, 12 bold, 14 and 15 bold px), and no `ui-large` feature comes back:
+/// a screen that names a role draws 16 px on the RM-08, and one that named UI_12 would put it back in its image.
+/// The PC-only drawing (the simulator's face, the clip check) and the reader's own screen are the exceptions.
 #[test]
 fn large_cfg_stays_in_its_place() {
-    const PLACES: [&str; 1] = ["crates/ferrite-ui/src/fonts.rs"];
     for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src", "drivers", "digimodes"] {
-        only(files_using(dir, "feature = \"ui-large\""), &PLACES, "the Large feature");
+        only(files_using(dir, "feature = \"ui-large\""), &[], "a Large feature (the radio picks the sizes)");
+    }
+    const NAMED: [&str; 4] = ["crates/ferrite-ui/src/fonts.rs", "crates/ferrite-ui/src/assets.rs", "crates/ferrite-ui/src/reader.rs", "sim/src/face.rs"];
+    for font in ["UI_12", "UI_14", "UI_15B"] {
+        for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src"] {
+            only(files_using(dir, font), &NAMED, font);
+        }
     }
 }

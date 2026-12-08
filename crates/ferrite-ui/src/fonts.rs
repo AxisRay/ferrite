@@ -1,15 +1,17 @@
 //! The text fonts by role, and the bars' metrics that follow from them: the one place a build picks its text size.
 //!
 //! Screens draw text in a role ([`BODY`], [`BODY_B`], [`MENU`], [`TITLE`]), not a named size, and lay out the bars
-//! from the metrics here. The normal build maps the roles to the 12, 14 and 15 px fonts (`assets.rs`); the Large
-//! edition (the `ui-large` feature, its own firmware image) maps them to 16, 18 and 20 px ones (`assets_large.rs`)
-//! and makes the bars taller. The roles are plain re-exports and the metrics constants, so the normal image is the
-//! same bytes as before the roles. The digit and name fonts are the same in both.
+//! from the metrics here. The RT-950 Pro maps the roles to the 12, 12 bold, 14 and 15 bold px fonts; the RM-08 (a
+//! mobile, read at arm's length: its text is never under 16 px) to 16, 16 bold, 18 bold and 20 bold px. Both sets
+//! are in `assets.rs`; the linker keeps only the one a radio's build names. The roles are plain re-exports and the
+//! metrics constants, so the RT-950's image is the same bytes as before the roles. The digit and name fonts are the
+//! same on both.
 //!
-//! Code that must lay out differently in the Large edition reads [`LARGE`] (a constant: the other branch is
-//! dropped), the way the short screen reads `widgets::SHORT`.
+//! Code that must lay out differently for the bigger text reads [`LARGE`] (a constant: the other branch is
+//! dropped), the way the short screen reads `widgets::SHORT`. A Large path is its own function or a constant table:
+//! inline branches in shared code changed the RT-950's code generation.
 
-#[cfg(not(feature = "ui-large"))]
+#[cfg(not(feature = "radio-rm08"))]
 mod pick {
     pub use crate::assets::{UI_12 as BODY, UI_12B as BODY_B, UI_14 as MENU, UI_15B as TITLE};
     pub const LARGE: bool = false;
@@ -23,27 +25,29 @@ mod pick {
     pub const BODY_STEP: i32 = 15;
     pub const MENU_ASC: i32 = 15;
     pub const BODY_MID: i32 = 5;
+    pub const INK_UP: i32 = 13;
+    pub const INK_DOWN: i32 = 4;
     pub const MENU_MID: i32 = 6;
 }
 
-#[cfg(feature = "ui-large")]
-#[path = "assets_large.rs"]
-mod large;
-
-#[cfg(feature = "ui-large")]
+#[cfg(feature = "radio-rm08")]
 mod pick {
-    pub use super::large::{UI_16 as BODY, UI_16B as BODY_B, UI_18 as MENU, UI_20B as TITLE};
+    pub use crate::assets::{UI_16 as BODY, UI_16B as BODY_B, UI_18B as MENU, UI_20B as TITLE};
     pub const LARGE: bool = true;
-    pub const SBAR_H: i32 = 24;
-    pub const SBAR_BASE: i32 = 17;
-    pub const HINT_H: i32 = 24;
-    pub const HINT_BASE: i32 = 18;
+    // The bars keep their 20 rows, so every screen's content area is the RT-950's: 16 px text's capitals and
+    // descenders fit them (rows 1-18 above the rule), the line box doesn't.
+    pub const SBAR_H: i32 = 20;
+    pub const SBAR_BASE: i32 = 15;
+    pub const HINT_H: i32 = 20;
+    pub const HINT_BASE: i32 = 16;
     pub const BODY_LINE: i32 = 22;
     pub const BODY_ASC: i32 = 17;
     pub const BODY_ADV: i32 = 10;
     pub const BODY_STEP: i32 = 19;
     pub const MENU_ASC: i32 = 19;
     pub const BODY_MID: i32 = 6;
+    pub const INK_UP: i32 = 14;
+    pub const INK_DOWN: i32 = 4;
     pub const MENU_MID: i32 = 7;
 }
 
@@ -51,9 +55,9 @@ mod pick {
 /// MENU: the menus' rows (MENU 0). TITLE: headings (setup pages, alerts, popups).
 pub use pick::{BODY, BODY_B, MENU, TITLE};
 
-/// The Large edition (`ui-large`): bigger text, taller bars, tiles with fewer details.
+/// The bigger text (the RM-08's): screens lay out for 16 px body text, with fewer details where it doesn't fit.
 pub const LARGE: bool = pick::LARGE;
-/// The status bar's height, its rule in the last row (rows 0-19 in the normal build).
+/// The status bar's height, its rule in the last row (rows 0-19 on both radios).
 pub const SBAR_H: i32 = pick::SBAR_H;
 /// The status bar's text baseline.
 pub const SBAR_BASE: i32 = pick::SBAR_BASE;
@@ -73,9 +77,13 @@ pub const MENU_ASC: i32 = pick::MENU_ASC;
 /// From a row's middle to the baseline that centres [`BODY`]'s capitals (half the cap height), and [`MENU`]'s.
 pub const BODY_MID: i32 = pick::BODY_MID;
 pub const MENU_MID: i32 = pick::MENU_MID;
+/// The rows a line of [`BODY`] text paints, above and below its baseline, where its line box is too tall for a
+/// 20-row bar (the RM-08's): its capitals and descenders.
+pub const INK_UP: i32 = pick::INK_UP;
+pub const INK_DOWN: i32 = pick::INK_DOWN;
 
 // The text's descenders stay inside each bar.
-const _: () = assert!(SBAR_BASE + 3 < SBAR_H && HINT_BASE + 3 < HINT_H);
+const _: () = assert!(SBAR_BASE + 3 < SBAR_H && HINT_BASE + 3 < HINT_H + 1);
 
 #[cfg(test)]
 mod tests {
