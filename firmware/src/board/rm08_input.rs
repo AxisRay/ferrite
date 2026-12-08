@@ -157,6 +157,16 @@ struct Mic {
     held: Option<(u8, u32)>,
 }
 
+/// The mic's repeat frame type (stock's event types: 0x10 down, 0x20 repeat, 0x40 long, 0x80 up).
+const MIC_REPEAT: u8 = 0x20;
+
+/// The mic keys that step (UP and DOWN, the UI's codes 7 and 8: `ferrite_core::keys`): driven by the mic's own
+/// frames, never held in the UI. Plain codes, not `keys::key` (its table is in slow flash; this runs in an
+/// interrupt executor: tools/slowcheck.py).
+fn stepping(code: u8) -> bool {
+    code == 7 || code == 8
+}
+
 /// Stock's frame end, and when its reply goes: 10 ms of silence on the line (0x080117CC).
 const MIC_QUIET_MS: u32 = 10;
 /// A held mic key with no frame for this long is let go (a lost up frame would otherwise auto-repeat for ever).
@@ -183,14 +193,21 @@ fn mic_poll(m: &mut Mic, ms: u32) {
             }
         }
         let input = match ev {
-            Some(Event::Down(_)) => code.map(|c| {
-                // a down for the key already down: its up frame was lost (a fast double tap); let it go first, so
-                // the second tap is a press of its own
+            // UP and DOWN: taps the mic drives, a step per down frame here and per repeat frame below; the UI never
+            // sees them held, so it never auto-repeats them and a lost up frame can't run a list away (bench, Dec 7,
+            // 2026: a single tap jumped several items)
+            Some(Event::Down(_)) if code.is_some_and(stepping) => code.map(|c| {
+                let _ = INPUT.try_send(Input::Key(keypad::Event::Press(c)));
+                Input::Key(keypad::Event::Release(c))
+            }),
+            Some(Event::Up(_)) if code.is_some_and(stepping) => None,
+            Some(Event::Down(_)) => code.and_then(|c| {
+                // a down for the key already down is the mic sending its frame again: nothing new
                 if m.held.is_some_and(|(h, _)| h == c) {
-                    let _ = INPUT.try_send(Input::Key(keypad::Event::Release(c)));
+                    return None;
                 }
                 m.held = Some((c, ms));
-                Input::Key(keypad::Event::Press(c))
+                Some(Input::Key(keypad::Event::Press(c)))
             }),
             Some(Event::Up(_)) => code.map(|c| {
                 if m.held.is_some_and(|(h, _)| h == c) {
@@ -199,6 +216,11 @@ fn mic_poll(m: &mut Mic, ms: u32) {
                 Input::Key(keypad::Event::Release(c))
             }),
             Some(Event::Knob(d)) => Some(Input::Knob(d)),
+            // the mic's own repeat of a held UP or DOWN: one more step
+            None if frame[1] == MIC_REPEAT && code.is_some_and(stepping) => code.map(|c| {
+                let _ = INPUT.try_send(Input::Key(keypad::Event::Press(c)));
+                Input::Key(keypad::Event::Release(c))
+            }),
             None => None,
         };
         if let Some(i) = input {
