@@ -2773,7 +2773,10 @@ fn per_screen(s: &str) -> String {
     let mut out = String::new();
     let bsave = |l: &str| crate::NO_BSAVE && (l.contains("0 7 7 1") || l.contains("[7, 7]") || l.contains("[7, 7, 1]"));
     let mut skip = false;
-    for l in s.lines().filter(|l| !l.contains("0 7 3 5") && !l.contains("0 7 7 3") && !l.contains("[7, 7, 3]")) {
+    // 0 7 4 2, Brightness, starts at 10 on the RM-08 (7 on the RT-950 Pro): its lines are left out too
+    for l in s.lines().filter(|l| {
+        !l.contains("0 7 3 5") && !l.contains("0 7 7 3") && !l.contains("[7, 7, 3]") && !l.contains("0 7 4 2") && !l.contains("[7, 4, 2]")
+    }) {
         if l.starts_with("> ") {
             skip = bsave(l); // a command and its answer
         }
@@ -2790,6 +2793,11 @@ fn per_screen(s: &str) -> String {
                 }
                 l.replace_range(at..end, "");
             }
+        }
+        // The RM-08 starts at brightness 10 (the RT-950 Pro at 7): the state's field blanked
+        if let Some(at) = l.find("brightness: ") {
+            let end = at + 12 + l[at + 12..].find(',').unwrap_or(0);
+            l.replace_range(at..end, "brightness: _");
         }
         if let Some(at) = l.find("lpm_below: ") {
             let end = at + 11 + l[at + 11..].find(',').unwrap_or(0);

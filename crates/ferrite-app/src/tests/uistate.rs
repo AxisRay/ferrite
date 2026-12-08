@@ -260,7 +260,9 @@ fn quick_menu_rows() {
     t.hold(Key::Star);
     let v = ui(&t);
     let q: Vec<_> = v.iter().filter(|l| l.starts_with("qmenu ")).cloned().collect();
-    assert_eq!(q[0], r#"qmenu "Knob" "Brightness" "7""#);
+    // the default brightness: 7 on the RT-950 Pro, 10 on the RM-08
+    let b = if ferrite_core::model::MODEL.id == 2 { r#"qmenu "Knob" "Brightness" "10""# } else { r#"qmenu "Knob" "Brightness" "7""# };
+    assert_eq!(q[0], b);
     assert_eq!(q[1], r#"qmenu "PTT A" "Reverse" "off""#);
     assert_eq!(q.len(), 5, "{q:?}");
 }

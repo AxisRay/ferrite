@@ -85,7 +85,7 @@ pub async fn task() {
     let mut keys = Keys::new(DEBOUNCE, 0, 0);
     let mut enc = Encoder::new(PER_DETENT);
     enc.update(ENC_A.read(), ENC_B.read());
-    let mut mic = Parser::new();
+    let mut mic = Mic::new();
     // The power knob: seen released since power on (the press that switched the radio on doesn't count), and since
     // when it has been held.
     let (mut knob_armed, mut knob_since) = (false, None::<u32>);
@@ -105,7 +105,7 @@ pub async fn task() {
             let _ = INPUT.try_send(Input::Knob(d));
         }
         ab = now_ab;
-        mic_poll(&mut mic);
+        mic_poll(&mut mic, ms);
         if ms.wrapping_sub(keys_at) as i32 >= 0 {
             keys_at = ms.wrapping_add(if slow { DARK_MS } else { KEYS_MS });
             let mut raw = 0u32;
@@ -143,22 +143,79 @@ pub async fn task() {
     }
 }
 
-/// The mic's bytes so far through the parser: each good frame's key down or up, or knob step, to the UI.
+/// The mic's side of the input task: the frame parser, the reply owed, and the key held.
+struct Mic {
+    parser: Parser,
+    /// When the last byte came (the task's ms).
+    last_rx: u32,
+    /// Good frames not answered yet: one reply each, once the line has been quiet [`MIC_QUIET_MS`] (stock's frame
+    /// end), never while the mic may still be sending (the receiver is off while a reply goes, and a byte then is
+    /// lost). A fast tap's down and up frames can come back to back: each gets its answer.
+    reply_due: u8,
+    /// The mic key held (its UI code) and when its last frame came: the mic repeats while a key is held, so silence
+    /// for [`MIC_LOST_UP_MS`] means its up frame was lost, and the key is let go here.
+    held: Option<(u8, u32)>,
+}
+
+/// Stock's frame end, and when its reply goes: 10 ms of silence on the line (0x080117CC).
+const MIC_QUIET_MS: u32 = 10;
+/// A held mic key with no frame for this long is let go (a lost up frame would otherwise auto-repeat for ever).
+const MIC_LOST_UP_MS: u32 = 1500;
+
+impl Mic {
+    fn new() -> Self {
+        Mic { parser: Parser::new(), last_rx: 0, reply_due: 0, held: None }
+    }
+}
+
+/// The mic's bytes so far through the parser: each good frame's key down or up, or knob step, to the UI; the reply
+/// once the line is quiet; a held key let go when its frames stop.
 #[inline(never)]
-fn mic_poll(p: &mut Parser) {
+fn mic_poll(m: &mut Mic, ms: u32) {
     while let Some(b) = uart::getc(UART_CPS) {
-        let Some((ev, frame)) = p.push(b) else { continue };
-        if MIC_REPLY {
-            send_reply(mic::reply(status()));
+        m.last_rx = ms;
+        let Some((ev, frame)) = m.parser.push(b) else { continue };
+        m.reply_due = m.reply_due.saturating_add(1).min(4);
+        let code = mic_code(frame[2]);
+        if let (Some((h, _)), Some(c)) = (m.held, code) {
+            if h == c {
+                m.held = Some((h, ms)); // a repeat or long frame: still held
+            }
         }
         let input = match ev {
-            Some(Event::Down(_)) => mic_code(frame[2]).map(|c| Input::Key(keypad::Event::Press(c))),
-            Some(Event::Up(_)) => mic_code(frame[2]).map(|c| Input::Key(keypad::Event::Release(c))),
+            Some(Event::Down(_)) => code.map(|c| {
+                // a down for the key already down: its up frame was lost (a fast double tap); let it go first, so
+                // the second tap is a press of its own
+                if m.held.is_some_and(|(h, _)| h == c) {
+                    let _ = INPUT.try_send(Input::Key(keypad::Event::Release(c)));
+                }
+                m.held = Some((c, ms));
+                Input::Key(keypad::Event::Press(c))
+            }),
+            Some(Event::Up(_)) => code.map(|c| {
+                if m.held.is_some_and(|(h, _)| h == c) {
+                    m.held = None;
+                }
+                Input::Key(keypad::Event::Release(c))
+            }),
             Some(Event::Knob(d)) => Some(Input::Knob(d)),
             None => None,
         };
         if let Some(i) = input {
             let _ = INPUT.try_send(i);
+        }
+    }
+    let quiet = ms.wrapping_sub(m.last_rx);
+    if MIC_REPLY && m.reply_due > 0 && quiet >= MIC_QUIET_MS {
+        while m.reply_due > 0 {
+            m.reply_due -= 1;
+            send_reply(mic::reply(status()));
+        }
+    }
+    if let Some((c, at)) = m.held {
+        if ms.wrapping_sub(at) >= MIC_LOST_UP_MS {
+            m.held = None;
+            let _ = INPUT.try_send(Input::Key(keypad::Event::Release(c)));
         }
     }
 }

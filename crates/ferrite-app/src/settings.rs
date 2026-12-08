@@ -569,7 +569,8 @@ impl Settings {
         mic_gain: 8,
         tx_timeout: 4,
         fm_sleep: 0,
-        brightness: 7,
+        // The RM-08, a mobile in a lit cab, starts at full (bench, Dec 7, 2026: 7 looked dim); the RT-950 Pro at 7
+        brightness: if ferrite_core::model::MODEL.id == 2 { 10 } else { 7 },
         brightness_night: 3,
         tx_light: true,
         wake_on: 1,

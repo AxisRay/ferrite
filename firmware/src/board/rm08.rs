@@ -214,6 +214,9 @@ pub fn init() {
     gpio::jtag_off();
     // PA15: stock sets it high once at start and never again (role unknown); as stock.
     pin(GPIOA, 15).output(true, Mode::OutPp);
+    // PE4, the local audio path: high as stock holds it whenever it isn't transmitting (the speaker and the key
+    // beep then switch only PB8 and PE1; switching PE4 with them thumped, bench Dec 7, 2026).
+    AMP_EN[1].output(true, Mode::OutPp);
     LED_RED.output(!LED_ACTIVE_HIGH, Mode::OutPp);
     LED_GREEN.output(!LED_ACTIVE_HIGH, Mode::OutPp);
     SCREEN_LIGHT.output(false, Mode::OutPp);

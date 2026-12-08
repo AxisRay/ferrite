@@ -21,6 +21,9 @@ pub struct Model {
     /// The end of the MCU's flash: 1 MB on the RT-950 Pro; 960 KB on the RM-08, whose size register says so, whose
     /// bootloader writes nothing at or past it, and where a read past it faults (bench, Dec 7, 2026).
     pub flash_end: u32,
+    /// The MCU's DEBUG_IDCODE (the power-on self-test's MCU check, `chipid`): the RT-950 Pro's AT32F403AVGT7; the
+    /// RM-08's reads 0x700544D8, an AT32F403A-family ID not in Artery's table (960 KB of flash; bench, Dec 7, 2026).
+    pub mcu_pid: u32,
     /// The screen, width x height in pixels as the radio is used.
     pub screen: (u16, u16),
     /// The ST7789's MADCTL byte for that orientation (stock's: 0xC0 portrait on the RT-950 Pro, 0x60 landscape on
@@ -39,6 +42,7 @@ pub const MODEL: Model = Model {
     tag: *b"RT-950      \0\0\0\0",
     app_base: 0x0800_3000,
     flash_end: 0x0810_0000,
+    mcu_pid: 0x7005_0344,
     screen: (240, 320),
     madctl: 0xC0,
     supply: Supply::Battery2S,
@@ -54,6 +58,7 @@ pub const MODEL: Model = Model {
     tag: *b"C8000       \0\0\0\0",
     app_base: 0x0800_4000,
     flash_end: 0x080F_0000,
+    mcu_pid: 0x7005_44D8,
     screen: (320, 240),
     madctl: 0x60,
     // Stock reads the supply on PA1 through a divider (analysis/pinmap.md); the thresholds are Ferrite's (Dec 1, 2026).

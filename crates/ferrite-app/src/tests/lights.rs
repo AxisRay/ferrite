@@ -270,8 +270,10 @@ fn brightness_levels() {
     use crate::lights::BRIGHTNESS;
     let mut t = T::new();
     t.app.set.backlight = 3;
-    assert_eq!(Settings::DEFAULT.brightness, 7);
-    assert_eq!(t.app.backlight_duty(), BRIGHTNESS[6]);
+    // 7 on the RT-950 Pro; the RM-08 starts at full
+    let def = if ferrite_core::model::MODEL.id == 2 { 10 } else { 7 };
+    assert_eq!(Settings::DEFAULT.brightness, def);
+    assert_eq!(t.app.backlight_duty(), BRIGHTNESS[def as usize - 1]);
     assert!(BRIGHTNESS.windows(2).all(|w| w[0] < w[1]) && BRIGHTNESS[9] == 1000 && BRIGHTNESS[0] == 45);
     // Roughly geometric: each step between 1.3 and 1.5 times the last.
     assert!(BRIGHTNESS.windows(2).all(|w| (130..=150).contains(&(w[1] as u32 * 100 / w[0] as u32))));
@@ -299,7 +301,8 @@ fn keypad_light_dims_with_the_screen() {
     t.app.set.keypad_light = 1;
     assert_eq!(t.app.keypad_duty(), half(t.app.backlight_duty()));
     assert!(crate::screens::groups::change(&mut t.app, &[7, 4, 2], -3));
-    assert_eq!((t.app.keypad_duty(), t.app.backlight_duty()), (half(BRIGHTNESS[3]), BRIGHTNESS[3]));
+    let i = t.app.set.brightness as usize - 1; // 7 - 3 on the RT-950 Pro, 10 - 3 on the RM-08
+    assert_eq!((t.app.keypad_duty(), t.app.backlight_duty()), (half(BRIGHTNESS[i]), BRIGHTNESS[i]));
     t.app.set.theme = crate::settings::NIGHT_RED;
     assert_eq!(t.app.keypad_duty(), half(BRIGHTNESS[t.app.set.brightness_night as usize - 1]));
     t.app.set.theme = 0;
@@ -307,7 +310,7 @@ fn keypad_light_dims_with_the_screen() {
     assert_eq!(t.app.keypad_duty(), 0, "off");
     t.app.set.keypad_light = 3;
     t.wait(16_000);
-    assert_eq!((t.app.backlight_duty(), t.app.keypad_duty()), (0, half(BRIGHTNESS[3])), "always: lit while the screen is dark");
+    assert_eq!((t.app.backlight_duty(), t.app.keypad_duty()), (0, half(BRIGHTNESS[i])), "always: lit while the screen is dark");
     t.app.set.keypad_light = 1;
     assert_eq!(t.app.keypad_duty(), 0, "with the screen: dark with it");
     assert_eq!(half(1000), 500, "DISP-22.1: a 50 % top");

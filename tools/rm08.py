@@ -606,7 +606,13 @@ class Radio:
         for n in range(tries):
             self.t.write(report)
             try:
-                return decode(self.t.read(self.timeout_ms))
+                # Ferrite streams its log as CONSOLE reports (the bring-up build from power-on): an answer is the
+                # first report that isn't one, unless CONSOLE is what was asked
+                for _ in range(64):
+                    f = decode(self.t.read(self.timeout_ms))
+                    if f.cmd != CONSOLE or cmd == CONSOLE:
+                        return f
+                raise Timeout()
             except Timeout:
                 self.log(f"no reply to {cmd:#04x} arg {arg:#06x} (send {n + 1} of {tries})")
         raise Timeout(f"no reply to command {cmd:#04x} arg {arg:#06x} after {tries} sends")

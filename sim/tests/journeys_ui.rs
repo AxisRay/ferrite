@@ -179,14 +179,16 @@ fn quick_menu_on_hold_star() {
         v.sort_by_key(|t| t.y0);
         v.into_iter().map(|t| t.s).collect::<Vec<_>>()
     };
-    assert_eq!(rows(&mut r), ["7", "off", "off", "on", "off"], "brightness, reverse, night red, GPS, Bluetooth (HOME-17.1)");
+    // brightness starts at 7 on the RT-950 Pro, at 10 (the top) on the RM-08
+    let rm08 = ferrite_core::model::MODEL.id == 2;
+    assert_eq!(rows(&mut r), [if rm08 { "10" } else { "7" }, "off", "off", "on", "off"], "brightness, reverse, night red, GPS, Bluetooth (HOME-17.1)");
     r.take_cmds();
     r.down(Key::Ptt(ferrite_core::keys::PTT_A)).wait(1500);
     r.expect_screen("Home");
     assert!(!keyed(&mut r), "PTT A in the menu never keys");
     r.up(Key::Ptt(ferrite_core::keys::PTT_A)).wait(100);
     r.press(Key::Side(1)).press(Key::Side(2)).knob(2).wait(300);
-    assert_eq!(rows(&mut r), ["9", "on", "off", "off", "on"]);
+    assert_eq!(rows(&mut r), [if rm08 { "10" } else { "9" }, "on", "off", "off", "on"]);
     // PTT B: night red, then daylight, then back (HOME-17).
     r.down(Key::Ptt(ferrite_core::keys::PTT_B)).wait(300);
     assert_eq!(r.sim.app().settings().theme, 2, "night red");
