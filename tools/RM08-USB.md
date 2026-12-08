@@ -176,6 +176,11 @@ and takes the knob held for a second as the power switch.
   `flash` line) when everything checked. Stopped part way (cable, timeout, reads that won't agree), the same
   command again goes on from the last whole piece in OUT.part; `--fresh` starts over.
 - `rm08.py --fake reader dump-mcu x.bin` runs either against a simulated reader (the tests').
+- Both into one file: `rm08.py dump-spi rm08.fbin` then `rm08.py dump-mcu rm08.fbin` (either order; each keeps the
+  other's part). The `.fbin` is Ferrite Console's RM-08 backup: a zip with `manifest.json` (format `ferrite-backup`,
+  version 1, `radio` `rm08`, the radio's ID as About shows it, the chip, each part's size and SHA-256), `spi.bin` and
+  `mcu.bin`. `restore`, `install --backup` and `stock-image` take it (restore refuses a radio whose ID isn't the
+  backup's, BACKUP-7.4); the older two files (`rm08-spi.bin`, `rm08-mcu.bin`, each with its `.json`) still work.
 
 ## Install from the update file, and the way back (install, restore, erase-ferrite)
 

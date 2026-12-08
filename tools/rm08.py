@@ -13,10 +13,13 @@ the bootloader, flash a .binX through Radtel's bootloader, pack an image, and Fe
     python3 tools/rm08.py link-hello                 # Ferrite's link HELLO over USB: version, build, radio model
     python3 tools/rm08.py dump-mcu rm08-mcu.bin      # the reader image: MCU flash 0x08000000-0x080FFFFF, read twice
     python3 tools/rm08.py dump-spi rm08-spi.bin      # the reader image: the whole SPI flash, checked by flashcrc
+    python3 tools/rm08.py dump-spi rm08.fbin         # either dump into one backup file, Ferrite Console's (.fbin:
+    python3 tools/rm08.py dump-mcu rm08.fbin         #   spi.bin and mcu.bin; the other dump already in it is kept)
     python3 tools/ferrite_link.py usb: info          # every link command over USB (usb: is this module's port)
     python3 tools/rm08.py install FILE.ffw --backup rm08-spi.bin [--language de]   # Ferrite from an update file
     python3 tools/rm08.py install FILE.ffw --parts-only   # only its SPI parts, Ferrite running (UPD-21)
-    python3 tools/rm08.py restore rm08-spi.bin --yes  # the restorer image: the SPI backup put back (BACKUP-16)
+    python3 tools/rm08.py restore rm08.fbin --yes    # the restorer image: the SPI backup put back (BACKUP-16; an
+                                                      #   rm08-spi.bin from dump-spi still works)
     python3 tools/rm08.py erase-ferrite --yes         # the restorer image: Ferrite's own data erased (BACKUP-2.2)
     python3 tools/rm08.py --fake stock backup x.bin  # any command against a simulated radio (also the tests')
 
@@ -1101,10 +1104,108 @@ def read_checked(read, what, passes, tries, log):
     raise DumpError(f"{what}: no {passes} matching reads in {tries} tries")
 
 
-def write_dump(part, out, info):
+def write_dump(part, out, info, kind=None, uid=None, chip=None):
+    """The checked dump into OUT: a .fbin takes it as its spi.bin or mcu.bin (`kind`), keeping what it holds of the
+    other; anything else is the raw dump with OUT.json beside it (the older two-file backup, still read)."""
+    if is_fbin(out):
+        with open(part, "rb") as f:
+            data = f.read()
+        write_fbin(out, **{kind: data}, uid=uid, chip=chip, info={kind: info})
+        os.remove(part)
+        return
     os.replace(part, out)
     with open(os.path.splitext(out)[0] + ".json", "w") as f:
         json.dump(info, f, indent=1)
+
+
+# ---- the backup file (.fbin): Ferrite Console's, one file for the way back (BACKUP-16) ----
+
+FBIN_FORMAT = "ferrite-backup"
+
+
+def is_fbin(path):
+    return path.lower().endswith(".fbin")
+
+
+def uid_from_sys(line):
+    """The radio's ID as About shows it (ferrite_link.uid_text), from `sys`'s "uid" (three words, lowest first)."""
+    import ferrite_link
+    m = re.search(rb"uid ([0-9A-F]{24})", line if isinstance(line, bytes) else line.encode())
+    if not m:
+        return None
+    h = m.group(1).decode()
+    return ferrite_link.uid_text(b"".join(int(h[8 * i:8 * i + 8], 16).to_bytes(4, "little") for i in range(3)))
+
+
+def read_fbin(path):
+    """An RM-08 backup (.fbin): (manifest, spi or None, mcu or None), each part checked against the manifest's
+    SHA-256. SystemExit when it isn't one or doesn't check."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            m = json.loads(z.read("manifest.json"))
+            spi = z.read("spi.bin") if "spi.bin" in names else None
+            mcu = z.read("mcu.bin") if "mcu.bin" in names else None
+    except (zipfile.BadZipFile, KeyError, ValueError, OSError) as e:
+        raise SystemExit(f"{path}: not a Ferrite backup (.fbin): {e}")
+    if m.get("format") != FBIN_FORMAT:
+        raise SystemExit(f"{path}: not a Ferrite backup (.fbin)")
+    for name, b in (("spi", spi), ("mcu", mcu)):
+        want = (m.get(name) or {}).get("sha256")
+        if b is not None and hashlib.sha256(b).hexdigest() != want:
+            raise SystemExit(f"{path}: its {name}.bin doesn't match its manifest (a damaged file)")
+    return m, spi, mcu
+
+
+def write_fbin(path, spi=None, mcu=None, uid=None, chip=None, info=None):
+    """Writes (or adds to) an RM-08 .fbin as Ferrite Console writes it: manifest.json (format ferrite-backup,
+    version 1, radio rm08, the radio's ID, the SPI chip, each part's size and SHA-256), spi.bin, mcu.bin. A part not
+    given is kept from the file when it holds one (dump-spi and dump-mcu each add theirs)."""
+    m = {}
+    if os.path.exists(path):
+        m, old_spi, old_mcu = read_fbin(path)
+        spi = old_spi if spi is None else spi
+        mcu = old_mcu if mcu is None else mcu
+    notes = dict(m.get("tool") or {})
+    notes.update({k: v.get("what") for k, v in (info or {}).items() if v})
+    m = {"format": FBIN_FORMAT, "version": 1, "radio": "rm08", "radio_id": uid or m.get("radio_id") or "",
+         "saved": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "console": "rm08.py",
+         "chip": chip or m.get("chip") or "",
+         "spi": None if spi is None else {"file": "spi.bin", "bytes": len(spi),
+                                          "sha256": hashlib.sha256(spi).hexdigest(), "crc32": f"{zlib.crc32(spi):08X}"},
+         "mcu": None if mcu is None else {"file": "mcu.bin", "bytes": len(mcu), "sha256": hashlib.sha256(mcu).hexdigest()},
+         "marker": None, "icons": None, "tool": notes}
+    tmp = path + ".tmp"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
+        z.writestr("manifest.json", json.dumps(m, indent=1) + "\n")
+        if spi is not None:
+            z.writestr("spi.bin", spi)
+        if mcu is not None:
+            z.writestr("mcu.bin", mcu)
+    os.replace(tmp, path)
+    return m
+
+
+def read_spi_backup(path):
+    """The whole-chip SPI backup: a .fbin's spi.bin (and the radio's ID it names), or a raw dump-spi file."""
+    if is_fbin(path):
+        m, spi, _ = read_fbin(path)
+        if spi is None:
+            raise SystemExit(f"{path}: no SPI dump in it yet (dump-spi {path})")
+        return spi, m.get("radio_id") or None
+    with open(path, "rb") as f:
+        return f.read(), None
+
+
+def read_mcu_backup(path):
+    """The MCU dump: a .fbin's mcu.bin, or a raw dump-mcu file."""
+    if is_fbin(path):
+        _, _, mcu = read_fbin(path)
+        if mcu is None:
+            raise SystemExit(f"{path}: no MCU dump in it yet (dump-mcu {path})")
+        return mcu
+    with open(path, "rb") as f:
+        return f.read()
 
 
 def dump_mcu(link, out, chunk=0x10000, passes=2, fresh=False, log=print, tries=3):
@@ -1116,7 +1217,7 @@ def dump_mcu(link, out, chunk=0x10000, passes=2, fresh=False, log=print, tries=3
     if not m or int(m.group(1)) == 0:
         raise DumpError(f"no flash size in `sys`: {sysl!r}")
     size = min(int(m.group(1)), 1024) * 1024
-    part = out + ".part"
+    part = out + (".mcu.part" if is_fbin(out) else ".part")
     done = resume_from(part, chunk, fresh, log)
     t0 = time.time()
     with open(part, "ab") as f:
@@ -1137,7 +1238,7 @@ def dump_mcu(link, out, chunk=0x10000, passes=2, fresh=False, log=print, tries=3
                     f"each {chunk:#x} bytes {passes} times alike", "sys": sysl.decode("ascii", "replace").strip(),
             "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "crc32": f"{zlib.crc32(data):08X}",
             "missed_reports": link.gaps}
-    write_dump(part, out, info)
+    write_dump(part, out, info, "mcu", uid=uid_from_sys(sysl))
     return data, info
 
 
@@ -1153,7 +1254,7 @@ def dump_spi(link, out, piece=0x100000, passes=1, fresh=False, z=True, log=print
     if size == 0:
         raise DumpError(f"flash ID {m.group(1).decode()}: size unknown (or over 16 MB): the reader won't dump it")
     piece = min(piece, size)
-    part = out + ".part"
+    part = out + (".spi.part" if is_fbin(out) else ".part")
     done = resume_from(part, piece, fresh, log)
     t0 = time.time()
     with open(part, "ab") as f:
@@ -1189,7 +1290,8 @@ def dump_spi(link, out, piece=0x100000, passes=1, fresh=False, z=True, log=print
             "flash": fl.decode("ascii", "replace").strip(), "bytes": len(data),
             "sha256": hashlib.sha256(data).hexdigest(), "crc32": f"{mine:08X}", "flashcrc": m2.group(1).decode(),
             "missed_reports": link.gaps}
-    write_dump(part, out, info)
+    uid = uid_from_sys(link.command("sys")) if is_fbin(out) else None
+    write_dump(part, out, info, "spi", uid=uid, chip=f"{m.group(2).decode()} {m.group(1).decode()}, {size >> 10} KB")
     return data, info
 
 
@@ -1240,8 +1342,7 @@ def cmd_stock_image(args):
     else:
         with open(args.stock, "rb") as f:
             binx = f.read()
-    with open(args.mcu, "rb") as f:
-        mcu = f.read()
+    mcu = read_mcu_backup(args.mcu)
     img, notes = stock_image(binx, mcu)
     for n in notes:
         print(n)
@@ -1434,8 +1535,9 @@ def cmd_dump(args):
         raise SystemExit(f"{args.cmd}: {e}")
     finally:
         t.close()
+    where = "in it" if is_fbin(args.out) else f"{os.path.splitext(args.out)[0]}.json beside it"
     print(f"{args.out}: {len(data)} bytes, sha256 {info['sha256']}, crc32 {info['crc32']} "
-          f"({time.time() - t0:.0f} s); {os.path.splitext(args.out)[0]}.json beside it")
+          f"({time.time() - t0:.0f} s); {where}")
     return 0
 
 
@@ -1510,8 +1612,7 @@ def cmd_install(args):
         if not args.backup:
             raise SystemExit("install needs --backup: the whole SPI flash read first with the reader (dump-spi), "
                              "kept with dump-mcu's file (UPD-34, BACKUP-1)")
-        with open(args.backup, "rb") as f:
-            b = f.read()
+        b, _ = read_spi_backup(args.backup)
         bad = check_spi_backup(b)
         if bad:
             raise SystemExit(f"{args.backup}: " + "; ".join(bad))
@@ -1569,8 +1670,7 @@ def cmd_restore(args):
     """BACKUP-16: the restorer running: the backup's SPI data back where Ferrite may have written, then FINISH (the
     restorer goes to the bootloader for the stock image with its icons: `flash rm08-stock-with-icons.binX`)."""
     import restorer
-    with open(args.backup, "rb") as f:
-        b = f.read()
+    b, backup_id = read_spi_backup(args.backup)
     bad = check_spi_backup(b)
     if bad:
         raise SystemExit(f"{args.backup}: " + "; ".join(bad))
@@ -1579,15 +1679,24 @@ def cmd_restore(args):
               "the update area), then FINISH: add --yes")
         return 1
     t, r, info = restorer_session(args)
+    uid = args.uid
+    if uid is None and backup_id:
+        # The .fbin names the radio it is from (About's text): the radio's START ID must be it (BACKUP-7.4).
+        import ferrite_link
+        here = ferrite_link.uid_text(bytes.fromhex(info["uid"])) if len(info["uid"]) == 24 else None
+        if here is None or here.replace(" ", "") != backup_id.replace(" ", ""):
+            t.close()
+            raise SystemExit(f"the radio's ID is {here}, the backup's {backup_id} (BACKUP-7.4): nothing written")
     try:
-        written, same = r.restore(b, info, args.uid)
+        written, same = r.restore(b, info, uid)
         print(f"{written} sectors written, {same} already right; FINISH: the radio goes to its bootloader")
         r.finish()
     except restorer.RestoreError as e:
         raise SystemExit(f"restore stopped: {e}")
     finally:
         t.close()
-    print("now: rm08.py flash rm08-stock-with-icons.binX --yes (stock-image makes it from Radtel's file and dump-mcu)")
+    print("now: rm08.py flash rm08-stock-with-icons.binX --yes (stock-image makes it from Radtel's file and the "
+          "backup's MCU dump: stock-image STOCK.binX rm08.fbin OUT.binX)")
     return 0
 
 
@@ -1638,7 +1747,7 @@ def main(argv=None):
     p.set_defaults(fn=cmd_console)
     p = sub.add_parser("stock-image", help="stock as found: Radtel's .binX plus its icons from a dump-mcu file")
     p.add_argument("stock", help="Radtel's .binX, or the zip it came in")
-    p.add_argument("mcu", help="a dump-mcu file (0x08000000 up, at least to 0x080F0000)")
+    p.add_argument("mcu", help="the backup (.fbin) or a dump-mcu file (0x08000000 up, at least to 0x080F0000)")
     p.add_argument("out", help="the .binX to write (keep it beside the dump: it holds stock's code)")
     p.set_defaults(fn=cmd_stock_image)
     p = sub.add_parser("dump-mcu", help="the reader image: the MCU's whole flash (bootloader included), read twice")
@@ -1665,7 +1774,7 @@ def main(argv=None):
     p.add_argument("--yes", action="store_true")
     p.set_defaults(fn=cmd_install)
     p = sub.add_parser("restore", help="the restorer image: an SPI backup put back, then FINISH (BACKUP-16)")
-    p.add_argument("backup")
+    p.add_argument("backup", help="the backup (.fbin), or a dump-spi file")
     p.add_argument("--uid", help="the radio ID the backup is from (START's, hex): refused when the radio's differs")
     p.add_argument("--yes", action="store_true")
     p.set_defaults(fn=cmd_restore)
