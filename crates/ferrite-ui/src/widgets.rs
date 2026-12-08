@@ -4,6 +4,7 @@
 //! can be redrawn alone (HOME-7). Numbers are pixels on the 240 x 320 portrait screen.
 
 use crate::assets::*;
+use crate::fonts::*;
 use crate::font4::Font4;
 use crate::gfx::*;
 use crate::panel::{Panel, H, W};
@@ -13,8 +14,8 @@ use ferrite_core::msg::GpsState;
 
 /// Status bar rows 0-19 (the line is row 19), content 20-299, hint bar 300-319 (HOME-1): the bottom 20 rows of
 /// the screen, whatever its height.
-pub const SBAR_H: i32 = 20;
-pub const HINT_Y: i32 = H - 20;
+pub use crate::fonts::SBAR_H;
+pub const HINT_Y: i32 = H - crate::fonts::HINT_H;
 /// A screen shorter than the RT-950's (the RM-08's): screens not yet laid out for it leave out what would run into
 /// the hint bar. Every such check starts with `SHORT &&`, so on the RT-950 the compiler drops it (a constant
 /// false) and its image is unchanged; the checks go once those screens get their landscape layouts.
@@ -123,7 +124,7 @@ fn badge_now(lcd: &mut impl Panel, x: i32, y: i32, slot: u8, filled: bool, bg: u
     // wipes a box drawn at the old size.
     lcd.fill(x, y, 14, 14, bg);
     lcd.fill_r(x, y, 13, 13, 1, back);
-    lcd.text4_rows(x + 3, y + 11, &[LETTERS[slot as usize % 3]], &UI_12B, fg, back, y + 1, y + 12);
+    lcd.text4_rows(x + 3, y + 11, &[LETTERS[slot as usize % 3]], &BODY_B, fg, back, y + 1, y + 12);
     if !filled {
         lcd.frame_r(x, y, 13, 13, 1, c);
     }
@@ -135,12 +136,12 @@ fn badge_now(lcd: &mut impl Panel, x: i32, y: i32, slot: u8, filled: bool, bg: u
 pub fn tag(lcd: &mut impl Panel, x_right: i32, y: i32, s: &[u8], c: u16, bg: u16) -> i32 {
     clip_site!();
     // 15 px tall so the 9 px capitals sit 2 px from the top and bottom inside (DISP-19)
-    let w = text4_width(s, &UI_12B) + 10;
+    let w = text4_width(s, &BODY_B) + 10;
     let x = x_right - w;
     let night = crate::theme::get() == crate::theme::NIGHT_RED;
     crate::canvas::banded(lcd, x, y, w, 16, bg, |b| {
         let back = if night { c } else { bg };
-        field(b, x, w, y, y + 15, y + 12, s, &st(&UI_12B, c, back, Align::Center));
+        field(b, x, w, y, y + 15, y + 12, s, &st(&BODY_B, c, back, Align::Center));
         b.frame_r(x, y, w, 15, 1, c);
     });
     w
@@ -161,15 +162,15 @@ pub fn card_border(lcd: &mut impl Panel, x: i32, y: i32, w: i32, h: i32, c: u16,
 #[cfg_attr(feature = "clipcheck", track_caller)]
 pub fn chip(lcd: &mut impl Panel, x: i32, y: i32, s: &[u8], fg: u16, bg: u16) -> i32 {
     clip_site!();
-    let w = text4_width(s, &UI_12) + 10;
-    field(lcd, x, w, y, y + 17, y + 13, s, &st(&UI_12, fg, bg, Align::Center));
+    let w = text4_width(s, &BODY) + 10;
+    field(lcd, x, w, y, y + 17, y + 13, s, &st(&BODY, fg, bg, Align::Center));
     lcd.frame_r(x, y, w, 17, 1, LINE);
     w
 }
 
 /// The big card's chip row in fixed slots (HOME-4): mode, tone, shift and power each keep their own x and width, so
 /// a value coming or going never moves its neighbours; power is pinned to the right edge. Widths fit the widest
-/// text each can show in UI_12 (7 px a character, 4 px padding each side): "NFM", "T 254.1", "R-12.5M" (a
+/// text each can show in BODY (7 px a character, 4 px padding each side): "NFM", "T 254.1", "R-12.5M" (a
 /// reversed shift) and "No TX". x..x+w, all inside 15..226.
 pub const SLOT_MODE: (i32, i32) = (15, 36);
 pub const SLOT_TONE: (i32, i32) = (54, 57);
@@ -188,7 +189,7 @@ fn chip_slot_now(lcd: &mut impl Panel, slot: (i32, i32), y: i32, s: &[u8], fg: u
     let (x, w) = slot;
     lcd.fill(x, y, w, 17, bg);
     if !s.is_empty() {
-        field(lcd, x + 1, w - 2, y + 1, y + 16, y + 13, cut(s, &UI_12, w - 4), &st(&UI_12, fg, bg, Align::Center));
+        field(lcd, x + 1, w - 2, y + 1, y + 16, y + 13, cut(s, &BODY, w - 4), &st(&BODY, fg, bg, Align::Center));
         lcd.frame_r(x, y, w, 17, 1, frame);
     }
 }
@@ -206,7 +207,7 @@ pub fn chips_sel(lcd: &mut impl Panel, x: i32, y: i32, w: i32, items: &[&[u8]], 
     clip_site!();
     let mut cx = x;
     for (i, s) in items.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
-        if cx + text4_width(s, &UI_12) + 10 > x + w {
+        if cx + text4_width(s, &BODY) + 10 > x + w {
             break;
         }
         let cw = chip(lcd, cx, y, s, if sel == Some(i) { BLUE } else { TEXT }, bg);
@@ -442,7 +443,7 @@ pub fn key_label(lcd: &mut impl Panel, x: i32, baseline: i32, key: &str, label: 
 #[allow(clippy::too_many_arguments)]
 pub fn key_label_in(lcd: &mut impl Panel, x: i32, baseline: i32, key: &str, label: &str, (kc, lc, bg): (u16, u16, u16), draw: bool) -> i32 {
     let key = shown_key(key);
-    let (y0, y1) = (baseline - 13, baseline + 4);
+    let (y0, y1) = (baseline - BODY_ASC, baseline + BODY_LINE - BODY_ASC);
     let mut px = x;
     for part in key.as_bytes().split_inclusive(|&c| (0x18..=0x1b).contains(&c)) {
         let (text, arrow) = match part.last() {
@@ -450,26 +451,26 @@ pub fn key_label_in(lcd: &mut impl Panel, x: i32, baseline: i32, key: &str, labe
             _ => (part, None),
         };
         if draw {
-            px += lcd.text4_rows(px, baseline, text, &UI_12B, kc, bg, y0, y1);
+            px += lcd.text4_rows(px, baseline, text, &BODY_B, kc, bg, y0, y1);
         } else {
-            px += text4_width(text, &UI_12B);
+            px += text4_width(text, &BODY_B);
         }
         if let Some(c) = arrow {
             if draw {
-                lcd.fill(px, y0, 7, y1 - y0, bg);
+                lcd.fill(px, y0, BODY_ADV, y1 - y0, bg);
                 let dir = [0, 1, 3, 2][(c - 0x18) as usize];
-                lcd.tri(px, baseline - 7, 6, dir, kc);
+                lcd.tri(px, baseline - BODY_ADV, BODY_ADV - 1, dir, kc);
             }
-            px += 7;
+            px += BODY_ADV;
         }
     }
     if !label.is_empty() {
         if draw {
             lcd.fill(px, y0, 4, y1 - y0, bg);
             px += 4;
-            px += lcd.text4_rows(px, baseline, label.as_bytes(), &UI_12, lc, bg, y0, y1);
+            px += lcd.text4_rows(px, baseline, label.as_bytes(), &BODY, lc, bg, y0, y1);
         } else {
-            px += 4 + text4_width(label.as_bytes(), &UI_12);
+            px += 4 + text4_width(label.as_bytes(), &BODY);
         }
     }
     px - x
@@ -478,7 +479,7 @@ pub fn key_label_in(lcd: &mut impl Panel, x: i32, baseline: i32, key: &str, labe
 /// A line like "Hold V/M save this VFO as a channel" at x, the rest of the row to x_end cleared.
 pub fn key_line(lcd: &mut impl Panel, x: i32, x_end: i32, baseline: i32, key: &str, label: &str, bg: u16) {
     let w = key_label(lcd, x, baseline, key, label, bg, true);
-    lcd.fill(x + w, baseline - 13, x_end - x - w, 17, bg);
+    lcd.fill(x + w, baseline - BODY_ASC, x_end - x - w, BODY_LINE, bg);
 }
 
 /// The hint bar holds at most this many key + label pairs (KEY-9): more overflow 240 px in the 12 px font.
@@ -496,14 +497,14 @@ pub fn hint_width(lcd: &mut impl Panel, items: &[(&str, &str)]) -> i32 {
 /// right, the one between centred in the gap.
 pub fn hint_bar(lcd: &mut impl Panel, items: &[(&str, &str)]) {
     // Off-screen, sent once (DISP-25): the key boxes were drawn over their own blank.
-    crate::canvas::banded(lcd, 0, HINT_Y, W, 20, BG, |b| hint_bar_now(b, items));
+    crate::canvas::banded(lcd, 0, HINT_Y, W, HINT_H, BG, |b| hint_bar_now(b, items));
 }
 
 fn hint_bar_now(lcd: &mut impl Panel, items: &[(&str, &str)]) {
-    let base = HINT_Y + 15; // text rows HINT_Y + 2 .. HINT_Y + 19
+    let base = HINT_Y + HINT_BASE; // text rows HINT_Y + 2 .. HINT_Y + HINT_H - 1
     lcd.fill(0, HINT_Y, W, 1, RULE);
     lcd.fill(0, HINT_Y + 1, W, 1, BG);
-    lcd.fill(0, HINT_Y + 19, W, 1, BG);
+    lcd.fill(0, HINT_Y + HINT_H - 1, W, 1, BG);
     let n = items.len().min(HINT_MAX);
     let mut w = [0i32; HINT_MAX];
     for i in 0..n {
@@ -516,12 +517,12 @@ fn hint_bar_now(lcd: &mut impl Panel, items: &[(&str, &str)]) {
         if i == n - 1 && n > 1 {
             x = W - 8 - w[i];
         }
-        lcd.fill(end, HINT_Y + 2, x - end, 17, BG);
+        lcd.fill(end, HINT_Y + 2, x - end, HINT_H - 3, BG);
         key_label(lcd, x, base, items[i].0, items[i].1, BG, true);
         end = x + w[i];
         x = end + gap;
     }
-    lcd.fill(end, HINT_Y + 2, W - end, 17, BG);
+    lcd.fill(end, HINT_Y + 2, W - end, HINT_H - 3, BG);
 }
 
 /// The manual's QR code (HELP-2) at x, y, `scale` px a module, with the 4-module quiet zone: inverted, the code's
@@ -649,9 +650,9 @@ fn popup_now(lcd: &mut impl Panel, head: &[u8], body: &[u8]) {
     lcd.fill_r(x, y, w, h, 4, BLUE);
     lcd.fill_r(x + 1, y + 1, w - 2, h - 2, 3, TOAST);
     let hb = if body.is_empty() { y + 28 } else { y + 26 };
-    lcd.text4_aligned(W / 2, hb, Align::Center, cut(head, &UI_15B, w - 16), &UI_15B, TEXT, TOAST);
+    lcd.text4_aligned(W / 2, hb, Align::Center, cut(head, &TITLE, w - 16), &TITLE, TEXT, TOAST);
     if !body.is_empty() {
-        lcd.text4_aligned(W / 2, y + 50, Align::Center, cut(body, &UI_12, w - 16), &UI_12, TEXT, TOAST);
+        lcd.text4_aligned(W / 2, y + 50, Align::Center, cut(body, &BODY, w - 16), &BODY, TEXT, TOAST);
     }
 }
 
@@ -659,17 +660,17 @@ fn popup_now(lcd: &mut impl Panel, head: &[u8], body: &[u8]) {
 /// (HOME-9, INBOX-1); the toast tests check every toast against it.
 pub fn toast_fits(head: &[u8], body: &[u8], icon: bool) -> bool {
     let x = if icon { 26 } else { 8 };
-    let hw = text4_width(head, &UI_12B);
+    let hw = text4_width(head, &BODY_B);
     if hw > W - 8 - x {
         return false;
     }
-    body.is_empty() || text4_width(body, &UI_12) <= W - 8 - (x + hw + 7)
+    body.is_empty() || text4_width(body, &BODY) <= W - 8 - (x + hw + 7)
 }
 
 /// The room [`toast`] leaves its body after `head`, in pixels (0: none): to [`fit`] a body that isn't ours (a
 /// message, an alert's event) to it.
 pub fn toast_room(head: &[u8], icon: bool) -> i32 {
-    let x = if icon { 26 } else { 8 } + text4_width(head, &UI_12B);
+    let x = if icon { 26 } else { 8 } + text4_width(head, &BODY_B);
     if x < W - 15 {
         W - 8 - (x + 7)
     } else {
@@ -680,28 +681,28 @@ pub fn toast_room(head: &[u8], icon: bool) -> i32 {
 /// Whether a shortcut popup's head and body fit their lines as [`popup`] lays them out (HOME-8).
 pub fn popup_fits(head: &[u8], body: &[u8]) -> bool {
     let w = POPUP_BOX.2 - 16;
-    text4_width(head, &UI_15B) <= w && text4_width(body, &UI_12) <= w
+    text4_width(head, &TITLE) <= w && text4_width(body, &BODY) <= w
 }
 
 #[cfg_attr(feature = "clipcheck", track_caller)]
 pub fn toast(lcd: &mut impl Panel, head: &[u8], body: &[u8], icon: bool) {
     clip_site!();
-    crate::canvas::banded(lcd, 0, HINT_Y, W, 20, TOAST, |b| toast_now(b, head, body, icon));
+    crate::canvas::banded(lcd, 0, HINT_Y, W, HINT_H, TOAST, |b| toast_now(b, head, body, icon));
 }
 
 fn toast_now(lcd: &mut impl Panel, head: &[u8], body: &[u8], icon: bool) {
     lcd.fill(0, HINT_Y, W, 1, BLUE);
-    lcd.fill(0, HINT_Y + 1, W, 19, TOAST);
+    lcd.fill(0, HINT_Y + 1, W, HINT_H - 1, TOAST);
     let mut x = 8;
     if icon {
-        envelope(lcd, x, HINT_Y + 6, BLUE);
+        envelope(lcd, x, HINT_Y + 6 + (HINT_H - 20) / 2, BLUE);
         x += 18;
     }
-    let base = HINT_Y + 15;
-    x += lcd.text4_rows(x, base, cut(head, &UI_12B, W - 8 - x), &UI_12B, TEXT, TOAST, HINT_Y + 1, HINT_Y + 20);
+    let base = HINT_Y + HINT_BASE;
+    x += lcd.text4_rows(x, base, cut(head, &BODY_B, W - 8 - x), &BODY_B, TEXT, TOAST, HINT_Y + 1, HINT_Y + HINT_H);
     if !body.is_empty() && x < W - 15 {
         x += if head.is_empty() { 0 } else { 7 }; // a body alone starts where a head would
-        lcd.text4_rows(x, base, cut(body, &UI_12, W - 8 - x), &UI_12, TEXT, TOAST, HINT_Y + 1, HINT_Y + 20);
+        lcd.text4_rows(x, base, cut(body, &BODY, W - 8 - x), &BODY, TEXT, TOAST, HINT_Y + 1, HINT_Y + HINT_H);
     }
 }
 
@@ -734,8 +735,8 @@ pub fn list_row_in(lcd: &mut impl Panel, x0: i32, wd: i32, y: i32, h: i32, r: &R
     crate::canvas::banded(lcd, x0, y, wd, h, BG, |lcd| {
         let bg = if r.selected { BLUE } else { BG };
         let (fg, sub) = if r.selected { (BLUE_FG, BLUE_FG) } else { (if r.grey { DIM } else { TEXT }, SUB) };
-        let nf: &Font4 = if big { &UI_14 } else { &UI_12 };
-        let base = if big { y + h / 2 + 6 } else { y + h / 2 + 5 };
+        let nf: &Font4 = if big { &MENU } else { &BODY };
+        let base = if big { y + h / 2 + MENU_MID } else { y + h / 2 + BODY_MID };
         let end = x0 + wd - 8;
         let x = if let Some(n) = r.num {
             field(lcd, x0, 25, y, y + h, base, &[b'0' + n % 10], &st(nf, sub, bg, Align::Center));
@@ -763,8 +764,8 @@ fn list_row_now(lcd: &mut impl Panel, y: i32, h: i32, r: &Row, big: bool) {
     let bg = if r.selected { BLUE } else { BG };
     let (fg, sub) = if r.selected { (BLUE_FG, BLUE_FG) } else { (if r.grey { DIM } else { TEXT }, SUB) };
     // The menus' rows (DISP-6) are in the 14 px font, names and values.
-    let nf: &Font4 = if big { &UI_14 } else { &UI_12 };
-    let base = if big { y + h / 2 + 6 } else { y + h / 2 + 5 };
+    let nf: &Font4 = if big { &MENU } else { &BODY };
+    let base = if big { y + h / 2 + MENU_MID } else { y + h / 2 + BODY_MID };
     let nbase = base;
     let x = if let Some(n) = r.num {
         field(lcd, 0, 25, y, y + h, nbase, &[b'0' + n % 10], &st(nf, sub, bg, Align::Center));
@@ -816,14 +817,14 @@ const KV_GAP: i32 = 8;
 
 /// The room a value against the right edge has beside `label` (one wider is cut, #309).
 pub fn kv_right_room(label: &[u8]) -> i32 {
-    W - 16 - KV_GAP - text4_width(label, &UI_12)
+    W - 16 - KV_GAP - text4_width(label, &BODY)
 }
 
 /// A row's height: `h`, or for a wrapping style 19 px, 36 for a value on two lines.
 pub fn kv_h(st: &KvStyle, value: &[u8], h: i32) -> i32 {
     if !st.wrap {
         h
-    } else if text4_width(value, &UI_12) <= W - 8 - st.vx as i32 {
+    } else if text4_width(value, &BODY) <= W - 8 - st.vx as i32 {
         19
     } else {
         36
@@ -854,28 +855,28 @@ fn kv_now(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], valu
     let (lc, vc) = if selected { (BLUE_FG, BLUE_FG) } else { (SUB, vc) };
     // The label and the value never overlap (#309): a label is cut at vx (a value at vx) or short of the right edge,
     // and a value against the right edge starts KV_GAP after its label however long that is (cut if it doesn't fit).
-    let label = cut(label, &UI_12, if st.right { W - 16 } else { st.vx as i32 - 8 });
-    let vx = if st.right { 8 + KV_GAP + text4_width(label, &UI_12) } else { st.vx as i32 };
+    let label = cut(label, &BODY, if st.right { W - 16 } else { st.vx as i32 - 8 });
+    let vx = if st.right { 8 + KV_GAP + text4_width(label, &BODY) } else { st.vx as i32 };
     let vw = W - 8 - vx;
     let y1 = y + h - st.line as i32;
-    let base = y + if st.base == 0 { h / 2 + 5 } else { st.base as i32 };
+    let base = y + if st.base == 0 { h / 2 + BODY_MID } else { st.base as i32 };
     lcd.fill(0, y, W, y1 - y, bg);
-    lcd.text4_rows(8, base, label, &UI_12, lc, bg, y, y1);
-    let mut v = fit(value, &UI_12, vw);
+    lcd.text4_rows(8, base, label, &BODY, lc, bg, y, y1);
+    let mut v = fit(value, &BODY, vw);
     // one line: the value cut to it (two: the first full, the second cut)
     #[cfg(feature = "clipcheck")]
     if !st.wrap && v.len() < value.len() {
-        crate::clipcheck::note("cut", value, vw, text4_width(value, &UI_12));
+        crate::clipcheck::note("cut", value, vw, text4_width(value, &BODY));
     }
     if st.wrap && v.len() < value.len() {
         // the second line from the last space, comma or dash whose rest fits on it (a position's longitude stays
         // whole: "48°59.530'N" over "123°49.249'W"), else from where the first line is full
         let brk = kv_cut(value, v.len(), vw);
-        lcd.text4_rows(vx, base + 17, cut(value[brk..].trim_ascii_start(), &UI_12, vw), &UI_12, vc, bg, y, y1);
+        lcd.text4_rows(vx, base + BODY_LINE, cut(value[brk..].trim_ascii_start(), &BODY, vw), &BODY, vc, bg, y, y1);
         v = &value[..brk];
     }
-    let x = if st.right { W - 8 - text4_width(v, &UI_12) } else { vx };
-    lcd.text4_rows(x, base, v, &UI_12, vc, bg, y, y1);
+    let x = if st.right { W - 8 - text4_width(v, &BODY) } else { vx };
+    lcd.text4_rows(x, base, v, &BODY, vc, bg, y, y1);
     if st.line {
         lcd.fill(0, y1, W, 1, LINE);
     }
@@ -890,7 +891,7 @@ pub(crate) fn kv_cut(value: &[u8], first: usize, vw: i32) -> usize {
         .rev()
         .filter(|&(_, &ch)| ch == b' ' || ch == b',' || ch == b'-')
         .map(|(p, _)| p + 1)
-        .find(|&p| text4_width(value[p..].trim_ascii_start(), &UI_12) <= vw)
+        .find(|&p| text4_width(value[p..].trim_ascii_start(), &BODY) <= vw)
         .unwrap_or(first)
 }
 
@@ -949,33 +950,33 @@ fn help_box_now(lcd: &mut impl Panel, y: i32, h: i32, text: &[u8], path: &[u8]) 
     while !rest.is_empty() && line < 2 {
         // the longest run of whole words that fits
         let mut cut = rest.len();
-        if text4_width(rest, &UI_12) > max {
+        if text4_width(rest, &BODY) > max {
             cut = 0;
             for (i, &c) in rest.iter().enumerate() {
-                if c == b' ' && text4_width(&rest[..i], &UI_12) <= max {
+                if c == b' ' && text4_width(&rest[..i], &BODY) <= max {
                     cut = i;
                 }
             }
             if cut == 0 {
-                cut = fit(rest, &UI_12, max).len();
+                cut = fit(rest, &BODY, max).len();
             }
         }
-        let base = y + 13 + line * 15;
-        let w = lcd.text4_rows(16, base, &rest[..cut], &UI_12, TEXT, SURFACE, y + 2, y + h - 2);
+        let base = y + BODY_ASC + line * BODY_STEP;
+        let w = lcd.text4_rows(16, base, &rest[..cut], &BODY, TEXT, SURFACE, y + 2, y + h - 2);
         rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
         if rest.is_empty() && !path.is_empty() {
-            let pw = text4_width(path, &UI_12);
+            let pw = text4_width(path, &BODY);
             if 16 + w + 7 + pw <= 16 + max {
-                lcd.text4_rows(16 + w + 7, base, path, &UI_12, SUB, SURFACE, y + 2, y + h - 2);
+                lcd.text4_rows(16 + w + 7, base, path, &BODY, SUB, SURFACE, y + 2, y + h - 2);
             } else if line == 0 {
-                lcd.text4_rows(16, base + 15, path, &UI_12, SUB, SURFACE, y + 2, y + h - 2);
+                lcd.text4_rows(16, base + BODY_STEP, path, &BODY, SUB, SURFACE, y + 2, y + h - 2);
             }
         }
         line += 1;
     }
     #[cfg(feature = "clipcheck")]
     if !rest.is_empty() {
-        crate::clipcheck::note("lines", text, 2 * max, text4_width(text, &UI_12));
+        crate::clipcheck::note("lines", text, 2 * max, text4_width(text, &BODY));
     }
 }
 
@@ -993,12 +994,12 @@ fn edit_cell_now(lcd: &mut impl Panel, x: i32, y: i32, w: i32, h: i32, label: &[
     lcd.fill(x, y, w, h, bg);
     // the two lines are laid out for 29 px; a taller cell moves them down to keep them centred
     let (y0, y) = (y, y + (h - 29) / 2);
-    let lw = lcd.text4_rows(x + 6, y + 12, label, &UI_12, lc, bg, y0 + 1, y + 15);
+    let lw = lcd.text4_rows(x + 6, y + 12, label, &BODY, lc, bg, y0 + 1, y + 15);
     if focused && lw + 14 < w - 6 {
         knob_mark(lcd, x + 6 + lw + 4, y + 4, BLUE, bg);
     }
-    let v = cut(value, &UI_12, w - 10);
-    lcd.text4_rows(x + 6, y + 26, v, &UI_12, if grey { DIM } else { TEXT }, bg, y + 15, y0 + h - 1);
+    let v = cut(value, &BODY, w - 10);
+    lcd.text4_rows(x + 6, y + 26, v, &BODY, if grey { DIM } else { TEXT }, bg, y + 15, y0 + h - 1);
     let y = y0;
     lcd.frame_r(x, y, w, h, 1, border);
 }
@@ -1100,7 +1101,7 @@ impl StatusBar {
                 None => self.call.as_bytes(),
             };
             // 98..142: wide enough for `14:32Z` (41 px) or a 6-character callsign, still centred on 120 (SBAR-2): W / 2 - 22..W / 2 + 22.
-            field(lcd, W / 2 - 22, 44, 0, SBAR_H - 1, 14, t, const { &st(&UI_12B, KEYS, BG, Align::Center) });
+            field(lcd, W / 2 - 22, 44, 0, SBAR_H - 1, SBAR_BASE, t, const { &st(&BODY_B, KEYS, BG, Align::Center) });
         }
         if old.is_none_or(|o| !self.right_eq(o)) {
             crate::canvas::banded(lcd, W / 2 + 22, 0, W / 2 - 22, SBAR_H - 1, BG, |b| self.draw_right(b));
@@ -1108,22 +1109,22 @@ impl StatusBar {
     }
 
     fn draw_left(&self, lcd: &mut impl Panel) {
-        let (y0, y1, base, gap, x_end) = (0, SBAR_H - 1, 14, 5, W / 2 - 22);
+        let (y0, y1, base, gap, x_end) = (0, SBAR_H - 1, SBAR_BASE, 5, W / 2 - 22);
         let mut count = Buf::<4>::new();
         let _ = ufmt::uwrite!(count, "{}", self.inbox.min(99));
         // Icons first, in order (SBAR-3): the name gets what is left of the ~90 px (SBAR-5).
         let icons = if self.locked { 14 + gap } else { 0 }
             + if self.scan { 21 + gap } else { 0 }
             + if self.watch >= 2 { 14 + gap } else { 0 }
-            + if self.vox { text4_width(b"VOX", &UI_12) + gap } else { 0 }
-            + if self.spk { text4_width(b"SPK", &UI_12) + gap } else { 0 }
-            + if self.inbox > 0 { 14 + text4_width(count.as_bytes(), &UI_12B) + gap } else { 0 }
+            + if self.vox { text4_width(b"VOX", &BODY) + gap } else { 0 }
+            + if self.spk { text4_width(b"SPK", &BODY) + gap } else { 0 }
+            + if self.inbox > 0 { 14 + text4_width(count.as_bytes(), &BODY_B) + gap } else { 0 }
             + if self.alerts_paused { 11 + gap } else { 0 };
         let mut x = 8;
         lcd.fill(0, y0, 8, y1, BG);
         if !self.name.is_empty() {
-            let name = fit(self.name.as_bytes(), &UI_12, x_end - 8 - icons);
-            x += field(lcd, x, text4_width(name, &UI_12), y0, y1, base, name, const { &st(&UI_12, SUB, BG, Align::Left) });
+            let name = fit(self.name.as_bytes(), &BODY, x_end - 8 - icons);
+            x += field(lcd, x, text4_width(name, &BODY), y0, y1, base, name, const { &st(&BODY, SUB, BG, Align::Left) });
             lcd.fill(x, y0, gap, y1, BG);
             x += gap;
         }
@@ -1135,21 +1136,21 @@ impl StatusBar {
         }
         for (on, t) in [(self.scan, b"SCN".as_slice()), (self.watch >= 2, if self.watch >= 3 { b"TW" } else { b"DW" })] {
             if on {
-                let w = text4_width(t, &UI_12);
-                field(lcd, x, w + gap, y0, y1, base, t, const { &st(&UI_12, SUB, BG, Align::Left) });
+                let w = text4_width(t, &BODY);
+                field(lcd, x, w + gap, y0, y1, base, t, const { &st(&BODY, SUB, BG, Align::Left) });
                 x += w + gap;
             }
         }
         // SBAR-25: VOX on, in amber (attention, SBAR-12): speech keys the radio.
         if self.vox {
-            let w = text4_width(b"VOX", &UI_12);
-            field(lcd, x, w + gap, y0, y1, base, b"VOX", const { &st(&UI_12, AMBER, BG, Align::Left) });
+            let w = text4_width(b"VOX", &BODY);
+            field(lcd, x, w + gap, y0, y1, base, b"VOX", const { &st(&BODY, AMBER, BG, Align::Left) });
             x += w + gap;
         }
         // SBAR-26: a speaker mic plugged in, in grey (a state, not a warning).
         if self.spk {
-            let w = text4_width(b"SPK", &UI_12);
-            field(lcd, x, w + gap, y0, y1, base, b"SPK", const { &st(&UI_12, SUB, BG, Align::Left) });
+            let w = text4_width(b"SPK", &BODY);
+            field(lcd, x, w + gap, y0, y1, base, b"SPK", const { &st(&BODY, SUB, BG, Align::Left) });
             x += w + gap;
         }
         if self.inbox > 0 {
@@ -1157,8 +1158,8 @@ impl StatusBar {
             lcd.fill(x, y0, 14, y1, BG);
             envelope(lcd, x, 5, c);
             x += 14;
-            let w = text4_width(count.as_bytes(), &UI_12B);
-            field(lcd, x, w, y0, y1, base, count.as_bytes(), &st(&UI_12B, if self.alert { RED } else { TEXT }, BG, Align::Left));
+            let w = text4_width(count.as_bytes(), &BODY_B);
+            field(lcd, x, w, y0, y1, base, count.as_bytes(), &st(&BODY_B, if self.alert { RED } else { TEXT }, BG, Align::Left));
             x += w;
         }
         if self.alerts_paused {
@@ -1212,16 +1213,16 @@ impl StatusBar {
         }
         // SBAR-22: Dry TX in amber (night red's red, cyberpunk's magenta), a word as DISP-10 asks: 151..175 at most.
         if self.dry {
-            let w = text4_width(b"DRY", &UI_12B);
+            let w = text4_width(b"DRY", &BODY_B);
             x -= w + 4;
-            field(lcd, x, w, 0, SBAR_H - 1, 14, b"DRY", const { &st(&UI_12B, AMBER, BG, Align::Left) });
+            field(lcd, x, w, 0, SBAR_H - 1, SBAR_BASE, b"DRY", const { &st(&BODY_B, AMBER, BG, Align::Left) });
         }
         // SBAR-24: Low Power Mode in the battery's fill colour (a saving, not a warning). GPS and Bluetooth are off
         // in it, so with DRY too it ends at 155 or so, inside the right half.
         if self.lpm {
-            let w = text4_width(b"LOW", &UI_12B);
+            let w = text4_width(b"LOW", &BODY_B);
             x -= w + 4;
-            field(lcd, x, w, 0, SBAR_H - 1, 14, b"LOW", const { &st(&UI_12B, BATT, BG, Align::Left) });
+            field(lcd, x, w, 0, SBAR_H - 1, SBAR_BASE, b"LOW", const { &st(&BODY_B, BATT, BG, Align::Left) });
         }
         // SAT-20: the pass alarm: a satellite riding a dashed arc, every other 2 s the time to the rise ("12",
         // "3H") or UP; white over an hour away, amber within it, green overhead. 16 px, left of the others.
@@ -1238,7 +1239,7 @@ impl StatusBar {
                 } else {
                     let _ = ufmt::uwrite!(b, "{}H", (m / 60).min(9));
                 }
-                field(lcd, x, 18, 0, SBAR_H - 1, 14, b.as_bytes(), &st(&UI_12B, c, BG, Align::Center));
+                field(lcd, x, 18, 0, SBAR_H - 1, SBAR_BASE, b.as_bytes(), &st(&BODY_B, c, BG, Align::Center));
             } else {
                 sat_icon(lcd, x + 2, 3, c);
             }
@@ -1316,8 +1317,8 @@ impl StatusBar {
             1 => AMBER,
             _ => RED,
         };
-        let w = text4_width(b.as_bytes(), &UI_12B);
-        field(lcd, W - 8 - w, w, 0, SBAR_H - 1, 14, b.as_bytes(), &st(&UI_12B, c, BG, Align::Left));
+        let w = text4_width(b.as_bytes(), &BODY_B);
+        field(lcd, W - 8 - w, w, 0, SBAR_H - 1, SBAR_BASE, b.as_bytes(), &st(&BODY_B, c, BG, Align::Left));
         W - 8 - w
     }
 }
@@ -1492,7 +1493,7 @@ mod tests {
     fn two_line_value_breaks_between_words() {
         let v = "48\u{b0}59.530'N 123\u{b0}49.249'W".as_bytes();
         let vw = 232 - 104;
-        let first = fit(v, &UI_12, vw).len();
+        let first = fit(v, &BODY, vw).len();
         assert!(first < v.len(), "too long for one line, as on the radio");
         let cut = kv_cut(v, first, vw);
         assert_eq!(&v[cut..], "123\u{b0}49.249'W".as_bytes());
@@ -1509,7 +1510,7 @@ mod tests {
             (0..240).map(|x| (21..37).map(|y| fb.at(x, y)).collect::<std::vec::Vec<_>>()).collect::<std::vec::Vec<_>>()
         };
         let label: &[u8] = b"Unofficial build";
-        assert!(text4_width(label, &UI_12) > KV_STATUS.vx as i32 - 16, "wider than the old room's start");
+        assert!(text4_width(label, &BODY) > KV_STATUS.vx as i32 - 16, "wider than the old room's start");
         for value in [&b"v0.9.8 abc1234+"[..], b"v0.9.10-rc1 abcdef12+ dirty"] {
             let (both, alone) = (ink(label, value), ink(label, b""));
             let label_end = (0..240).rev().find(|&x| alone[x].iter().any(|&c| c != BG)).unwrap();
@@ -1518,7 +1519,7 @@ mod tests {
         }
         // About's version row (SELF-5.1): "Unofficial" leaves room for a dirty build's whole version, two-digit parts
         let room = kv_right_room(b"Unofficial");
-        assert!(text4_width(b"v0.9.10 1234567+", &UI_12) <= room);
+        assert!(text4_width(b"v0.9.10 1234567+", &BODY) <= room);
     }
 
     #[test]
@@ -1593,16 +1594,16 @@ mod tests {
     #[test]
     fn fit_whole_chars() {
         let s = "A·B·C".as_bytes();
-        assert_eq!(fit(s, &UI_12, 1000), s);
-        assert_eq!(fit(s, &UI_12, 14), "A·".as_bytes()); // never half a middle dot
-        assert_eq!(fit(s, &UI_12, 0), b"");
+        assert_eq!(fit(s, &BODY, 1000), s);
+        assert_eq!(fit(s, &BODY, 14), "A·".as_bytes()); // never half a middle dot
+        assert_eq!(fit(s, &BODY, 0), b"");
     }
 
     #[test]
     fn field_paints_its_box_only() {
         let mut fb = FrameBuffer::new();
         fb.px.fill(0x1234);
-        field(&mut fb, 20, 100, 30, 47, 43, b"Narrow", const { &st(&UI_12, TEXT, BG, Align::Right) });
+        field(&mut fb, 20, 100, 30, 47, 43, b"Narrow", const { &st(&BODY, TEXT, BG, Align::Right) });
         assert_eq!(fb.at(19, 35), 0x1234);
         assert_eq!(fb.at(120, 35), 0x1234);
         assert_eq!(fb.at(20, 29), 0x1234);
@@ -1807,7 +1808,7 @@ mod tests {
         let h12 = field_px(&StatusBar { clock: Some(14 * 60 + 32), h12: true, ..Default::default() });
         assert!(h12 != local);
         assert_eq!(field_px(&StatusBar { clock: Some(14 * 60 + 32), utc: true, h12: true, ..Default::default() }), utc);
-        assert!(crate::gfx::text4_width(b"12:32p", &UI_12B) <= 44, "the longest fits the 44 px field");
+        assert!(crate::gfx::text4_width(b"12:32p", &BODY_B) <= 44, "the longest fits the 44 px field");
         assert!(crate::gfx::text4_width(b"12:32p", &UI_16B) <= LCLOCK.1, "and the landscape bar's");
     }
 
@@ -1830,7 +1831,7 @@ mod tests {
         let mut fb = FrameBuffer::new();
         let items: [&[u8]; 4] = [b"One", b"Two", b"", b"Three hundred"];
         chips_sel(&mut fb, 10, 50, 80, &items, Some(1), SURFACE);
-        let w0 = text4_width(b"One", &UI_12) + 10;
+        let w0 = text4_width(b"One", &BODY) + 10;
         assert_eq!(fb.at(10 + w0 + 4, 58), crate::theme::map(BLUE), "the second chip's outline is blue");
         assert!((50..67).all(|y| (10 + 80..240).all(|x| fb.at(x, y) == 0)), "nothing past the row's width");
     }
@@ -1852,7 +1853,7 @@ mod tests {
     fn long_words_are_cut_at_the_box() {
         let long = [b'M'; 60];
         let mut fb = FrameBuffer::new();
-        let lines = wrap(&mut fb, 10, 100, 100, 160, 113, 15, &long, &UI_12, TEXT, BG);
+        let lines = wrap(&mut fb, 10, 100, 100, 160, 113, 15, &long, &BODY, TEXT, BG);
         assert!(lines >= 2, "{lines} lines");
         assert!((100..160).all(|y| (110..240).all(|x| fb.at(x, y) == 0)), "nothing past the box");
         let mut fb = FrameBuffer::new();
@@ -1865,7 +1866,7 @@ mod tests {
         if ferrite_core::model::FIXED_SUPPLY {
             let mut b = Buf::<8>::new();
             let _ = ufmt::uwrite!(b, "{}.{}V", s.battery / 10, s.battery % 10);
-            let f = if W > H { &UI_16B } else { &UI_12B };
+            let f = if W > H { &UI_16B } else { &BODY_B };
             W - 8 - text4_width(b.as_bytes(), f) - (W > H) as i32
         } else {
             W - 28

@@ -22,6 +22,7 @@ use ferrite_core::sat::fmath::{rad, sin_cos};
 use ferrite_core::sat::look::{self, Look};
 use ferrite_core::sat::pass::Pass;
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::font4::Font4;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
@@ -651,14 +652,14 @@ fn list(app: &mut App, lcd: &mut impl Panel, s: SatScr) {
             let _ = uwrite!(r, "Elements {} d", age);
         }
         let c = [GREEN, AMBER, RED][lvl as usize % 3];
-        let rw = w::field(lcd, W - 120, 112, 22, 40, 34, r.as_bytes(), &w::st(&UI_12, c, BG, Align::Right));
+        let rw = w::field(lcd, W - 120, 112, 22, 40, 34, r.as_bytes(), &w::st(&BODY, c, BG, Align::Right));
         // one satellite's name beside the elements' age didn't fit ("LILACSAT-2 · 4 passes", 147 px in 134): the
         // count alone then, as each row names it
-        if s.filter != ALL && state != State::Busy && text4_width(l.as_bytes(), &UI_12) > W - 16 - rw - 6 {
+        if s.filter != ALL && state != State::Busy && text4_width(l.as_bytes(), &BODY) > W - 16 - rw - 6 {
             l.clear();
             let _ = uwrite!(l, "{} passes", n);
         }
-        w::field(lcd, 8, W - 16 - rw - 6, 22, 40, 34, l.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        w::field(lcd, 8, W - 16 - rw - 6, 22, 40, 34, l.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
     }
     let msg: Option<(&[u8], &[u8])> = match state {
         State::NoSats => Some((b"No satellites", b"Load them from Ferrite Console")),
@@ -679,7 +680,7 @@ fn list(app: &mut App, lcd: &mut impl Panel, s: SatScr) {
     if app.dirty(2, 1) {
         lcd.fill(0, 40, W, 18, BG);
         for (t, x) in [(&b"Satellite"[..], 8), (b"Rises", W - 116), (b"Max", W - 68), (b"Min", W - 32)] {
-            lcd.text4_rows(x, 51, t, &UI_12, DIM, BG, 40, 56);
+            lcd.text4_rows(x, 51, t, &BODY, DIM, BG, 40, 56);
         }
         lcd.fill(0, 56, W, 1, LINE);
         app.drawn.hash[15] = 0;
@@ -728,19 +729,19 @@ fn list(app: &mut App, lcd: &mut impl Panel, s: SatScr) {
                 lcd.fill(0, y, 3, ROW_H - 1, if up { GREEN } else { BLUE });
             }
             let b = y + 15;
-            w::field(lcd, 8, W - 152, y, y + ROW_H - 1, b, nm.as_bytes(), &w::st(&UI_12B, fg, bg, Align::Left));
+            w::field(lcd, 8, W - 152, y, y + ROW_H - 1, b, nm.as_bytes(), &w::st(&BODY_B, fg, bg, Align::Left));
             if marked {
                 bell(lcd, W - 140, y + 5, AMBER);
                 let mut lt = Buf::<4>::new();
                 let _ = uwrite!(lt, "{}", app.sat.alarm_lead);
-                lcd.text4(W - 130, b, lt.as_bytes(), &UI_12, AMBER, bg);
+                lcd.text4(W - 130, b, lt.as_bytes(), &BODY, AMBER, bg);
             }
-            lcd.text4(W - 116, b, t.as_bytes(), &UI_12B, if up { GREEN } else { fg }, bg);
-            lcd.text4(W - 68, b, el.as_bytes(), &UI_12B, fg, bg);
+            lcd.text4(W - 116, b, t.as_bytes(), &BODY_B, if up { GREEN } else { fg }, bg);
+            lcd.text4(W - 68, b, el.as_bytes(), &BODY_B, fg, bg);
             // while up, the time to set ("10:30") is wider than the length's column: right-aligned from the Max
             // column's end (its "90°" ends by 193)
             let (mx, al) = if up { (W - 42, Align::Right) } else { (W - 32, Align::Left) };
-            w::field(lcd, mx, rw - mx, y, y + ROW_H - 1, b, m.as_bytes(), &w::st(&UI_12B, fg, bg, al));
+            w::field(lcd, mx, rw - mx, y, y + ROW_H - 1, b, m.as_bytes(), &w::st(&BODY_B, fg, bg, al));
         });
     }
     app.scroll_cue(lcd, (2, ROWS), ROW_Y, ROWS as i32 * ROW_H, n > ROWS, top as u32, ROWS as u32, n as u32);
@@ -767,7 +768,7 @@ fn picker(app: &mut App, lcd: &mut impl Panel, sel: u8) {
     ferrite_ui::canvas::banded(lcd, x, y, wd, 150, BG, |lcd| {
         lcd.fill_r(x, y, wd, 150, 6, SURFACE);
         lcd.frame_r(x, y, wd, 150, 6, LINE);
-        lcd.text4_rows(x + 12, y + 20, b"Alarm before it rises", &UI_12B, TEXT, SURFACE, y + 4, y + 24);
+        lcd.text4_rows(x + 12, y + 20, b"Alarm before it rises", &BODY_B, TEXT, SURFACE, y + 4, y + 24);
         for (i, &m) in LEADS.iter().enumerate() {
             let ry = y + 28 + i as i32 * 23;
             let on = i as u8 == sel;
@@ -782,7 +783,7 @@ fn picker(app: &mut App, lcd: &mut impl Panel, sel: u8) {
             } else {
                 let _ = uwrite!(t, "{} min", m);
             }
-            lcd.text4(x + 16, ry + 15, t.as_bytes(), &UI_12B, if on { TEXT } else { SUB }, bg);
+            lcd.text4(x + 16, ry + 15, t.as_bytes(), &BODY_B, if on { TEXT } else { SUB }, bg);
         }
     });
 }
@@ -816,7 +817,7 @@ fn plot(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32, g: (i32, i32, i
         super::lists::ring(lcd, cx, cy, r / 3, 1, rgb565(0x1F, 0x24, 0x2B));
         lcd.fill(cx - r, cy, 2 * r + 1, 1, rgb565(0x1F, 0x24, 0x2B));
         lcd.fill(cx, cy - r, 1, 2 * r + 1, rgb565(0x1F, 0x24, 0x2B));
-        lcd.text4(cx - 3, cy - r + 13, b"N", &UI_12, SUB, BG);
+        lcd.text4(cx - 3, cy - r + 13, b"N", &BODY, SUB, BG);
         const N: u32 = 24;
         let mut prev: Option<(i32, i32, u32)> = None;
         for k in 0..=N {
@@ -896,13 +897,13 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
     }
     if app.dirty(2, Mix::new().b(head).n(secs).b(lines[0].as_bytes()).b(lines[1].as_bytes()).b(lines[2].as_bytes()).b(lines[3].as_bytes()).get()) {
         ferrite_ui::canvas::banded(lcd, W - 112, 24, 112, 122, BG, |lcd| {
-            lcd.text4(W - 108, 38, head, &UI_12, SUB, BG);
+            lcd.text4(W - 108, 38, head, &BODY, SUB, BG);
             if secs > 0 {
                 big_time(lcd, W - 108, 70, secs, &DIG_26, c);
             }
             for (i, b) in lines.iter().enumerate() {
                 let col = if i == 3 { AMBER } else if up && i < 2 { TEXT } else { SUB };
-                lcd.text4(W - 108, 92 + i as i32 * 17, b.as_bytes(), &UI_12, col, BG);
+                lcd.text4(W - 108, 92 + i as i32 * 17, b.as_bytes(), &BODY, col, BG);
             }
         });
     }
@@ -916,7 +917,7 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
         ferrite_ui::canvas::banded(lcd, 0, 149, if w::SHORT { TL_X - 4 } else { W }, 34, BG, |lcd| {
             arrow(lcd, 8, 162, false, GREEN);
             let wd = lcd.text4(26, 178, f.as_bytes(), &DIG_26, FREQ, BG);
-            lcd.text4(32 + wd, 176, sh.as_bytes(), &UI_12, SUB, BG);
+            lcd.text4(32 + wd, 176, sh.as_bytes(), &BODY, SUB, BG);
         });
     }
     let (su, open) = s_level(live);
@@ -927,7 +928,7 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
                 bars(lcd, 26, 184, if w::SHORT { TL_X - 72 } else { W - 72 }, 7, 7, (su as i32 * 7 + 8) / 9, if open { GREEN } else { DIM });
                 let mut sb = Buf::<4>::new();
                 let _ = uwrite!(sb, "S{}", su);
-                lcd.text4_rows(if w::SHORT { TL_X - 40 } else { W - 40 }, 193, sb.as_bytes(), &UI_12B, TEXT, BG, 183, 193);
+                lcd.text4_rows(if w::SHORT { TL_X - 40 } else { W - 40 }, 193, sb.as_bytes(), &BODY_B, TEXT, BG, 183, 193);
             }
         });
     }
@@ -948,17 +949,17 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
     if app.dirty(5, Mix::new().b(uf.as_bytes()).b(us.as_bytes()).get()) {
         ferrite_ui::canvas::banded(lcd, 0, 194, if w::SHORT { TL_X - 4 } else { W }, 24, BG, |lcd| {
             if t.up == 0 {
-                lcd.text4(26, 211, b"Receive only", &UI_12, SUB, BG);
+                lcd.text4(26, 211, b"Receive only", &BODY, SUB, BG);
                 return;
             }
             arrow(lcd, 8, 198, true, BLUE);
             let wd = lcd.text4(26, 213, uf.as_bytes(), &DIG_17, TEXT, BG);
             if w::SHORT {
                 // short of the timeline's column
-                lcd.text4(32 + wd, 212, w::fit(us.as_bytes(), &UI_12, TL_X - 40 - wd), &UI_12, SUB, BG);
+                lcd.text4(32 + wd, 212, w::fit(us.as_bytes(), &BODY, TL_X - 40 - wd), &BODY, SUB, BG);
                 return;
             }
-            lcd.text4(32 + wd, 212, us.as_bytes(), &UI_12, SUB, BG);
+            lcd.text4(32 + wd, 212, us.as_bytes(), &BODY, SUB, BG);
         });
     }
     // the transponder, arming tone, trim, duplex and the elements' age (SAT-9, SAT-10, SAT-11)
@@ -983,18 +984,18 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
     }
     if app.dirty(6, Mix::new().b(info.as_bytes()).n(pr.hd as u32 | (lvl as u32) << 1 | (pr.power as u32) << 3).n(age).get()) {
         ferrite_ui::canvas::banded(lcd, 0, 219, W, 18, BG, |lcd| {
-            let wd = lcd.text4(8, 232, info.as_bytes(), &UI_12, SUB, BG);
-            let mut x = lcd.text4(14 + wd, 232, if pr.hd { b"* HD" } else { b"* FD" }, &UI_12B, TEXT, BG) + 14 + wd;
+            let wd = lcd.text4(8, 232, info.as_bytes(), &BODY, SUB, BG);
+            let mut x = lcd.text4(14 + wd, 232, if pr.hd { b"* HD" } else { b"* FD" }, &BODY_B, TEXT, BG) + 14 + wd;
             let mut a = Buf::<8>::new();
             let _ = uwrite!(a, "{} d", age);
             // SAT-22.1: hold 2's hint, the uplink power, when it fits before the age (a long mode line leaves it off)
             let pw: &[u8] = [&b"Low"[..], b"Mid", b"High"][pr.power as usize % 3];
-            let need = ferrite_ui::gfx::text4_width(b"2", &UI_12B) + 4 + ferrite_ui::gfx::text4_width(pw, &UI_12);
-            if x + 10 + need + 8 + ferrite_ui::gfx::text4_width(a.as_bytes(), &UI_12) <= W - 8 {
-                let k = lcd.text4(x + 10, 232, b"2", &UI_12B, TEXT, BG);
-                x += 10 + k + 4 + lcd.text4(x + 10 + k + 4, 232, pw, &UI_12, SUB, BG);
+            let need = ferrite_ui::gfx::text4_width(b"2", &BODY_B) + 4 + ferrite_ui::gfx::text4_width(pw, &BODY);
+            if x + 10 + need + 8 + ferrite_ui::gfx::text4_width(a.as_bytes(), &BODY) <= W - 8 {
+                let k = lcd.text4(x + 10, 232, b"2", &BODY_B, TEXT, BG);
+                x += 10 + k + 4 + lcd.text4(x + 10 + k + 4, 232, pw, &BODY, SUB, BG);
             }
-            w::field(lcd, x + 6, W - 14 - x, 219, 237, 232, a.as_bytes(), &w::st(&UI_12, [DIM, AMBER, RED][lvl as usize % 3], BG, Align::Right));
+            w::field(lcd, x + 6, W - 14 - x, 219, 237, 232, a.as_bytes(), &w::st(&BODY, [DIM, AMBER, RED][lvl as usize % 3], BG, Align::Right));
         });
     }
     timeline(app, lcd, &p, now, 244);
@@ -1011,18 +1012,18 @@ fn short_info(lcd: &mut impl Panel, t: &ferrite_core::sat::Transponder, info: &B
     const IW: i32 = W - 108 - 6 - X;
     ferrite_ui::canvas::banded(lcd, X, 24, IW, 120, BG, |lcd| {
         let name = t.kind.name().as_bytes();
-        lcd.text4(X, 38, w::fit(name, &UI_12, IW), &UI_12, SUB, BG);
+        lcd.text4(X, 38, w::fit(name, &BODY, IW), &BODY, SUB, BG);
         // the arming tone or trim, after the name's " · "
         let rest = info.as_bytes().get(name.len() + 4..).unwrap_or(b"");
-        let n = super::parts::wrap(lcd, X, IW, 55, 15, 2, rest, &UI_12, SUB, BG);
+        let n = super::parts::wrap(lcd, X, IW, 55, 15, 2, rest, &BODY, SUB, BG);
         let y = 55 + 15 * n;
         let pw: &[u8] = [&b"Low"[..], b"Mid", b"High"][power as usize % 3];
-        let x = X + lcd.text4(X, y, if hd { b"* HD" } else { b"* FD" }, &UI_12B, TEXT, BG) + 8;
-        let k = lcd.text4(x, y, b"2", &UI_12B, TEXT, BG);
-        lcd.text4(x + k + 4, y, pw, &UI_12, SUB, BG);
+        let x = X + lcd.text4(X, y, if hd { b"* HD" } else { b"* FD" }, &BODY_B, TEXT, BG) + 8;
+        let k = lcd.text4(x, y, b"2", &BODY_B, TEXT, BG);
+        lcd.text4(x + k + 4, y, pw, &BODY, SUB, BG);
         let mut a = Buf::<12>::new();
         let _ = uwrite!(a, "{} d", age);
-        lcd.text4(X, y + 17, a.as_bytes(), &UI_12, [DIM, AMBER, RED][lvl as usize % 3], BG);
+        lcd.text4(X, y + 17, a.as_bytes(), &BODY, [DIM, AMBER, RED][lvl as usize % 3], BG);
     });
 }
 
@@ -1061,12 +1062,12 @@ fn short_timeline(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32) {
         let mx = x0 + wd * p.tmax as i32 / (p.dur as i32).max(1);
         lcd.fill(mx, 152, 2, 13, SUB);
         lcd.fill_r(fx - 6, 152, 13, 13, 6, c);
-        lcd.text4(X, 180, a.as_bytes(), &UI_12, SUB, BG);
-        w::field(lcd, X + TW / 2, TW - TW / 2, 168, 184, 180, z.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
-        lcd.text4(X, 197, mid.as_bytes(), &UI_12, SUB, BG);
+        lcd.text4(X, 180, a.as_bytes(), &BODY, SUB, BG);
+        w::field(lcd, X + TW / 2, TW - TW / 2, 168, 184, 180, z.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+        lcd.text4(X, 197, mid.as_bytes(), &BODY, SUB, BG);
         if !nl.is_empty() {
-            let wd = lcd.text4(X, 214, b"Next ", &UI_12, c, BG);
-            lcd.text4(X + wd, 214, w::fit(nl.as_bytes(), &UI_12, TW - wd), &UI_12, c, BG);
+            let wd = lcd.text4(X, 214, b"Next ", &BODY, c, BG);
+            lcd.text4(X + wd, 214, w::fit(nl.as_bytes(), &BODY, TW - wd), &BODY, c, BG);
         }
     });
 }
@@ -1113,10 +1114,10 @@ fn timeline(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32, y: i32) {
         let mx = x0 + wd * p.tmax as i32 / (p.dur as i32).max(1);
         lcd.fill(mx, y + 2, 2, 13, SUB);
         lcd.fill_r(fx - 6, y + 2, 13, 13, 6, c);
-        lcd.text4(8, y + 30, a.as_bytes(), &UI_12, SUB, BG);
-        w::field(lcd, W / 2 - 50, 100, y + 18, y + 34, y + 30, mid.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
-        w::field(lcd, W - 70, 62, y + 18, y + 34, y + 30, z.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
-        lcd.text4(8, y + 48, nl.as_bytes(), &UI_12, c, BG);
+        lcd.text4(8, y + 30, a.as_bytes(), &BODY, SUB, BG);
+        w::field(lcd, W / 2 - 50, 100, y + 18, y + 34, y + 30, mid.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
+        w::field(lcd, W - 70, 62, y + 18, y + 34, y + 30, z.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+        lcd.text4(8, y + 48, nl.as_bytes(), &BODY, c, BG);
     });
 }
 
@@ -1133,9 +1134,9 @@ fn keyed_page(app: &mut App, lcd: &mut impl Panel, p: &Pass, sat: &ferrite_core:
             let mut n = Buf::<20>::new();
             n.set(b"TX \xc2\xb7 ");
             n.push(sat.name());
-            w::field(lcd, 8, 100, 0, 20, 15, n.as_bytes(), const { &w::st(&UI_12B, BLACK, RED, Align::Left) });
-            w::field(lcd, W / 2 - 12, 44, 0, 20, 15, tt.as_bytes(), const { &w::st(&UI_12B, BLACK, RED, Align::Center) });
-            w::field(lcd, W - 88, 80, 0, 20, 15, crate::sat::POWER_NAMES[pr.power.min(2) as usize].as_bytes(), const { &w::st(&UI_12B, BLACK, RED, Align::Right) });
+            w::field(lcd, 8, 100, 0, 20, 15, n.as_bytes(), const { &w::st(&BODY_B, BLACK, RED, Align::Left) });
+            w::field(lcd, W / 2 - 12, 44, 0, 20, 15, tt.as_bytes(), const { &w::st(&BODY_B, BLACK, RED, Align::Center) });
+            w::field(lcd, W - 88, 80, 0, 20, 15, crate::sat::POWER_NAMES[pr.power.min(2) as usize].as_bytes(), const { &w::st(&BODY_B, BLACK, RED, Align::Right) });
         });
         lcd.fill(0, w::SBAR_H, 2, w::HINT_Y - w::SBAR_H, RED);
         lcd.fill(W - 2, w::SBAR_H, 2, w::HINT_Y - w::SBAR_H, RED);
@@ -1149,9 +1150,9 @@ fn keyed_page(app: &mut App, lcd: &mut impl Panel, p: &Pass, sat: &ferrite_core:
     }
     if !w::SHORT && app.dirty(2, Mix::new().b(a.as_bytes()).n(left).get()) {
         ferrite_ui::canvas::banded(lcd, W - 144, 24, 140, 86, BG, |lcd| {
-            lcd.text4(W - 140, 38, b"Sets in", &UI_12, SUB, BG);
+            lcd.text4(W - 140, 38, b"Sets in", &BODY, SUB, BG);
             big_time(lcd, W - 140, 62, left, &DIG_17, GREEN);
-            lcd.text4(W - 140, 84, a.as_bytes(), &UI_12, TEXT, BG);
+            lcd.text4(W - 140, 84, a.as_bytes(), &BODY, TEXT, BG);
         });
     }
     lcd_rule(app, lcd, 113);
@@ -1174,8 +1175,8 @@ fn keyed_page(app: &mut App, lcd: &mut impl Panel, p: &Pass, sat: &ferrite_core:
             lcd.fill_r(6, 118, W - 12, 34, 4, bg);
             arrow(lcd, 12, 128, true, RED);
             let wd = lcd.text4(30, 146, f.as_bytes(), &DIG_26, TEXT, bg);
-            lcd.text4(36 + wd, 145, sh.as_bytes(), &UI_12, rgb565(0xFF, 0xB3, 0xB3), bg);
-            lcd.text4(30, 166, b"power", &UI_12, SUB, BG);
+            lcd.text4(36 + wd, 145, sh.as_bytes(), &BODY, rgb565(0xFF, 0xB3, 0xB3), bg);
+            lcd.text4(30, 166, b"power", &BODY, SUB, BG);
             bars(lcd, 76, 158, W - 90, 6, 5, pw, RED);
         });
     }
@@ -1195,18 +1196,18 @@ fn keyed_page(app: &mut App, lcd: &mut impl Panel, p: &Pass, sat: &ferrite_core:
         ferrite_ui::canvas::banded(lcd, 4, 172, W - 8, 64, BG, |lcd| {
             arrow(lcd, 12, 178, false, if pr.hd { DIM } else { GREEN });
             let wd = lcd.text4(30, 192, df.as_bytes(), &DIG_17, if pr.hd { DIM } else { TEXT }, BG);
-            lcd.text4(36 + wd, 191, ds.as_bytes(), &UI_12, SUB, BG);
+            lcd.text4(36 + wd, 191, ds.as_bytes(), &BODY, SUB, BG);
             if pr.hd {
-                lcd.text4(30, 214, b"Muted while you talk (HD)", &UI_12, SUB, BG);
+                lcd.text4(30, 214, b"Muted while you talk (HD)", &BODY, SUB, BG);
                 return;
             }
-            lcd.text4(30, 212, b"you", &UI_12, GREEN, BG);
+            lcd.text4(30, 212, b"you", &BODY, GREEN, BG);
             bars(lcd, 64, 204, W - 108, 6, 6, (su as i32 * 6 + 8) / 9, GREEN);
             let mut sb = Buf::<4>::new();
             let _ = uwrite!(sb, "S{}", su);
-            lcd.text4(W - 40, 212, sb.as_bytes(), &UI_12B, TEXT, BG);
+            lcd.text4(W - 40, 212, sb.as_bytes(), &BODY_B, TEXT, BG);
             let say: &[u8] = if open { b"Hearing yourself through it" } else { b"Listening for yourself" };
-            lcd.text4(30, 230, say, &UI_12, GREEN, BG);
+            lcd.text4(30, 230, say, &BODY, GREEN, BG);
         });
     }
     let to = app.settings().tx_timeout_s().saturating_sub(secs);
@@ -1214,7 +1215,7 @@ fn keyed_page(app: &mut App, lcd: &mut impl Panel, p: &Pass, sat: &ferrite_core:
     b.set("Doppler on \u{b7} timeout ".as_bytes());
     mmss_after(&mut b, to);
     if app.dirty(10, Mix::new().b(b.as_bytes()).get()) {
-        w::field(lcd, 8, W - 16, w::HINT_Y - 22, w::HINT_Y - 4, w::HINT_Y - 9, b.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        w::field(lcd, 8, W - 16, w::HINT_Y - 22, w::HINT_Y - 4, w::HINT_Y - 9, b.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
     }
 }
 
@@ -1229,10 +1230,10 @@ fn keyed_box_short(app: &mut App, lcd: &mut impl Panel, secs: u32, left: u32, a:
     if app.dirty(2, Mix::new().b(a.as_bytes()).n(left).b(b.as_bytes()).get()) {
         const X: i32 = PLOT_TX.0 + PLOT_TX.2 + 10;
         ferrite_ui::canvas::banded(lcd, X, 24, W - 4 - X, 86, BG, |lcd| {
-            lcd.text4(X + 4, 38, b"Sets in", &UI_12, SUB, BG);
+            lcd.text4(X + 4, 38, b"Sets in", &BODY, SUB, BG);
             big_time(lcd, X + 4, 62, left, &DIG_17, GREEN);
-            lcd.text4(X + 4, 84, a.as_bytes(), &UI_12, TEXT, BG);
-            lcd.text4(X + 4, 104, b.as_bytes(), &UI_12, SUB, BG);
+            lcd.text4(X + 4, 84, a.as_bytes(), &BODY, TEXT, BG);
+            lcd.text4(X + 4, 104, b.as_bytes(), &BODY, SUB, BG);
         });
     }
 }
@@ -1243,19 +1244,19 @@ fn keyed_down_short(lcd: &mut impl Panel, df: &Buf<12>, ds: &Buf<12>, su: i16, o
     ferrite_ui::canvas::banded(lcd, 4, 172, W - 8, w::HINT_Y - 1 - 172, BG, |lcd| {
         arrow(lcd, 12, 178, false, if hd { DIM } else { GREEN });
         let wd = lcd.text4(30, 192, df.as_bytes(), &DIG_17, if hd { DIM } else { TEXT }, BG);
-        lcd.text4(36 + wd, 191, ds.as_bytes(), &UI_12, SUB, BG);
+        lcd.text4(36 + wd, 191, ds.as_bytes(), &BODY, SUB, BG);
         if hd {
-            lcd.text4(30, 212, b"Muted while you talk (HD)", &UI_12, SUB, BG);
+            lcd.text4(30, 212, b"Muted while you talk (HD)", &BODY, SUB, BG);
             return;
         }
         const MX: i32 = W - 136;
-        lcd.text4(MX, 191, b"you", &UI_12, GREEN, BG);
+        lcd.text4(MX, 191, b"you", &BODY, GREEN, BG);
         bars(lcd, MX + 30, 184, W - 40 - MX - 34, 6, 6, (su as i32 * 6 + 8) / 9, GREEN);
         let mut sb = Buf::<4>::new();
         let _ = uwrite!(sb, "S{}", su);
-        lcd.text4(W - 34, 191, sb.as_bytes(), &UI_12B, TEXT, BG);
+        lcd.text4(W - 34, 191, sb.as_bytes(), &BODY_B, TEXT, BG);
         let say: &[u8] = if open { b"Hearing yourself through it" } else { b"Listening for yourself" };
-        lcd.text4(30, 212, say, &UI_12, GREEN, BG);
+        lcd.text4(30, 212, say, &BODY, GREEN, BG);
     });
 }
 
@@ -1268,7 +1269,7 @@ fn big_angle(lcd: &mut impl Panel, y: i32, label: &[u8], deg: u32, side: &[u8], 
     let h = if y == 24 { 86 } else { 84 };
     // (on the short screen the left column: the compass, the sun and the frequency in the right one, from PT_X)
     ferrite_ui::canvas::banded(lcd, 0, y, if w::SHORT { PT_X - 4 } else { W }, h, BG, |lcd| {
-        lcd.text4(16, y + 16, label, &UI_12, SUB, BG);
+        lcd.text4(16, y + 16, label, &BODY, SUB, BG);
         let mut b = Buf::<4>::new();
         let _ = uwrite!(b, "{}", deg);
         let wd = lcd.text4(14, y + 66, b.as_bytes(), &DIG_46, TEXT, BG);
@@ -1276,7 +1277,7 @@ fn big_angle(lcd: &mut impl Panel, y: i32, label: &[u8], deg: u32, side: &[u8], 
         if !side.is_empty() {
             lcd.text4(34 + wd, y + 64, side, &NAME_22, SUB, BG);
         }
-        lcd.text4(16, y + 82, under, &UI_12, GREEN, BG);
+        lcd.text4(16, y + 82, under, &BODY, GREEN, BG);
     });
 }
 
@@ -1369,9 +1370,9 @@ fn point(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
             for (i, (h, a, b, c)) in [(&b"On a compass"[..], &c1, &c2, TEXT), (b"From the sun", &s1, &s2, AMBER)].into_iter().enumerate() {
                 let x = 8 + i as i32 * (BW + 4);
                 lcd.frame_r(x, 202, BW, 56, 4, LINE);
-                lcd.text4(x + 6, 217, h, &UI_12, SUB, BG);
-                lcd.text4(x + 6, 237, a.as_bytes(), &UI_15B, c, BG);
-                w::field(lcd, x + 6, BW - 10, 241, 255, 252, b.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                lcd.text4(x + 6, 217, h, &BODY, SUB, BG);
+                lcd.text4(x + 6, 237, a.as_bytes(), &TITLE, c, BG);
+                w::field(lcd, x + 6, BW - 10, 241, 255, 252, b.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             }
         });
     }
@@ -1396,8 +1397,8 @@ fn point(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
         ferrite_ui::canvas::banded(lcd, 0, Y, W, 32, BG, |lcd| {
             lcd.fill(0, Y, W, 2, LINE);
             arrow(lcd, 14, Y + 10, false, GREEN);
-            lcd.text4(30, Y + 23, f.as_bytes(), &UI_15B, TEXT, BG);
-            w::field(lcd, W - 112, 100, Y + 6, Y + 30, Y + 23, r.as_bytes(), &w::st(&UI_15B, if p.up(now) { GREEN } else { AMBER }, BG, Align::Right));
+            lcd.text4(30, Y + 23, f.as_bytes(), &TITLE, TEXT, BG);
+            w::field(lcd, W - 112, 100, Y + 6, Y + 30, Y + 23, r.as_bytes(), &w::st(&TITLE, if p.up(now) { GREEN } else { AMBER }, BG, Align::Right));
         });
     }
 }
@@ -1411,9 +1412,9 @@ fn point_boxes_short(lcd: &mut impl Panel, v: [(&Buf<12>, &Buf<24>); 2]) {
         for (i, (h, (a, b), c)) in [(&b"On a compass"[..], v[0], TEXT), (b"From the sun", v[1], AMBER)].into_iter().enumerate() {
             let y = 24 + i as i32 * 60;
             lcd.frame_r(PT_X, y, BW, 56, 4, LINE);
-            lcd.text4(PT_X + 6, y + 15, h, &UI_12, SUB, BG);
-            lcd.text4(PT_X + 6, y + 35, a.as_bytes(), &UI_15B, c, BG);
-            w::field(lcd, PT_X + 6, BW - 10, y + 39, y + 53, y + 50, b.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            lcd.text4(PT_X + 6, y + 15, h, &BODY, SUB, BG);
+            lcd.text4(PT_X + 6, y + 35, a.as_bytes(), &TITLE, c, BG);
+            w::field(lcd, PT_X + 6, BW - 10, y + 39, y + 53, y + 50, b.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
         }
     });
 }
@@ -1425,8 +1426,8 @@ fn point_freq_short(lcd: &mut impl Panel, f: &Buf<16>, r: &Buf<16>, c: u16) {
     ferrite_ui::canvas::banded(lcd, PT_X, Y, W - 6 - PT_X, w::HINT_Y - 2 - Y, BG, |lcd| {
         lcd.fill(PT_X, Y, W - 6 - PT_X, 2, LINE);
         arrow(lcd, PT_X + 4, Y + 12, false, GREEN);
-        lcd.text4(PT_X + 20, Y + 25, f.as_bytes(), &UI_15B, TEXT, BG);
-        lcd.text4(PT_X + 4, Y + 52, r.as_bytes(), &UI_15B, c, BG);
+        lcd.text4(PT_X + 20, Y + 25, f.as_bytes(), &TITLE, TEXT, BG);
+        lcd.text4(PT_X + 4, Y + 52, r.as_bytes(), &TITLE, c, BG);
     });
 }
 

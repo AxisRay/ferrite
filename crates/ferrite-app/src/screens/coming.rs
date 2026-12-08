@@ -10,7 +10,7 @@ use crate::chan::ChannelStore;
 use crate::keys::{KeyEvent, Press};
 use crate::{App, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -82,13 +82,13 @@ impl View for Coming {
             let mut t = Buf::<40>::new();
             t.push(h.as_bytes());
             t.push(b": coming");
-            w::field(lcd, 8, W - 16, 130, 147, 143, t.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
+            w::field(lcd, 8, W - 16, 130, 147, 143, t.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Center) });
             let (_, ch, id) = self.dest.info();
             let mut m = Buf::<40>::new();
             let _ = uwrite!(m, "Manual chapter {} \u{b7} {}", ch, id);
-            w::field(lcd, 8, W - 16, 152, 169, 165, m.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+            w::field(lcd, 8, W - 16, 152, 169, 165, m.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
             if self.dest.menu_path(&mut [0; 3]).is_some() {
-                w::field(lcd, 8, W - 16, 174, 191, 187, b"Digits follow the menu path", const { &w::st(&UI_12, DIM, BG, Align::Center) });
+                w::field(lcd, 8, W - 16, 174, 191, 187, b"Digits follow the menu path", const { &w::st(&BODY, DIM, BG, Align::Center) });
             }
         }
     }

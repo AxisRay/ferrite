@@ -10,7 +10,7 @@ use crate::chan::ChannelStore;
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen};
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -216,14 +216,14 @@ fn owner_lines(app: &App, lcd: &mut impl Panel) {
         return;
     }
     lcd.fill(10, 186, W - 20, 1, LINE);
-    lcd.text4_aligned(W / 2, 206, Align::Center, b"IF FOUND, PLEASE CONTACT", &UI_12, SUB, BG);
+    lcd.text4_aligned(W / 2, 206, Align::Center, b"IF FOUND, PLEASE CONTACT", &BODY, SUB, BG);
     // PIN-2.1: the name first and larger (what a finder reads), then the callsign, phone and e-mail.
     let mut y = 228;
     for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), s.owner[2].as_bytes()].into_iter().enumerate() {
         if line.is_empty() {
             continue;
         }
-        let (f, step) = if k == 0 { (&UI_15B, 21) } else { (&UI_12B, 17) };
+        let (f, step) = if k == 0 { (&TITLE, 21) } else { (&BODY_B, 17) };
         if w::SHORT && y + 4 > w::HINT_Y {
             break; // a short screen: the lines that would run into the hint bar are left out
         }
@@ -246,14 +246,14 @@ fn owner_lines_land(app: &App, lcd: &mut impl Panel) {
         return;
     }
     lcd.fill(X - 4, 30, 1, 150, LINE);
-    lcd.text4_aligned(X + CW / 2, 50, Align::Center, b"IF FOUND,", &UI_12, SUB, BG);
-    lcd.text4_aligned(X + CW / 2, 66, Align::Center, b"PLEASE CONTACT", &UI_12, SUB, BG);
+    lcd.text4_aligned(X + CW / 2, 50, Align::Center, b"IF FOUND,", &BODY, SUB, BG);
+    lcd.text4_aligned(X + CW / 2, 66, Align::Center, b"PLEASE CONTACT", &BODY, SUB, BG);
     let mut y = 96;
     for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), s.owner[2].as_bytes()].into_iter().enumerate() {
         if line.is_empty() {
             continue;
         }
-        let (f, step) = if k == 0 { (&UI_15B, 24) } else { (&UI_12B, 20) };
+        let (f, step) = if k == 0 { (&TITLE, 24) } else { (&BODY_B, 20) };
         lcd.text4_aligned(X + CW / 2, y, Align::Center, w::fit(line, f, CW), f, TEXT, BG);
         y += step;
     }
@@ -425,8 +425,8 @@ impl View for Pin {
         // landscape at power on: the PIN at the left, the owner card beside it
         let (cx, half) = if const { W > H } && self.blocks() { (LAND_CX, LAND_CX - 6) } else { (W / 2, W / 2 - 10) };
         if app.dirty(R_TOP, Mix::new().h(&head).get()) {
-            w::field(lcd, cx - half, 2 * half, 40, 66, 60, head, const { &w::st(&UI_15B, TEXT, BG, Align::Center) });
-            w::field(lcd, cx - half, 2 * half, 70, 88, 84, t, const { &w::st(&UI_12, SUB, BG, Align::Center) });
+            w::field(lcd, cx - half, 2 * half, 40, 66, 60, head, const { &w::st(&TITLE, TEXT, BG, Align::Center) });
+            w::field(lcd, cx - half, 2 * half, 70, 88, 84, t, const { &w::st(&BODY, SUB, BG, Align::Center) });
         }
         // Six boxes: a dot per digit typed (PIN-2), the digit itself when setting.
         let n = self.n;
@@ -440,7 +440,7 @@ impl View for Pin {
                 ferrite_ui::canvas::banded(lcd, bx, 110, 24, 32, BG, |lcd| {
                     lcd.frame_r(bx, 110, 24, 32, 2, if i == n as i32 { BLUE } else { LINE });
                     if filled && set {
-                        lcd.text4_aligned(bx + 12, 132, Align::Center, &digits[i as usize..i as usize + 1], &UI_15B, TEXT, BG);
+                        lcd.text4_aligned(bx + 12, 132, Align::Center, &digits[i as usize..i as usize + 1], &TITLE, TEXT, BG);
                     } else if filled {
                         lcd.fill_r(bx + 8, 122, 8, 8, 4, TEXT);
                     }
@@ -450,7 +450,7 @@ impl View for Pin {
         let (line, amber) = self.note(app);
         let c = if amber { AMBER } else { SUB };
         if app.dirty(R_NOTE, Mix::new().h(&line).h(&c).get()) {
-            w::field(lcd, cx - half, 2 * half, 156, 174, 170, line.as_bytes(), &w::st(&UI_12, c, BG, Align::Center));
+            w::field(lcd, cx - half, 2 * half, 156, 174, 170, line.as_bytes(), &w::st(&BODY, c, BG, Align::Center));
         }
         // No "forgot it" hint on the screen (Alex, Oct 15, 2026): the way out (hold MENU at power on, PIN-6) is in the
         // manual only.

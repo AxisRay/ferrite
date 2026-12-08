@@ -23,6 +23,7 @@ use ferrite_core::freq::Freq10;
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{LiveAll, ModeLive, RadioCmd, SCOPE_BARS};
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -372,19 +373,19 @@ impl View for Scope {
         }
         // Header: band, centre; the MHz labels under the graph (SCOPE-2).
         if app.dirty(1, Mix::new().h(&centre).h(&n).h(&step).h(&wf).get()) {
-            w::field(lcd, 8, 80, 21, 39, 34, band_name(centre).as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 8, 80, 21, 39, 34, band_name(centre).as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             let fq = w::freq3(centre);
-            let fw = text4_width(fq.as_bytes(), &UI_12B);
-            w::field(lcd, 88, W - 96 - fw - 4, 21, 39, 34, b"centre", const { &w::st(&UI_12, SUB, BG, Align::Right) });
-            w::field(lcd, W - 8 - fw, fw, 21, 39, 34, fq.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+            let fw = text4_width(fq.as_bytes(), &BODY_B);
+            w::field(lcd, 88, W - 96 - fw - 4, 21, 39, 34, b"centre", const { &w::st(&BODY, SUB, BG, Align::Right) });
+            w::field(lcd, W - 8 - fw, fw, 21, 39, 34, fq.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
             lcd.fill(0, 40, W, 1, LINE);
             let lo = w::freq3(bar_freq(centre, step, n, 0));
             let hi = w::freq3(bar_freq(centre, step, n, n as i32 - 1));
             lcd.fill(0, base, W, 1, LINE);
             // Inside the 8 px side margins (DISP-2).
-            w::field(lcd, 8, 74, base + 2, base + 18, base + 14, lo.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-            w::field(lcd, W / 2 - 38, 76, base + 2, base + 18, base + 14, fq.as_bytes(), const { &w::st(&UI_12, BLUE, BG, Align::Center) });
-            w::field(lcd, W - 82, 74, base + 2, base + 18, base + 14, hi.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
+            w::field(lcd, 8, 74, base + 2, base + 18, base + 14, lo.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::field(lcd, W / 2 - 38, 76, base + 2, base + 18, base + 14, fq.as_bytes(), const { &w::st(&BODY, BLUE, BG, Align::Center) });
+            w::field(lcd, W - 82, 74, base + 2, base + 18, base + 14, hi.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
         }
         // Bars, 40 px at a time (SCOPE-7): blank bars grey, the centre line blue, the marker amber, the bar being
         // listened to green, bars over the trigger red (SCOPE-8), the trigger line dashed red.
@@ -488,13 +489,13 @@ impl View for Scope {
             ferrite_ui::canvas::banded(lcd, 6, y, BOX_W, 44, BG, |lcd| {
                 lcd.fill_r(6, y, BOX_W, 44, 3, SURFACE);
                 lcd.frame_r(6, y, BOX_W, 44, 3, lab_c);
-                lcd.text4_rows(15, y + 20, label, &UI_12, lab_c, SURFACE, y + 4, y + 24);
+                lcd.text4_rows(15, y + 20, label, &BODY, lab_c, SURFACE, y + 4, y + 24);
                 w::freq(lcd, 66, R - 54, y + 21, f, &DIG_17, &DIG_17, TEXT, SUB, SURFACE);
-                w::field(lcd, R - 54, 46, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&UI_12B, TEXT, SURFACE, Align::Right) });
-                w::field(lcd, 15, BOX_W - 17, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+                w::field(lcd, R - 54, 46, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&BODY_B, TEXT, SURFACE, Align::Right) });
+                w::field(lcd, 15, BOX_W - 17, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
             });
         } else if line {
-            w::field(lcd, 15, BOX_W - 17, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 15, BOX_W - 17, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
         }
         // Bars, step, speed, trigger (SCOPE-2).
         let mut t = Buf::<40>::new();
@@ -508,7 +509,7 @@ impl View for Scope {
             t.push(match app.set.scope_trig % 3 { 1 => "Mon", i => SCOPE_TRIGGERS[i as usize] }.as_bytes());
         }
         if app.dirty(13, Mix::new().h(&t).get()) {
-            w::field(lcd, 8, W - 16, INFO_Y, INFO_Y + 17, INFO_Y + 13, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 8, W - 16, INFO_Y, INFO_Y + 17, INFO_Y + 13, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
         }
     }
 
@@ -595,9 +596,9 @@ fn strip_body(lcd: &mut impl Panel, y: i32, h: i32, centre: Freq10, step: u16, b
     let mut b = Buf::<40>::new();
     b.push(b"+");
     khz(half, &mut b);
-    w::field(lcd, 8, 60, y + h + 2, y + h + 18, y + h + 14, a.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-    w::field(lcd, W / 2 - 40, 80, y + h + 2, y + h + 18, y + h + 14, w::freq3(centre).as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
-    w::field(lcd, W - 68, 60, y + h + 2, y + h + 18, y + h + 14, b.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
+    w::field(lcd, 8, 60, y + h + 2, y + h + 18, y + h + 14, a.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+    w::field(lcd, W / 2 - 40, 80, y + h + 2, y + h + 18, y + h + 14, w::freq3(centre).as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
+    w::field(lcd, W - 68, 60, y + h + 2, y + h + 18, y + h + 14, b.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
 }
 
 /// HOME-14: the strip while it can't run (FM broadcast has the receiver: BCR-29): its area blanked once, then only a
@@ -616,7 +617,7 @@ pub fn strip_off(app: &mut App, lcd: &mut impl Panel, region: usize, y: i32, h: 
         b.fill(X0, y + 1, 1, h - 1, LINE);
         b.fill(X0 + W - 17, y + 1, 1, h - 1, LINE);
         if !note.is_empty() {
-            w::field(b, X0 + 1, W - 18, y + 1, y + h, y + h / 2 + 6, note, const { &w::st(&UI_12, SUB, BG, Align::Center) });
+            w::field(b, X0 + 1, W - 18, y + 1, y + h, y + h / 2 + 6, note, const { &w::st(&BODY, SUB, BG, Align::Center) });
         }
     });
 }

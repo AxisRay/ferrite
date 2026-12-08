@@ -876,7 +876,8 @@ mod tests {
         }
     }
 
-    use crate::assets::{DIG_28, LOGO112_RING, LOGO112_WIND, NAME_22, UI_12};
+    use crate::assets::{DIG_28, LOGO112_RING, LOGO112_WIND, NAME_22};
+    use crate::fonts::BODY;
 
     /// A screen of noise: what a region is drawn over.
     fn noisy() -> FrameBuffer {
@@ -934,7 +935,7 @@ mod tests {
         };
         let text = |p: &mut dyn Panel| {
             shapes(p);
-            p.text4(0, 140, &long, &UI_12, 0xFFFF, 0x0841);
+            p.text4(0, 140, &long, &BODY, 0xFFFF, 0x0841);
         };
         let pixels = |p: &mut dyn Panel| {
             shapes(p);
@@ -957,7 +958,7 @@ mod tests {
             }
             p.frame_r(20, 60, 100, 40, 6, 0x07E0);
             p.fill_r(130, 60, 100, 40, 6, 0x001F);
-            p.text4(10, 130, b"Fresh", &UI_12, 0xFFFF, 0x0841);
+            p.text4(10, 130, b"Fresh", &BODY, 0xFFFF, 0x0841);
             p.mask4(64, 150, &LOGO112_RING, 0xFFFF, None, 0x0841);
         };
         let mut want = noisy();

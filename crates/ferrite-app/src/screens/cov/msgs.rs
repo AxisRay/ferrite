@@ -313,7 +313,7 @@ fn gwall_is_a_service() {
     assert_eq!(crate::screens::contacts::SERVICES[k].1, "Graffiti wall");
     for (call, _, f) in crate::screens::contacts::SERVICES {
         let line = std::format!("Format: {f}");
-        let w = ferrite_ui::gfx::text4_width(line.as_bytes(), &ferrite_ui::assets::UI_12);
+        let w = ferrite_ui::gfx::text4_width(line.as_bytes(), &ferrite_ui::fonts::BODY);
         assert!(w <= 224, "{call}'s format line is {w} px");
     }
     let mut t = T::new();

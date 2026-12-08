@@ -6,7 +6,8 @@
 use super::groups::Help;
 use super::shared::*;
 use crate::App;
-use ferrite_ui::assets::*;
+use ferrite_ui::assets::{UI_12, UI_14, UI_16, UI_16B, UI_18B};
+use ferrite_ui::fonts::*;
 use ferrite_ui::font4::Font4;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
@@ -38,7 +39,7 @@ pub(crate) fn row_at(lcd: &mut impl Panel, x0: i32, y: i32, h: i32, wd: i32, r: 
         let wd = x0 + wd;
         let bg = if r.selected { BLUE } else { BG };
         let (fg, sub) = if r.selected { (BLUE_FG, BLUE_FG) } else { (if r.grey { DIM } else { TEXT }, SUB) };
-        let nf: &'static Font4 = if big { &UI_14 } else { &UI_12 };
+        let nf: &'static Font4 = if big { &MENU } else { &BODY };
         let base = if big { y + h / 2 + 6 } else { y + h / 2 + 5 };
         lcd.fill(x0, y, wd - x0, h, bg);
         let x = if let Some(n) = r.num {
@@ -68,16 +69,16 @@ pub(crate) fn side_help(lcd: &mut impl Panel, y: i32, text: &[u8], path: &[u8]) 
         let mut base = y + 14;
         if !path.is_empty() {
             // "MENU 0 7 1 2": MENU over the digits when it doesn't fit on one line
-            if text4_width(path, &UI_12) <= SIDE_W {
-                lcd.text4(SIDE_X, base, path, &UI_12, SUB, BG);
+            if text4_width(path, &BODY) <= SIDE_W {
+                lcd.text4(SIDE_X, base, path, &BODY, SUB, BG);
             } else if let Some(sp) = path.iter().position(|&c| c == b' ') {
-                lcd.text4(SIDE_X, base, &path[..sp], &UI_12, SUB, BG);
+                lcd.text4(SIDE_X, base, &path[..sp], &BODY, SUB, BG);
                 base += 15;
-                lcd.text4(SIDE_X, base, w::fit(&path[sp + 1..], &UI_12, SIDE_W), &UI_12, SUB, BG);
+                lcd.text4(SIDE_X, base, w::fit(&path[sp + 1..], &BODY, SIDE_W), &BODY, SUB, BG);
             }
             base += 21;
         }
-        w::wrap(lcd, SIDE_X, SIDE_W, base - 13, BOTTOM - 2, base, 15, text, &UI_12, TEXT, BG);
+        w::wrap(lcd, SIDE_X, SIDE_W, base - 13, BOTTOM - 2, base, 15, text, &BODY, TEXT, BG);
     });
 }
 
@@ -139,9 +140,9 @@ pub(crate) fn kv_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, label
         let (lc, vc) = if sel { (BLUE_FG, BLUE_FG) } else { (SUB, vc) };
         lcd.fill(x, y, wd, h - 1, bg);
         let base = y + h / 2 + 5;
-        let lw = lcd.text4_rows(x + 6, base, w::fit(label, &UI_12, wd - 12), &UI_12, lc, bg, y, y + h - 1);
-        let v = w::fit(value, &UI_12, wd - 12 - lw - 8);
-        lcd.text4_rows(x + wd - 6 - text4_width(v, &UI_12), base, v, &UI_12, vc, bg, y, y + h - 1);
+        let lw = lcd.text4_rows(x + 6, base, w::fit(label, &BODY, wd - 12), &BODY, lc, bg, y, y + h - 1);
+        let v = w::fit(value, &BODY, wd - 12 - lw - 8);
+        lcd.text4_rows(x + wd - 6 - text4_width(v, &BODY), base, v, &BODY, vc, bg, y, y + h - 1);
         lcd.fill(x, y + h - 1, wd, 1, LINE);
     });
 }
@@ -156,9 +157,9 @@ pub(crate) fn choice_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, n
         lcd.fill_r(x, y, wd, h, 1, bg);
         lcd.frame_r(x, y, wd, h, 1, edge);
         let base = y + h / 2 + 5;
-        let nw = lcd.text4_rows(x + 7, base, w::fit(name, &UI_12, wd - 14), &UI_12, TEXT, bg, y + 1, y + h - 1);
-        let n = w::fit(note, &UI_12, wd - 14 - nw - 8);
-        lcd.text4_rows(x + wd - 7 - text4_width(n, &UI_12), base, n, &UI_12, SUB, bg, y + 1, y + h - 1);
+        let nw = lcd.text4_rows(x + 7, base, w::fit(name, &BODY, wd - 14), &BODY, TEXT, bg, y + 1, y + h - 1);
+        let n = w::fit(note, &BODY, wd - 14 - nw - 8);
+        lcd.text4_rows(x + wd - 7 - text4_width(n, &BODY), base, n, &BODY, SUB, bg, y + 1, y + h - 1);
     });
 }
 
@@ -167,7 +168,7 @@ pub(crate) fn choice_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, n
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn kv2_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, h2: i32, label: &[u8], value: &[u8], vc: u16) -> i32 {
-    let one = text4_width(label, &UI_12) + 8 + text4_width(value, &UI_12) <= wd - 12;
+    let one = text4_width(label, &BODY) + 8 + text4_width(value, &BODY) <= wd - 12;
     if one {
         kv_in(lcd, x, wd, y, h, label, value, vc, false);
         return h;
@@ -175,9 +176,9 @@ pub(crate) fn kv2_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, h2: 
     ferrite_ui::canvas::banded(lcd, x, y, wd, h2, BG, |lcd| {
         // each line kept to its own rows, so the second never paints over the first's descenders
         let (base, mid) = (y + h / 2 + 5, y + h - 1);
-        lcd.text4_rows(x + 6, base, w::fit(label, &UI_12, wd - 12), &UI_12, SUB, BG, y, mid);
-        let v = w::fit(value, &UI_12, wd - 12);
-        lcd.text4_rows(x + wd - 6 - text4_width(v, &UI_12), base + h2 - h, v, &UI_12, vc, BG, mid, y + h2 - 1);
+        lcd.text4_rows(x + 6, base, w::fit(label, &BODY, wd - 12), &BODY, SUB, BG, y, mid);
+        let v = w::fit(value, &BODY, wd - 12);
+        lcd.text4_rows(x + wd - 6 - text4_width(v, &BODY), base + h2 - h, v, &BODY, vc, BG, mid, y + h2 - 1);
         lcd.fill(x, y + h2 - 1, wd, 1, LINE);
     });
     h2
@@ -198,7 +199,7 @@ impl App {
             if self.dirty(R_ROW + i, key) {
                 y += kv2_in(lcd, x, wd, y, t.h as i32, h2, label.as_bytes(), b.as_bytes(), c);
             } else {
-                let one = text4_width(label.as_bytes(), &UI_12) + 8 + text4_width(b.as_bytes(), &UI_12) <= wd - 12;
+                let one = text4_width(label.as_bytes(), &BODY) + 8 + text4_width(b.as_bytes(), &BODY) <= wd - 12;
                 y += if one { t.h as i32 } else { h2 };
             }
         }
@@ -217,7 +218,7 @@ impl App {
 pub(crate) fn note_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, text: &[u8]) {
     ferrite_ui::canvas::banded(lcd, x, y, wd, BOTTOM - 2 - y, BG, |lcd| {
         lcd.fill_r(x, y, wd, BOTTOM - 2 - y, 2, SURFACE);
-        w::wrap(lcd, x + 6, wd - 12, y + 3, BOTTOM - 5, y + 16, 14, text, &UI_12, TEXT, SURFACE);
+        w::wrap(lcd, x + 6, wd - 12, y + 3, BOTTOM - 5, y + 16, 14, text, &BODY, TEXT, SURFACE);
     });
 }
 

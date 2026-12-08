@@ -1117,7 +1117,7 @@ impl App {
         // a message's or an alert's own text, cut to the toast's line on purpose: the inbox, the log and the alert
         // screen have it whole
         use ferrite_ui::widgets as w;
-        self.show_toast(head, w::fit(body, &ferrite_ui::assets::UI_12, w::toast_room(head, true)), true);
+        self.show_toast(head, w::fit(body, &ferrite_ui::fonts::BODY, w::toast_room(head, true)), true);
         if alert {
             let mut a = screens::alert::AlertInfo::NONE;
             a.event.set(body);
@@ -1134,7 +1134,7 @@ impl App {
             self.alert |= ALERT_WAIT;
             let event = self.alert_info.event;
             let room = ferrite_ui::widgets::toast_room(b"ALERT", true); // the event cut on purpose, as in notify
-            self.show_toast(b"ALERT", ferrite_ui::widgets::fit(event.as_bytes(), &ferrite_ui::assets::UI_12, room), true);
+            self.show_toast(b"ALERT", ferrite_ui::widgets::fit(event.as_bytes(), &ferrite_ui::fonts::BODY, room), true);
         } else {
             self.alert &= !ALERT_WAIT;
             self.open(Dest::Alert);

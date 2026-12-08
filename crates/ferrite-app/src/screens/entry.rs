@@ -18,6 +18,7 @@ use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -476,7 +477,7 @@ impl View for Entry {
             ferrite_ui::canvas::banded(lcd, 0, 21, W, 92, BG, |lcd| {
                 w::badge(lcd, 8, 26, a, true, BG);
                 let what = self.what();
-                w::field(lcd, 28, W - 36, 24, 41, 37, what, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                w::field(lcd, 28, W - 36, 24, 41, 37, what, const { &w::st(&BODY, SUB, BG, Align::Left) });
                 // As home shows a frequency: MHz and three decimals big, the 10 Hz digits small, so the size never
                 // changes while typing (a digit lands in the size it will have on the card).
                 let t = self.typed();
@@ -505,9 +506,9 @@ impl View for Entry {
             let tip = self.tip();
             if app.dirty(R_HELP, Mix::new().h(&tip.0).h(&note).get()) {
                 ferrite_ui::canvas::banded(lcd, RX, 114, W - RX, w::HINT_Y - 114, BG, |lcd| {
-                    let n = if note.is_empty() { 0 } else { para(lcd, RX, 118, W - 8 - RX, 3, 15, note, &UI_12, AMBER, BG) };
+                    let n = if note.is_empty() { 0 } else { para(lcd, RX, 118, W - 8 - RX, 3, 15, note, &BODY, AMBER, BG) };
                     let y = 118 + 15 * n + if n > 0 { 4 } else { 0 };
-                    para(lcd, RX, y, W - 8 - RX, (w::HINT_Y - 2 - y) / 15, 15, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
+                    para(lcd, RX, y, W - 8 - RX, (w::HINT_Y - 2 - y) / 15, 15, crate::text::load(tip).as_bytes(), &BODY, SUB, BG);
                 });
             }
             return;
@@ -516,11 +517,11 @@ impl View for Entry {
             app.kv(lcd, i, 116 + 22 * i as i32, 22, &w::KV_STATUS, label, v.as_bytes(), *c, false);
         }
         if app.dirty(R_NOTE, Mix::new().h(&note).get()) {
-            para(lcd, 8, (w::HINT_Y - 34).min(210), W - 16, 2, 17, note, &UI_12, AMBER, BG);
+            para(lcd, 8, (w::HINT_Y - 34).min(210), W - 16, 2, 17, note, &BODY, AMBER, BG);
         }
         let tip = self.tip();
         if app.dirty(R_HELP, Mix::new().h(&tip.0).get()) {
-            para(lcd, 8, 250, W - 16, ((w::HINT_Y - 250) / 15).clamp(0, 3), 15, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
+            para(lcd, 8, 250, W - 16, ((w::HINT_Y - 250) / 15).clamp(0, 3), 15, crate::text::load(tip).as_bytes(), &BODY, SUB, BG);
         }
     }
 

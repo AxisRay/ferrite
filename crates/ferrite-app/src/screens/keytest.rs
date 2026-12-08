@@ -9,7 +9,7 @@ use crate::chan::ChannelStore;
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen};
 use ferrite_core::keys::{self as k, Key};
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -228,8 +228,8 @@ impl View for KeyTest {
             return self.render_land(app, lcd, &name, &line);
         }
         if app.dirty(R_TOP, Mix::new().h(&name).h(&line).get()) {
-            w::field(lcd, 10, W - 20, 28, 54, 48, name.as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Center) });
-            w::field(lcd, 10, W - 20, 58, 76, 72, line.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+            w::field(lcd, 10, W - 20, 28, 54, 48, name.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Center) });
+            w::field(lcd, 10, W - 20, 58, 76, 72, line.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
         }
         let now = self.key.and_then(cell).or(matches!(self.got, Got::KnobUp | Got::KnobDown).then_some(KNOB));
         if app.dirty(R_ROW, Mix::new().h(&self.seen).h(&now).get()) {
@@ -242,8 +242,8 @@ impl View for KeyTest {
         if w::HINT_Y >= 240 && app.dirty(R_HELP, Mix::new().h(&count).get()) {
             let mut t = Buf::<40>::new();
             let _ = uwrite!(t, "{} of {} keys seen", count, MAP.len());
-            w::field(lcd, 10, W - 20, 222, 240, 236, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
-            w::wrap(lcd, 16, W - 32, 248, w::HINT_Y - 4, 262, 15, b"PTT is tested here, not transmitted. Codes without a name show as Unmapped.", &UI_12, DIM, BG);
+            w::field(lcd, 10, W - 20, 222, 240, 236, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
+            w::wrap(lcd, 16, W - 32, 248, w::HINT_Y - 4, 262, 15, b"PTT is tested here, not transmitted. Codes without a name show as Unmapped.", &BODY, DIM, BG);
         }
     }
 
@@ -262,9 +262,9 @@ impl KeyTest {
             let mut t = Buf::<40>::new();
             let _ = uwrite!(t, "{} of {} seen", count, LAND.len());
             ferrite_ui::canvas::banded(lcd, 0, w::SBAR_H, W, 46, BG, |lcd| {
-                w::field(lcd, 8, 150, 22, 46, 41, name.as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Left) });
-                w::field(lcd, 160, W - 168, 22, 46, 41, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
-                w::field(lcd, 8, W - 16, 47, 64, 60, line.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                w::field(lcd, 8, 150, 22, 46, 41, name.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Left) });
+                w::field(lcd, 160, W - 168, 22, 46, 41, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+                w::field(lcd, 8, W - 16, 47, 64, 60, line.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             });
         }
         let now = self.key.and_then(cell).or(matches!(self.got, Got::KnobUp | Got::KnobDown).then_some(KNOB));
@@ -277,8 +277,8 @@ impl KeyTest {
     /// The landscape key map's headings and keys.
     #[inline(always)]
     fn keys_land(self, lcd: &mut impl Panel, now: Option<usize>) {
-        lcd.text4(8, 78, b"Front panel", &UI_12, DIM, BG);
-        lcd.text4(LAND_MIC_X, 78, b"Mic keys", &UI_12, DIM, BG);
+        lcd.text4(8, 78, b"Front panel", &BODY, DIM, BG);
+        lcd.text4(LAND_MIC_X, 78, b"Mic keys", &BODY, DIM, BG);
         lcd.fill(LAND_MIC_X - 9, 70, 1, w::HINT_Y - 74, LINE);
         for (i, &(label, key)) in LAND.iter().enumerate() {
             // the printed name where the label is empty (the mic's EXIT is printed as the front panel's)
@@ -316,7 +316,7 @@ fn key_box(lcd: &mut impl Panel, x: i32, y: i32, cw: i32, h: i32, label: &[u8], 
         if b.len() == 1 && (0x18..=0x19).contains(&b[0]) {
             lcd.tri(x + cw / 2 - 4, y + h / 2 - 4, 8, [0, 1][(b[0] - 0x18) as usize], fg);
         } else {
-            lcd.text4_aligned(x + cw / 2, y + h / 2 + 5, Align::Center, b, &UI_12, fg, bg);
+            lcd.text4_aligned(x + cw / 2, y + h / 2 + 5, Align::Center, b, &BODY, fg, bg);
         }
     });
 }
@@ -335,7 +335,7 @@ fn draw_key(lcd: &mut impl Panel, i: usize, label: &str, seen: bool, lit: bool) 
         if b.len() == 1 && (0x18..=0x1b).contains(&b[0]) {
             lcd.tri(x + 13, y + 9, 8, [0, 1, 3, 2][(b[0] - 0x18) as usize], fg);
         } else {
-            lcd.text4_aligned(x + 17, y + 17, Align::Center, b, &UI_12, fg, bg);
+            lcd.text4_aligned(x + 17, y + 17, Align::Center, b, &BODY, fg, bg);
         }
     });
 }

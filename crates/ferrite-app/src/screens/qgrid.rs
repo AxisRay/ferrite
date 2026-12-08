@@ -10,7 +10,7 @@ use crate::chan::ChannelStore;
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -109,7 +109,7 @@ const VALUE_W: i32 = 62;
 /// A value as its cell shows it: whole when it fits, else cut at the last word break that fits ("WIDE1-1,WIDE2-1"
 /// shows "WIDE1-1", "Every 10 min" "Every 10"); true when cut, and the help box then shows it whole (MENU-34).
 pub(crate) fn short(v: &[u8]) -> (&[u8], bool) {
-    let f = w::fit(v, &UI_12, VALUE_W);
+    let f = w::fit(v, &BODY, VALUE_W);
     if f.len() == v.len() {
         return (v, false);
     }
@@ -164,8 +164,8 @@ impl View for QGrid {
         let page = self.page;
         app.page(lcd, page);
         if app.dirty(R_TOP, Mix::new().h(&(page as u8)).get()) {
-            w::field(lcd, 8, W - 16, 22, 50, 42, page.name().as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Left) });
-            w::field(lcd, W - 120, 112, 26, 46, 42, b"Quick settings", const { &w::st(&UI_12, SUB, BG, Align::Right) });
+            w::field(lcd, 8, W - 16, 22, 50, 42, page.name().as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Left) });
+            w::field(lcd, W - 120, 112, 26, 46, 42, b"Quick settings", const { &w::st(&BODY, SUB, BG, Align::Right) });
         }
         for (i, (label, p)) in page.cells().iter().enumerate() {
             let (v, _, grey) = QGrid::value(app, cx.dev, p);

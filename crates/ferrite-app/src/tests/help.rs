@@ -8,7 +8,7 @@ use crate::screens::nav::Dest;
 use crate::screens::shortcut::SHORTCUTS;
 use crate::Screen;
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::{UI_12, UI_12B};
+use ferrite_ui::fonts::{BODY, BODY_B};
 use ferrite_ui::fb::FrameBuffer;
 use ferrite_ui::gfx::{text4_width, BG, TEXT};
 use ferrite_ui::theme::map;
@@ -90,7 +90,7 @@ fn manual_qr_is_scannable() {
         assert!(!dark(cx + 1, cy + 1), "finder ring");
     }
     assert!(MANUAL_URL.starts_with("https://"));
-    assert!(text4_width(MANUAL_URL.as_bytes(), &UI_12) <= 224, "the address fits one line under the code");
+    assert!(text4_width(MANUAL_URL.as_bytes(), &BODY) <= 224, "the address fits one line under the code");
     for theme in 0..3 {
         let mut t = T::new();
         t.app.settings_mut().theme = theme;
@@ -121,11 +121,11 @@ fn key_rows_fit_one_line() {
     let mut fb = FrameBuffer::new();
     for (key, action) in HOME_KEYS.iter().chain(SIDE_KEYS.iter()).chain(CARD_HOME.iter()).chain(CARD_SIDE.iter()).chain(MENU_NOS.iter()).chain(LEDS.iter()) {
         if key.is_empty() {
-            assert!(text4_width(action.as_bytes(), &UI_12B) <= 224, "heading {action}");
+            assert!(text4_width(action.as_bytes(), &BODY_B) <= 224, "heading {action}");
             continue;
         }
         assert!(key_label(&mut fb, 0, 0, key, "", 0, false) <= ACTION_X - 8 - 4, "key {key:?} reaches the action column");
-        assert!(text4_width(action.as_bytes(), &UI_12) <= ACTION_W, "{key:?}: {action} is too long");
+        assert!(text4_width(action.as_bytes(), &BODY) <= ACTION_W, "{key:?}: {action} is too long");
     }
 }
 
@@ -146,7 +146,7 @@ fn land_key_rows_fit_their_columns() {
             } else {
                 COL_W - kcs[(i / per).min(1)].max(key_label(&mut fb, 0, 0, key, "", 0, false)) - 12 - 8
             };
-            assert!(text4_width(action.as_bytes(), if key.is_empty() { &UI_12B } else { &UI_12 }) <= room, "{key:?}: {action} is cut");
+            assert!(text4_width(action.as_bytes(), if key.is_empty() { &BODY_B } else { &BODY }) <= room, "{key:?}: {action} is cut");
         }
     }
 }
@@ -164,7 +164,7 @@ fn help_digits_are_the_shortcut_table() {
     assert_eq!(page(&t), Page::Help(Help::Digits));
     t.render(&mut fb);
     for s in SHORTCUTS {
-        assert!(text4_width(s.as_bytes(), &UI_12) <= ACTION_W, "{s} fits");
+        assert!(text4_width(s.as_bytes(), &BODY) <= ACTION_W, "{s} fits");
     }
     assert_eq!(SHORTCUTS.len(), 10);
     assert_eq!(HOLD_KEYS.map(|r| r.0), ["ABC", "V/M", "MENU", "BACK", "*", "#"], "the key holds (decision 376)");
@@ -172,7 +172,7 @@ fn help_digits_are_the_shortcut_table() {
     let holds = if ferrite_core::model::MODEL.id == 2 { ["A/B", "V/M", "Push", "mic EXIT", "*", "#"] } else { HOLD_KEYS.map(|r| r.0) };
     assert_eq!(CARD_HOLDS.map(|r| r.0), holds, "this radio's key holds");
     for (_, a) in HOLD_KEYS.iter().chain(CARD_HOLDS.iter()) {
-        assert!(text4_width(a.as_bytes(), &UI_12) <= ACTION_W, "{a} fits");
+        assert!(text4_width(a.as_bytes(), &BODY) <= ACTION_W, "{a} fits");
     }
     assert_eq!(crate::screens::short_title("Holds"), "Holds");
 }

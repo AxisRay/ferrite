@@ -501,7 +501,7 @@ fn one_aprs_list_from_c_and_heard() {
 #[test]
 fn aprs_card_counts_and_countdown() {
     use crate::aprs_card::COUNT_FLIP_MS;
-    use ferrite_ui::assets::{UI_12, UI_12B};
+    use ferrite_ui::fonts::{BODY, BODY_B};
     use ferrite_ui::gfx::text4_width;
     let mut a = A::new();
     a.app.set_aprs_mode(true);
@@ -532,13 +532,13 @@ fn aprs_card_counts_and_countdown() {
     let (x, y0, wd) = if LAND { (90, y + 4, W - 100) } else { (140, y + 51, 86) };
     assert!(count(&fb, x, y0, wd, 15, want) > 10, "the countdown drawn at the bottom right: {:?}", k.next.as_bytes());
     // widths: the spot is 96 px; beside "Beacon in 59m" the last-heard line keeps "VE7ABC-9 · 2 min" ("Last " goes)
-    assert!(text4_width(b"50 heard", &UI_12B) <= 96);
-    let cd = text4_width(b"Beacon in 59m", &UI_12);
-    assert!(text4_width("VE7ABC-9 \u{b7} 2 min".as_bytes(), &UI_12) <= 211 - cd - 8);
+    assert!(text4_width(b"50 heard", &BODY_B) <= 96);
+    let cd = text4_width(b"Beacon in 59m", &BODY);
+    assert!(text4_width("VE7ABC-9 \u{b7} 2 min".as_bytes(), &BODY) <= 211 - cd - 8);
     // APRS-17.2: the large card's counts beside the frequency at the compact size: "12 heard · 9 /hr" fits, the
     // widest "99 heard · 99 /hr" drops " /hr"
     let f = text4_width(b"144.390", &ferrite_ui::assets::DIG_26);
-    let fits = |n: &str, h: &str| 15 + f + 8 + text4_width(n.as_bytes(), &UI_12B) + text4_width(h.as_bytes(), &UI_12) <= 226;
+    let fits = |n: &str, h: &str| 15 + f + 8 + text4_width(n.as_bytes(), &BODY_B) + text4_width(h.as_bytes(), &BODY) <= 226;
     assert!(fits("12 heard", " \u{b7} 9 /hr") && fits("3 heard", " \u{b7} 11 /hr"));
     assert!(!fits("99 heard", " \u{b7} 99 /hr") && fits("99 heard", ""));
 }
@@ -875,7 +875,7 @@ fn aprs_card_pager() {
 fn dec_24_pager_card_names() {
     use crate::data::Op;
     use crate::pager::PagerName;
-    use ferrite_ui::assets::UI_12;
+    use ferrite_ui::fonts::BODY;
     use ferrite_ui::gfx::text4_width;
     let mut a = A::new();
     a.app.set_pager(true);
@@ -888,7 +888,7 @@ fn dec_24_pager_card_names() {
     a.app.now = 3_599_000;
     let k = a.app.aprs_card_as(&a.s, false).unwrap();
     assert!(k.line.as_bytes().starts_with("WWWWWWWWWWWW \u{b7} ".as_bytes()), "{:?}", core::str::from_utf8(k.line.as_bytes()));
-    assert!(text4_width(k.line.as_bytes(), &UI_12) <= crate::aprs_card::PAGER_LINE_W, "{:?}", core::str::from_utf8(k.line.as_bytes()));
+    assert!(text4_width(k.line.as_bytes(), &BODY) <= crate::aprs_card::PAGER_LINE_W, "{:?}", core::str::from_utf8(k.line.as_bytes()));
     assert_eq!(k.bottom.as_bytes(), b"Every capcode");
     a.app.set.pocsag_named = true;
     let k = a.app.aprs_card_as(&a.s, true).unwrap();
@@ -901,7 +901,7 @@ fn dec_24_pager_card_names() {
 /// row ("2 hidden: empty or repeats"). Both fit at the largest count.
 #[test]
 fn dec_20_1_pager_card_counts_hidden_pages() {
-    use ferrite_ui::assets::UI_12;
+    use ferrite_ui::fonts::BODY;
     use ferrite_ui::gfx::text4_width;
     let mut a = A::new();
     a.app.set_pager(true);
@@ -928,11 +928,11 @@ fn dec_20_1_pager_card_counts_hidden_pages() {
     a.app.last_page = (2_097_151, 0);
     a.app.now = 3_599_000;
     let k = a.app.aprs_card_as(&a.s, true).unwrap();
-    assert!(text4_width(k.fate.as_bytes(), &UI_12) <= 211, "{:?}", core::str::from_utf8(k.fate.as_bytes()));
+    assert!(text4_width(k.fate.as_bytes(), &BODY) <= 211, "{:?}", core::str::from_utf8(k.fate.as_bytes()));
     let k = a.app.aprs_card_as(&a.s, false).unwrap();
-    assert!(text4_width(k.line.as_bytes(), &UI_12) <= crate::aprs_card::PAGER_LINE_W);
+    assert!(text4_width(k.line.as_bytes(), &BODY) <= crate::aprs_card::PAGER_LINE_W);
     a.app.pages_boot = 0;
     let k = a.app.aprs_card_as(&a.s, false).unwrap();
     assert_eq!(k.line.as_bytes(), "Listening \u{b7} 65535 hidden".as_bytes());
-    assert!(text4_width(k.line.as_bytes(), &UI_12) <= crate::aprs_card::PAGER_LINE_W);
+    assert!(text4_width(k.line.as_bytes(), &BODY) <= crate::aprs_card::PAGER_LINE_W);
 }

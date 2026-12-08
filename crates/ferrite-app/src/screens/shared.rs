@@ -445,10 +445,10 @@ impl App {
     /// A message page (prompts, power off): a centred heading in `c`, an optional second line, wrapped text.
     pub(crate) fn message(&mut self, lcd: &mut impl Panel, head: &[u8], line: &[u8], text: &[u8], c: u16) {
         if self.dirty(R_TOP, Mix::new().h(&head).h(&line).h(&text).get()) {
-            use ferrite_ui::assets::{UI_12, UI_15B};
-            w::field(lcd, 10, W - 20, 60, 86, 80, head, &w::st(&UI_15B, c, BG, Align::Center));
-            w::field(lcd, 10, W - 20, 92, 116, 110, line, const { &w::st(&UI_15B, TEXT, BG, Align::Center) });
-            w::wrap(lcd, 16, W - 32, 124, w::HINT_Y - 10, 140, 15, text, &UI_12, SUB, BG);
+            use ferrite_ui::fonts::{BODY, TITLE};
+            w::field(lcd, 10, W - 20, 60, 86, 80, head, &w::st(&TITLE, c, BG, Align::Center));
+            w::field(lcd, 10, W - 20, 92, 116, 110, line, const { &w::st(&TITLE, TEXT, BG, Align::Center) });
+            w::wrap(lcd, 16, W - 32, 124, w::HINT_Y - 10, 140, 15, text, &BODY, SUB, BG);
         }
     }
 
@@ -626,7 +626,7 @@ impl App {
 /// The tone hint on a card (TSRCH-13): "Heard 88.5", "Heard D023I". A DCS code read on air is also the other
 /// polarity's code that sends the same bits (TONE-20.5: D023I is D047N), so both show, the one with the slot's
 /// own code number (`own`, its receive tone) first, else the normal one: "Heard D023I/D047N" on a D023N slot. At
-/// most 17 characters (120 px at UI_12), so a card's state field widens to fit it ([`HEARD_W`] at least).
+/// most 17 characters (120 px at BODY), so a card's state field widens to fit it ([`HEARD_W`] at least).
 /// A state shown as text in a wider field: the tone hint (TSRCH-13) and the DTMF heard (DEC-6.1, "DTMF 101#"); false
 /// for the plain state words.
 pub(crate) fn wide_state(state: &str, lv: &ferrite_core::msg::SlotLive, own: u16, b: &mut Buf<24>) -> bool {

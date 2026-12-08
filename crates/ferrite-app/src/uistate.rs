@@ -243,7 +243,8 @@ fn hex4(l: &mut Line, c: u16) {
 #[inline(never)]
 fn font_id(f: &'static ferrite_ui::font4::Font4) -> u8 {
     use ferrite_ui::assets::*;
-    let all: [&ferrite_ui::font4::Font4; 10] = [&UI_12, &UI_12B, &UI_15B, &NAME_22, &NAME_26, &DIG_17, &DIG_26, &DIG_28, &DIG_46, &WORD_40];
+    use ferrite_ui::fonts::*;
+    let all: [&ferrite_ui::font4::Font4; 10] = [&BODY, &BODY_B, &TITLE, &NAME_22, &NAME_26, &DIG_17, &DIG_26, &DIG_28, &DIG_46, &WORD_40];
     all.iter().position(|a| core::ptr::eq(*a, f)).map_or(15, |i| i as u8)
 }
 

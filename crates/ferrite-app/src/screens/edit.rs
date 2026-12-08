@@ -11,6 +11,7 @@ use crate::slot::GRID;
 use crate::{App, Screen, EDIT_IDLE_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -76,8 +77,8 @@ impl View for Edit {
         app.head_text(a, live, cx.store, &mut head);
         if app.dirty(R_TOP, Mix::new().h(&a).h(&head).get()) {
             w::badge(lcd, 7, 26, a, true, BG);
-            w::field(lcd, 21, 6, 25, 42, 38, b"", const { &w::st(&UI_12, SUB, BG, Align::Left) });
-            w::field(lcd, 27, W - 80, 25, 42, 38, w::fit(head.as_bytes(), &UI_12, W - 80), const { &w::st(&UI_12, SUB, BG, Align::Left) }); // HOME-4.3
+            w::field(lcd, 21, 6, 25, 42, 38, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::field(lcd, 27, W - 80, 25, 42, 38, w::fit(head.as_bytes(), &BODY, W - 80), const { &w::st(&BODY, SUB, BG, Align::Left) }); // HOME-4.3
             w::tag(lcd, W - 8, 25, b"EDIT", BLUE, BG); // EDIT-1
         }
         let f = app.label(a, app.shown_freq(a, live)); // VFO-18.2: the 8.33 kHz channel name
@@ -111,7 +112,7 @@ impl View for Edit {
                     b.push(GRID[cell as usize].label().as_bytes());
                     b.push(b": ");
                     b.push(t.as_bytes());
-                    w::field(lcd, 7, W - 14, 190, 207, 202, b.as_bytes(), const { &w::st(&UI_12, AMBER, BG, Align::Left) });
+                    w::field(lcd, 7, W - 14, 190, 207, 202, b.as_bytes(), const { &w::st(&BODY, AMBER, BG, Align::Left) });
                 }
                 None if vfo => w::key_line(lcd, 7, W - 7, 202, "Hold 9", "save as a channel", BG),
                 None => w::key_line(lcd, 7, W - 7, 202, "Hold 0", "jumps to the home channel", BG),
@@ -166,10 +167,10 @@ pub(crate) fn other_slots_in(app: &mut App, lcd: &mut impl Panel, live: &ferrite
             let y = y + k as i32 * (lines * lh + gap);
             ferrite_ui::canvas::banded(lcd, x, y, wd, lines * lh + 2, BG, |lcd| {
                 w::badge(lcd, x, y, s, false, BG);
-                lcd.text4_rows(x + 18, y + 12, w::fit(f.as_bytes(), &UI_12, wd - 18), &UI_12, SUB, BG, y, y + lh);
+                lcd.text4_rows(x + 18, y + 12, w::fit(f.as_bytes(), &BODY, wd - 18), &BODY, SUB, BG, y, y + lh);
                 for (i, t) in [t1.as_bytes(), t2.as_bytes()].into_iter().enumerate().filter(|(_, t)| !t.is_empty()) {
                     let b = y + 12 + lh * (1 + i as i32);
-                    lcd.text4_rows(x, b, w::fit(t, &UI_12, wd), &UI_12, SUB, BG, b - 12, b + lh - 12);
+                    lcd.text4_rows(x, b, w::fit(t, &BODY, wd), &BODY, SUB, BG, b - 12, b + lh - 12);
                 }
             });
         }
@@ -202,9 +203,9 @@ pub(crate) fn other_slots(app: &mut App, lcd: &mut impl Panel, live: &ferrite_co
             // DISP-31: never into the hint bar's line (y 300): the second line's box reached it, and each scan hit
             // erased it
             let y1 = (y + 16).min(w::HINT_Y);
-            w::field(lcd, 21, 4, y - 1, y1, y + 11, b"", const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 21, 4, y - 1, y1, y + 11, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
             // a long channel name with its state ("443.475 · Club repeater · paused", 224 px) is cut on purpose, with "…"
-            w::field(lcd, 25, W - 29, y - 1, y1, y + 11, w::fit(t.as_bytes(), &UI_12, W - 29), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 25, W - 29, y - 1, y1, y + 11, w::fit(t.as_bytes(), &BODY, W - 29), const { &w::st(&BODY, SUB, BG, Align::Left) });
         }
     }
 }

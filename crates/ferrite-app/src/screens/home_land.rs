@@ -28,6 +28,7 @@ use crate::App;
 use ferrite_core::freq::Freq10;
 use ferrite_core::msg::{ModeLive, SCOPE_BARS, SLOTS};
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::canvas;
 use ferrite_ui::font4::Font4;
 use ferrite_ui::gfx::*;
@@ -199,8 +200,8 @@ pub(super) fn rows(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelSt
             _ => Buf::from(w::s_text(lv.rssi).as_bytes()),
         };
         // (muted while receiving, "Muted" too, between the reading and the RX tag)
-        let muted_w = if state == "RX muted" { text4_width(b"Muted", &UI_12) + 6 } else { 0 };
-        let tag_w = text4_width(if dbm { b"-127 dBm".as_slice() } else { b"+60" }, &UI_12B) + 6 + muted_w + text4_width(b"MON", &UI_12B) + 10;
+        let muted_w = if state == "RX muted" { text4_width(b"Muted", &BODY) + 6 } else { 0 };
+        let tag_w = text4_width(if dbm { b"-127 dBm".as_slice() } else { b"+60" }, &BODY_B) + 6 + muted_w + text4_width(b"MON", &BODY_B) + 10;
         let hd = Head { head, aprs, state, sc, sig, clr, clr_c, wide, tag_w };
         // The main parts: the name or frequency, mode, tone, shift, power; a scan's hits and last hit (HOME-4.1).
         let name = app.card_name(s, live, cx.store);
@@ -379,14 +380,14 @@ fn main(b: &mut canvas::Band, y: i32, name: &Buf<16>, f: Freq10, mode: &Buf<16>,
         w::freq(b, 12, 12 + 110, y + 66, f, &DIG_17, &DIG_17, SUB, SUB, SURFACE);
         super::home::place_field(b, RIGHT_X - 4, y + 52, y + MAIN_Y.1, y + 66, pl.as_bytes(), SURFACE);
     }
-    w::field(b, RIGHT_X, W - 12 - RIGHT_X, y + 26, y + 44, y + 40, mode.as_bytes(), const { &w::st(&UI_15B, TEXT, SURFACE, Align::Right) });
-    w::field(b, RIGHT_X, W - 12 - RIGHT_X, y + 44, y + 62, y + 58, power.as_bytes(), &w::st(&UI_15B, pc, SURFACE, Align::Right));
+    w::field(b, RIGHT_X, W - 12 - RIGHT_X, y + 26, y + 44, y + 40, mode.as_bytes(), const { &w::st(&TITLE, TEXT, SURFACE, Align::Right) });
+    w::field(b, RIGHT_X, W - 12 - RIGHT_X, y + 44, y + 62, y + 58, power.as_bytes(), &w::st(&TITLE, pc, SURFACE, Align::Right));
 }
 
 /// The tone and shift (a scan's last hit) at the bottom right, beside the meter.
 #[inline(always)] // only in the landscape render: nothing of it in a portrait build
 fn bottom_right(b: &mut canvas::Band, y: i32, h: i32, info: &Buf<36>) {
-    w::field(b, INFO_X, W - 12 - INFO_X, y + h - 18, y + h - 2, y + h - 6, w::fit(info.as_bytes(), &UI_12, W - 12 - INFO_X), const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
+    w::field(b, INFO_X, W - 12 - INFO_X, y + h - 18, y + h - 2, y + h - 6, w::fit(info.as_bytes(), &BODY, W - 12 - INFO_X), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
 }
 
 /// The APRS card's texts in one hash: a change redraws the row (or the strip).
@@ -460,14 +461,14 @@ fn header(b: &mut canvas::Band, y: i32, s: u8, active: bool, hd: &Head) {
     let state = hd.state;
     let mut rx = W - 12;
     if !hd.wide.is_empty() {
-        let ww = text4_width(hd.wide.as_bytes(), &UI_12);
-        w::field(b, rx - ww, ww, y + 5, y + 22, y + BASE, hd.wide.as_bytes(), &w::st(&UI_12, hd.sc, SURFACE, Align::Right));
+        let ww = text4_width(hd.wide.as_bytes(), &BODY);
+        w::field(b, rx - ww, ww, y + 5, y + 22, y + BASE, hd.wide.as_bytes(), &w::st(&BODY, hd.sc, SURFACE, Align::Right));
         rx -= ww + 8;
     } else if hd.tagged() {
         rx -= hd.tag_w + 8; // the tag's box, drawn by [`tag`]
     } else if state != "idle" {
-        let sw = text4_width(state.as_bytes(), &UI_12);
-        w::field(b, rx - sw, sw, y + 5, y + 22, y + BASE, state.as_bytes(), &w::st(&UI_12, hd.sc, SURFACE, Align::Right));
+        let sw = text4_width(state.as_bytes(), &BODY);
+        w::field(b, rx - sw, sw, y + 5, y + 22, y + BASE, state.as_bytes(), &w::st(&BODY, hd.sc, SURFACE, Align::Right));
         rx -= sw + 8;
     }
     // the head keeps at least 100 px (the holder's word, on the APRS slot); the clarifier or the priority only
@@ -475,13 +476,13 @@ fn header(b: &mut canvas::Band, y: i32, s: u8, active: bool, hd: &Head) {
     let hb = hd.head.as_bytes();
     let split = hb.windows(3).position(|x| x == " \u{b7}".as_bytes()).filter(|_| hd.aprs);
     let min_head = match split {
-        Some(n) => text4_width(&hb[..n], &UI_12B),
+        Some(n) => text4_width(&hb[..n], &BODY_B),
         None => 100,
     };
-    let cw = if hd.clr.is_empty() { 0 } else { text4_width(hd.clr.as_bytes(), &UI_12) };
+    let cw = if hd.clr.is_empty() { 0 } else { text4_width(hd.clr.as_bytes(), &BODY) };
     let show_clr = cw > 0 && hd.wide.is_empty() && rx - cw - 8 - 32 >= min_head;
     if show_clr {
-        w::field(b, rx - cw, cw, y + 5, y + 22, y + BASE, hd.clr.as_bytes(), &w::st(&UI_12, hd.clr_c, SURFACE, Align::Right));
+        w::field(b, rx - cw, cw, y + 5, y + 22, y + BASE, hd.clr.as_bytes(), &w::st(&BODY, hd.clr_c, SURFACE, Align::Right));
         rx -= cw + 8;
     }
     let hw = (rx - 32).max(0);
@@ -490,12 +491,12 @@ fn header(b: &mut canvas::Band, y: i32, s: u8, active: bool, hd: &Head) {
             // APRS-17: the holder bold in C's colour, " · VHF" as any header (gone beside the priority)
             let (word, rest) = hb.split_at(n);
             let rest = if show_clr { &b""[..] } else { rest };
-            let ww = text4_width(word, &UI_12B).min(hw);
-            w::field(b, 32, ww, y + 5, y + 22, y + BASE, w::fit(word, &UI_12B, ww), const { &w::st(&UI_12B, VIOLET, SURFACE, Align::Left) });
-            w::field(b, 32 + ww, hw - ww, y + 5, y + 22, y + BASE, w::fit(rest, &UI_12, hw - ww), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            let ww = text4_width(word, &BODY_B).min(hw);
+            w::field(b, 32, ww, y + 5, y + 22, y + BASE, w::fit(word, &BODY_B, ww), const { &w::st(&BODY_B, VIOLET, SURFACE, Align::Left) });
+            w::field(b, 32 + ww, hw - ww, y + 5, y + 22, y + BASE, w::fit(rest, &BODY, hw - ww), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
         }
         None => {
-            w::field(b, 32, hw, y + 5, y + 22, y + BASE, w::fit(hb, &UI_12, hw), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            w::field(b, 32, hw, y + 5, y + 22, y + BASE, w::fit(hb, &BODY, hw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
         }
     }
 }
@@ -520,7 +521,7 @@ fn off_row(b: &mut canvas::Band, y: i32, h: i32, s: u8, active: bool, hd: &Head,
     }
     // the letter, dim (as [`w::badge`] draws an outlined one)
     b.frame_r(12, y + 6, 13, 13, 1, DIM);
-    b.text4_rows(15, y + 17, &[b'A' + s], &UI_12B, DIM, BG, y + 7, y + 18);
+    b.text4_rows(15, y + 17, &[b'A' + s], &BODY_B, DIM, BG, y + 7, y + 18);
     let mut head = Buf::<48>::from(hd.head.as_bytes());
     head.push(" \u{b7} ".as_bytes());
     if name.is_empty() {
@@ -528,13 +529,13 @@ fn off_row(b: &mut canvas::Band, y: i32, h: i32, s: u8, active: bool, hd: &Head,
     } else {
         head.push(name.as_bytes());
     }
-    let ow = text4_width(b"Off", &UI_12);
+    let ow = text4_width(b"Off", &BODY);
     let hw = W - 12 - ow - 8 - 32;
-    w::field(b, 32, hw, y + 5, y + 22, y + 18, w::fit(head.as_bytes(), &UI_12, hw), const { &w::st(&UI_12, DIM, BG, Align::Left) });
-    w::field(b, W - 12 - ow, ow, y + 5, y + 22, y + 18, b"Off", const { &w::st(&UI_12, SUB, BG, Align::Right) });
+    w::field(b, 32, hw, y + 5, y + 22, y + 18, w::fit(head.as_bytes(), &BODY, hw), const { &w::st(&BODY, DIM, BG, Align::Left) });
+    w::field(b, W - 12 - ow, ow, y + 5, y + 22, y + 18, b"Off", const { &w::st(&BODY, SUB, BG, Align::Right) });
     let top = y + 60 - NAME_26.ascent as i32;
     w::field(b, 12, 120, top, top + NAME_26.line_h as i32, y + 60, b"OFF", const { &w::st(&NAME_26, DIM, BG, Align::Left) });
-    w::field(b, 140, W - 152, y + 44, y + 64, y + 58, b"* turns it back on", const { &w::st(&UI_12, SUB, BG, Align::Right) });
+    w::field(b, 140, W - 152, y + 44, y + 64, y + 58, b"* turns it back on", const { &w::st(&BODY, SUB, BG, Align::Right) });
 }
 
 /// "100.5": a broadcast slot's frequency in MHz (BCR-26).
@@ -558,7 +559,7 @@ fn two(a: &[u8], b: &[u8], wd: i32) -> Buf<36> {
             }
             t.push(b);
         }
-        if text4_width(t.as_bytes(), &UI_12) <= wd {
+        if text4_width(t.as_bytes(), &BODY) <= wd {
             break;
         }
     }
@@ -572,9 +573,9 @@ fn two(a: &[u8], b: &[u8], wd: i32) -> Buf<36> {
 fn bcast_row(b: &mut canvas::Band, y: i32, h: i32, fm: &Buf<8>, name: &Buf<16>, bc: &(bool, u8, u8, Buf<64>, bool, bool)) {
     let (stereo, rssi, snr, text, is_rt, note) = bc;
     let x2 = 12 + b.text4_rows(12, y + 48, fm.as_bytes(), &DIG_28, TEXT, SURFACE, y + 23, y + 50);
-    b.text4(x2 + 4, y + 48, b"MHz", &UI_12B, SUB, SURFACE);
+    b.text4(x2 + 4, y + 48, b"MHz", &BODY_B, SUB, SURFACE);
     if *stereo {
-        let sw = text4_width(b"STEREO", &UI_12B) + 10;
+        let sw = text4_width(b"STEREO", &BODY_B) + 10;
         w::tag(b, 12 + sw, y + 52, b"STEREO", SUB, SURFACE);
     }
     let x = (x2 + 4 + 21 + 12).max(120);
@@ -582,24 +583,24 @@ fn bcast_row(b: &mut canvas::Band, y: i32, h: i32, fm: &Buf<8>, name: &Buf<16>, 
     let mut top = y + 23;
     if !name.is_empty() {
         let nb = name.as_bytes();
-        w::field(b, x, wd, top, top + 18, top + 14, w::fit(nb, &UI_15B, wd), const { &w::st(&UI_15B, TEXT, SURFACE, Align::Left) });
+        w::field(b, x, wd, top, top + 18, top + 14, w::fit(nb, &TITLE, wd), const { &w::st(&TITLE, TEXT, SURFACE, Align::Left) });
         top += 19;
     }
     let tb = text.as_bytes();
     let tc = if *note { DIM } else { TEXT };
     let bottom = y + h - 18;
     if tb.is_empty() {
-        w::field(b, x, wd, top, top + 17, top + 13, b"No RDS", const { &w::st(&UI_12, DIM, SURFACE, Align::Left) });
+        w::field(b, x, wd, top, top + 17, top + 13, b"No RDS", const { &w::st(&BODY, DIM, SURFACE, Align::Left) });
     } else if *is_rt {
-        w::wrap(b, x, wd, top, bottom, top + 12, 15, tb, &UI_12, tc, SURFACE);
+        w::wrap(b, x, wd, top, bottom, top + 12, 15, tb, &BODY, tc, SURFACE);
     } else {
-        w::field(b, x, wd, top, top + 20, top + 15, w::fit(tb, &UI_15B, wd), &w::st(&UI_15B, tc, SURFACE, Align::Left));
+        w::field(b, x, wd, top, top + 20, top + 15, w::fit(tb, &TITLE, wd), &w::st(&TITLE, tc, SURFACE, Align::Left));
     }
     let mut snr_t = Buf::<16>::new();
     if *rssi > 0 && name.is_empty() {
         let _ = ufmt::uwrite!(snr_t, "SNR {} dB", snr);
     }
-    w::field(b, INFO_X, W - 12 - INFO_X, bottom, y + h - 2, y + h - 6, snr_t.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
+    w::field(b, INFO_X, W - 12 - INFO_X, bottom, y + h - 2, y + h - 6, snr_t.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
 }
 
 /// APRS-17.2: the APRS slot's row (the large card's facts): the frequency at the compact size with the counts at its
@@ -622,20 +623,20 @@ fn aprs_row(b: &mut canvas::Band, y: i32, f: Freq10, k: &AprsCard) {
         let _ = ufmt::uwrite!(cnt, "{} heard", n);
         let _ = ufmt::uwrite!(hr, " \u{b7} {} /hr", hr_n);
     }
-    let cw = text4_width(cnt.as_bytes(), &UI_12B);
-    let mut hw = text4_width(hr.as_bytes(), &UI_12);
+    let cw = text4_width(cnt.as_bytes(), &BODY_B);
+    let mut hw = text4_width(hr.as_bytes(), &BODY);
     if 12 + fw + 8 + cw + hw > W - 12 {
         (hr, hw) = (Buf::new(), 0);
     }
-    w::field(b, W - 12 - hw - cw, cw, y + 28, y + 46, y + 42, cnt.as_bytes(), const { &w::st(&UI_12B, TEXT, SURFACE, Align::Left) });
-    w::field(b, W - 12 - hw, hw, y + 28, y + 46, y + 42, hr.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+    w::field(b, W - 12 - hw - cw, cw, y + 28, y + 46, y + 42, cnt.as_bytes(), const { &w::st(&BODY_B, TEXT, SURFACE, Align::Left) });
+    w::field(b, W - 12 - hw, hw, y + 28, y + 46, y + 42, hr.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
     // the station lines (KISS, the pager and Tracker: their line)
     let (l1, l2) = (y + 49, y + 66);
     let msg = k.unread > 0 && !tracker;
     if k.rows_n == 0 || kiss || tracker {
         let first: &[u8] = if kiss || tracker { k.line.as_bytes() } else { b"Nothing heard yet" };
         let wd = if msg { HALF - 4 } else { W - 24 };
-        w::field(b, 12, wd, l1, l1 + 17, l1 + 13, w::fit(first, &UI_12, wd), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+        w::field(b, 12, wd, l1, l1 + 17, l1 + 13, w::fit(first, &BODY, wd), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
     } else {
         station(b, 12, HALF - 4, l1, &k.rows[0], true);
     }
@@ -648,31 +649,31 @@ fn aprs_row(b: &mut canvas::Band, y: i32, f: Freq10, k: &AprsCard) {
             let _ = ufmt::uwrite!(mt, "{} new from {}", k.unread, super::lists::Txt(k.unread_from.as_bytes()));
         }
         w::envelope(b, x2, l1 + 4, VIOLET);
-        w::field(b, x2 + 18, W - 12 - x2 - 18, l1, l1 + 17, l1 + 13, w::fit(mt.as_bytes(), &UI_12, W - 12 - x2 - 18), const { &w::st(&UI_12, VIOLET, SURFACE, Align::Left) });
+        w::field(b, x2 + 18, W - 12 - x2 - 18, l1, l1 + 17, l1 + 13, w::fit(mt.as_bytes(), &BODY, W - 12 - x2 - 18), const { &w::st(&BODY, VIOLET, SURFACE, Align::Left) });
     } else if k.rows_n > 1 && !kiss && !tracker {
         station(b, x2, W - 12 - x2, l1, &k.rows[1], false);
     }
     // the beacon row at the right ("no fix" amber left of the power), the fate (or a third station) left of it
     let pw = k.power.as_bytes();
-    let pw_w = text4_width(pw, &UI_12);
+    let pw_w = text4_width(pw, &BODY);
     let nb: &[u8] = if k.fix_note { b"no fix" } else { b"" };
-    let nw = text4_width(nb, &UI_12);
+    let nw = text4_width(nb, &BODY);
     let bt = k.bottom.as_bytes();
-    let bw = text4_width(bt, &UI_12).min(120);
+    let bw = text4_width(bt, &BODY).min(120);
     let bc = if k.bottom_warn { AMBER } else { SUB };
     let mut x = W - 12 - pw_w;
-    w::field(b, x, pw_w, l2, l2 + 17, l2 + 13, pw, const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
+    w::field(b, x, pw_w, l2, l2 + 17, l2 + 13, pw, const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
     if nw > 0 {
         x -= nw + 6;
-        w::field(b, x, nw, l2, l2 + 17, l2 + 13, nb, const { &w::st(&UI_12, AMBER, SURFACE, Align::Left) });
+        w::field(b, x, nw, l2, l2 + 17, l2 + 13, nb, const { &w::st(&BODY, AMBER, SURFACE, Align::Left) });
     }
     x -= bw + 8;
-    w::field(b, x, bw, l2, l2 + 17, l2 + 13, w::fit(bt, &UI_12, bw), &w::st(&UI_12, bc, SURFACE, Align::Left));
+    w::field(b, x, bw, l2, l2 + 17, l2 + 13, w::fit(bt, &BODY, bw), &w::st(&BODY, bc, SURFACE, Align::Left));
     let third = if msg { 1 } else { 2 };
     let lw = x - 8 - 12;
     if !k.fate.is_empty() && (!kiss || k.holder == Holder::Pager) {
         let fc = if k.fate_warn { AMBER } else { SUB };
-        w::field(b, 12, lw, l2, l2 + 17, l2 + 13, w::fit(k.fate.as_bytes(), &UI_12, lw), &w::st(&UI_12, fc, SURFACE, Align::Left));
+        w::field(b, 12, lw, l2, l2 + 17, l2 + 13, w::fit(k.fate.as_bytes(), &BODY, lw), &w::st(&BODY, fc, SURFACE, Align::Left));
     } else if !kiss && !tracker && k.rows_n > third {
         station(b, 12, lw, l2, &k.rows[third as usize], false);
     }
@@ -682,17 +683,17 @@ fn aprs_row(b: &mut canvas::Band, y: i32, f: Freq10, k: &AprsCard) {
 /// bearing or "via digi", in `wd` from `x`.
 #[inline(always)] // only in the landscape render: nothing of it in a portrait build
 fn station(b: &mut canvas::Band, x: i32, wd: i32, y0: i32, r: &crate::aprs_card::Row, newest: bool) {
-    let (f, c): (&'static Font4, u16) = if newest { (&UI_12B, TEXT) } else { (&UI_12, SUB) };
+    let (f, c): (&'static Font4, u16) = if newest { (&BODY_B, TEXT) } else { (&BODY, SUB) };
     let base = y0 + 13;
     let call = w::fit(r.call.as_bytes(), f, 74);
     let cw = text4_width(call, f);
     w::field(b, x, cw, y0, y0 + 17, base, call, &w::st(f, c, SURFACE, Align::Left));
-    let aw = text4_width(r.age.as_bytes(), &UI_12).min(wd - cw - 6).max(0);
-    w::field(b, x + cw + 6, aw, y0, y0 + 17, base, w::fit(r.age.as_bytes(), &UI_12, aw), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+    let aw = text4_width(r.age.as_bytes(), &BODY).min(wd - cw - 6).max(0);
+    w::field(b, x + cw + 6, aw, y0, y0 + 17, base, w::fit(r.age.as_bytes(), &BODY, aw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
     let rx = x + cw + 6 + aw + 6;
     let rw = x + wd - rx;
     if rw > 0 {
-        w::field(b, rx, rw, y0, y0 + 17, base, w::fit(r.right.as_bytes(), &UI_12, rw), const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
+        w::field(b, rx, rw, y0, y0 + 17, base, w::fit(r.right.as_bytes(), &BODY, rw), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
     }
 }
 
@@ -705,14 +706,14 @@ fn tag(b: &mut canvas::Band, y: i32, hd: &Head) {
     let mut tx = W - 12 - w::tag(b, W - 12, y + 5, st.as_bytes(), c, SURFACE) - 6;
     if hd.state == "RX muted" {
         // HOME-15.3: "Muted" in amber right before the RX tag
-        let mw = text4_width(b"Muted", &UI_12);
+        let mw = text4_width(b"Muted", &BODY);
         tx -= mw;
-        w::field(b, tx, mw, y + 5, y + 22, y + 18, b"Muted", const { &w::st(&UI_12, AMBER, SURFACE, Align::Left) });
+        w::field(b, tx, mw, y + 5, y + 22, y + 18, b"Muted", const { &w::st(&BODY, AMBER, SURFACE, Align::Left) });
         tx -= 6;
     }
     let x0 = W - 12 - hd.tag_w;
     let rw = tx - x0;
-    w::field(b, x0, rw, y + 5, y + 22, y + 18, hd.sig.as_bytes(), &w::st(&UI_12B, c, SURFACE, Align::Right));
+    w::field(b, x0, rw, y + 5, y + 22, y + 18, hd.sig.as_bytes(), &w::st(&BODY_B, c, SURFACE, Align::Right));
 }
 
 
@@ -725,11 +726,11 @@ fn strip_state(b: &mut canvas::Band, y: i32, hd: &Head) -> i32 {
     }
     let t: &[u8] = if !hd.wide.is_empty() { hd.wide.as_bytes() } else if state == "RX muted" { b"RX" } else { state.as_bytes() };
     let c = if state == "RX muted" { GREEN } else { hd.sc };
-    let tw = text4_width(t, &UI_12B);
-    w::field(b, W - 10 - tw, tw, y + 4, y + 21, y + 17, t, &w::st(&UI_12B, c, BG, Align::Right));
+    let tw = text4_width(t, &BODY_B);
+    w::field(b, W - 10 - tw, tw, y + 4, y + 21, y + 17, t, &w::st(&BODY_B, c, BG, Align::Right));
     if state == "RX muted" {
-        let mw = text4_width(b"Muted", &UI_12);
-        w::field(b, W - 10 - tw - 6 - mw, mw, y + 4, y + 21, y + 17, b"Muted", const { &w::st(&UI_12, AMBER, BG, Align::Left) });
+        let mw = text4_width(b"Muted", &BODY);
+        w::field(b, W - 10 - tw - 6 - mw, mw, y + 4, y + 21, y + 17, b"Muted", const { &w::st(&BODY, AMBER, BG, Align::Left) });
         return tw + 6 + mw;
     }
     tw
@@ -752,13 +753,13 @@ fn strip(b: &mut canvas::Band, y: i32, s: u8, hd: &Head, name: &Buf<16>, fm: Opt
     if fm.is_some() && name.is_empty() {
         what.push(b" MHz");
     }
-    let ww = text4_width(what.as_bytes(), &UI_12B);
-    w::field(b, 28, ww, y + 4, y + 21, y + 17, what.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+    let ww = text4_width(what.as_bytes(), &BODY_B);
+    w::field(b, 28, ww, y + 4, y + 21, y + 17, what.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
     let sw = strip_state(b, y, hd);
     let hx = 28 + ww + 10;
     let room = W - 10 - sw - 10 - hx;
     if room > 0 {
-        w::field(b, hx, room, y + 4, y + 21, y + 17, w::fit(rest, &UI_12, room), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        w::field(b, hx, room, y + 4, y + 21, y + 17, w::fit(rest, &BODY, room), const { &w::st(&BODY, SUB, BG, Align::Left) });
     }
 }
 
@@ -770,8 +771,8 @@ fn aprs_line(b: &mut canvas::Band, y: i32, s: u8, hd: &Head, k: &AprsCard, activ
     b.fill(0, y, W, 1, LINE);
     w::badge(b, 8, y + 4, s, active, BG);
     let holder = k.holder.name().as_bytes();
-    let hw = text4_width(holder, &UI_12B);
-    w::field(b, 28, hw, y + 4, y + 21, y + 17, holder, const { &w::st(&UI_12B, VIOLET, BG, Align::Left) });
+    let hw = text4_width(holder, &BODY_B);
+    w::field(b, 28, hw, y + 4, y + 21, y + 17, holder, const { &w::st(&BODY_B, VIOLET, BG, Align::Left) });
     let sw = strip_state(b, y, hd);
     // the fact, or the beacon's countdown
     let next_here = k.holder != Holder::Beacon && !k.next.is_empty();
@@ -781,13 +782,13 @@ fn aprs_line(b: &mut canvas::Band, y: i32, s: u8, hd: &Head, k: &AprsCard, activ
             fact.push(if k.next.as_bytes() == b"soon" { b"Beacon ".as_slice() } else { b"Beacon in " });
         }
         fact.push(k.soon.as_bytes());
-        (if k.next_warn { AMBER } else { VIOLET }, &UI_12)
+        (if k.next_warn { AMBER } else { VIOLET }, &BODY)
     } else {
         if k.countdown {
             fact.push(b"Beacon in ");
         }
         fact.push(k.right.as_bytes());
-        (if k.right_warn { AMBER } else if k.countdown { VIOLET } else { TEXT }, &UI_12B)
+        (if k.right_warn { AMBER } else if k.countdown { VIOLET } else { TEXT }, &BODY_B)
     };
     // the fact first (the holder's own: "14 heard", "1 page", the countdown), then the line in what is left
     let fw = text4_width(fact.as_bytes(), ff);
@@ -798,10 +799,10 @@ fn aprs_line(b: &mut canvas::Band, y: i32, s: u8, hd: &Head, k: &AprsCard, activ
     if room > 0 {
         let lc = if k.line_warn { AMBER } else { SUB };
         let mut l = k.line.as_bytes();
-        if text4_width(l, &UI_12) > room {
+        if text4_width(l, &BODY) > room {
             l = l.strip_prefix(b"Last ").unwrap_or(l);
         }
-        w::field(b, hx, room, y + 4, y + 21, y + 17, w::fit(l, &UI_12, room), &w::st(&UI_12, lc, BG, Align::Left));
+        w::field(b, hx, room, y + 4, y + 21, y + 17, w::fit(l, &BODY, room), &w::st(&BODY, lc, BG, Align::Left));
     }
 }
 
@@ -834,19 +835,19 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         canvas::banded(lcd, 0, 22, W, 20, BG, |lcd| {
             w::badge(lcd, 8, 25, a, true, BG);
             let r: &[u8] = if !ht.is_empty() { ht.as_bytes() } else if state == "idle" { b"" } else { state.as_bytes() };
-            let rw = text4_width(r, &UI_12B) + 10 + if state == "RX muted" { 40 } else { 0 };
+            let rw = text4_width(r, &BODY_B) + 10 + if state == "RX muted" { 40 } else { 0 };
             let hw = W - 8 - rw - 8 - 26;
-            w::field(lcd, 26, hw, 22, 40, 36, w::fit(h.as_bytes(), &UI_12, hw), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 26, hw, 22, 40, 36, w::fit(h.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) });
             if !ht.is_empty() {
-                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22, 40, 36, ht.as_bytes(), &w::st(&UI_12, sc, BG, Align::Right));
+                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22, 40, 36, ht.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
             } else if matches!(state, "RX" | "TX" | "MON" | "WFM" | "RX muted") {
                 let st = if state == "RX muted" { "RX" } else { state };
                 let tw = w::tag(lcd, W - 8, 24, st.as_bytes(), if state == "RX muted" { GREEN } else { sc }, BG);
                 if state == "RX muted" {
-                    w::field(lcd, 26 + hw, W - 8 - tw - 4 - 26 - hw, 22, 40, 36, b"Muted", const { &w::st(&UI_12, AMBER, BG, Align::Right) });
+                    w::field(lcd, 26 + hw, W - 8 - tw - 4 - 26 - hw, 22, 40, 36, b"Muted", const { &w::st(&BODY, AMBER, BG, Align::Right) });
                 }
             } else if state != "idle" {
-                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22, 40, 36, state.as_bytes(), &w::st(&UI_12, sc, BG, Align::Right));
+                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22, 40, 36, state.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
             }
         });
     }
@@ -882,8 +883,8 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
                     w::tag(lcd, W - 8, 48, b"STEREO", SUB, BG);
                 }
             } else {
-                w::field(lcd, RIGHT_X, W - 8 - RIGHT_X, 46, 66, 62, mode.as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Right) });
-                w::field(lcd, RIGHT_X, W - 8 - RIGHT_X, 68, 88, 84, pw.as_bytes(), &w::st(&UI_15B, pc, BG, Align::Right));
+                w::field(lcd, RIGHT_X, W - 8 - RIGHT_X, 46, 66, 62, mode.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Right) });
+                w::field(lcd, RIGHT_X, W - 8 - RIGHT_X, 68, 88, 84, pw.as_bytes(), &w::st(&TITLE, pc, BG, Align::Right));
             }
         });
     }
@@ -897,7 +898,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         if app.dirty(3, Mix::new().h(&text).h(&2u8).get()) {
             canvas::banded(lcd, 8, CELLS, W - 16, MY - 6 - CELLS, BG, |lcd| {
                 let t: &[u8] = if text.is_empty() { b"No RDS" } else { text };
-                w::wrap(lcd, 8, W - 16, CELLS, MY - 6, CELLS + 13, 15, t, &UI_12, if text.is_empty() { DIM } else { TEXT }, BG);
+                w::wrap(lcd, 8, W - 16, CELLS, MY - 6, CELLS + 13, 15, t, &BODY, if text.is_empty() { DIM } else { TEXT }, BG);
             });
         }
     } else {
@@ -926,8 +927,8 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         for (i, l) in LABELS.iter().enumerate() {
             let x = 8 + i as i32 * CW;
             if app.dirty(3 + i, Mix::new().h(&v[i]).get()) {
-                w::field(lcd, x, CW - 4, CELLS, CELLS + 16, CELLS + 12, l.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-                w::field(lcd, x, CW - 4, CELLS + 16, CELLS + 34, CELLS + 30, w::fit(v[i].as_bytes(), &UI_12B, CW - 4), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+                w::field(lcd, x, CW - 4, CELLS, CELLS + 16, CELLS + 12, l.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+                w::field(lcd, x, CW - 4, CELLS + 16, CELLS + 34, CELLS + 30, w::fit(v[i].as_bytes(), &BODY_B, CW - 4), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
             }
         }
     }
@@ -950,7 +951,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         app.drawn.meter[a as usize] = None;
         let t = w::dbm_text(lv.rssi);
         if app.dirty(9, Mix::new().h(&t).h(&on).h(&true).get()) {
-            w::field(lcd, mx, W - 16, MY - 6, MY + 12, MY + 8, t.as_bytes(), &w::st(&UI_15B, if on { GREEN } else { TEXT }, BG, Align::Left));
+            w::field(lcd, mx, W - 16, MY - 6, MY + 12, MY + 8, t.as_bytes(), &w::st(&TITLE, if on { GREEN } else { TEXT }, BG, Align::Left));
         }
     } else {
         let peak = if bcast { 0 } else { app.meter_peak(a, live, lit) };
@@ -965,7 +966,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
             app.drawn.meter[a as usize] = Some((lit, on, peak));
         }
         if app.dirty(9, Mix::new().h(&reading).h(&bcast).get()) {
-            w::field(lcd, 216, W - 8 - 216, MY - 6, MY + 12, MY + 8, reading.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
+            w::field(lcd, 216, W - 8 - 216, MY - 6, MY + 12, MY + 8, reading.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
         }
     }
     // The scope strip (from the sweep the tick keeps running); it and the other slots wait while the knob turns.
@@ -983,9 +984,9 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         if app.dirty(10, Mix::new().h(&sig).h(&3u8).get() & !3 | 2) {
             canvas::banded(lcd, 0, STRIP.0, W, OTHERS - STRIP.0, BG, |lcd| {
                 for (i, t) in ["0", "10", "20", "30", "40", "50", "60"].iter().enumerate() {
-                    lcd.text4_rows(mx + i as i32 * 200 / 7, STRIP.0 + 12, t.as_bytes(), &UI_12, SUB, BG, STRIP.0, STRIP.0 + 16);
+                    lcd.text4_rows(mx + i as i32 * 200 / 7, STRIP.0 + 12, t.as_bytes(), &BODY, SUB, BG, STRIP.0, STRIP.0 + 16);
                 }
-                w::field(lcd, 8, W - 16, STRIP.0 + 20, STRIP.0 + 38, STRIP.0 + 34, sig.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                w::field(lcd, 8, W - 16, STRIP.0 + 20, STRIP.0 + 38, STRIP.0 + 34, sig.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             });
         }
     } else if !app.held(10) {
@@ -1024,11 +1025,11 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         if !app.held(11 + i) && app.dirty(11 + i, Mix::new().h(&o).h(&t).h(&st).get()) {
             canvas::banded(lcd, x, OTHERS, W / 2, 20, BG, |lcd| {
                 w::badge(lcd, x + 8, OTHERS + 3, o, false, BG);
-                let sw = if st == "idle" { 0 } else { text4_width(st.as_bytes(), &UI_12) };
+                let sw = if st == "idle" { 0 } else { text4_width(st.as_bytes(), &BODY) };
                 let tw = W / 2 - 28 - sw - 12;
-                w::field(lcd, x + 28, tw, OTHERS, OTHERS + 19, OTHERS + 15, w::fit(t.as_bytes(), &UI_12, tw), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
+                w::field(lcd, x + 28, tw, OTHERS, OTHERS + 19, OTHERS + 15, w::fit(t.as_bytes(), &BODY, tw), const { &w::st(&BODY, TEXT, BG, Align::Left) });
                 if sw > 0 {
-                    w::field(lcd, x + W / 2 - 8 - sw, sw, OTHERS, OTHERS + 19, OTHERS + 15, st.as_bytes(), &w::st(&UI_12, c, BG, Align::Right));
+                    w::field(lcd, x + W / 2 - 8 - sw, sw, OTHERS, OTHERS + 19, OTHERS + 15, st.as_bytes(), &w::st(&BODY, c, BG, Align::Right));
                 }
             });
         }

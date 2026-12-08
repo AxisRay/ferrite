@@ -12,7 +12,7 @@ use crate::data::{Event, Op, Src};
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen};
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -365,7 +365,7 @@ fn detail(app: &mut App, lcd: &mut impl Panel, e: &Event, i: u16, cx: &Cx<impl C
         Src::Same => {
             let s = same(e.text.as_bytes());
             // The title holds the event; repeat it in full only when the title had to cut it.
-            if text4_width(s.event.as_bytes(), &UI_12B) > 124 {
+            if text4_width(s.event.as_bytes(), &BODY_B) > 124 {
                 add("Event", s.event.as_bytes());
             }
             if s.areas > 1 {
@@ -501,13 +501,13 @@ pub(crate) fn wrap(lcd: &mut impl Panel, x: i32, y: i32, w: i32, y_end: i32, tex
     let mut line = 0;
     while !rest.is_empty() && y + (line + 1) * 17 <= y_end {
         let mut cut = rest.len();
-        if text4_width(rest, &UI_12) > w {
-            cut = rest.iter().enumerate().filter(|&(i, &ch)| ch == b' ' && text4_width(&rest[..i], &UI_12) <= w).map(|(i, _)| i).next_back().unwrap_or(0);
+        if text4_width(rest, &BODY) > w {
+            cut = rest.iter().enumerate().filter(|&(i, &ch)| ch == b' ' && text4_width(&rest[..i], &BODY) <= w).map(|(i, _)| i).next_back().unwrap_or(0);
             if cut == 0 {
-                cut = w::fit(rest, &UI_12, w).len().max(1);
+                cut = w::fit(rest, &BODY, w).len().max(1);
             }
         }
-        lcd.text4(x, y + 13 + line * 17, &rest[..cut], &UI_12, c, BG);
+        lcd.text4(x, y + 13 + line * 17, &rest[..cut], &BODY, c, BG);
         rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
         line += 1;
     }

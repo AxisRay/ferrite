@@ -140,11 +140,11 @@ fn star_enters_a_frequency() {
 /// splits into fits the hint bar.
 #[test]
 fn entry_reasons_fit_one_line() {
-    use ferrite_ui::assets::UI_12;
+    use ferrite_ui::fonts::BODY;
     use ferrite_ui::gfx::text4_width;
     for f in [mhz(7), mhz(700), mhz(2000)] {
         let why = crate::screens::entry::refuse(f).expect("refused");
-        assert!(text4_width(why.as_bytes(), &UI_12) <= 224, "{why}: wraps on the entry screen");
+        assert!(text4_width(why.as_bytes(), &BODY) <= 224, "{why}: wraps on the entry screen");
         let (head, body) = why.split_once(": ").unwrap();
         assert!(ferrite_ui::widgets::toast_fits(head.as_bytes(), body.as_bytes(), false), "{why}: toast cut");
     }
@@ -675,7 +675,7 @@ fn shortcut_release_does_not_leak() {
 /// Every string the group's screens draw is in the fonts (as `fonts_have_every_character_the_ui_draws`).
 #[test]
 fn group_a_strings_are_in_the_fonts() {
-    use ferrite_ui::assets::{UI_12, UI_12B};
+    use ferrite_ui::fonts::{BODY, BODY_B};
     let sources = [
         include_str!("../screens/forms.rs"),
         include_str!("../screens/entry.rs"),
@@ -691,7 +691,7 @@ fn group_a_strings_are_in_the_fonts() {
     for src in sources {
         for s in string_literals(src) {
             for c in s.chars().filter(|c| !('\x18'..='\x1b').contains(c) && *c != '\n') {
-                assert!(UI_12.has(c) && UI_12B.has(c), "{c:?} in {s:?}");
+                assert!(BODY.has(c) && BODY_B.has(c), "{c:?} in {s:?}");
                 n += 1;
             }
         }

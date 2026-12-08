@@ -19,6 +19,7 @@ use crate::App;
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{LiveAll, RadioCmd};
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -92,9 +93,9 @@ pub(crate) fn target_text(added: u16, name: &[u8], implicit: bool, out: &mut Buf
     }
     // the RM-08's left half (w::SHORT) leaves "Zone " out: the row's label says Target, and the name needs the room
     let lead: &[u8] = if implicit || w::SHORT { b"" } else { b"Zone " };
-    let room = target_room() - text4_width(lead, &UI_12) - text4_width(more.as_bytes(), &UI_12);
+    let room = target_room() - text4_width(lead, &BODY) - text4_width(more.as_bytes(), &BODY);
     out.set(lead);
-    out.push(w::fit(name, &UI_12, room));
+    out.push(w::fit(name, &BODY, room));
     out.push(more.as_bytes());
 }
 
@@ -366,13 +367,13 @@ impl View for Scan {
         head.push(band_name(lv.freq).as_bytes());
         if app.dirty(2, Mix::new().h(&head).h(&state).get()) {
             w::badge(lcd, 14, y + 8, s, true, SURFACE);
-            w::field(lcd, 34, W - 120, y + 7, y + 24, y + 20, head.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 34, W - 120, y + 7, y + 24, y + 20, head.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
             if state == "RX" {
                 ferrite_ui::canvas::banded(lcd, W - 86, y + 6, 74, 18, SURFACE, |lcd| {
                     w::tag(lcd, W - 14, y + 7, b"RX", GREEN, SURFACE);
                 });
             } else {
-                w::field(lcd, W - 86, 72, y + 7, y + 24, y + 20, state.as_bytes(), &w::st(&UI_12, sc, SURFACE, Align::Right));
+                w::field(lcd, W - 86, 72, y + 7, y + 24, y + 20, state.as_bytes(), &w::st(&BODY, sc, SURFACE, Align::Right));
             }
         }
         if app.dirty(3, Mix::new().h(&lv.freq).get()) {
@@ -389,8 +390,8 @@ impl View for Scan {
         }
         let st = if lv.squelch_open { w::s_text(lv.rssi) } else { Buf::new() };
         if app.dirty(4, Mix::new().h(&name).h(&st).get()) {
-            w::field(lcd, 15, W - 70, y + 70, y + 88, y + 84, name.as_bytes(), const { &w::st(&UI_12, TEXT, SURFACE, Align::Left) });
-            w::field(lcd, W - 55, 41, y + 70, y + 88, y + 84, st.as_bytes(), const { &w::st(&UI_12B, GREEN, SURFACE, Align::Right) });
+            w::field(lcd, 15, W - 70, y + 70, y + 88, y + 84, name.as_bytes(), const { &w::st(&BODY, TEXT, SURFACE, Align::Left) });
+            w::field(lcd, W - 55, 41, y + 70, y + 88, y + 84, st.as_bytes(), const { &w::st(&BODY_B, GREEN, SURFACE, Align::Right) });
         }
         // SCAN-7: target, resume, position, hits, skips.
         let mut target = Buf::<32>::new();
@@ -439,10 +440,10 @@ impl View for Scan {
         }
         // The last hits: how long ago, what (a channel scan's by name), how long it lasted (SCAN-23.1), how strong.
         if w::SHORT && app.dirty(10, 1) {
-            w::field(lcd, HX, W - 8 - HX, 119, 134, 131, b"Last hits", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
+            w::field(lcd, HX, W - 8 - HX, 119, 134, 131, b"Last hits", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
         }
         if !w::SHORT && app.dirty(10, 1) {
-            w::field(lcd, 8, W - 16, 214, 230, 226, b"Last hits", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
+            w::field(lcd, 8, W - 16, 214, 230, 226, b"Last hits", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
         }
         for i in 0..super::activity::HITS {
             let hit = app.radio.hits[i];
@@ -469,10 +470,10 @@ impl View for Scan {
                 continue;
             }
             if !w::SHORT && app.dirty(11 + i, Mix::new().h(&a).h(&what).h(&len).h(&sig).get()) {
-                w::field(lcd, 8, 46, y, y + 18, y + 13, a.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-                w::field(lcd, 54, W - 136, y, y + 18, y + 13, w::fit(what.as_bytes(), &UI_12, W - 136), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
-                w::field(lcd, W - 82, 40, y, y + 18, y + 13, len.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
-                w::field(lcd, W - 40, 32, y, y + 18, y + 13, sig.as_bytes(), const { &w::st(&UI_12B, GREEN, BG, Align::Right) });
+                w::field(lcd, 8, 46, y, y + 18, y + 13, a.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+                w::field(lcd, 54, W - 136, y, y + 18, y + 13, w::fit(what.as_bytes(), &BODY, W - 136), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+                w::field(lcd, W - 82, 40, y, y + 18, y + 13, len.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+                w::field(lcd, W - 40, 32, y, y + 18, y + 13, sig.as_bytes(), const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
             }
         }
     }
@@ -504,8 +505,8 @@ const HALF_VW: i32 = HX - 4 - 64;
 #[inline(always)]
 fn half_kv(lcd: &mut impl Panel, y: i32, l: &[u8], v: &[u8]) {
     const VW: i32 = HALF_VW;
-    w::field(lcd, 8, 56, y, y + 18, y + 13, l, const { &w::st(&UI_12, SUB, BG, Align::Left) });
-    w::field(lcd, 64, VW, y, y + 18, y + 13, w::fit(v, &UI_12, VW), const { &w::st(&UI_12, TEXT, BG, Align::Right) });
+    w::field(lcd, 8, 56, y, y + 18, y + 13, l, const { &w::st(&BODY, SUB, BG, Align::Left) });
+    w::field(lcd, 64, VW, y, y + 18, y + 13, w::fit(v, &BODY, VW), const { &w::st(&BODY, TEXT, BG, Align::Right) });
     lcd.fill(0, y + 18, HX - 4, 1, LINE);
 }
 
@@ -513,10 +514,10 @@ fn half_kv(lcd: &mut impl Panel, y: i32, l: &[u8], v: &[u8]) {
 #[inline(always)]
 fn half_hit(lcd: &mut impl Panel, y: i32, a: &[u8], what: &[u8], len: &[u8], sig: &[u8]) {
     const CW: i32 = W - 8 - HX;
-    w::field(lcd, HX, CW - 34, y, y + 15, y + 12, w::fit(what, &UI_12, CW - 34), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
-    w::field(lcd, W - 42, 34, y, y + 15, y + 12, sig, const { &w::st(&UI_12B, GREEN, BG, Align::Right) });
-    w::field(lcd, HX, CW / 2, y + 15, y + 28, y + 26, a, const { &w::st(&UI_12, SUB, BG, Align::Left) });
-    w::field(lcd, HX + CW / 2, CW - CW / 2, y + 15, y + 28, y + 26, len, const { &w::st(&UI_12, SUB, BG, Align::Right) });
+    w::field(lcd, HX, CW - 34, y, y + 15, y + 12, w::fit(what, &BODY, CW - 34), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+    w::field(lcd, W - 42, 34, y, y + 15, y + 12, sig, const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
+    w::field(lcd, HX, CW / 2, y + 15, y + 28, y + 26, a, const { &w::st(&BODY, SUB, BG, Align::Left) });
+    w::field(lcd, HX + CW / 2, CW - CW / 2, y + 15, y + 28, y + 26, len, const { &w::st(&BODY, SUB, BG, Align::Right) });
 }
 
 /// SCAN-23: the hits, newest first, each with how often it stopped the scan, how long its last stop lasted

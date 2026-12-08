@@ -17,7 +17,7 @@ use crate::slot::{tone_at, tone_custom, tone_index, tone_text, CTCSS, DCS_FLAG, 
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{Param, RadioCmd};
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -279,12 +279,12 @@ impl View for Tones {
                     lcd.fill_r(6, y, W - 12, RH, 2, bg);
                     let mut b = Buf::<16>::new();
                     text(t, &mut b);
-                    w::field(lcd, 14, 70, y + 2, y + RH - 3, y + RH / 2 + 5, label.as_bytes(), &w::st(&UI_12, if f { BLUE } else { SUB }, bg, Align::Left));
+                    w::field(lcd, 14, 70, y + 2, y + RH - 3, y + RH / 2 + 5, label.as_bytes(), &w::st(&BODY, if f { BLUE } else { SUB }, bg, Align::Left));
                     // the value is 49 px at most ("T 123.4"); the kind takes the rest: "CTCSS custom" is 84 px
-                    w::field(lcd, 84, 54, y + 2, y + RH - 3, y + RH / 2 + 5, b.as_bytes(), &w::st(&UI_12B, TEXT, bg, Align::Left));
-                    w::field(lcd, W - 102, 88, y + 2, y + RH - 3, y + RH / 2 + 5, kind(t).as_bytes(), &w::st(&UI_12, SUB, bg, Align::Right));
+                    w::field(lcd, 84, 54, y + 2, y + RH - 3, y + RH / 2 + 5, b.as_bytes(), &w::st(&BODY_B, TEXT, bg, Align::Left));
+                    w::field(lcd, W - 102, 88, y + 2, y + RH - 3, y + RH / 2 + 5, kind(t).as_bytes(), &w::st(&BODY, SUB, bg, Align::Right));
                     if f {
-                        w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &UI_12) + 4, y + RH / 2 - 7, BLUE, bg);
+                        w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &BODY) + 4, y + RH / 2 - 7, BLUE, bg);
                     }
                     lcd.frame_r(6, y, W - 12, RH, 2, border);
                 });
@@ -303,7 +303,7 @@ impl View for Tones {
             // (the short screen's starts under the modes' chips, which end 3 px under PY - 6)
             ferrite_ui::canvas::banded(lcd, PX, PY - if w::SHORT { 3 } else { 6 }, 160, if w::SHORT { 59 } else { 72 }, BG, |lcd| {
                 if m == 0 {
-                    w::field(lcd, PX, 160, PY, PY + 54, PY + 31, b"No tone", const { &w::st(&UI_12, DIM, BG, Align::Center) });
+                    w::field(lcd, PX, 160, PY, PY + 54, PY + 31, b"No tone", const { &w::st(&BODY, DIM, BG, Align::Center) });
                 } else {
                     let (lo, n) = mode_range(m);
                     picker(lcd, PX, PY, 160, 3, 18, tone_index(t) - lo, n, |i, b| text(tone_at(lo + i), b), BG);
@@ -319,7 +319,7 @@ impl View for Tones {
             if w::SHORT {
                 side_note(lcd, s, if typed.is_empty() { DIM } else { TEXT });
             } else {
-                w::field(lcd, 8, W - 16, 216, 233, 229, s, &w::st(&UI_12, if typed.is_empty() { DIM } else { TEXT }, BG, Align::Center));
+                w::field(lcd, 8, W - 16, 216, 233, 229, s, &w::st(&BODY, if typed.is_empty() { DIM } else { TEXT }, BG, Align::Center));
             }
         }
         let help = if rows(app) == 4 { txt!("RX and TX apart; further down, end tone and tail.") } else { txt!("RX and TX are set apart: any cross mode is a pair.") };
@@ -352,10 +352,10 @@ impl Tones {
                 let (bg, border) = if f { (FOCUS, BLUE) } else { (BG, LINE) };
                 ferrite_ui::canvas::banded(lcd, 6, y, W - 12, RH, BG, |lcd| {
                     lcd.fill_r(6, y, W - 12, RH, 2, bg);
-                    w::field(lcd, 14, 70, y + 2, y + RH - 3, y + RH / 2 + 5, label.as_bytes(), &w::st(&UI_12, if f { BLUE } else { SUB }, bg, Align::Left));
-                    w::field(lcd, 84, W - 90, y + 2, y + RH - 3, y + RH / 2 + 5, name.as_bytes(), &w::st(&UI_12B, TEXT, bg, Align::Left));
+                    w::field(lcd, 14, 70, y + 2, y + RH - 3, y + RH / 2 + 5, label.as_bytes(), &w::st(&BODY, if f { BLUE } else { SUB }, bg, Align::Left));
+                    w::field(lcd, 84, W - 90, y + 2, y + RH - 3, y + RH / 2 + 5, name.as_bytes(), &w::st(&BODY_B, TEXT, bg, Align::Left));
                     if f {
-                        w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &UI_12) + 4, y + RH / 2 - 7, BLUE, bg);
+                        w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &BODY) + 4, y + RH / 2 - 7, BLUE, bg);
                     }
                     lcd.frame_r(6, y, W - 12, RH, 2, border);
                 });
@@ -372,7 +372,7 @@ impl Tones {
             if w::SHORT {
                 side_note(lcd, note, DIM);
             } else {
-                w::field(lcd, 8, W - 16, 216, 233, 229, note, const { &w::st(&UI_12, DIM, BG, Align::Center) });
+                w::field(lcd, 8, W - 16, 216, 233, 229, note, const { &w::st(&BODY, DIM, BG, Align::Center) });
             }
         }
         app.help_txt(lcd, HELP.0, HELP.1, txt!("This channel's end tone and tail removal."), b"MENU 4");
@@ -395,6 +395,6 @@ const SIDE_X: i32 = 180;
 #[inline(always)]
 fn side_note(lcd: &mut impl Panel, s: &[u8], c: u16) {
     ferrite_ui::canvas::banded(lcd, SIDE_X, PY - 2, W - 8 - SIDE_X, 50, BG, |lcd| {
-        super::parts::wrap(lcd, SIDE_X, W - 8 - SIDE_X, PY + 12, 16, 3, s, &UI_12, c, BG);
+        super::parts::wrap(lcd, SIDE_X, W - 8 - SIDE_X, PY + 12, 16, 3, s, &BODY, c, BG);
     });
 }

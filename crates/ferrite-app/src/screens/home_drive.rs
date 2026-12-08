@@ -7,7 +7,7 @@
 //! landscape layout draws it ([`super::home_land`]). Only a drawing of home: the keys are home's.
 //!
 //! Each part is drawn whole, in bands, when anything on it changed; the card's state at the right alone when only
-//! it did (the S reading). Nothing smaller than UI_15B. [`super::home`]'s render hands over here only on a
+//! it did (the S reading). Nothing smaller than TITLE. [`super::home`]'s render hands over here only on a
 //! landscape screen, a constant, so the RT-950's build never has this code.
 
 use super::shared::*;
@@ -18,6 +18,7 @@ use crate::App;
 use ferrite_core::freq::Freq10;
 use ferrite_core::msg::SLOTS;
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::canvas;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::W;
@@ -183,7 +184,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
 fn card(b: &mut canvas::Band, y: i32, s: u8, c: &Part) {
     w::badge(b, 12, y + 7, s, true, c.fill);
     let lw = W - 12 - RIGHT_W - 8 - 32;
-    w::field(b, 32, lw, y + 4, y + 25, y + 20, w::fit(c.line.as_bytes(), &UI_15B, lw), &w::st(&UI_15B, c.ink(SUB), c.fill, Align::Left));
+    w::field(b, 32, lw, y + 4, y + 25, y + 20, w::fit(c.line.as_bytes(), &TITLE, lw), &w::st(&TITLE, c.ink(SUB), c.fill, Align::Left));
     const MW: i32 = W - 28;
     if c.name.is_empty() {
         w::freq(b, 14, 14 + MW, y + 92, c.f, &DIG_46, &DIG_28, c.ink(FREQ), c.ink(SUB), c.fill);
@@ -191,10 +192,10 @@ fn card(b: &mut canvas::Band, y: i32, s: u8, c: &Part) {
         let nb = c.name.as_bytes();
         let font = if text4_width(nb, &NAME_26) <= MW { &NAME_26 } else { &NAME_22 };
         w::field(b, 14, MW, y + 30, y + 66, y + 57, w::fit(nb, font, MW), &w::st(font, c.ink(TEXT), c.fill, Align::Left));
-        let pw = if c.place.is_empty() { 0 } else { text4_width(c.place.as_bytes(), &UI_15B) + 10 };
+        let pw = if c.place.is_empty() { 0 } else { text4_width(c.place.as_bytes(), &TITLE) + 10 };
         w::freq(b, 14, 14 + MW - pw, y + 100, c.f, &DIG_28, &DIG_17, c.ink(SUB), c.ink(SUB), c.fill);
         if pw > 0 {
-            w::field(b, 14 + MW - pw, pw, y + 78, y + 104, y + 100, c.place.as_bytes(), &w::st(&UI_15B, c.ink(SUB), c.fill, Align::Right));
+            w::field(b, 14 + MW - pw, pw, y + 78, y + 104, y + 100, c.place.as_bytes(), &w::st(&TITLE, c.ink(SUB), c.fill, Align::Right));
         }
     }
 }
@@ -203,8 +204,8 @@ fn card(b: &mut canvas::Band, y: i32, s: u8, c: &Part) {
 /// tone, in a fixed box.
 #[inline(always)]
 fn right(b: &mut canvas::Band, y: i32, c: &Part) {
-    let st = w::st(&UI_15B, c.ink(c.rc), c.fill, Align::Right);
-    w::field(b, W - 12 - RIGHT_W, RIGHT_W, y + 4, y + 25, y + 20, w::fit(c.right.as_bytes(), &UI_15B, RIGHT_W), &st);
+    let st = w::st(&TITLE, c.ink(c.rc), c.fill, Align::Right);
+    w::field(b, W - 12 - RIGHT_W, RIGHT_W, y + 4, y + 25, y + 20, w::fit(c.right.as_bytes(), &TITLE, RIGHT_W), &st);
 }
 
 /// The other slot's row: the letter, its name (with the frequency at the right) or its frequency, and under them
@@ -222,10 +223,10 @@ fn row(b: &mut canvas::Band, y: i32, s: u8, r: &Part) {
         w::field(b, x, nw, y + 3, y + 31, y + 25, w::fit(r.name.as_bytes(), &NAME_22, nw), &w::st(&NAME_22, r.ink(TEXT), r.fill, Align::Left));
         w::field(b, x + nw, wd - nw, y + 3, y + 31, y + 25, fb.as_bytes(), &w::st(&DIG_17, r.ink(SUB), r.fill, Align::Right));
     }
-    let sw = if r.right.is_empty() { 0 } else { text4_width(r.right.as_bytes(), &UI_15B).min(120) };
+    let sw = if r.right.is_empty() { 0 } else { text4_width(r.right.as_bytes(), &TITLE).min(120) };
     let lw = wd - sw - if sw > 0 { 10 } else { 0 };
-    w::field(b, x, lw, y + 31, y + 50, y + 46, w::fit(r.line.as_bytes(), &UI_15B, lw), &w::st(&UI_15B, r.ink(SUB), r.fill, Align::Left));
+    w::field(b, x, lw, y + 31, y + 50, y + 46, w::fit(r.line.as_bytes(), &TITLE, lw), &w::st(&TITLE, r.ink(SUB), r.fill, Align::Left));
     if sw > 0 {
-        w::field(b, x + lw, wd - lw, y + 31, y + 50, y + 46, w::fit(r.right.as_bytes(), &UI_15B, sw), &w::st(&UI_15B, r.ink(r.rc), r.fill, Align::Right));
+        w::field(b, x + lw, wd - lw, y + 31, y + 50, y + 46, w::fit(r.right.as_bytes(), &TITLE, sw), &w::st(&TITLE, r.ink(r.rc), r.fill, Align::Right));
     }
 }

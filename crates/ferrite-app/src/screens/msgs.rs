@@ -16,7 +16,7 @@ use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_core::msg::LiveAll;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -1181,7 +1181,7 @@ impl View for Compose {
                     } else {
                         let _ = uwrite!(b, "Quick message {}", self.edit + 1);
                     }
-                    lcd.text4(8, 36, b.as_bytes(), &UI_12B, TEXT, BG);
+                    lcd.text4(8, 36, b.as_bytes(), &BODY_B, TEXT, BG);
                     let sub = if self.comment_on() {
                         "After every position report"
                     } else if self.reply_on() {
@@ -1189,7 +1189,7 @@ impl View for Compose {
                     } else {
                         "# in the list: back to factory"
                     };
-                    lcd.text4(8, 56, sub.as_bytes(), &UI_12, SUB, BG);
+                    lcd.text4(8, 56, sub.as_bytes(), &BODY, SUB, BG);
                 });
             } else {
                 let (ty, th) = if land_list { LAND_TO } else { (24, 34) };
@@ -1222,11 +1222,11 @@ impl View for Compose {
                     } else {
                         b"Message".as_slice()
                     };
-                    lcd.text4(8, y + 12, label, &UI_12, SUB, BG);
+                    lcd.text4(8, y + 12, label, &BODY, SUB, BG);
                     let mut c = Buf::<12>::new();
                     let _ = uwrite!(c, "{}/{}", full.len() - drop + word.len(), self.max()); // TEXT-5, APRS-50
-                    let cw = text4_width(c.as_bytes(), &UI_12);
-                    lcd.text4(W - 8 - cw, y + 12, c.as_bytes(), &UI_12, SUB, BG);
+                    let cw = text4_width(c.as_bytes(), &BODY);
+                    lcd.text4(W - 8 - cw, y + 12, c.as_bytes(), &BODY, SUB, BG);
                     if !full_box {
                         return;
                     }
@@ -1239,7 +1239,7 @@ impl View for Compose {
                         all.push(&full.as_bytes()[head.len().min(full.len())..]);
                         wrap_in(lcd, 14, y + 22, W - 28, y + 18 + h - 4, all.as_bytes(), bg);
                         if focus {
-                            let under = if !word.is_empty() { text4_width(word.as_bytes(), &UI_12) } else if pending_tap { 7 } else { 0 };
+                            let under = if !word.is_empty() { text4_width(word.as_bytes(), &BODY) } else if pending_tap { 7 } else { 0 };
                             caret(lcd, all.as_bytes(), at, 14, y + 22, W - 28, under, if matched { BLUE } else { AMBER });
                         }
                     }
@@ -1267,7 +1267,7 @@ impl View for Compose {
                     if let (Some(k), 1) = (super::contacts::service(d.to.as_bytes()), self.field) {
                         // APRS-39: the service's format
                         let _ = uwrite!(b, "Format: {}", super::contacts::SERVICES[k].2);
-                        lcd.text4(8, y + 13, b.as_bytes(), &UI_12, AMBER, BG);
+                        lcd.text4(8, y + 13, b.as_bytes(), &BODY, AMBER, BG);
                         b.clear();
                     } else if pred && self.field == 1 {
                         b.push(b"Typing: T9"); // TEXT-10
@@ -1275,17 +1275,17 @@ impl View for Compose {
                         let _ = uwrite!(b, "Typing: {}", ["abc", "ABC", "123"][self.case as usize % 3]);
                     }
                     if !b.is_empty() {
-                        lcd.text4(8, y + 13, b.as_bytes(), &UI_12, SUB, BG);
+                        lcd.text4(8, y + 13, b.as_bytes(), &BODY, SUB, BG);
                     }
                 }
                 match callsign {
                     Some(c) if !self.quick_edit_on() => {
                         let mut f = Buf::<40>::new();
                         let _ = uwrite!(f, "From {}", Txt(c.as_bytes()));
-                        lcd.text4(8, y + 37, f.as_bytes(), &UI_12, SUB, BG);
+                        lcd.text4(8, y + 37, f.as_bytes(), &BODY, SUB, BG);
                     }
                     None if !self.quick_edit_on() => {
-                        lcd.text4(8, y + 37, "No callsign: set one to send".as_bytes(), &UI_12, AMBER, BG);
+                        lcd.text4(8, y + 37, "No callsign: set one to send".as_bytes(), &BODY, AMBER, BG);
                     }
                     _ => {}
                 }
@@ -1301,7 +1301,7 @@ impl View for Compose {
                 } else {
                     b"1 . , ? ! ' / - @ : +   * space"
                 };
-                lcd.text4(8, y + 55, help, &UI_12, DIM, BG);
+                lcd.text4(8, y + 55, help, &BODY, DIM, BG);
             });
         }
     }
@@ -1349,11 +1349,11 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
     let (g, from, len) = b.group(sel);
     if app.dirty(R_ROW, Mix::new().h(&3u8).h(&sel).h(&from).h(&len).h(&g).get()) {
         ferrite_ui::canvas::banded(lcd, 0, y, W, 18, BG, |lcd| {
-            lcd.text4(8, y + 12, "Address book".as_bytes(), &UI_12, SUB, BG);
+            lcd.text4(8, y + 12, "Address book".as_bytes(), &BODY, SUB, BG);
             let mut c = Buf::<20>::new();
             let _ = uwrite!(c, "{}/{} {}", sel - from + 1, len, super::contacts::GROUPS[g]);
-            let cw = text4_width(c.as_bytes(), &UI_12);
-            lcd.text4(W - 8 - cw, y + 12, c.as_bytes(), &UI_12, SUB, BG);
+            let cw = text4_width(c.as_bytes(), &BODY);
+            lcd.text4(W - 8 - cw, y + 12, c.as_bytes(), &BODY, SUB, BG);
         });
     }
     if app.dirty(R_LIST_BOX, Mix::new().h(&3u8).get()) {
@@ -1378,12 +1378,12 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
             if on {
                 lcd.fill_r(10, ry, W - 20, 19, 1, BLUE);
             }
-            lcd.text4(14, ry + 14, ["Saved", "Recent", "Heard", "Svc"][g].as_bytes(), &UI_12, dim, rb);
-            lcd.text4(64, ry + 14, call.as_bytes(), &UI_12B, fg, rb);
-            let cx = text4_width(call.as_bytes(), &UI_12B);
-            let sw = text4_width(sub.as_bytes(), &UI_12);
+            lcd.text4(14, ry + 14, ["Saved", "Recent", "Heard", "Svc"][g].as_bytes(), &BODY, dim, rb);
+            lcd.text4(64, ry + 14, call.as_bytes(), &BODY_B, fg, rb);
+            let cx = text4_width(call.as_bytes(), &BODY_B);
+            let sw = text4_width(sub.as_bytes(), &BODY);
             if 64 + cx + 8 + sw <= W - 14 {
-                lcd.text4(W - 14 - sw, ry + 14, sub.as_bytes(), &UI_12, dim, rb);
+                lcd.text4(W - 14 - sw, ry + 14, sub.as_bytes(), &BODY, dim, rb);
             }
         });
     }
@@ -1408,8 +1408,8 @@ fn quick_rows(app: &mut App, store: &impl ChannelStore, lcd: &mut impl Panel, y:
             }
             let mut n = Buf::<4>::new();
             let _ = uwrite!(n, "{}", i + 1);
-            lcd.text4(16, ry + 14, n.as_bytes(), &UI_12, if on { BLUE_FG } else { SUB }, rb);
-            lcd.text4(32, ry + 14, w::fit(quick_text(store, i).as_bytes(), &UI_12, W - 48), &UI_12, fg, rb);
+            lcd.text4(16, ry + 14, n.as_bytes(), &BODY, if on { BLUE_FG } else { SUB }, rb);
+            lcd.text4(32, ry + 14, w::fit(quick_text(store, i).as_bytes(), &BODY, W - 48), &BODY, fg, rb);
         });
     }
 }
@@ -1419,7 +1419,7 @@ fn quick_rows(app: &mut App, store: &impl ChannelStore, lcd: &mut impl Panel, y:
 fn candidate_strip(lcd: &mut impl Panel, y: i32, keys: &[u8], head: &[u8], s: Compose) {
     let n = candidates(keys, head);
     if n == 0 {
-        lcd.text4(8, y + 11, "No word: # to spell it".as_bytes(), &UI_12, AMBER, BG);
+        lcd.text4(8, y + 11, "No word: # to spell it".as_bytes(), &BODY, AMBER, BG);
         return;
     }
     let from = s.pick as usize / 3 * 3;
@@ -1435,8 +1435,8 @@ fn candidate_strip(lcd: &mut impl Panel, y: i32, keys: &[u8], head: &[u8], s: Co
     w::chips_sel(lcd, 8, y, W - 56, &items[..k], Some(s.pick as usize - from), BG);
     let mut c = Buf::<12>::new();
     let _ = uwrite!(c, "{}/{}", s.pick as usize + 1, n);
-    let cw = text4_width(c.as_bytes(), &UI_12);
-    lcd.text4(W - 8 - cw, y + 13, c.as_bytes(), &UI_12, SUB, BG);
+    let cw = text4_width(c.as_bytes(), &BODY);
+    lcd.text4(W - 8 - cw, y + 13, c.as_bytes(), &BODY, SUB, BG);
 }
 
 #[cfg(test)]
@@ -1473,21 +1473,21 @@ fn pop<const N: usize>(b: &mut Buf<N>) {
 /// A one-line field: label, a box with the value, a hint when empty.
 fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus: bool, pending: bool, empty: &[u8]) {
     ferrite_ui::canvas::banded(lcd, 0, y, W, h + 26, BG, |lcd| {
-        lcd.text4(8, y + 12, label, &UI_12, SUB, BG);
+        lcd.text4(8, y + 12, label, &BODY, SUB, BG);
         let bg = if focus { focus_fill() } else { SURFACE };
         lcd.fill_r(8, y + 18, W - 16, h, 2, bg);
         lcd.frame_r(8, y + 18, W - 16, h, 2, if focus { BLUE } else { LINE });
         let base = y + 18 + h / 2 + 6;
         if v.is_empty() {
-            lcd.text4(16, base, empty, &UI_12, DIM, bg);
+            lcd.text4(16, base, empty, &BODY, DIM, bg);
             if focus {
                 lcd.fill(16, base - 13, 1, 16, BLUE);
             }
         } else {
-            let wv = lcd.text4(16, base - 1, v, &UI_15B, TEXT, bg);
+            let wv = lcd.text4(16, base - 1, v, &TITLE, TEXT, bg);
             if focus {
                 if pending {
-                    let lw = text4_width(&v[v.len() - 1..], &UI_15B);
+                    let lw = text4_width(&v[v.len() - 1..], &TITLE);
                     lcd.fill(16 + wv - lw, base + 2, lw, 2, BLUE);
                 } else {
                     lcd.fill(16 + wv + 1, base - 15, 1, 18, BLUE);
@@ -1503,7 +1503,7 @@ fn wrap_in(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, y_end: i32, text: &[u8
     let mut line = 0;
     while !rest.is_empty() && y + (line + 1) * 17 <= y_end {
         let cut = cut_line(rest, w_);
-        lcd.text4(x, y + 13 + line * 17, &rest[..cut], &UI_12, TEXT, bg);
+        lcd.text4(x, y + 13 + line * 17, &rest[..cut], &BODY, TEXT, bg);
         rest = &rest[cut..];
         line += 1;
     }
@@ -1512,10 +1512,10 @@ fn wrap_in(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, y_end: i32, text: &[u8
 
 /// Where a wrapped line ends: after the last space that fits, or where it no longer fits.
 fn cut_line(s: &[u8], w_: i32) -> usize {
-    if text4_width(s, &UI_12) <= w_ {
+    if text4_width(s, &BODY) <= w_ {
         return s.len();
     }
-    let fit = w::fit(s, &UI_12, w_).len().max(1);
+    let fit = w::fit(s, &BODY, w_).len().max(1);
     match s[..fit].iter().rposition(|&c| c == b' ') {
         Some(p) if p > 0 => p + 1,
         _ => fit,
@@ -1536,7 +1536,7 @@ fn caret(lcd: &mut impl Panel, text: &[u8], at: usize, x: i32, y: i32, w_: i32, 
         }
         (rest, start, line) = (&rest[cut..], start + cut, line + 1);
     }
-    let lw = text4_width(last, &UI_12);
+    let lw = text4_width(last, &BODY);
     let base = y + 13 + line * 17;
     if under > 0 && !last.is_empty() {
         lcd.fill(x + lw - under.min(lw), base + 2, under.min(lw), 2, c);

@@ -17,7 +17,7 @@ use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{CalState, Device};
 use ferrite_core::VERSION;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::{Buf, Zero};
@@ -582,7 +582,7 @@ impl View for Info {
             if !w::SHORT || h > 0 {
                 ferrite_ui::canvas::banded(lcd, 0, y - 6, W, w::HINT_Y - y + 6, BG, |lcd| {
                     lcd.fill_r(8, y, W - 16, h, 2, SURFACE);
-                    w::wrap(lcd, 16, W - 32, y + 3, y + h - 3, y + 16, 15, note.as_bytes(), &UI_12, TEXT, SURFACE);
+                    w::wrap(lcd, 16, W - 32, y + 3, y + h - 3, y + 16, 15, note.as_bytes(), &BODY, TEXT, SURFACE);
                 });
             }
         }

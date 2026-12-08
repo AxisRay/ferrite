@@ -14,6 +14,7 @@ use crate::slot::{band_near, Item, QUICK};
 use crate::{App, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -175,12 +176,12 @@ impl View for Value {
                     let _ = uwrite!(h, "{} ", (i + 1) % 10);
                 }
                 h.push(item.name().as_bytes());
-                let hw = w::field(b, 14, 120, BOX_Y + 6, BOX_Y + 24, BOX_Y + 19, h.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+                let hw = w::field(b, 14, 120, BOX_Y + 6, BOX_Y + 24, BOX_Y + 19, h.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
                 // "default " goes when the whole doesn't fit beside the name ("5 Offset" with "default Simplex ·
                 // channel" was 175 px in 148): the value and whose still read as the default there
                 let d = def.as_bytes();
-                let d = if text4_width(d, &UI_12) > W - 36 - hw { d.strip_prefix(b"default ".as_slice()).unwrap_or(d) } else { d };
-                w::field(b, 22 + hw, W - 36 - hw, BOX_Y + 6, BOX_Y + 24, BOX_Y + 19, d, const { &w::st(&UI_12, SUB, BG, Align::Right) });
+                let d = if text4_width(d, &BODY) > W - 36 - hw { d.strip_prefix(b"default ".as_slice()).unwrap_or(d) } else { d };
+                w::field(b, 22 + hw, W - 36 - hw, BOX_Y + 6, BOX_Y + 24, BOX_Y + 19, d, const { &w::st(&BODY, SUB, BG, Align::Right) });
             });
             for r in [R_FREQ, R_SUB, R_INFO] {
                 app.drawn.hash[r] = 0; // inside the box just cleared
@@ -203,11 +204,11 @@ impl View for Value {
                     b.text4_rows(W / 2 - tw / 2, y1 - 4, vt.as_bytes(), &DIG_46, col, BG, y0, y1);
                     tw
                 } else {
-                    w::field(b, W / 2 - 80, 160, y0 + 10, y0 + 30, y0 + 25, vt.as_bytes(), &w::st(&UI_12B, col, BG, Align::Center));
-                    text4_width(vt.as_bytes(), &UI_12B)
+                    w::field(b, W / 2 - 80, 160, y0 + 10, y0 + 30, y0 + 25, vt.as_bytes(), &w::st(&BODY_B, col, BG, Align::Center));
+                    text4_width(vt.as_bytes(), &BODY_B)
                 };
                 if !txl.is_empty() {
-                    w::field(b, W / 2 - 80, 160, y0 + 30, y0 + 42, y0 + 40, txl.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+                    w::field(b, W / 2 - 80, 160, y0 + 30, y0 + 42, y0 + 40, txl.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
                 }
                 let ax = (tw / 2 + 22).min(96);
                 b.tri(W / 2 - ax - 10, y0 + 14, 12, 2, SUB);
@@ -222,7 +223,7 @@ impl View for Value {
             match grey {
                 Some(why) => {
                     ferrite_ui::canvas::banded(lcd, 12, y, W - 24, 82, BG, |b| {
-                        w::field(b, 14, W - 28, y + 4, y + 21, y + 17, why.as_bytes(), const { &w::st(&UI_12, AMBER, BG, Align::Center) });
+                        w::field(b, 14, W - 28, y + 4, y + 21, y + 17, why.as_bytes(), const { &w::st(&BODY, AMBER, BG, Align::Center) });
                     });
                 }
                 None => picker(lcd, W / 2 - 80, y, 160, 5, 16, v, n, |i, b| text_of(app, item, i, b), BG),
@@ -268,9 +269,9 @@ impl Value {
                 for i in 0..10 {
                     let x = OX + 15 + i * 22;
                     b.fill_r(x, y, 14, 5, 1, if i <= v { BLUE } else { LINE });
-                    w::field(b, x - 4, 22, y + 7, y + 22, y + 19, &[b'0' + i as u8], const { &w::st(&UI_12, SUB, BG, Align::Center) });
+                    w::field(b, x - 4, 22, y + 7, y + 22, y + 19, &[b'0' + i as u8], const { &w::st(&BODY, SUB, BG, Align::Center) });
                 }
-                w::field(b, 15, 200, y + 23, y + 40, y + 36, b"Signal now", const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                w::field(b, 15, 200, y + 23, y + 40, y + 36, b"Signal now", const { &w::st(&BODY, SUB, BG, Align::Left) });
             });
         }
         let rssi = cx.live.slots[app.active as usize].rssi_raw; // SQL-12.1, SQL-12.4: the level as read, open or closed
@@ -291,7 +292,7 @@ impl Value {
             t.set(b"Noise ");
             t.push(st.as_bytes());
             t.push(" \u{b7} audio opens past the blue line, live".as_bytes());
-            super::forms::para(lcd, 15, by + 13, W - 28, 2, 16, t.as_bytes(), &UI_12, SUB, BG);
+            super::forms::para(lcd, 15, by + 13, W - 28, 2, 16, t.as_bytes(), &BODY, SUB, BG);
         }
     }
 }

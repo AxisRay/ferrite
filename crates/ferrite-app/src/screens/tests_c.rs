@@ -1447,7 +1447,7 @@ fn quick_page_cells_are_menu_settings() {
             let mut b = Buf::<24>::new();
             assert!(crate::screens::groups::wired(&t.app, &Device::default(), p, &mut b).is_some(), "{page:?} {label}: {p:?} is wired");
             assert!(crate::screens::groups::entry_of(p).is_some(), "{page:?} {label}: {p:?} is a menu item");
-            let w = text4_width(label.as_bytes(), &ferrite_ui::assets::UI_12);
+            let w = text4_width(label.as_bytes(), &ferrite_ui::fonts::BODY);
             // 6 px in from the cell's left, 3 px clear of its right border
             assert!(w <= 63, "{page:?}: {label} fits its cell ({w} px)");
         }

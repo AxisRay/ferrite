@@ -12,7 +12,7 @@ use crate::settings::Text;
 use crate::{App, Screen};
 use ferrite_core::freq::Freq10;
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::{Buf, Zero};
@@ -105,10 +105,10 @@ impl View for Alert {
         if app.dirty(R_TOP, Mix::new().h(&a.kind).h(&a.event).h(&a.areas).get()) {
             lcd.fill_r(6, 26, W - 12, w::HINT_Y - 32, 2, ALERT_BG);
             w::warn_icon(lcd, 16, 34, RED, ALERT_BG);
-            lcd.text4(34, 45, KINDS[a.kind as usize % 3].as_bytes(), &UI_12B, RED, ALERT_BG);
+            lcd.text4(34, 45, KINDS[a.kind as usize % 3].as_bytes(), &BODY_B, RED, ALERT_BG);
             let ev: &[u8] = if a.event.is_empty() { b"Alert" } else { a.event.as_bytes() };
-            w::wrap(lcd, 15, W - 30, 52, 96, 70, 21, ev, &UI_15B, TEXT, ALERT_BG);
-            w::field(lcd, 15, W - 30, 98, 116, 112, a.areas.as_bytes(), const { &w::st(&UI_12B, TEXT, ALERT_BG, Align::Left) });
+            w::wrap(lcd, 15, W - 30, 52, 96, 70, 21, ev, &TITLE, TEXT, ALERT_BG);
+            w::field(lcd, 15, W - 30, 98, 116, 112, a.areas.as_bytes(), const { &w::st(&BODY_B, TEXT, ALERT_BG, Align::Left) });
         }
         // Issued, until (minutes left), from, heard (WX-5).
         let now = cx.dev.clock_min;
@@ -131,14 +131,14 @@ impl View for Alert {
         for (i, (label, v)) in ["Issued", "Until", "From", "Heard"].iter().zip(&rows).enumerate() {
             let y = 122 + 16 * i as i32;
             if app.dirty(R_ROW + i, Mix::new().h(&v).get()) {
-                w::field(lcd, 15, 52, y, y + 16, y + 12, label.as_bytes(), const { &w::st(&UI_12, SUB, ALERT_BG, Align::Left) });
-                w::field(lcd, 70, W - 80, y, y + 16, y + 12, v.as_bytes(), const { &w::st(&UI_12, TEXT, ALERT_BG, Align::Left) });
+                w::field(lcd, 15, 52, y, y + 16, y + 12, label.as_bytes(), const { &w::st(&BODY, SUB, ALERT_BG, Align::Left) });
+                w::field(lcd, 70, W - 80, y, y + 16, y + 12, v.as_bytes(), const { &w::st(&BODY, TEXT, ALERT_BG, Align::Left) });
             }
         }
         if app.dirty(R_HELP, Mix::new().h(&self.silenced).get()) {
             let (c, t): (u16, &[u8]) = if self.silenced { (SUB, "Tone off \u{b7} in the event log".as_bytes()) } else { (rgb565(0xF2, 0x8B, 0x8E), b"Tone sounding") };
             w::bell(lcd, 16, w::HINT_Y - 28, c, ALERT_BG, self.silenced);
-            w::field(lcd, 32, W - 44, w::HINT_Y - 32, w::HINT_Y - 14, w::HINT_Y - 18, t, &w::st(&UI_12, c, ALERT_BG, Align::Left));
+            w::field(lcd, 32, W - 44, w::HINT_Y - 32, w::HINT_Y - 14, w::HINT_Y - 18, t, &w::st(&BODY, c, ALERT_BG, Align::Left));
         }
     }
 

@@ -3,7 +3,7 @@
 
 use super::shared::*;
 use crate::App;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::qr::{MANUAL_URL, QR_SIZE};
@@ -91,11 +91,11 @@ pub(crate) const LEDS: [Row; 12] = [
 /// One key | action line at baseline `b`, or a section heading when the key is empty.
 fn row(lcd: &mut impl Panel, b: i32, (key, action): Row) {
     if key.is_empty() {
-        w::field(lcd, 8, W - 16, b - 13, b + 4, b, action.as_bytes(), const { &w::st(&UI_12B, BLUE, BG, Align::Left) });
+        w::field(lcd, 8, W - 16, b - 13, b + 4, b, action.as_bytes(), const { &w::st(&BODY_B, BLUE, BG, Align::Left) });
         return;
     }
     w::key_label(lcd, 8, b, key, "", BG, true);
-    w::field(lcd, ACTION_X, ACTION_W, b - 13, b + 4, b, action.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+    w::field(lcd, ACTION_X, ACTION_W, b - 13, b + 4, b, action.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
 }
 
 /// Landscape: the rows in two columns, each a key and its action (fitted to the column: the RT-950's key card is
@@ -106,7 +106,7 @@ pub(crate) const COL_W: i32 = (W - 4) / 2;
 fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clone, h: i32) {
     let mut top = 37;
     if !head.is_empty() {
-        w::field(lcd, 8, W - 16, 22, 40, 36, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+        w::field(lcd, 8, W - 16, 22, 40, 36, head, const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
         lcd.fill(0, 41, W, 1, LINE);
         top = 58;
     }
@@ -121,11 +121,11 @@ fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> 
             break;
         }
         if key.is_empty() {
-            w::field(lcd, x + 4, COL_W - 8, b - 13, b + 4, b, w::fit(action.as_bytes(), &UI_12B, COL_W - 8), const { &w::st(&UI_12B, BLUE, BG, Align::Left) });
+            w::field(lcd, x + 4, COL_W - 8, b - 13, b + 4, b, w::fit(action.as_bytes(), &BODY_B, COL_W - 8), const { &w::st(&BODY_B, BLUE, BG, Align::Left) });
             continue;
         }
         w::key_label(lcd, x + 4, b, key, "", BG, true);
-        w::field(lcd, x + 4 + kc, COL_W - kc - 8, b - 13, b + 4, b, w::fit(action.as_bytes(), &UI_12, COL_W - kc - 8), &w::st(&UI_12, SUB, BG, Align::Left));
+        w::field(lcd, x + 4 + kc, COL_W - kc - 8, b - 13, b + 4, b, w::fit(action.as_bytes(), &BODY, COL_W - kc - 8), &w::st(&BODY, SUB, BG, Align::Left));
     }
     lcd.fill(4 + COL_W - 2, 24, 1, w::HINT_Y - 28, LINE);
 }
@@ -137,7 +137,7 @@ fn rows(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clo
     }
     let mut b = 37;
     if !head.is_empty() {
-        w::field(lcd, 8, W - 16, 22, 40, 36, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+        w::field(lcd, 8, W - 16, 22, 40, 36, head, const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
         lcd.fill(0, 41, W, 1, LINE);
         b = 58;
     }
@@ -186,19 +186,19 @@ fn manual(lcd: &mut impl Panel) {
     if const { W > H } {
         // beside the code: the heading, then the address on three lines at its slashes
         let x = QR_AT.0 + side + 8;
-        w::field(lcd, x, W - 8 - x, 60, 77, 73, b"The full manual", const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+        w::field(lcd, x, W - 8 - x, 60, 77, 73, b"The full manual", const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
         let u = MANUAL_URL.as_bytes();
         let a = u.iter().position(|&c| c == b'/').map_or(0, |i| i + 2).min(u.len());
         let b = u[a..].iter().position(|&c| c == b'/').map_or(u.len(), |i| a + i);
         for (i, part) in [&u[..a], &u[a..b], &u[b..]].into_iter().enumerate() {
             let t = 100 + 16 * i as i32;
-            w::field(lcd, x, W - 8 - x, t - 13, t + 3, t, part, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, x, W - 8 - x, t - 13, t + 3, t, part, const { &w::st(&BODY, SUB, BG, Align::Left) });
         }
         return;
     }
     let t = y + side + 8;
-    w::field(lcd, 8, W - 16, t, t + 17, t + 13, "The full manual".as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
-    w::field(lcd, 8, W - 16, t + 18, t + 35, t + 31, MANUAL_URL.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+    w::field(lcd, 8, W - 16, t, t + 17, t + 13, "The full manual".as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Center) });
+    w::field(lcd, 8, W - 16, t + 18, t + 35, t + 31, MANUAL_URL.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
 }
 
 /// Which help page, drawn once per visit (the page is static).

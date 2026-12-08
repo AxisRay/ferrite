@@ -12,7 +12,7 @@ use crate::chan::{ChannelStore, ZoneId};
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -309,17 +309,17 @@ impl View for Text {
     fn render(self, app: &mut App, lcd: &mut impl Panel, _: &Cx<impl ChannelStore>) {
         let t = app.text;
         if app.dirty(R_TOP, Mix::new().any(&self.to).h(&t).h(&self.mode).h(&self.tail).get()) {
-            w::field(lcd, 8, W - 16, 24, 41, 37, self.to.label().as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+            w::field(lcd, 8, W - 16, 24, 41, 37, self.to.label().as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
             field_box(lcd, 8, 44, W - 16, 30, b"", t.as_bytes(), true, self.tail == 0);
             if self.tail > 0 {
                 // TEXT-12: the cursor inside the text, where field_box draws it (8 px in, baseline 64)
                 let k = t.len() - (self.tail as usize).min(t.len());
-                let x = 16 + text4_width(&t.as_bytes()[..k], &UI_12B);
+                let x = 16 + text4_width(&t.as_bytes()[..k], &BODY_B);
                 lcd.fill(x, 64 - 12, 2, 15, TEXT);
             }
             let mut c = Buf::<16>::new();
             let _ = uwrite!(c, "{}/{}", t.len(), self.to.max());
-            w::field(lcd, 8, 100, 78, 95, 91, c.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 8, 100, 78, 95, 91, c.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             ferrite_ui::canvas::banded(lcd, W - 132, 78, 132, 17, BG, |lcd| {
                 w::tag(lcd, W - 8, 78, MODES[self.mode as usize % 4].as_bytes(), BLUE, BG);
             });
@@ -357,7 +357,7 @@ impl View for Text {
             };
             // under the pad: its three rows on a landscape screen, four on the RT-950
             const TIP_Y: i32 = if const { W > H } { 178 } else { 206 };
-            para(lcd, 8, TIP_Y, W - 16, ((w::HINT_Y - TIP_Y) / 17).clamp(0, 2), 17, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
+            para(lcd, 8, TIP_Y, W - 16, ((w::HINT_Y - TIP_Y) / 17).clamp(0, 2), 17, crate::text::load(tip).as_bytes(), &BODY, SUB, BG);
         }
     }
 

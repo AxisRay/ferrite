@@ -19,7 +19,7 @@ use crate::settings::{DAYLIGHT, NIGHT_RED};
 use crate::slot::Item;
 use crate::{App, Screen};
 use ferrite_core::keys::{Key, PTT_A, PTT_B};
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::canvas;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
@@ -192,9 +192,9 @@ fn row(lcd: &mut impl Panel, i: usize, (key, name, val, fg, _): &Line) {
     let key = by_radio!(*key, rm08 = w::shown_key(key)); // the RM-08's PTT, P1 and P2 (and no PTT B)
     let (y, h) = row_box(i);
     let b = y + 15;
-    w::field(lcd, KEY_X, NAME_X - KEY_X, y, y + h, b, key.as_bytes(), const { &w::st(&UI_12B, TEXT, TOAST, Align::Left) });
-    w::field(lcd, NAME_X, VAL_R - VAL_W - NAME_X, y, y + h, b, name.as_bytes(), const { &w::st(&UI_12, TEXT, TOAST, Align::Left) });
-    w::field(lcd, VAL_R - VAL_W, VAL_W, y, y + h, b, val.as_bytes(), &w::st(&UI_12B, *fg, TOAST, Align::Right));
+    w::field(lcd, KEY_X, NAME_X - KEY_X, y, y + h, b, key.as_bytes(), const { &w::st(&BODY_B, TEXT, TOAST, Align::Left) });
+    w::field(lcd, NAME_X, VAL_R - VAL_W - NAME_X, y, y + h, b, name.as_bytes(), const { &w::st(&BODY, TEXT, TOAST, Align::Left) });
+    w::field(lcd, VAL_R - VAL_W, VAL_W, y, y + h, b, val.as_bytes(), &w::st(&BODY_B, *fg, TOAST, Align::Right));
 }
 
 /// The box over home: whole when it isn't on the screen yet (the rounded corners keep what is under them), then
@@ -274,11 +274,11 @@ mod tests {
     #[test]
     fn rows_fit_the_box() {
         for (k, n) in [("PTT A", "Reverse"), ("PTT B", "Night/day"), ("PF1", "GPS"), ("PF2", "Bluetooth"), ("Knob", "Brightness")] {
-            assert!(text4_width(k.as_bytes(), &UI_12B) <= NAME_X - KEY_X - 4, "{k}");
-            assert!(text4_width(n.as_bytes(), &UI_12) <= VAL_R - VAL_W - NAME_X - 4, "{n}");
+            assert!(text4_width(k.as_bytes(), &BODY_B) <= NAME_X - KEY_X - 4, "{k}");
+            assert!(text4_width(n.as_bytes(), &BODY) <= VAL_R - VAL_W - NAME_X - 4, "{n}");
         }
         for v in ["off", "on", "red", "day", "10"] {
-            assert!(text4_width(v.as_bytes(), &UI_12B) <= 24, "{v}");
+            assert!(text4_width(v.as_bytes(), &BODY_B) <= 24, "{v}");
         }
         assert!(BOX.0 >= 16 && BOX.0 + BOX.2 <= W - 16, "inside the screen with room either side");
         assert!(row_box(ROWS - 1).0 + ROW_H <= BOX.1 + BOX.3 - 4, "the rows fit the box");

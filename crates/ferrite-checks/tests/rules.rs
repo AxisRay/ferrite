@@ -419,3 +419,14 @@ fn radio_cfg_stays_in_its_places() {
         only(files_using(dir, "feature = \"radio-"), &PLACES, "the radio feature");
     }
 }
+
+/// Ferrite Large (`ui-large`, `ferrite_ui::fonts`) is tested in one place: the fonts module, which maps the text roles
+/// to the Large fonts and sets the bars' metrics. Screens that lay out differently in it read `fonts::LARGE`, a
+/// constant, so the normal build's code is unchanged and a change to a screen is a change for both editions.
+#[test]
+fn large_cfg_stays_in_its_place() {
+    const PLACES: [&str; 1] = ["crates/ferrite-ui/src/fonts.rs"];
+    for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src", "drivers", "digimodes"] {
+        only(files_using(dir, "feature = \"ui-large\""), &PLACES, "the Large feature");
+    }
+}

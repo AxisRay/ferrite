@@ -11,6 +11,7 @@
 //! in, [`frame`] only the logo and the wordmark (the version, the line and the status are never redrawn by it);
 //! from [`ANIM_MS`] on both are the still screen's pixels. The owner card doesn't animate.
 use crate::assets::*;
+use crate::fonts::*;
 use crate::bootanim::{self, Logo, Name, WINDINGS};
 use crate::gfx::{blend, text4_ink, text4_width, Align, Gfx, BG, BLUE, LINE, RED, SUB, TEXT};
 use crate::panel::{Panel, H, W};
@@ -251,9 +252,9 @@ fn paint_at(lcd: &mut impl Panel, b: &BootInfo, full: bool, t: Option<u32>) {
             still_logo(lcd);
             lcd.text4_aligned(W / 2, NAME_BASE, Align::Center, b"FERRITE", &WORD_40, TEXT, BG);
         }
-        lcd.text4_aligned(W / 2, VER_BASE, Align::Center, b.version.as_bytes(), &UI_12, SUB, BG);
+        lcd.text4_aligned(W / 2, VER_BASE, Align::Center, b.version.as_bytes(), &BODY, SUB, BG);
         if let Some(l) = b.line {
-            lcd.text4_aligned(W / 2, LINE_BASE, Align::Center, fit(l, &UI_15B, COL), &UI_15B, TEXT, BG);
+            lcd.text4_aligned(W / 2, LINE_BASE, Align::Center, fit(l, &TITLE, COL), &TITLE, TEXT, BG);
         }
     }
     let _ = (done, n);
@@ -264,10 +265,10 @@ fn paint_at(lcd: &mut impl Panel, b: &BootInfo, full: bool, t: Option<u32>) {
         (b.note.unwrap_or(b""), SUB)
     };
     // Each line paints its own full width (no blank first).
-    crate::widgets::field(lcd, 0, W, STATUS.0, STATUS.1, STATUS.2, text, &crate::widgets::st(&UI_12, col, BG, Align::Center));
+    crate::widgets::field(lcd, 0, W, STATUS.0, STATUS.1, STATUS.2, text, &crate::widgets::st(&BODY, col, BG, Align::Center));
     // BOOT-9.1: the foot says # is help (HOME-10), unless a failed check needs its "any key"
     let more: &[u8] = if failed.is_some() { b"Any key: continue" } else { b"Press # for help" };
-    crate::widgets::field(lcd, 0, W, H - 22, H, H - 12, more, const { &crate::widgets::st(&UI_12, SUB, BG, Align::Center) });
+    crate::widgets::field(lcd, 0, W, H - 22, H, H - 12, more, const { &crate::widgets::st(&BODY, SUB, BG, Align::Center) });
 }
 
 /// The owner card (D13, BootC mock-up): who owns the radio and how to reach them, with the logo, version and
@@ -277,35 +278,35 @@ fn card(lcd: &mut impl Panel, b: &BootInfo, o: &Owner, done: i32, n: i32, full: 
         card_static(lcd, b, o);
     }
     // The bottom line: wordmark and version, the self-test on the right (the version gives way); the bar.
-    let x = 12 + crate::gfx::text4_width(b"FERRITE", &UI_12B);
+    let x = 12 + crate::gfx::text4_width(b"FERRITE", &BODY_B);
     // A slow step's note on the right (the version gives way); nothing while the start-up is quick (decision 215).
     let _ = (done, n);
     let status: &[u8] = b.note.unwrap_or(b"");
-    let right = W - 12 - crate::gfx::text4_width(status, &UI_12);
-    crate::widgets::field(lcd, x + 6, W - 18 - x, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, fit(b.version.as_bytes(), &UI_12, right - x - 8), const { &crate::widgets::st(&UI_12, SUB, BG, Align::Left) });
-    crate::widgets::field(lcd, right, W - 12 - right, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, status, const { &crate::widgets::st(&UI_12, SUB, BG, Align::Left) });
+    let right = W - 12 - crate::gfx::text4_width(status, &BODY);
+    crate::widgets::field(lcd, x + 6, W - 18 - x, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, fit(b.version.as_bytes(), &BODY, right - x - 8), const { &crate::widgets::st(&BODY, SUB, BG, Align::Left) });
+    crate::widgets::field(lcd, right, W - 12 - right, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, status, const { &crate::widgets::st(&BODY, SUB, BG, Align::Left) });
 }
 
 /// The card's fixed part: drawn once.
 fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
     lcd.fill(0, 0, W, H, BG);
-    lcd.text4(12, 32, b"THIS RADIO BELONGS TO", &UI_12, SUB, BG);
+    lcd.text4(12, 32, b"THIS RADIO BELONGS TO", &BODY, SUB, BG);
     if let Some(call) = b.callsign {
         let mut up = [0u8; 16];
         let k = upper(call, &mut up);
         lcd.text4(12, 66, fit(&up[..k], &NAME_26, COL), &NAME_26, TEXT, BG); // 13 characters fit (decision 220)
     }
-    lcd.text4(12, 93, fit(o.name, &UI_12B, COL), &UI_12B, TEXT, BG);
+    lcd.text4(12, 93, fit(o.name, &BODY_B, COL), &BODY_B, TEXT, BG);
     if !o.phone.is_empty() || !o.email.is_empty() {
         lcd.fill(12, 113, COL, 1, LINE);
-        lcd.text4(12, 137, b"IF FOUND, PLEASE CONTACT", &UI_12, SUB, BG);
+        lcd.text4(12, 137, b"IF FOUND, PLEASE CONTACT", &BODY, SUB, BG);
         let mut y = 155;
         for line in [o.phone, o.email].into_iter().filter(|l| !l.is_empty()) {
-            lcd.text4(12, y, fit(line, &UI_12B, COL), &UI_12B, TEXT, BG);
+            lcd.text4(12, y, fit(line, &BODY_B, COL), &BODY_B, TEXT, BG);
             y += 17;
         }
     }
-    lcd.text4(12, HINT_Y - 23, b"FERRITE", &UI_12B, TEXT, BG);
+    lcd.text4(12, HINT_Y - 23, b"FERRITE", &BODY_B, TEXT, BG);
     hint_bar(lcd, &[("Any key", "skip"), ("", "Set in Console")]);
 }
 

@@ -12,6 +12,7 @@ use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_core::sstv::{self, Header, HEADER_LEN, LINES, ROW_LEN, SLOTS, TEST_CARD, WIDTH};
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::{Buf, Bytes};
@@ -170,9 +171,9 @@ impl Sstv {
         if !w::SHORT && app.dirty(R_INFO, Mix::new().h(&0x55u8).h(&title).h(&f).h(&side).get()) {
             ferrite_ui::canvas::banded(lcd, 0, TOP + TX_H + 4, W, 62, BG, |lcd| {
                 let y = TOP + TX_H + 4;
-                lcd.text4(8, y + 18, title.as_bytes(), &UI_15B, TEXT, BG);
-                let sw = text4_width(side.as_bytes(), &UI_12);
-                lcd.text4(W - 8 - sw, y + 17, side.as_bytes(), &UI_12, SUB, BG);
+                lcd.text4(8, y + 18, title.as_bytes(), &TITLE, TEXT, BG);
+                let sw = text4_width(side.as_bytes(), &BODY);
+                lcd.text4(W - 8 - sw, y + 17, side.as_bytes(), &BODY, SUB, BG);
                 w::freq(lcd, 8, W - 8, y + 54, f, &DIG_28, &DIG_17, TEXT, SUB, BG);
             });
         }
@@ -187,11 +188,11 @@ impl Sstv {
                 lcd.fill_r(8, y + 2, wd, 8, 4, BLUE);
                 let mut a = Buf::<24>::new();
                 let _ = ufmt::uwrite!(a, "Line {} of {}", line, frames);
-                lcd.text4(8, y + 30, a.as_bytes(), &UI_12, TEXT, BG);
+                lcd.text4(8, y + 30, a.as_bytes(), &BODY, TEXT, BG);
                 let mut b = Buf::<16>::new();
                 let _ = ufmt::uwrite!(b, "{}:{}{} left", left / 60, if left % 60 < 10 { "0" } else { "" }, left % 60);
-                let bw = text4_width(b.as_bytes(), &UI_12);
-                lcd.text4(W - 8 - bw, y + 30, b.as_bytes(), &UI_12, TEXT, BG);
+                let bw = text4_width(b.as_bytes(), &BODY);
+                lcd.text4(W - 8 - bw, y + 30, b.as_bytes(), &BODY, TEXT, BG);
             });
         }
     }
@@ -358,7 +359,7 @@ impl View for Sstv {
                 let top = if total == 0 { 0 } else { target };
                 ferrite_ui::canvas::banded(lcd, 0, TOP + top, PIC_BW, H - top, BG, |lcd| {
                     if total == 0 {
-                        w::field(lcd, 8, PIC_BW - 16, TOP + 80, TOP + 104, TOP + 97, b"No picture", const { &w::st(&UI_12, DIM, BG, Align::Center) });
+                        w::field(lcd, 8, PIC_BW - 16, TOP + 80, TOP + 104, TOP + 97, b"No picture", const { &w::st(&BODY, DIM, BG, Align::Center) });
                     }
                 });
             }
@@ -374,17 +375,17 @@ impl View for Sstv {
         }
         if app.dirty(R_INFO, Mix::new().h(&l1).h(&self.send.is_some()).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 218, W, 24, BG, |lcd| {
-                w::field(lcd, 8, W - 16, 220, 240, 235, l1.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+                w::field(lcd, 8, W - 16, 220, 240, 235, l1.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
             });
         }
         if app.dirty(R_SUB, Mix::new().h(&l2).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 242, W, 22, BG, |lcd| {
-                w::field(lcd, 8, W - 16, 244, 262, 257, l2.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                w::field(lcd, 8, W - 16, 244, 262, 257, l2.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             });
         }
         if app.dirty(R_NOTE, Mix::new().h(&l3).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 266, W, 22, BG, |lcd| {
-                w::field(lcd, 8, W - 16, 268, 286, 281, l3.as_bytes(), const { &w::st(&UI_12, DIM, BG, Align::Left) });
+                w::field(lcd, 8, W - 16, 268, 286, 281, l3.as_bytes(), const { &w::st(&BODY, DIM, BG, Align::Left) });
             });
         }
     }
@@ -406,8 +407,8 @@ impl View for Sstv {
 fn tx_info_short(lcd: &mut impl Panel, title: &Buf<40>, side: &Buf<24>, f: ferrite_core::freq::Freq10) {
     const X: i32 = TX_X + TX_W + 8;
     ferrite_ui::canvas::banded(lcd, X, TOP, W - X, TX_H, BG, |lcd| {
-        super::parts::wrap(lcd, X, W - 8 - X, TOP + 18, 18, 2, title.as_bytes(), &UI_15B, TEXT, BG);
-        lcd.text4(X, TOP + 62, side.as_bytes(), &UI_12, SUB, BG);
+        super::parts::wrap(lcd, X, W - 8 - X, TOP + 18, 18, 2, title.as_bytes(), &TITLE, TEXT, BG);
+        lcd.text4(X, TOP + 62, side.as_bytes(), &BODY, SUB, BG);
         w::freq(lcd, X, W - 8, TOP + 100, f, &DIG_28, &DIG_17, TEXT, SUB, BG);
     });
 }
@@ -415,7 +416,7 @@ fn tx_info_short(lcd: &mut impl Panel, title: &Buf<40>, side: &Buf<24>, f: ferri
 /// The three lines on the short screen: beside the picture, each on up to three lines.
 #[inline(always)]
 fn info_short(app: &mut App, lcd: &mut impl Panel, l: [&Buf<40>; 3], send: bool) {
-    for (i, (l, f, c)) in [(l[0], &UI_12B, TEXT), (l[1], &UI_12, SUB), (l[2], &UI_12, DIM)].into_iter().enumerate() {
+    for (i, (l, f, c)) in [(l[0], &BODY_B, TEXT), (l[1], &BODY, SUB), (l[2], &BODY, DIM)].into_iter().enumerate() {
         let key = if i == 0 { Mix::new().h(l).h(&send).get() } else { Mix::new().h(l).get() };
         if app.dirty([R_INFO, R_SUB, R_NOTE][i], key) {
             let y = TOP + 2 + 56 * i as i32;

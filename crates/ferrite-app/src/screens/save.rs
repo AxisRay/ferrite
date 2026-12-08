@@ -19,6 +19,7 @@ use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -204,11 +205,11 @@ impl View for Save {
                     Kind::Vfo => b"Save this VFO as a channel",
                 };
                 if const { W > H } {
-                    w::wrap(lcd, 8, LAND_LW - 12, 22, 56, 36, 16, head, &UI_12B, TEXT, BG);
+                    w::wrap(lcd, 8, LAND_LW - 12, 22, 56, 36, 16, head, &BODY_B, TEXT, BG);
                     w::freq(lcd, 8, LAND_LW - 4, 92, f, &DIG_28, &DIG_17, TEXT, SUB, BG);
                     return;
                 }
-                w::field(lcd, 8, W - 16, 24, 41, 37, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
+                w::field(lcd, 8, W - 16, 24, 41, 37, head, const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
                 w::freq(lcd, 8, W - 8, 84, f, &DIG_46, &DIG_28, TEXT, SUB, BG);
                 lcd.fill(0, 92, W, 1, LINE);
             });
@@ -259,8 +260,8 @@ impl View for Save {
             // Add repeater's seven rows leave 28 px: two lines at 14 (at 16 only one, and the notes are two)
             let lh = if s.repeater() { 14 } else { 16 };
             match why {
-                Some(t) => para(lcd, 8, y, if const { W > H } { LAND_LW - 14 } else { W - 16 }, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, t.as_bytes(), &UI_12, AMBER, BG),
-                None => para(lcd, 8, y, if const { W > H } { LAND_LW - 14 } else { W - 16 }, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG),
+                Some(t) => para(lcd, 8, y, if const { W > H } { LAND_LW - 14 } else { W - 16 }, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, t.as_bytes(), &BODY, AMBER, BG),
+                None => para(lcd, 8, y, if const { W > H } { LAND_LW - 14 } else { W - 16 }, if w::SHORT { ((w::HINT_Y - 4 - y) / lh).max(0) } else { (w::HINT_Y - 4 - y) / lh }, lh, crate::text::load(tip).as_bytes(), &BODY, SUB, BG),
             };
         }
     }

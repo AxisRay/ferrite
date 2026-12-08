@@ -16,7 +16,7 @@ use crate::slot::{chan_label, tone_text};
 use crate::{App, Screen, Slot, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{RadioCmd, SLOTS};
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -243,7 +243,7 @@ impl View for Confirm {
                         let mut full = what;
                         full.push(" \u{b7} ".as_bytes());
                         full.push(w::freq3(c.rx).as_bytes());
-                        if ferrite_ui::gfx::text4_width(full.as_bytes(), &UI_12B) <= W - 32 {
+                        if ferrite_ui::gfx::text4_width(full.as_bytes(), &BODY_B) <= W - 32 {
                             what = full;
                         }
                     }
@@ -264,20 +264,20 @@ impl View for Confirm {
         if app.dirty(R_TOP, Mix::new().any(&self.ask).h(&what).h(&title).get()) {
             lcd.fill(0, 21, W, w::HINT_Y - 21, BG);
             let col = if matches!(self.ask, Ask::ToneTx(_) | Ask::CopyToVfo) { TEXT } else { AMBER };
-            w::field(lcd, 12, W - 24, 36, 54, 50, title.as_bytes(), &w::st(&UI_12B, col, BG, Align::Left));
+            w::field(lcd, 12, W - 24, 36, 54, 50, title.as_bytes(), &w::st(&BODY_B, col, BG, Align::Left));
             let mut y = 64;
             if !what.is_empty() {
                 lcd.fill_r(8, y, W - 16, 30, 2, SURFACE);
-                w::field(lcd, 16, W - 32, y + 6, y + 24, y + 20, what.as_bytes(), const { &w::st(&UI_12B, TEXT, SURFACE, Align::Left) });
+                w::field(lcd, 16, W - 32, y + 6, y + 24, y + 20, what.as_bytes(), const { &w::st(&BODY_B, TEXT, SURFACE, Align::Left) });
                 y += 40;
             }
             if let Some(goes) = goes {
-                w::field(lcd, 12, W - 24, y, y + 17, y + 13, b"Goes", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
-                y += 18 + 17 * para(lcd, 12, y + 18, W - 24, 4, 17, crate::text::load(goes).as_bytes(), &UI_12, TEXT, BG);
+                w::field(lcd, 12, W - 24, y, y + 17, y + 13, b"Goes", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
+                y += 18 + 17 * para(lcd, 12, y + 18, W - 24, 4, 17, crate::text::load(goes).as_bytes(), &BODY, TEXT, BG);
                 y += 8;
             }
-            w::field(lcd, 12, W - 24, y, y + 17, y + 13, b"Kept", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
-            para(lcd, 12, y + 18, W - 24, if w::SHORT { ((w::HINT_Y - y - 18) / 17).clamp(0, 4) } else { 4 }, 17, crate::text::load(kept).as_bytes(), &UI_12, TEXT, BG);
+            w::field(lcd, 12, W - 24, y, y + 17, y + 13, b"Kept", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
+            para(lcd, 12, y + 18, W - 24, if w::SHORT { ((w::HINT_Y - y - 18) / 17).clamp(0, 4) } else { 4 }, 17, crate::text::load(kept).as_bytes(), &BODY, TEXT, BG);
         }
     }
 

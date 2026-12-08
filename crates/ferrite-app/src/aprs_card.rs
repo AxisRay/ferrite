@@ -359,7 +359,7 @@ impl App {
         if hidden > 0 {
             let mut l = *line;
             let _ = uwrite!(l, " \u{b7} {} hidden", hidden);
-            if ferrite_ui::gfx::text4_width(l.as_bytes(), &ferrite_ui::assets::UI_12) <= PAGER_LINE_W {
+            if ferrite_ui::gfx::text4_width(l.as_bytes(), &ferrite_ui::fonts::BODY) <= PAGER_LINE_W {
                 *line = l;
             }
         }

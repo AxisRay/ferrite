@@ -151,7 +151,7 @@ fn distance_texts_every_range() {
             assert!(t.chars().filter(char::is_ascii_digit).count() <= 3, "{t}");
             let mut p = Buf::<12>::new();
             place_text(m, 315, u, &mut p);
-            assert!(text4_width(p.as_bytes(), &UI_12) <= DIST_W, "{}", s(p.as_bytes()));
+            assert!(text4_width(p.as_bytes(), &BODY) <= DIST_W, "{}", s(p.as_bytes()));
         }
     }
     let mut p = Buf::<12>::new();
@@ -293,8 +293,8 @@ fn preview_footer_fits_a_priority_name() {
     t.put(11, 1, mhz(443) + 47_500, "Hilltop Rptr", None); // the Repeaters zone's priority 1, 12 characters
     let p = preview_zone(&t.app, &t.s, 1);
     assert_eq!(s(p.foot.as_bytes()), "+1 more \u{b7} \u{2605} Hilltop Rptr");
-    assert!(UI_12.has('\u{2605}'), "the star is in the footer's font");
-    assert!(text4_width(p.foot.as_bytes(), &UI_12) <= 224, "fits: {}", text4_width(p.foot.as_bytes(), &UI_12));
+    assert!(BODY.has('\u{2605}'), "the star is in the footer's font");
+    assert!(text4_width(p.foot.as_bytes(), &BODY) <= 224, "fits: {}", text4_width(p.foot.as_bytes(), &BODY));
     t.open();
     t.tap(Key::Down);
     // whole: on one line, or on a landscape screen on two at its " · "
@@ -308,10 +308,10 @@ fn preview_footer_fits_a_priority_name() {
     let p = preview_zone(&t.app, &t.s, 1);
     assert_eq!(s(p.foot.as_bytes()), "+1 more \u{b7} \u{2605} WWWWWWWWWWWWWWWW");
     let worst = "+996 more \u{b7} \u{2605} WWWWWWWWWWWWWWWW";
-    assert!(text4_width(worst.as_bytes(), &UI_12) <= 224, "fits: {worst}");
+    assert!(text4_width(worst.as_bytes(), &BODY) <= 224, "fits: {worst}");
     if W > H {
         for part in worst.split(" \u{b7} ") {
-            assert!(text4_width(part.as_bytes(), &UI_12) <= PV_R - PV_X - 8, "fits the preview's column: {part}");
+            assert!(text4_width(part.as_bytes(), &BODY) <= PV_R - PV_X - 8, "fits the preview's column: {part}");
         }
     }
 }
@@ -356,20 +356,20 @@ fn preview_columns_never_overflow() {
                 mhz_text(f, &mut r.freq);
                 for dist_col in [false, true] {
                     let (n, dx, fx) = pv_columns(&r, dist_col);
-                    let nw = text4_width(n, &UI_12);
+                    let nw = text4_width(n, &BODY);
                     if W > H {
                         // landscape: the name on its own line across the column, the place clipped before the
                         // frequency on the next
                         assert!(PV_X + 8 + nw <= PV_R, "name past the column: {name}");
-                        let pw = text4_width(w::fit(r.place.as_bytes(), &UI_12, fx - GAP - dx), &UI_12);
+                        let pw = text4_width(w::fit(r.place.as_bytes(), &BODY, fx - GAP - dx), &BODY);
                         assert!(dx + pw <= fx - GAP || r.place.is_empty(), "place into the frequency: {place} {f}");
                     } else {
                         assert!(8 + nw <= dx - GAP || n.is_empty(), "name into the place: {name} {dx}");
                         if dist_col {
-                            assert!(dx + text4_width(r.place.as_bytes(), &UI_12) <= fx, "place into the frequency: {place} {f}");
+                            assert!(dx + text4_width(r.place.as_bytes(), &BODY) <= fx, "place into the frequency: {place} {f}");
                         }
                     }
-                    assert!(fx >= PV_X + 8 && fx + text4_width(r.freq.as_bytes(), &UI_12) <= PV_R);
+                    assert!(fx >= PV_X + 8 && fx + text4_width(r.freq.as_bytes(), &BODY) <= PV_R);
                 }
             }
         }

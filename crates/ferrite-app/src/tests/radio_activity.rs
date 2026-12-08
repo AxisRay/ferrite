@@ -306,9 +306,9 @@ fn aprs_frequency_voice_needs_ptt_twice() {
     assert!(t.app.toast.is_some_and(|x| x.body.as_bytes() == b"APRS frequency"));
     // The prompt's words fit: the title on the dialog's bar (210 px), the text in its two lines (204 px each).
     use ferrite_ui::gfx::text4_width;
-    use ferrite_ui::assets::{UI_12, UI_12B};
-    assert!(text4_width(b"APRS frequency: data only", &UI_12B) <= 210);
-    assert!(text4_width(b"144.390 MHz carries APRS packets; voice blocks them.", &UI_12) <= 2 * 204 - 40);
+    use ferrite_ui::fonts::{BODY, BODY_B};
+    assert!(text4_width(b"APRS frequency: data only", &BODY_B) <= 210);
+    assert!(text4_width(b"144.390 MHz carries APRS packets; voice blocks them.", &BODY) <= 2 * 204 - 40);
 }
 
 /// APRS-21.2: A on the APRS frequency while C is the APRS slot reads "APRS on C" until C receives, then RX; on
@@ -373,7 +373,7 @@ fn rx_only_power_chip() {
     assert_eq!(power_name(&t.app, 0), "LOW", "back in the plan");
     t.app.radio.tx_built = false;
     assert_eq!(power_name(&t.app, 0), "No TX", "a receive-only build");
-    assert!(ferrite_ui::gfx::text4_width(b"No TX", &ferrite_ui::assets::UI_12) <= ferrite_ui::widgets::SLOT_POWER.1 - 6, "fits the chip: {}", ferrite_ui::gfx::text4_width(b"No TX", &ferrite_ui::assets::UI_12));
+    assert!(ferrite_ui::gfx::text4_width(b"No TX", &ferrite_ui::fonts::BODY) <= ferrite_ui::widgets::SLOT_POWER.1 - 6, "fits the chip: {}", ferrite_ui::gfx::text4_width(b"No TX", &ferrite_ui::fonts::BODY));
 }
 
 /// SCAN-1, SCAN-11: SIDE2 starts and shows the scan; * skips a hit; SIDE2 stops.
@@ -826,7 +826,7 @@ fn radio_screens_draw() {
 /// The text fonts hold every character group B's screens draw.
 #[test]
 fn fonts_cover_group_b() {
-    use ferrite_ui::assets::{UI_12, UI_12B};
+    use ferrite_ui::fonts::{BODY, BODY_B};
     let sources = [
         include_str!("../screens/activity.rs"),
         include_str!("../screens/parts.rs"),
@@ -845,7 +845,7 @@ fn fonts_cover_group_b() {
     for src in sources {
         for s in string_literals(src) {
             for c in s.chars().filter(|c| !('\x18'..='\x1b').contains(c) && *c != '\n') {
-                assert!(UI_12.has(c) && UI_12B.has(c), "{c:?} in {s:?} is not in the text fonts");
+                assert!(BODY.has(c) && BODY_B.has(c), "{c:?} in {s:?} is not in the text fonts");
             }
         }
     }
@@ -2632,7 +2632,7 @@ fn bluetooth_icon_on_and_connected() {
             let dv = ferrite_core::model::decivolts(dev.battery_mv);
             let _ = ufmt::uwrite!(v, "{}.{}V", dv / 10, dv % 10);
             // (the landscape bar's volts in 16 px)
-            let f = if W > ferrite_ui::panel::H { &ferrite_ui::assets::UI_16B } else { &ferrite_ui::assets::UI_12B };
+            let f = if W > ferrite_ui::panel::H { &ferrite_ui::assets::UI_16B } else { &ferrite_ui::fonts::BODY_B };
             W - 8 - ferrite_ui::gfx::text4_width(v.as_bytes(), f) - 2
         } else {
             W - 30

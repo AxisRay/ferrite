@@ -130,7 +130,7 @@ impl View for Link {
                     let _ = uwrite!(t, "{} %", pct);
                     let y = (w::HINT_Y - 30).min(210); // a short screen: up, so the percentage clears the hint bar
                     w::progress(lcd, W / 2 - 90, y, 180, 6, pct, BLUE);
-                    w::field(lcd, 10, W - 20, y + 12, y + 30, y + 26, t.as_bytes(), &w::st(&ferrite_ui::assets::UI_12B, TEXT, BG, Align::Center));
+                    w::field(lcd, 10, W - 20, y + 12, y + 30, y + 26, t.as_bytes(), &w::st(&ferrite_ui::fonts::BODY_B, TEXT, BG, Align::Center));
                 }
             }
         }

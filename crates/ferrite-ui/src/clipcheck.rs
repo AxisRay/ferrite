@@ -161,7 +161,7 @@ pub fn note(kind: &'static str, text: &[u8], room: i32, width: i32) {
 
 #[cfg(test)]
 mod tests {
-    use crate::assets::UI_12;
+    use crate::fonts::BODY;
     use crate::fb::FrameBuffer;
     use crate::gfx::Align;
     use crate::widgets as w;
@@ -172,12 +172,12 @@ mod tests {
         super::start();
         let mut fb = FrameBuffer::new();
         let s = b"A long line of text";
-        w::field(&mut fb, 8, 40, 0, 17, 13, s, const { &w::st(&UI_12, 0xFFFF, 0, Align::Left) });
+        w::field(&mut fb, 8, 40, 0, 17, 13, s, const { &w::st(&BODY, 0xFFFF, 0, Align::Left) });
         let clips = super::take();
         assert_eq!(clips.len(), 1, "{clips:?}");
         assert_eq!((clips[0].kind, clips[0].text.as_str(), clips[0].room), ("cut", "A long line of text", 40));
         assert!(clips[0].at.is_some_and(|l| l.file().ends_with("clipcheck.rs")));
-        w::field(&mut fb, 8, 40, 0, 17, 13, w::fit(s, &UI_12, 40), const { &w::st(&UI_12, 0xFFFF, 0, Align::Left) });
+        w::field(&mut fb, 8, 40, 0, 17, 13, w::fit(s, &BODY, 40), const { &w::st(&BODY, 0xFFFF, 0, Align::Left) });
         assert!(super::take().is_empty());
         super::stop();
     }

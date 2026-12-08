@@ -118,14 +118,14 @@ fn hit_list_hold_9_saves() {
 #[test]
 fn scan_target_fits() {
     use crate::screens::scan::target_text;
-    use ferrite_ui::assets::UI_12;
+    use ferrite_ui::fonts::BODY;
     use ferrite_ui::gfx::text4_width;
     use ferrite_ui::widgets as w;
     let room = crate::screens::scan::target_room();
     let show = |added: u16, name: &[u8], implicit: bool| {
         let mut b = Buf::<32>::new();
         target_text(added, name, implicit, &mut b);
-        assert!(text4_width(b.as_bytes(), &UI_12) <= room, "{:?} too wide", core::str::from_utf8(b.as_bytes()));
+        assert!(text4_width(b.as_bytes(), &BODY) <= room, "{:?} too wide", core::str::from_utf8(b.as_bytes()));
         String::from_utf8_lossy(b.as_bytes()).into_owned()
     };
     assert_eq!(show(0, b"Repeaters", false), if w::SHORT { "Repeaters" } else { "Zone Repeaters" });

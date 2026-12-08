@@ -10,7 +10,7 @@ use super::shared::*;
 use crate::data::Pos;
 use crate::App;
 use core::hash::Hash;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -298,10 +298,10 @@ fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
     let mut x = 8; // the side margin (DISP-2)
     if !r.tag.is_empty() {
         // 15 px tall so the 9 px capitals centre (DISP-19), the ink centred across
-        let tw = text4_width(r.tag, &UI_12) + 8;
-        let tx = x + text4_ink(r.tag, &UI_12).map_or(4, |(l, rr)| (tw - (rr - l) + 1) / 2 - l);
+        let tw = text4_width(r.tag, &BODY) + 8;
+        let tx = x + text4_ink(r.tag, &BODY).map_or(4, |(l, rr)| (tw - (rr - l) + 1) / 2 - l);
         lcd.fill(x, y + ty, tw, th, bg);
-        lcd.text4_rows(tx, y + tb, r.tag, &UI_12, sub, bg, y + t0, y + t1);
+        lcd.text4_rows(tx, y + tb, r.tag, &BODY, sub, bg, y + t0, y + t1);
         lcd.frame_r(x, y + ty, tw, th, 1, if r.selected { BLUE_FG } else { DIM });
         x += if r.tag_w > 0 { r.tag_w as i32 } else { TAG_W }.max(tw + 4);
     }
@@ -319,12 +319,12 @@ fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
         None => {}
     }
     if !r.right.is_empty() {
-        let rw = text4_width(r.right, &UI_12B);
-        lcd.text4_rows(xr - rw, y + g.base, r.right, &UI_12B, fg, bg, y + g.rows.0, y + g.rows.1);
+        let rw = text4_width(r.right, &BODY_B);
+        lcd.text4_rows(xr - rw, y + g.base, r.right, &BODY_B, fg, bg, y + g.rows.0, y + g.rows.1);
         xr -= rw + 6;
     }
     // the big title on the tag's baseline: its capitals end 3 px above the sub line's (ferrite#33: 1 px at y + 18)
-    let (f, base) = if r.big && !r.compact { (&UI_15B, y + 16) } else { (&UI_12B, y + g.base) };
+    let (f, base) = if r.big && !r.compact { (&TITLE, y + 16) } else { (&BODY_B, y + g.base) };
     let mut tx = x;
     if r.dot {
         lcd.fill_r(x, y + g.arrow - 4, 6, 6, 3, if r.selected { BLUE_FG } else { BLUE });
@@ -332,12 +332,12 @@ fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
     }
     lcd.text4_rows(tx, base, w::fit(r.title, f, xr - tx), f, fg, bg, y + g.rows.0.max(1), y + g.rows.1);
     // line 2
-    let srw = text4_width(r.sub_right, &UI_12);
+    let srw = text4_width(r.sub_right, &BODY);
     if srw > 0 {
-        lcd.text4_rows(W - 8 - srw, y + g.sub.0, r.sub_right, &UI_12, sub, bg, y + g.sub.1, y + h - 1);
+        lcd.text4_rows(W - 8 - srw, y + g.sub.0, r.sub_right, &BODY, sub, bg, y + g.sub.1, y + h - 1);
     }
     let sc = if r.selected || r.sub_c == 0 { sub } else { r.sub_c };
-    lcd.text4_rows(x, y + g.sub.0, w::fit(r.sub, &UI_12, W - 8 - x - srw - 6), &UI_12, sc, bg, y + g.sub.1, y + h - 1);
+    lcd.text4_rows(x, y + g.sub.0, w::fit(r.sub, &BODY, W - 8 - x - srw - 6), &BODY, sc, bg, y + g.sub.1, y + h - 1);
 }
 
 impl App {
@@ -386,8 +386,8 @@ impl App {
     }
 
     pub(crate) fn empty_now(lcd: &mut impl Panel, line1: &[u8], line2: &[u8]) {
-        w::field(lcd, 8, W - 16, 130, 147, 143, line1, const { &w::st(&UI_12B, SUB, BG, Align::Center) });
-        w::field(lcd, 8, W - 16, 152, 169, 165, line2, const { &w::st(&UI_12, DIM, BG, Align::Center) });
+        w::field(lcd, 8, W - 16, 130, 147, 143, line1, const { &w::st(&BODY_B, SUB, BG, Align::Center) });
+        w::field(lcd, 8, W - 16, 152, 169, 165, line2, const { &w::st(&BODY, DIM, BG, Align::Center) });
     }
 
     /// The box asking before a destructive action (MENU-23): what goes, and the keys.
@@ -402,9 +402,9 @@ impl App {
         let (y, h) = (104, 92);
         lcd.fill_r(16, y, W - 32, h, 3, SURFACE);
         lcd.frame_r(16, y, W - 32, h, 3, RED);
-        w::field(lcd, 24, W - 48, y + 12, y + 30, y + 26, what, const { &w::st(&UI_12B, TEXT, SURFACE, Align::Center) });
-        w::field(lcd, 24, W - 48, y + 34, y + 52, y + 48, name, const { &w::st(&UI_12, TEXT, SURFACE, Align::Center) });
-        w::field(lcd, 24, W - 48, y + 62, y + 80, y + 76, by_radio!("OK confirms \u{b7} BACK keeps it", rm08 = "Push confirms \u{b7} EXIT keeps it").as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Center) });
+        w::field(lcd, 24, W - 48, y + 12, y + 30, y + 26, what, const { &w::st(&BODY_B, TEXT, SURFACE, Align::Center) });
+        w::field(lcd, 24, W - 48, y + 34, y + 52, y + 48, name, const { &w::st(&BODY, TEXT, SURFACE, Align::Center) });
+        w::field(lcd, 24, W - 48, y + 62, y + 80, y + 76, by_radio!("OK confirms \u{b7} BACK keeps it", rm08 = "Push confirms \u{b7} EXIT keeps it").as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Center) });
     }
 }
 
@@ -414,11 +414,11 @@ pub(crate) fn head(lcd: &mut impl Panel, left: &[u8], right: &[u8]) {
 
 /// [`head`] at `y` (a page with something above its list: ACARS's strip, ACARS-5).
 pub(crate) fn head_at(lcd: &mut impl Panel, y: i32, left: &[u8], right: &[u8]) {
-    let rw = text4_width(right, &UI_12);
+    let rw = text4_width(right, &BODY);
     // in bands: the old line goes straight to the new (DISP-25)
     ferrite_ui::canvas::banded(lcd, 0, y, W, 21, BG, |lcd| {
-        lcd.text4_rows(8, y + 14, w::fit(left, &UI_12, W - 16 - rw - 12), &UI_12, SUB, BG, y, y + 20);
-        w::field(lcd, W - 8 - rw, rw + 8, y, y + 20, y + 14, right, const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        lcd.text4_rows(8, y + 14, w::fit(left, &BODY, W - 16 - rw - 12), &BODY, SUB, BG, y, y + 20);
+        w::field(lcd, W - 8 - rw, rw + 8, y, y + 20, y + 14, right, const { &w::st(&BODY, SUB, BG, Align::Left) });
         lcd.fill(0, y + 20, W, 1, LINE);
     });
 }
@@ -507,7 +507,7 @@ pub fn ring(lcd: &mut impl Panel, cx: i32, cy: i32, r: i32, t: i32, c: u16) {
 pub fn compass(lcd: &mut impl Panel, cx: i32, cy: i32, r: i32, deg: Option<u16>) {
     ferrite_ui::canvas::banded(lcd, cx - r - 1, cy - r - 1, 2 * r + 3, 2 * r + 3, BG, |lcd| {
         ring(lcd, cx, cy, r, 2, LINE);
-        lcd.text4(cx - 4, cy - r + 17, b"N", &UI_12, SUB, BG);
+        lcd.text4(cx - 4, cy - r + 17, b"N", &BODY, SUB, BG);
         match deg {
             Some(d) => {
                 arrow(lcd, cx, cy, r / 2, d as i32, BLUE, BG);

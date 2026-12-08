@@ -17,7 +17,7 @@ use crate::data::{Dtmf, Op, DTMF_MEMS};
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -182,7 +182,7 @@ impl View for DtmfPad {
             ferrite_ui::canvas::banded(lcd, 8, 60, W - 16, 60, BG, |lcd| {
                 lcd.frame_r(8, 60, W - 16, 60, 3, if t.is_empty() { LINE } else { BLUE });
                 let s: &[u8] = if t.is_empty() { b"type the digits" } else { t.as_bytes() };
-                let (f, c) = if t.is_empty() { (&UI_12, DIM) } else { (&UI_15B, TEXT) };
+                let (f, c) = if t.is_empty() { (&BODY, DIM) } else { (&TITLE, TEXT) };
                 w::field(lcd, 12, W - 24, 70, 110, 96, s, &w::st(f, c, BG, Align::Center));
             });
         }
@@ -191,7 +191,7 @@ impl View for DtmfPad {
         let _ = uwrite!(slot, "Sends on slot {} \u{b7} ", ["A", "B", "C"][a as usize % 3]);
         slot.push(w::freq3(app.slot(a).freq()).as_bytes());
         if app.dirty(R_LINE, Mix::new().h(&slot).get()) {
-            w::field(lcd, 8, W - 16, 128, 146, 142, slot.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 8, W - 16, 128, 146, 142, slot.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
         }
         app.help_txt(lcd, w::HINT_Y - 52, 48, txt!("Hold 1-4 for A-D. Hold MENU keeps it as a memory.", rm08 = "Hold 1-4 for A-D. Hold Push keeps it as a memory."), b"MENU 0 8 5 1");
     }

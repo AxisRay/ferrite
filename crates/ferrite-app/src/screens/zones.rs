@@ -26,7 +26,8 @@ use crate::slot::chan_label;
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::{ICON_GPS, UI_12, UI_12B};
+use ferrite_ui::assets::ICON_GPS;
+use ferrite_ui::fonts::{BODY, BODY_B};
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -277,9 +278,9 @@ impl ZoneRow {
     }
 }
 
-/// A chip's width at UI_12B: text plus 4 px each side; the slot's has its dot too.
+/// A chip's width at BODY_B: text plus 4 px each side; the slot's has its dot too.
 fn chip_w(c: Chip) -> i32 {
-    text4_width(c.text().as_bytes(), &UI_12B) + 8 + if matches!(c, Chip::Slot(_)) { 9 } else { 0 }
+    text4_width(c.text().as_bytes(), &BODY_B) + 8 + if matches!(c, Chip::Slot(_)) { 9 } else { 0 }
 }
 
 /// A chip at x on the row at y (15 px tall, the 9 px capitals centred: DISP-19). The active slot's is filled in its
@@ -292,11 +293,11 @@ fn chip(lcd: &mut impl Panel, x: i32, y: i32, c: Chip, selected: bool, bg: u16) 
             let (fill, fg) = if selected { (BLUE_FG, w::slot_colour(s)) } else { (w::slot_colour(s), BLUE_FG) };
             lcd.fill_r(x, cy, wd, h, 2, fill);
             lcd.fill_r(x + 4, cy + 5, 6, 6, 3, fg);
-            lcd.text4_rows(x + 13, cy + 12, c.text().as_bytes(), &UI_12B, fg, fill, cy + 1, cy + h - 1);
+            lcd.text4_rows(x + 13, cy + 12, c.text().as_bytes(), &BODY_B, fg, fill, cy + 1, cy + h - 1);
         }
         _ => {
             let fg = if selected { BLUE_FG } else if c == Chip::Scan { AMBER } else { DIM };
-            lcd.text4_rows(x + 4, cy + 12, c.text().as_bytes(), &UI_12B, fg, bg, cy + 1, cy + h - 1);
+            lcd.text4_rows(x + 4, cy + 12, c.text().as_bytes(), &BODY_B, fg, bg, cy + 1, cy + h - 1);
             lcd.frame_r(x, cy, wd, h, 2, fg);
         }
     }
@@ -316,13 +317,13 @@ pub(crate) fn zone_row(lcd: &mut impl Panel, y: i32, h: i32, r: &ZoneRow, select
         let base = y + h / 2 + 5;
         let mut cnt = Buf::<8>::new();
         let _ = uwrite!(cnt, "{}", r.count);
-        let cw = text4_width(cnt.as_bytes(), &UI_12);
-        b.text4_rows(W - 8 - cw, base, cnt.as_bytes(), &UI_12, sub, bg, y, y + h);
+        let cw = text4_width(cnt.as_bytes(), &BODY);
+        b.text4_rows(W - 8 - cw, base, cnt.as_bytes(), &BODY, sub, bg, y, y + h);
         // the chips keep their room; the name is clipped to what is left
         let chips: i32 = r.chips.iter().flatten().map(|&c| chip_w(c) + 4).sum();
         let room = W - 8 - cw - 8 - 8 - chips;
-        let name = w::fit(r.name.as_bytes(), &UI_12, room);
-        let mut x = 8 + b.text4_rows(8, base, name, &UI_12, fg, bg, y, y + h) + 6;
+        let name = w::fit(r.name.as_bytes(), &BODY, room);
+        let mut x = 8 + b.text4_rows(8, base, name, &BODY, fg, bg, y, y + h) + 6;
         for &c in r.chips.iter().flatten() {
             x += chip(b, x, y + (h - ZROW_H) / 2, c, selected, bg) + 4;
         }
@@ -341,9 +342,9 @@ fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, cue: w
         b.fill(0, y, W, ZROW_H, bg);
         let base = y + ZROW_H / 2 + 5;
         b.mask4(8, y + (ZROW_H - 13) / 2, &ICON_GPS, mark, None, bg);
-        b.text4_rows(24, base, b"Nearby", &UI_12, fg, bg, y, y + ZROW_H);
-        let pw = text4_width(place, &UI_12);
-        b.text4_rows(W - 8 - pw, base, place, &UI_12, sub, bg, y, y + ZROW_H);
+        b.text4_rows(24, base, b"Nearby", &BODY, fg, bg, y, y + ZROW_H);
+        let pw = text4_width(place, &BODY);
+        b.text4_rows(W - 8 - pw, base, place, &BODY, sub, bg, y, y + ZROW_H);
         cue.draw(b);
     });
 }
@@ -547,18 +548,18 @@ pub(crate) fn pv_columns(r: &PvRow, dist_col: bool) -> (&[u8], i32, i32) {
     if const { LAND } {
         return pv_columns_land(r);
     }
-    let fw = text4_width(r.freq.as_bytes(), &UI_12);
+    let fw = text4_width(r.freq.as_bytes(), &BODY);
     let fx = W - 8 - fw.max(FREQ_W);
     let dx = if dist_col { fx - GAP - DIST_W } else { fx };
-    (w::fit(r.name.as_bytes(), &UI_12, dx - GAP - 8), dx, W - 8 - fw)
+    (w::fit(r.name.as_bytes(), &BODY, dx - GAP - 8), dx, W - 8 - fw)
 }
 
 /// [`pv_columns`] on a landscape screen: the name on its own line across the column, then the place from its left
 /// and the frequency against its right (the place clipped to what the frequency leaves).
 #[inline(always)]
 fn pv_columns_land(r: &PvRow) -> (&[u8], i32, i32) {
-    let fw = text4_width(r.freq.as_bytes(), &UI_12);
-    (w::fit(r.name.as_bytes(), &UI_12, PV_R - PV_X - 8), PV_X + 8, PV_R - fw)
+    let fw = text4_width(r.freq.as_bytes(), &BODY);
+    (w::fit(r.name.as_bytes(), &BODY, PV_R - PV_X - 8), PV_X + 8, PV_R - fw)
 }
 
 fn pv_row_draw(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>, dist_col: bool) {
@@ -570,12 +571,12 @@ fn pv_row_draw(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>, dist_col: bool) 
         let Some(r) = r else { return };
         let base = y + 13;
         let (name, dx, fx) = pv_columns(r, dist_col);
-        b.text4_rows(8, base, name, &UI_12, TEXT, SURFACE, y, y + PV_ROW_H);
+        b.text4_rows(8, base, name, &BODY, TEXT, SURFACE, y, y + PV_ROW_H);
         if dist_col && !r.place.is_empty() {
-            let place = w::fit(r.place.as_bytes(), &UI_12, fx - GAP - dx);
-            b.text4_rows(dx, base, place, &UI_12, GREEN, SURFACE, y, y + PV_ROW_H);
+            let place = w::fit(r.place.as_bytes(), &BODY, fx - GAP - dx);
+            b.text4_rows(dx, base, place, &BODY, GREEN, SURFACE, y, y + PV_ROW_H);
         }
-        b.text4_rows(fx, base, r.freq.as_bytes(), &UI_12, SUB, SURFACE, y, y + PV_ROW_H);
+        b.text4_rows(fx, base, r.freq.as_bytes(), &BODY, SUB, SURFACE, y, y + PV_ROW_H);
     });
 }
 
@@ -586,12 +587,12 @@ fn pv_row_land(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>) {
         b.fill(PV_X, y, W - PV_X, PV_ROW_H, SURFACE);
         let Some(r) = r else { return };
         let (name, dx, fx) = pv_columns_land(r);
-        b.text4_rows(PV_X + 8, y + 13, name, &UI_12, TEXT, SURFACE, y, y + 16);
+        b.text4_rows(PV_X + 8, y + 13, name, &BODY, TEXT, SURFACE, y, y + 16);
         if !r.place.is_empty() {
-            let place = w::fit(r.place.as_bytes(), &UI_12, fx - GAP - dx);
-            b.text4_rows(dx, y + 28, place, &UI_12, GREEN, SURFACE, y + 16, y + PV_ROW_H);
+            let place = w::fit(r.place.as_bytes(), &BODY, fx - GAP - dx);
+            b.text4_rows(dx, y + 28, place, &BODY, GREEN, SURFACE, y + 16, y + PV_ROW_H);
         }
-        b.text4_rows(fx, y + 28, r.freq.as_bytes(), &UI_12, SUB, SURFACE, y + 16, y + PV_ROW_H);
+        b.text4_rows(fx, y + 28, r.freq.as_bytes(), &BODY, SUB, SURFACE, y + 16, y + PV_ROW_H);
     });
 }
 
@@ -604,10 +605,10 @@ impl App {
             ferrite_ui::canvas::banded(lcd, PV_X, PV_Y, W - PV_X, PV_HEAD_H, PV_BAND, |b| {
                 b.fill(PV_X, PV_Y, W - PV_X, PV_HEAD_H, PV_BAND);
                 b.fill(PV_X, PV_Y, W - PV_X, 2, DIM);
-                let sw = text4_width(p.state.as_bytes(), &UI_12);
-                b.text4_rows(W - 8 - sw, PV_Y + 16, p.state.as_bytes(), &UI_12, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
-                let name = w::fit(p.head.as_bytes(), &UI_12B, W - 8 - sw - 8 - 8 - PV_X);
-                b.text4_rows(PV_X + 8, PV_Y + 16, name, &UI_12B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+                let sw = text4_width(p.state.as_bytes(), &BODY);
+                b.text4_rows(W - 8 - sw, PV_Y + 16, p.state.as_bytes(), &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+                let name = w::fit(p.head.as_bytes(), &BODY_B, W - 8 - sw - 8 - 8 - PV_X);
+                b.text4_rows(PV_X + 8, PV_Y + 16, name, &BODY_B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
             });
         }
         let dist = p.dist_col();
@@ -625,11 +626,11 @@ impl App {
                     let f = p.foot.as_bytes();
                     let cut = f.windows(4).position(|x| x == " \u{b7} ".as_bytes()).unwrap_or(f.len());
                     let rest = f.get(cut + 4..).unwrap_or(&[]);
-                    b.text4_rows(PV_X + 8, fy + 13, w::fit(&f[..cut], &UI_12, PV_R - PV_X - 8), &UI_12, DIM, SURFACE, fy, fy + 15);
-                    b.text4_rows(PV_X + 8, fy + 28, w::fit(rest, &UI_12, PV_R - PV_X - 8), &UI_12, DIM, SURFACE, fy + 15, w::HINT_Y);
+                    b.text4_rows(PV_X + 8, fy + 13, w::fit(&f[..cut], &BODY, PV_R - PV_X - 8), &BODY, DIM, SURFACE, fy, fy + 15);
+                    b.text4_rows(PV_X + 8, fy + 28, w::fit(rest, &BODY, PV_R - PV_X - 8), &BODY, DIM, SURFACE, fy + 15, w::HINT_Y);
                     return;
                 }
-                b.text4_rows(PV_X + 8, fy + 14, w::fit(p.foot.as_bytes(), &UI_12, W - 16 - PV_X), &UI_12, DIM, SURFACE, fy, w::HINT_Y);
+                b.text4_rows(PV_X + 8, fy + 14, w::fit(p.foot.as_bytes(), &BODY, W - 16 - PV_X), &BODY, DIM, SURFACE, fy, w::HINT_Y);
             });
         }
     }

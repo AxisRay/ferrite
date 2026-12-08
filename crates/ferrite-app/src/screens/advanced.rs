@@ -13,7 +13,7 @@ use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_core::msg::GpsState;
 use ferrite_core::VERSION;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -118,11 +118,11 @@ impl View for Advanced {
         let recent = app.recent;
         let sel = (row >= RECENT).then(|| (row - RECENT) as usize);
         if app.dirty(R_TOP, Mix::new().any(&recent).h(&sel).get()) {
-            w::field(lcd, 0, 54, 21, 40, 35, b"", const { &w::st(&UI_12, SUB, BG, Align::Left) });
-            w::field(lcd, 8, 46, 21, 40, 35, b"Recent", &w::st(&UI_12, if sel.is_some() { BLUE } else { SUB }, BG, Align::Left));
+            w::field(lcd, 0, 54, 21, 40, 35, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::field(lcd, 8, 46, 21, 40, 35, b"Recent", &w::st(&BODY, if sel.is_some() { BLUE } else { SUB }, BG, Align::Left));
             let names: [&[u8]; 3] = recent.map(|r| r.map_or(b"".as_slice(), |i| i.label().as_bytes()));
             if names[0].is_empty() {
-                w::field(lcd, 54, RECENT_W, 21, 40, 35, b"nothing yet", const { &w::st(&UI_12, DIM, BG, Align::Left) });
+                w::field(lcd, 54, RECENT_W, 21, 40, 35, b"nothing yet", const { &w::st(&BODY, DIM, BG, Align::Left) });
             } else {
                 lcd.fill(54, 21, RECENT_W, 1, BG);
                 w::chips_sel(lcd, 54, 22, RECENT_W, &names, sel, BG);

@@ -1003,7 +1003,7 @@ fn slot_change_leaves_no_trace() {
 /// character set (tools/mkassets.py), and a missing character would silently draw as '?'.
 #[test]
 fn fonts_have_every_character_the_ui_draws() {
-    use ferrite_ui::assets::{UI_12, UI_12B};
+    use ferrite_ui::fonts::{BODY, BODY_B};
     let sources = [
         ("lib.rs", include_str!("lib.rs")),
         ("screens/mod.rs", include_str!("screens/mod.rs")),
@@ -1048,7 +1048,7 @@ fn fonts_have_every_character_the_ui_draws() {
     for (file, src) in sources {
         for s in string_literals(src) {
             for c in s.chars().filter(|c| !('\x18'..='\x1b').contains(c) && *c != '\n') {
-                assert!(UI_12.has(c) && UI_12B.has(c), "{file}: {c:?} (U+{:04X}) in {s:?} is not in the text fonts", c as u32);
+                assert!(BODY.has(c) && BODY_B.has(c), "{file}: {c:?} (U+{:04X}) in {s:?} is not in the text fonts", c as u32);
                 checked += 1;
             }
         }
@@ -1460,10 +1460,10 @@ fn chip_slots_never_move() {
     assert!(grab(&fb, SLOT_SHIFT).iter().all(|&c| c == SURFACE));
     assert_eq!(grab(&fb, SLOT_POWER), power);
     // The widest text each slot shows fits it.
-    use ferrite_ui::assets::UI_12;
+    use ferrite_ui::fonts::BODY;
     use ferrite_ui::gfx::text4_width;
     for (s, (_, w)) in [("NFM", SLOT_MODE), ("T 254.1", SLOT_TONE), ("R-12.5M", SLOT_SHIFT), ("R SPLIT", SLOT_SHIFT), ("No TX", SLOT_POWER)] {
-        assert!(text4_width(s.as_bytes(), &UI_12) <= w - 4, "{s} fits its slot");
+        assert!(text4_width(s.as_bytes(), &BODY) <= w - 4, "{s} fits its slot");
     }
     assert!(SLOT_POWER.0 + SLOT_POWER.1 == 226 && SLOT_SHIFT.0 + SLOT_SHIFT.1 < SLOT_POWER.0);
 }

@@ -10,7 +10,7 @@ use crate::slot::{CTCSS, DCS, DCS_FLAG, DCS_INV};
 use crate::Screen;
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{Param, RadioCmd};
-use ferrite_ui::assets::UI_12;
+use ferrite_ui::fonts::BODY;
 use ferrite_ui::fb::FrameBuffer;
 use ferrite_ui::gfx::{text4_width, AMBER};
 use ferrite_ui::text::Buf;
@@ -27,9 +27,9 @@ fn heard_text_fits() {
     let mut widest = 0;
     for t in all.chain([2541, 1300]) {
         heard_text(t, 0, &mut b);
-        widest = widest.max(text4_width(b.as_bytes(), &UI_12));
+        widest = widest.max(text4_width(b.as_bytes(), &BODY));
     }
-    let head = text4_width("VFO \u{b7} VHF".as_bytes(), &UI_12);
+    let head = text4_width("VFO \u{b7} VHF".as_bytes(), &BODY);
     assert!(widest + 2 + head <= 226 - 34, "the widest hint ({widest} px) leaves the head ({head} px) room");
 }
 

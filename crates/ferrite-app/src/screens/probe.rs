@@ -23,6 +23,7 @@ use ferrite_core::freq::Freq10;
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{LiveAll, ModeLive, Param, RadioCmd};
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::Buf;
@@ -43,9 +44,9 @@ fn slot_card(app: &mut App, lcd: &mut impl Panel, live: &LiveAll, store: &impl C
     }
     if app.dirty(2, Mix::new().h(&head).h(&st).h(&lv.squelch_open).get()) {
         w::badge(lcd, 14, y + 8, s, true, SURFACE);
-        w::field(lcd, 34, W - 100, y + 7, y + 24, y + 20, w::fit(head.as_bytes(), &UI_12, W - 100), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+        w::field(lcd, 34, W - 100, y + 7, y + 24, y + 20, w::fit(head.as_bytes(), &BODY, W - 100), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
         let c = if lv.squelch_open { GREEN } else { DIM };
-        w::field(lcd, W - 66, 52, y + 7, y + 24, y + 20, st.as_bytes(), &w::st(&UI_12B, c, SURFACE, Align::Right));
+        w::field(lcd, W - 66, 52, y + 7, y + 24, y + 20, st.as_bytes(), &w::st(&BODY_B, c, SURFACE, Align::Right));
     }
     let f = app.slot(s).freq();
     if app.dirty(3, Mix::new().h(&f).get()) {
@@ -71,7 +72,7 @@ fn hit_rows(app: &mut App, lcd: &mut impl Panel, y: i32, region: usize, what: im
     // landscape: a column at the right (the counter's wider: its hits are frequencies); the RT-950: from x 8
     let hx = if const { W > H } { if region == COUNTER_HITS { COUNT_X } else { HITS_X } } else { 8 };
     if app.dirty(region, 1) {
-        w::field(lcd, hx, W - 8 - hx, y, y + 16, y + 12, b"Last hits", const { &w::st(&UI_12B, SUB, BG, Align::Left) });
+        w::field(lcd, hx, W - 8 - hx, y, y + 16, y + 12, b"Last hits", const { &w::st(&BODY_B, SUB, BG, Align::Left) });
     }
     for i in 0..HITS {
         let hit = app.radio.hits[i];
@@ -88,10 +89,10 @@ fn hit_rows(app: &mut App, lcd: &mut impl Panel, y: i32, region: usize, what: im
             // landscape: the column has room for what and the level only
             let tx = if const { W > H } { hx } else { 60 };
             if const { W <= H } {
-                w::field(lcd, 8, 52, ry, ry + 18, ry + 13, a.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                w::field(lcd, 8, 52, ry, ry + 18, ry + 13, a.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             }
-            w::field(lcd, tx, W - 40 - tx, ry, ry + 18, ry + 13, t.as_bytes(), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
-            w::field(lcd, W - 40, 32, ry, ry + 18, ry + 13, sig.as_bytes(), const { &w::st(&UI_12B, GREEN, BG, Align::Right) });
+            w::field(lcd, tx, W - 40 - tx, ry, ry + 18, ry + 13, t.as_bytes(), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+            w::field(lcd, W - 40, 32, ry, ry + 18, ry + 13, sig.as_bytes(), const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
         }
     }
 }
@@ -210,13 +211,13 @@ impl View for ToneSearch {
             const RW: i32 = if const { W > H } { LEFT_W + 8 } else { W };
             ferrite_ui::canvas::banded(lcd, 0, 100, RW, 60, BG, |lcd| {
                 if t != 0 {
-                    w::field(lcd, 8, RW - 16, 102, 118, 114, b"Found", const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                    w::field(lcd, 8, RW - 16, 102, 118, 114, b"Found", const { &w::st(&BODY, SUB, BG, Align::Left) });
                     lcd.text4_rows(8, 152, d.as_bytes(), &DIG_46, GREEN, BG, 118, 154);
                     let x = 8 + text4_width(d.as_bytes(), &DIG_46) + 8;
-                    w::field(lcd, x, RW - 8 - x, 138, 155, 151, kind.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                    w::field(lcd, x, RW - 8 - x, 138, 155, 151, kind.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
                 } else {
-                    w::field(lcd, 8, RW - 16, 120, 140, 134, kind.as_bytes(), const { &w::st(&UI_12B, AMBER, BG, Align::Left) });
-                    w::field(lcd, 8, RW - 16, 140, 156, 152, b"Listening for CTCSS and DCS", const { &w::st(&UI_12, SUB, BG, Align::Left) });
+                    w::field(lcd, 8, RW - 16, 120, 140, 134, kind.as_bytes(), const { &w::st(&BODY_B, AMBER, BG, Align::Left) });
+                    w::field(lcd, 8, RW - 16, 140, 156, 152, b"Listening for CTCSS and DCS", const { &w::st(&BODY, SUB, BG, Align::Left) });
                 }
             });
         }
@@ -235,7 +236,7 @@ impl View for ToneSearch {
             let c = if self.ask_tx { AMBER } else { SUB };
             // landscape: across the screen under the result and the hits
             const NY: i32 = if const { W > H } { 176 } else { 162 };
-            w::field(lcd, 8, W - 16, NY, NY + 18, NY + 13, now.as_bytes(), &w::st(&UI_12, c, BG, Align::Left));
+            w::field(lcd, 8, W - 16, NY, NY + 18, NY + 13, now.as_bytes(), &w::st(&BODY, c, BG, Align::Left));
             lcd.fill(0, NY + 22, W, 1, LINE);
         }
         // Last hits only once two different tones were heard: one would repeat the result above.
@@ -249,7 +250,7 @@ impl View for ToneSearch {
         if app.slot(self.slot).on_channel() && app.dirty(11, 1) {
             // landscape: across the screen under the result and the hits
             const Y: i32 = if const { W > H } { 200 } else { 266 };
-            w::field(lcd, 8, W - 16, Y, Y + 18, Y + 13, by_radio!(b"On a channel: OK loads, # saves", rm08 = b"On a channel: Push loads, # saves"), const { &w::st(&UI_12, DIM, BG, Align::Left) });
+            w::field(lcd, 8, W - 16, Y, Y + 18, Y + 13, by_radio!(b"On a channel: OK loads, # saves", rm08 = b"On a channel: Push loads, # saves"), const { &w::st(&BODY, DIM, BG, Align::Left) });
         }
     }
 
@@ -373,7 +374,7 @@ impl View for Counter {
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let (f, rssi, live) = self.shown(app, cx.live);
         if app.dirty(1, Mix::new().h(&self.hold).get()) {
-            w::field(lcd, 8, W - 70, 22, 40, 35, b"Strongest nearby signal", const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            w::field(lcd, 8, W - 70, 22, 40, 35, b"Strongest nearby signal", const { &w::st(&BODY, SUB, BG, Align::Left) });
             ferrite_ui::canvas::banded(lcd, W - 62, 22, 62, 18, BG, |lcd| {
                 if self.hold {
                     w::tag(lcd, W - 8, 23, b"HOLD", AMBER, BG);
@@ -384,7 +385,7 @@ impl View for Counter {
         if app.dirty(2, Mix::new().h(&f).h(&(live || self.hold)).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 42, W, 52, BG, |lcd| {
                 if f == 0 {
-                    w::field(lcd, 8, W - 16, 56, 76, 70, b"Listening...", const { &w::st(&UI_12B, AMBER, BG, Align::Left) });
+                    w::field(lcd, 8, W - 16, 56, 76, 70, b"Listening...", const { &w::st(&BODY_B, AMBER, BG, Align::Left) });
                 } else {
                     w::freq(lcd, 8, W - 8, 88, f, &DIG_46, &DIG_28, if live || self.hold { TEXT } else { SUB }, SUB, BG);
                 }
@@ -395,7 +396,7 @@ impl View for Counter {
         let st = if f == 0 { Buf::new() } else { w::s_text(rssi) };
         if app.dirty(3, Mix::new().h(&lit).h(&st).h(&live).get()) {
             w::meter(lcd, 8, 104, None, lit, if live { GREEN } else { DIM }, BG);
-            w::field(lcd, W - 32, 24, 98, 116, 112, st.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
+            w::field(lcd, W - 32, 24, 98, 116, 112, st.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
         }
         if app.dirty(4, 1) {
             let (key, rx): (&[u8], &[u8]) = (b"Key the other radio close by.", b"Receive only: never transmits.");
@@ -403,12 +404,12 @@ impl View for Counter {
                 // landscape: the notes wrapped left of the last hits
                 lcd.fill(0, 120, W, 1, LINE);
                 ferrite_ui::canvas::banded(lcd, 0, 121, COUNT_X - 8, w::HINT_Y - 123, BG, |lcd| {
-                    let n = w::wrap(lcd, 8, COUNT_X - 20, 124, 190, 138, 15, key, &UI_12, SUB, BG);
-                    w::wrap(lcd, 8, COUNT_X - 20, 128 + 15 * n, w::HINT_Y - 2, 142 + 15 * n, 15, rx, &UI_12, DIM, BG);
+                    let n = w::wrap(lcd, 8, COUNT_X - 20, 124, 190, 138, 15, key, &BODY, SUB, BG);
+                    w::wrap(lcd, 8, COUNT_X - 20, 128 + 15 * n, w::HINT_Y - 2, 142 + 15 * n, 15, rx, &BODY, DIM, BG);
                 });
             } else {
-                w::field(lcd, 8, W - 16, 122, 140, 135, key, const { &w::st(&UI_12, SUB, BG, Align::Left) });
-                w::field(lcd, 8, W - 16, 140, 158, 153, rx, const { &w::st(&UI_12, DIM, BG, Align::Left) });
+                w::field(lcd, 8, W - 16, 122, 140, 135, key, const { &w::st(&BODY, SUB, BG, Align::Left) });
+                w::field(lcd, 8, W - 16, 140, 158, 153, rx, const { &w::st(&BODY, DIM, BG, Align::Left) });
                 lcd.fill(0, 164, W, 1, LINE);
             }
         }

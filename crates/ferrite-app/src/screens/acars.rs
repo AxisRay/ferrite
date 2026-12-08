@@ -14,7 +14,7 @@ use crate::{App, Screen};
 use ferrite_core::acars::{data_kind, label, label_text, DataKind, Msg, CUT, GAP, NAK};
 use ferrite_core::airlines::{self, Airline};
 use ferrite_core::keys::Key;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
@@ -112,7 +112,7 @@ pub(crate) fn freq_text(app: &App, b: &mut Buf<16>) {
     b.push(f.as_bytes());
 }
 
-/// Text wrapped on words, and at each line feed, into lines `wd` px wide in UI_12; `f(k, line)` for each.
+/// Text wrapped on words, and at each line feed, into lines `wd` px wide in BODY; `f(k, line)` for each.
 /// Returns the lines.
 #[inline(never)]
 fn lines(text: &[u8], wd: i32, f: &mut dyn FnMut(i32, &[u8])) -> i32 {
@@ -124,10 +124,10 @@ fn lines(text: &[u8], wd: i32, f: &mut dyn FnMut(i32, &[u8])) -> i32 {
         }
         loop {
             let mut cut = rest.len();
-            if text4_width(rest, &UI_12) > wd {
-                cut = rest.iter().enumerate().filter(|&(i, &c)| c == b' ' && text4_width(&rest[..i], &UI_12) <= wd).map(|(i, _)| i).next_back().unwrap_or(0);
+            if text4_width(rest, &BODY) > wd {
+                cut = rest.iter().enumerate().filter(|&(i, &c)| c == b' ' && text4_width(&rest[..i], &BODY) <= wd).map(|(i, _)| i).next_back().unwrap_or(0);
                 if cut == 0 {
-                    cut = w::fit(rest, &UI_12, wd).len().max(1);
+                    cut = w::fit(rest, &BODY, wd).len().max(1);
                 }
             }
             f(k, &rest[..cut]);
@@ -163,9 +163,9 @@ impl Acars {
             let y = HEAD_Y;
             ferrite_ui::canvas::banded(lcd, 0, y, W, STRIP_H, SURFACE, |lcd| {
                 w::badge(lcd, 8, y + 6, s, false, SURFACE);
-                lcd.text4(28, y + 17, t.as_bytes(), &UI_12B, TEXT, SURFACE);
-                let sw = text4_width(state.as_bytes(), &UI_12);
-                lcd.text4(W - 8 - sw, y + 17, state.as_bytes(), &UI_12, c, SURFACE);
+                lcd.text4(28, y + 17, t.as_bytes(), &BODY_B, TEXT, SURFACE);
+                let sw = text4_width(state.as_bytes(), &BODY);
+                lcd.text4(W - 8 - sw, y + 17, state.as_bytes(), &BODY, c, SURFACE);
                 lcd.fill(0, y + STRIP_H - 1, W, 1, LINE);
             });
         }
@@ -304,11 +304,11 @@ impl Acars {
             // (on the short screen the left column's: the text has the right one, from TX)
             const HW: i32 = if w::SHORT { TX - 6 } else { W };
             ferrite_ui::canvas::banded(lcd, 0, 20, HW, 70, BG, |lcd| {
-                lcd.text4(8, 42, title, &UI_15B, if m.crc_ok() { TEXT } else { RED }, BG);
-                lcd.text4(8, 61, w::fit(who.as_bytes(), &UI_12, HW - 16), &UI_12, SUB, BG);
+                lcd.text4(8, 42, title, &TITLE, if m.crc_ok() { TEXT } else { RED }, BG);
+                lcd.text4(8, 61, w::fit(who.as_bytes(), &BODY, HW - 16), &BODY, SUB, BG);
                 lcd.fill(0, 89, HW, 1, LINE);
             });
-            super::parts::path_chip(lcd, 8, 67, w::fit(chip.as_bytes(), &UI_12B, HW - 30), BG);
+            super::parts::path_chip(lcd, 8, 67, w::fit(chip.as_bytes(), &BODY_B, HW - 30), BG);
         }
         // the rows: label, value, colour (each a line, two for a long airline name)
         let mut rows: [(&[u8], Buf<40>, u16); 5] = Default::default();
@@ -391,11 +391,11 @@ impl Acars {
         if app.dirty(R_NOTE, Mix::new().h(&text).h(&ty).h(&skip).get()) {
             ferrite_ui::canvas::banded(lcd, 0, ty - 6, W, w::HINT_Y - ty + 6, BG, |lcd| {
                 if text.is_empty() {
-                    lcd.text4(8, ty + 13, b"No text", &UI_12, DIM, BG);
+                    lcd.text4(8, ty + 13, b"No text", &BODY, DIM, BG);
                 }
                 lines(text, W - 20, &mut |k, s| {
                     if (skip..skip + shown).contains(&k) {
-                        lcd.text4(8, ty + 13 + (k - skip) * 17, s, &UI_12, TEXT, BG);
+                        lcd.text4(8, ty + 13 + (k - skip) * 17, s, &BODY, TEXT, BG);
                     }
                 });
             });
@@ -423,12 +423,12 @@ fn short_detail(s: Acars, app: &mut App, lcd: &mut impl Panel, rows: &[(&[u8], B
     app.scroll_cue(lcd, (0, 0), TY, shown * 17, total > shown, s.line.min(max) as u32, shown as u32, total as u32);
     let mut y = 92;
     for (k, (l, v, c)) in rows.iter().enumerate() {
-        let two = text4_width(v.as_bytes(), &UI_12) > VW;
+        let two = text4_width(v.as_bytes(), &BODY) > VW;
         let h = if two { 31 } else { 17 };
         if app.dirty(R_ROW + k, Mix::new().h(l).h(&v.as_bytes()).h(c).h(&y).get()) {
             ferrite_ui::canvas::banded(lcd, 0, y, TX - 6, h, BG, |lcd| {
-                lcd.text4(8, y + 13, l, &UI_12, SUB, BG);
-                super::parts::wrap(lcd, VX, VW, y + 13, 14, 2, v.as_bytes(), &UI_12, *c, BG);
+                lcd.text4(8, y + 13, l, &BODY, SUB, BG);
+                super::parts::wrap(lcd, VX, VW, y + 13, 14, 2, v.as_bytes(), &BODY, *c, BG);
             });
         }
         y += h;
@@ -441,11 +441,11 @@ fn short_detail(s: Acars, app: &mut App, lcd: &mut impl Panel, rows: &[(&[u8], B
         ferrite_ui::canvas::banded(lcd, TX - 6, TY - 2, w::CUE_X - TX + 6, w::HINT_Y - TY + 2, BG, |lcd| {
             lcd.fill(TX - 6, TY - 2, 1, w::HINT_Y - TY + 2, LINE);
             if text.is_empty() {
-                lcd.text4(TX, TY + 13, b"No text", &UI_12, DIM, BG);
+                lcd.text4(TX, TY + 13, b"No text", &BODY, DIM, BG);
             }
             lines(text, TW, &mut |k, t| {
                 if (skip..skip + shown).contains(&k) {
-                    lcd.text4(TX, TY + 13 + (k - skip) * 17, t, &UI_12, TEXT, BG);
+                    lcd.text4(TX, TY + 13 + (k - skip) * 17, t, &BODY, TEXT, BG);
                 }
             });
         });

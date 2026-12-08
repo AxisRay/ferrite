@@ -19,6 +19,7 @@ use crate::slot::{chan_label, Item};
 use crate::{App, Screen, EDIT_IDLE_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
+use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, H, W};
 use ferrite_ui::text::{Buf, Zero};
@@ -243,10 +244,10 @@ impl View for ChEdit {
             chan_label(ch.num, &mut l);
             // the zone box starts after the number as wide as it is ("CH 1234" with 4,000 channels), so it never
             // covers its last digit
-            let lw = text4_width(l.as_bytes(), &UI_12);
+            let lw = text4_width(l.as_bytes(), &BODY);
             let zx = 27 + lw + 5;
-            w::field(lcd, 21, 6, 24, 41, 38, b"", const { &w::st(&UI_12, TEXT, BG, Align::Left) });
-            w::field(lcd, 27, zx - 27, 24, 41, 38, l.as_bytes(), const { &w::st(&UI_12, TEXT, BG, Align::Left) });
+            w::field(lcd, 21, 6, 24, 41, 38, b"", const { &w::st(&BODY, TEXT, BG, Align::Left) });
+            w::field(lcd, 27, zx - 27, 24, 41, 38, l.as_bytes(), const { &w::st(&BODY, TEXT, BG, Align::Left) });
             field_box(lcd, zx, 23, W - 50 - zx, 20, b"Zone", zone, cell == ZONE, false);
             lcd.fill(W - 50, 23, 2, 20, BG);
             w::tag(lcd, W - 8, 25, b"EDIT", BLUE, BG);
@@ -301,12 +302,12 @@ impl View for ChEdit {
         if const { W > H } {
             // landscape: the note under the grid's three rows, the other slots beside the name and frequency
             if app.dirty(R_HELP, Mix::new().h(&note).h(&col).get()) {
-                w::field(lcd, 7, W - 14, 205, 220, 216, note.as_bytes(), &w::st(&UI_12, col, BG, Align::Left));
+                w::field(lcd, 7, W - 14, 205, 220, 216, note.as_bytes(), &w::st(&BODY, col, BG, Align::Left));
             }
             return super::edit::other_slots_in(app, lcd, cx.live, SIDE_X, 48, 2);
         }
         if app.dirty(R_HELP, Mix::new().h(&note).h(&col).get()) {
-            w::field(lcd, 7, 226, 242, 259, 255, note.as_bytes(), &w::st(&UI_12, col, BG, Align::Left));
+            w::field(lcd, 7, 226, 242, 259, 255, note.as_bytes(), &w::st(&BODY, col, BG, Align::Left));
         }
         other_slots(app, lcd, cx.live);
     }
