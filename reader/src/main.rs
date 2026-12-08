@@ -5,13 +5,13 @@
 //! through [`flash::ReadOnly`] over w25q built without its `write` feature, so program, erase and status writes
 //! aren't in the image at all; nothing here touches the MCU's own flash controller (`mdump` reads the MCU's flash through plain loads).
 //!
-//! The cable (UART4, 115200) speaks hwtest's console and its `fdump` (ferrite_core::reader has the protocol and
-//! its tests): `sys` (the MCU's unique ID), `flash`, `fdump`, `flashcrc`, `mdump` (stock's marker sector for the backup,
+//! The cable (UART4, 115200; on the RM-08 USB HID instead, `rm08.rs`) speaks hwtest's console and its `fdump`
+//! (ferrite_core::reader has the protocol and its tests): `sys` (the MCU's unique ID), `flash`, `fdump`, `flashcrc`, `mdump` (stock's marker sector for the backup,
 //! BACKUP-12), `reader`, `reboot`, `off`. The screen
 //! says "Backing up your radio" with the progress (BACKUP-9.4, ferrite_ui::reader).
 //!
 //! One thread, no executor: a loop polls the cable, the power switch and a running `flashcrc`. The only interrupt
-//! is the cable's receive (into a ring). The HAL, the board's pins and safe state, and the panel bus are the
+//! is the cable's receive (into a ring); the RM-08's has none (it polls the USB block). The HAL, the board's pins and safe state, and the panel bus are the
 //! firmware's own files (`#[path]` below), so the reader starts the radio exactly as Ferrite does.
 #![no_std]
 #![no_main]
@@ -21,10 +21,15 @@
 #[cfg_attr(not(feature = "radio-rm08"), path = "../../firmware/src/board/rt950.rs")]
 #[cfg_attr(feature = "radio-rm08", path = "../../firmware/src/board/rm08.rs")]
 mod board;
-// The reader talks on UART4, which on the RM-08 is the hand mic's line (never driven until it is measured:
-// ~/Code/rm08/HW.md rule 4). Its RM-08 build waits for the USB link (drivers/at32-usbd).
+// The RM-08's cable is USB (`rm08.rs`, `hal::uart`'s calls over at32-usbd's console pipe): UART4 is its hand mic's
+// line, never started here (~/Code/rm08/HW.md rule 4). Its board file names the link task's bootloader check and USB
+// exit as `crate::tasks::link`.
 #[cfg(feature = "radio-rm08")]
-compile_error!("the reader talks on UART4, the RM-08's mic line: its RM-08 build waits for the USB link");
+mod rm08;
+#[cfg(feature = "radio-rm08")]
+mod tasks {
+    pub(crate) use crate::rm08 as link;
+}
 mod bringup;
 /// The firmware's restart after a fault (SAFE-8.1) isn't the reader's: a fault stops it in the safe state, as
 /// every fault did before decision 364, so a backup never carries on after one.
@@ -56,7 +61,11 @@ use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use cortex_m_rt::{entry, exception, ExceptionFrame};
 use ferrite_core::reader::{self as proto, Command, Fed, LineEdit, Out};
 use ferrite_ui::reader::{self as ui, Phase};
-use hal::{clock, sys, time, uart};
+use hal::{clock, sys, time};
+#[cfg(not(feature = "radio-rm08"))]
+use hal::uart;
+#[cfg(feature = "radio-rm08")]
+use rm08 as uart;
 use report::UART_CPS;
 
 // ---- start-up (as firmware/src/main.rs) ----

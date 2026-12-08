@@ -153,6 +153,30 @@ moves the PLL between 24, 120 and 240 MHz, none of which USBDIV takes to 48 MHz 
 `rm08.py link-hello` sends a link `HELLO` and prints the answer with the model; `ferrite_link.py usb: ...` runs any
 link command over USB.
 
+## The reader image over USB (dump-mcu, dump-spi)
+
+`tools/mkbinx.sh reader` (or `just image reader rm08`) builds `reader/` with `radio-rm08` and packs
+`target/ferrite-rm08-reader.binX`: the RT-950's backup image with its cable on this console pipe
+(`reader/src/rm08.rs`) instead of UART4, which it never starts (the mic's line). About 48 KB, so it ends near
+0x08010240, far below the stock app's end (0x0806E378): installing it rewrites only app bytes we already have
+(`RM08_V0.14_decoded.bin`), if the bootloader erases only what it writes (unknown: see below). `tools/reader_check.py`
+checks every build: no flash-controller address or key, no store to MCU flash or option bytes, no UART started
+and no UART driver code, SPI2 written only by the bus's flash transfer (w25q has no write code), stock's jump once.
+Its console polls the block (no interrupt), answers 'U' as Ferrite does (so `enter-bootloader --yes` works from it),
+and takes the knob held for a second as the power switch.
+
+- `rm08.py dump-mcu rm08-mcu.bin`: `mdump` over 0x08000000 up to the size `sys` reports (1 MB on the AT32F403A,
+  bootloader included), in 64 KB pieces, each read twice and kept only when both reads agree (each line's byte sum
+  checked too, and every report's sequence number). About 90 s a pass.
+- `rm08.py dump-spi rm08-spi.bin`: the chip's size from `flash`'s JEDEC ID (16 MB at most), `fdumpz` in 1 MB pieces
+  (every frame CRC-32 checked, broken frames NAKed and sent again, the end frame's CRC over the piece), then the
+  radio's own `flashcrc` over the whole chip must equal the file's. `--passes 2` reads each piece twice as well;
+  `--raw` uses plain `fdump`. Erased areas cost almost nothing; a full 4 MB of data takes about 2.5 minutes.
+- Both write OUT.part as they go and only rename it to OUT (with OUT.json: sizes, SHA-256, CRC-32, the `sys` or
+  `flash` line) when everything checked. Stopped part way (cable, timeout, reads that won't agree), the same
+  command again goes on from the last whole piece in OUT.part; `--fresh` starts over.
+- `rm08.py --fake reader dump-mcu x.bin` runs either against a simulated reader (the tests').
+
 ## The USB block and its clock (V0.14 code)
 
 **Register-compatible with the STM32F103's USB device**, as assumed: stock is built on ST's usb_lib.
@@ -211,9 +235,15 @@ Nothing has been sent to a radio. In order, stopping at the first surprise:
 4. **Bootloader entry**: `rm08.py enter-bootloader --yes`, then `rm08.py probe` (expect "no CPS answer"). Power-cycle
    and probe again (expect the stock app). Also try Radtel's flasher with the stock V0.14 `.binX` once, to prove the
    round trip, and note the boot picture (FINDINGS: updates may wipe it).
-5. **Flash the explore image**: `rm08.py pack`, then `enter-bootloader --yes`, `flash explore.binX` (read the plan),
+5. **Flash the reader and dump both flashes** (before anything else is installed): `just image reader rm08`,
+   `rm08.py enter-bootloader --yes`, `rm08.py flash target/ferrite-rm08-reader.binX` (read the plan), the same with
+   `--yes`; power-cycle if the reader doesn't come up by itself. `rm08.py console --lines sys flash` (expect
+   "Ferrite reader", "flash 1024 KB" and the chip's ID), then `rm08.py dump-mcu rm08-<serial>-mcu.bin` and
+   `rm08.py dump-spi rm08-<serial>-spi.bin`. Bytes 0x08004000 up should equal `RM08_V0.14_decoded.bin` except where
+   the reader itself now is; that also shows whether the bootloader erased more than it wrote.
+6. **Flash the explore image**: `rm08.py pack`, then `enter-bootloader --yes`, `flash explore.binX` (read the plan),
    `flash explore.binX --yes`. Recovery is Radtel's flasher and V0.14.
-6. Ferrite (`just image receive rm08`): `rm08.py probe` should say "Ferrite image FERRITE", then
+7. Ferrite (`just image receive rm08`): `rm08.py probe` should say "Ferrite image FERRITE", then
    `rm08.py link-hello` ("radio: RM-08 (model byte 2)"), `rm08.py console '\r'` (the terminal opens), and
    `enter-bootloader --yes` (the device leaves and the bootloader's comes; power-cycle to return).
 

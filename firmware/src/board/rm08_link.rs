@@ -160,13 +160,13 @@ pub fn usb_off() {
 
 // ---- The stock bootloader ('U') ----
 
-/// Set in RAM the start-up doesn't clear, then a reset: the next start jumps to the bootloader before anything else
-/// ([`bootloader_if_asked`]). Two words, the second the first's complement, so a power-on's random RAM can't match.
-#[link_section = ".uninit.USBBOOT"]
-static mut BOOT_FLAG: core::mem::MaybeUninit<[u32; 2]> = core::mem::MaybeUninit::uninit();
-const BOOT_MAGIC: u32 = 0x5542_4F4F; // "UBOO"
+/// The flag that survives the reset and the jump itself, shared with the reader image's RM-08 build.
+#[path = "rm08_boot.rs"]
+mod boot;
+pub use boot::bootloader_if_asked;
 
-/// 'U' acknowledged: the radio quiet, off the bus, then a reset into [`bootloader_if_asked`].
+/// 'U' acknowledged: the radio quiet, off the bus, then a reset into [`bootloader_if_asked`]
+/// (`boot::reset_into_bootloader`).
 ///
 /// Why through a reset rather than jumping from here as stock does: Ferrite runs the independent watchdog
 /// (SAFE-8), which nothing but a reset stops, and stock's app never starts it, so the bootloader has no reason to feed
@@ -179,44 +179,5 @@ fn to_bootloader() -> ! {
     crate::board::safe_state();
     usb_off();
     crate::hal::time::delay_ms_busy(LEAVE_MS);
-    // SAFETY: interrupts are off and nothing else touches the flag; volatile so the write is made before the reset.
-    unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(BOOT_FLAG).cast::<[u32; 2]>(), [BOOT_MAGIC, !BOOT_MAGIC]) };
-    crate::hal::sys::reboot()
-}
-
-/// The first thing `board::init` does: after [`to_bootloader`]'s reset, the flag cleared, the clock as stock's app has
-/// it when it jumps (`hal::clock::init`: the PLL at 120 MHz from the 8 MHz crystal), then stock's jump (V0.14
-/// 0x08010F82, as `explore/src/exits.rs`): interrupts masked, CONTROL cleared, MSP and the reset vector from the
-/// bootloader's table at 0x08000000. `before_ram` has already set the safe state (PC15 holding the power) and
-/// cleared every NVIC line and SysTick; no peripheral has been started since the reset, the watchdog included.
-/// Returns at once on any other start.
-pub fn bootloader_if_asked() {
-    // SAFETY: start-up, interrupts masked, nothing else running; the flag's RAM is never initialised, so it is read
-    // as plain words (any value is valid).
-    let asked = unsafe {
-        let f = core::ptr::addr_of_mut!(BOOT_FLAG).cast::<[u32; 2]>();
-        let v = core::ptr::read_volatile(f);
-        core::ptr::write_volatile(f, [0, 0]);
-        v == [BOOT_MAGIC, !BOOT_MAGIC]
-    };
-    if !asked {
-        return;
-    }
-    crate::hal::clock::init();
-    // SAFETY: the jump never returns; the vector table at 0x08000000 is the bootloader's (MSP, reset vector).
-    unsafe {
-        core::arch::asm!(
-            "cpsid i",
-            "mov.w r2, #0x08000000",
-            "ldr r0, [r2, #4]",
-            "movs r1, #0",
-            "msr CONTROL, r1",
-            "ldr r1, [r2, #0]",
-            "msr MSP, r1",
-            "blx r0",
-            "2:",
-            "b 2b",
-            options(noreturn)
-        )
-    }
+    boot::reset_into_bootloader()
 }

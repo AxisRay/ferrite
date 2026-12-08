@@ -4,7 +4,11 @@
 #
 #   tools/mkbinx.sh            # target/ferrite-rm08.binX, the receive build (`cargo fw --features radio-rm08`)
 #   tools/mkbinx.sh bringup    # target/ferrite-rm08-bringup.binX: the bring-up build (bench commands, key test)
-#   just image receive rm08    # the same through just (`just image bringup rm08` for the other)
+#   tools/mkbinx.sh reader     # target/ferrite-rm08-reader.binX: the reader (read only, its console over USB HID,
+#                              # `tools/rm08.py dump-mcu` / `dump-spi`); checked by tools/reader_check.py, and it
+#                              # must end below the stock app's end (0x0806E378), so installing it overwrites only
+#                              # bytes we already have (RM08_V0.14_decoded.bin)
+#   just image receive rm08    # the same through just (`just image bringup rm08`, `just image reader rm08`)
 #
 # Every RM-08 build writes no SPI flash (ferrite_core::layout::RADIO_WRITABLE is empty), never sends on the mic's line
 # (UART4) and keeps the Bluetooth module off (~/Code/rm08/HW.md).
@@ -18,25 +22,38 @@ set -e
 cd "$(dirname "$0")/.."
 name=ferrite-rm08
 build="fw --features radio-rm08"
+elf=target/thumbv7em-none-eabihf/release/ferrite
+# The highest address the packed image may reach (0: any): the reader stays inside the stock app's own bytes.
+limit=0
 case "$1" in
     ""|receive) ;;
     bringup) name=ferrite-rm08-bringup build="fw-bringup --features radio-rm08" ;;
+    reader) name=ferrite-rm08-reader build="fw-reader --features radio-rm08" limit=0x0806E378
+            elf=target/thumbv7em-none-eabihf/release/ferrite-reader ;;
     tx|tx-bench) echo "the RM-08 has no transmit build (HW.md rule 2)" >&2; exit 2 ;;
-    *) echo "usage: $0 [receive | bringup]" >&2; exit 2 ;;
+    *) echo "usage: $0 [receive | bringup | reader]" >&2; exit 2 ;;
 esac
-elf=target/thumbv7em-none-eabihf/release/ferrite
 cargo $build
-check=$(python3 tools/slowcheck.py "$elf") || { echo "$check"; exit 1; }
-echo "$check" | tail -1
-check=$(python3 tools/stackcheck.py "$elf" 2>&1) || { echo "$check"; exit 1; }
-echo "$check" | tail -1
 bin=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin
+if [ "$1" = reader ]; then
+    # Static RAM leaves the stack at least 16 KB of the 96 KB (the reader's deepest path is fdumpz's coder).
+    used=$("$bin/llvm-size" -A "$elf" | awk '$1==".data"||$1==".bss"||$1==".uninit"{s+=$2} END{print s+0}')
+    [ $((96 * 1024 - used)) -ge $((16 * 1024)) ] || { echo "$name: static RAM $used leaves under 16 KB of stack" >&2; exit 1; }
+else
+    check=$(python3 tools/slowcheck.py "$elf") || { echo "$check"; exit 1; }
+    echo "$check" | tail -1
+    check=$(python3 tools/stackcheck.py "$elf" 2>&1) || { echo "$check"; exit 1; }
+    echo "$check" | tail -1
+fi
 "$bin/llvm-objcopy" -O binary "$elf" "target/$name.bin"
-python3 - "target/$name.bin" "target/$name.binX" <<'EOF'
+if [ "$1" = reader ]; then
+    python3 tools/reader_check.py "$elf" "target/$name.bin"
+fi
+python3 - "target/$name.bin" "target/$name.binX" "$limit" <<'EOF'
 import struct, sys
 sys.path.insert(0, "tools")
 import binx
-src, dst = sys.argv[1], sys.argv[2]
+src, dst, limit = sys.argv[1], sys.argv[2], int(sys.argv[3], 0)
 img = open(src, "rb").read()
 TAG = b"C8000       \0\0\0\0"
 for off in (0x3E0, 0x7E0):
@@ -50,7 +67,11 @@ padded = img + b"\xff" * pad
 enc = binx.crypt(padded)
 if binx.crypt(enc) != padded or enc[-pad:] != b"\xff" * pad:
     sys.exit("binx round trip failed")
+end = binx.APP_BASE + len(enc)
+if limit and end > limit:
+    sys.exit(f"{src}: the packed image ends at {end:#010x}, past {limit:#010x}")
 open(dst, "wb").write(enc)
-print(f"{dst}: {len(enc)} bytes ({len(img)} image + {pad} 0xFF), load at {binx.APP_BASE:#010x}, reset {reset:#010x}")
+print(f"{dst}: {len(enc)} bytes ({len(img)} image + {pad} 0xFF), load at {binx.APP_BASE:#010x}, reset {reset:#010x}, "
+      f"ends at {end:#010x}" + (f" ({limit - end} bytes below {limit:#010x})" if limit else ""))
 EOF
 shasum -a 256 "target/$name.binX"

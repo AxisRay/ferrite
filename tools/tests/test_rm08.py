@@ -27,6 +27,11 @@ def image(size=20000, tag=rm08.MODEL_TAG):
     return bytes(b)
 
 
+def rd(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def quiet():
     return contextlib.redirect_stdout(io.StringIO())
 
@@ -319,6 +324,135 @@ class FerriteBootloader(unittest.TestCase):
         f = rm08.Radio(dev).request(rm08.CPS_TO_BOOT)
         self.assertEqual(f.status, 0xE3)
         self.assertEqual(dev.mode, "ferrite")
+
+
+class ReaderDumps(unittest.TestCase):
+    """dump-mcu and dump-spi against the reader image's RM-08 build as simulated (FakeReader)."""
+
+    READ_ONLY = ("help", "sys", "flash", "flashcrc", "mdump", "fdump", "fdumpz")
+
+    def spi(self):
+        # 1 MB: a text-like stretch (deflated), random bytes (sent raw), erased sectors, a partial chunk's worth.
+        import random
+        rnd = random.Random(5)
+        b = bytearray(b"\xff" * 0x100000)
+        b[0:0x9000] = bytes((i * 7 >> 3) & 0xFF for i in range(0x9000))
+        b[0x20000:0x24000] = bytes(rnd.randrange(256) for _ in range(0x4000))
+        b[0x90000:0x90100] = (b"boot picture" * 22)[:0x100]
+        assert len(b) == 0x100000
+        return bytes(b)
+
+    def link(self, dev, idle=0.2, log=None):
+        with quiet():
+            return rm08.open_reader(rm08.Radio(dev), log=log or (lambda s: None), idle=idle)
+
+    def only_reads(self, dev):
+        for line in dev.lines:
+            self.assertIn(line.split()[0] if line.split() else "", self.READ_ONLY + ("",), line)
+
+    def test_mcu_in_chunks_read_twice(self):
+        dev = rm08.FakeReader()
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "mcu.bin")
+            data, info = rm08.dump_mcu(self.link(dev), out, chunk=0x4000, log=lambda s: None)
+            self.assertEqual(rd(out), dev.mcu)
+            self.assertFalse(os.path.exists(out + ".part"))
+            self.assertEqual(info["bytes"], 0x10000)
+            self.assertTrue(os.path.exists(os.path.join(d, "mcu.json")))
+        mdumps = [ln for ln in dev.lines if ln.startswith("mdump")]
+        self.assertEqual(len(mdumps), 8, "4 chunks, each twice")
+        self.assertEqual(mdumps[0], "mdump 0x8000000 16384")
+        self.only_reads(dev)
+
+    def test_a_bad_line_with_a_good_sum_is_caught_by_the_second_read(self):
+        dev = rm08.FakeReader(faults={"mdump_bad": {0x08004020: 1}})
+        log = []
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "mcu.bin")
+            rm08.dump_mcu(self.link(dev), out, chunk=0x4000, log=log.append)
+            self.assertEqual(rd(out), dev.mcu)
+        self.assertTrue(any("reads differ" in m for m in log), log)
+
+    def test_mcu_resumes_from_the_part_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "mcu.bin")
+            # Silent part way: 2 reports a command line ("mdump ...\r" is 1 report) -> the 3rd chunk's reads never come.
+            dev = rm08.FakeReader(faults={"silent_after": 6})
+            with self.assertRaises(SystemExit) as e:
+                rm08.dump_mcu(self.link(dev), out, chunk=0x4000, log=lambda s: None)
+            self.assertIn("goes on from there", str(e.exception))
+            have = os.path.getsize(out + ".part")
+            self.assertEqual(have % 0x4000, 0)
+            self.assertGreater(have, 0)
+            dev2 = rm08.FakeReader()
+            rm08.dump_mcu(self.link(dev2), out, chunk=0x4000, log=lambda s: None)
+            self.assertEqual(rd(out), dev2.mcu)
+            first = [ln for ln in dev2.lines if ln.startswith("mdump")][0]
+            self.assertEqual(first, f"mdump {0x08000000 + have:#x} 16384")
+
+    def test_mcu_refused_range(self):
+        with self.assertRaises(rm08.DumpError):
+            rm08.mdump(self.link(rm08.FakeReader()), 0x08100000, 32)
+
+    def test_spi_whole_chip_coded_and_checked(self):
+        dev = rm08.FakeReader(spi=self.spi())
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "spi.bin")
+            data, info = rm08.dump_spi(self.link(dev), out, piece=0x40000, log=lambda s: None)
+            self.assertEqual(rd(out), dev.spi)
+            self.assertEqual(info["flashcrc"], info["crc32"])
+        self.assertEqual([ln for ln in dev.lines if ln.startswith("fdump")][:2],
+                         ["fdumpz 0x0 0x40000", "fdumpz 0x40000 0x40000"])
+        self.assertIn("flashcrc", dev.lines)
+        self.only_reads(dev)
+
+    def test_spi_raw_and_twice(self):
+        dev = rm08.FakeReader(spi=self.spi()[:0x40000])
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "spi.bin")
+            rm08.dump_spi(self.link(dev), out, piece=0x20000, passes=2, z=False, log=lambda s: None)
+            self.assertEqual(rd(out), dev.spi)
+        self.assertEqual(sum(ln.startswith("fdump ") for ln in dev.lines), 4)
+
+    def test_a_broken_frame_is_sent_again(self):
+        dev = rm08.FakeReader(spi=self.spi(), faults={"frame_bad": {0x20000: 1, "end": 1}})
+        log = []
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "spi.bin")
+            rm08.dump_spi(self.link(dev, idle=0.05, log=log.append), out, log=log.append)
+            self.assertEqual(rd(out), dev.spi)
+        self.assertEqual(sum("CRC wrong" in m for m in log), 2, log)
+
+    def test_flashcrc_mismatch_keeps_the_part_file(self):
+        dev = rm08.FakeReader(faults={"flashcrc_bad": True})
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "spi.bin")
+            with self.assertRaises(SystemExit) as e:
+                rm08.dump_spi(self.link(dev), out, log=lambda s: None)
+            self.assertIn("--fresh --passes 2", str(e.exception))
+            self.assertFalse(os.path.exists(out))
+            self.assertEqual(os.path.getsize(out + ".part"), len(dev.spi))
+
+    def test_commands_and_not_the_reader(self):
+        with tempfile.TemporaryDirectory() as d:
+            with quiet():
+                self.assertEqual(rm08.main(["--fake", "reader", "dump-mcu", os.path.join(d, "m.bin")]), 0)
+                self.assertEqual(rm08.main(["--fake", "reader", "dump-spi", os.path.join(d, "s.bin")]), 0)
+            self.assertEqual(os.path.getsize(os.path.join(d, "m.bin")), 0x10000)
+        with self.assertRaises(SystemExit):
+            with quiet():
+                rm08.open_reader(rm08.Radio(rm08.FakeRM08("ferrite")), idle=0.05)
+        with self.assertRaises(SystemExit):
+            rm08.open_reader(rm08.Radio(rm08.FakeRM08("stock")))
+
+    def test_u_to_the_bootloader_from_the_reader(self):
+        dev = rm08.FakeReader()
+        with quiet():
+            self.assertEqual(rm08.main(["--fake", "reader", "enter-bootloader", "--yes"]), 0)
+        r = rm08.Radio(dev)
+        rm08.identify(r)
+        rm08.expect_ack(r.request(rm08.CPS_TO_BOOT), rm08.CPS_TO_BOOT, "U")
+        self.assertEqual(dev.mode, "bootloader")
 
 
 if __name__ == "__main__":

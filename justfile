@@ -40,10 +40,13 @@ test *args:
             && echo "drivers: ok" || { echo "drivers: FAILED"; grep -E "FAILED|panicked|^error" $log | tail -n 20; bad=1; }
         {{py}} -m unittest -q tools/test_ffw.py >> $log 2>&1 && {{py}} -m unittest discover -q -s tools/tests >> $log 2>&1 \
             && echo "tools: ok" || { echo "tools: FAILED"; bad=1; }
-        # The RM-08's bench test image: its pages' tests, then the image itself built, checked and packed
+        # The RM-08's bench test image: its pages' tests, then the image itself built, checked and packed; then the
+        # reader image the same way (tools/reader_check.py, under the stock app's end)
         if [ $radio = rm08 ]; then
             cargo test -q -p ferrite-explore >> $log 2>&1 && {{just_executable()}} explore >> $log 2>&1 \
                 && echo "explore: ok" || { echo "explore: FAILED"; grep -E "FAILED|panicked|^error|leaves under" $log | tail -n 20; bad=1; }
+            (unset CARGO_TARGET_DIR; tools/mkbinx.sh reader) >> $log 2>&1 \
+                && echo "reader: ok" || { echo "reader: FAILED"; grep -E "FAILED|^error|leaves under|past 0x|^  " $log | tail -n 20; bad=1; }
         fi
     fi
     [ $bad -eq 0 ] || echo "failed: $log"
@@ -64,9 +67,10 @@ lint:
     cargo clippy -q --all-targets -- -D warnings
     cargo fw-clippy -q -- -D warnings
     cargo fw-reader-clippy -q -- -D warnings
+    cargo fw-reader-clippy -q --features radio-rm08 -- -D warnings
     @echo "lint: ok"
 
-# The RM-08's: `just image receive rm08` or `just image bringup rm08` -> target/ferrite-rm08*.binX (tools/mkbinx.sh)
+# The RM-08's: `just image receive rm08`, `just image bringup rm08` or `just image reader rm08` -> target/ferrite-rm08*.binX (tools/mkbinx.sh)
 # Build an image: receive, tx, tx-bench, reader (more: tools/mkbtf.sh's usage) -> target/*.btf and .ffw
 image kind="tx" *extra:
     mkdir -p target/just

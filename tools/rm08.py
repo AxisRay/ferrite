@@ -11,6 +11,8 @@ the bootloader, flash a .binX through Radtel's bootloader, pack an image, and Fe
     python3 tools/rm08.py console '\r' ':' 'help\r'  # Ferrite's terminal over USB: keystrokes, as tools/term.py
     python3 tools/rm08.py console --lines sys flash  # a line console (the reader's): each line + Enter, to its "> "
     python3 tools/rm08.py link-hello                 # Ferrite's link HELLO over USB: version, build, radio model
+    python3 tools/rm08.py dump-mcu rm08-mcu.bin      # the reader image: MCU flash 0x08000000-0x080FFFFF, read twice
+    python3 tools/rm08.py dump-spi rm08-spi.bin      # the reader image: the whole SPI flash, checked by flashcrc
     python3 tools/ferrite_link.py usb: info          # every link command over USB (usb: is this module's port)
     python3 tools/rm08.py --fake stock backup x.bin  # any command against a simulated radio (also the tests')
 
@@ -28,9 +30,11 @@ import re
 import hashlib
 import json
 import os
+import struct
 import sys
 import time
 import zipfile
+import zlib
 
 VID, PID = 0x2E3C, 0x5745
 REPORT_LEN, REPORT_ID = 64, 0xF0
@@ -422,6 +426,167 @@ class FakeRM08:
         return b"".join(self.flashed[i] for i in sorted(self.flashed))
 
 
+class FakeReader(FakeRM08):
+    """The reader image's RM-08 build as `reader/src/main.rs` + `rm08.rs` behave over the console pipe: the CPS
+    handshake (ACK + FERRITE), then ferrite_core::reader's console: lines echoed as typed, each answer ending in
+    "> "; `sys`, `flash`, `flashcrc` (its line after the prompt, as the radio's runs in its loop), `mdump`, `fdump` and
+    `fdumpz` with their frames, ACK / NAK / CAN, and 'U'. `mcu` and `spi` are the two flashes (the MCU's at
+    0x08000000; `sys` and `flash` report their sizes). `faults`: {"mdump_bad": {line address: times}} returns that
+    mdump line with one byte wrong (its sum still right, as a byte lost and replaced would), {"frame_bad": {address:
+    times}} sends that frame with its CRC broken, {"silent_after": n} stops answering after n console reports,
+    {"flashcrc_bad": True} answers `flashcrc` with a CRC one bit off."""
+
+    def __init__(self, mcu=None, spi=None, faults=None, jedec=None):
+        super().__init__("ferrite", spi=b"", faults=faults)
+        self.mcu = mcu if mcu is not None else bytes((i * 31 + (i >> 9)) & 0xFF for i in range(0x10000))
+        self.spi = spi if spi is not None else bytes((i >> 4) & 0xFF if i < 0x8000 else 0xFF for i in range(0x40000))
+        self.jedec = jedec if jedec is not None else 0xEF4000 | (len(self.spi).bit_length() - 1)
+        self.line = b""
+        self.dump = None              # a running fdump: its state
+        self.seq_out = 0
+        self.reports_in = 0
+        self.lines = []               # every command line the host sent
+
+    def _ferrite(self, r):
+        try:
+            f = decode(r)
+        except FrameError:
+            self._reply(1, 0xE4)
+            return
+        self.cmds.append(("reader", f.cmd))
+        if f.cmd == HANDSHAKE and f.data == APP_HELLO:
+            self.connected, self.line, self.dump, self.seq_out = True, b"", None, 0
+            self._reply(1, ACK, FERRITE_HELLO)
+        elif f.cmd == CPS_TO_BOOT and self.connected:
+            self._reply(f.cmd, ACK)
+            self.mode = "bootloader"
+        elif f.cmd == CONSOLE and self.connected:
+            self.reports_in += 1
+            if self.reports_in > self.faults.get("silent_after", 1 << 30):
+                return
+            for c in f.data:
+                self._byte(c)
+        else:
+            self._reply(f.cmd, 0xE3)
+
+    def _out(self, b):
+        for i in range(0, len(b), MAX_DATA):
+            self.queue.append(encode(CONSOLE, self.seq_out & 0xFFFF, b[i:i + MAX_DATA], pad=0))
+            self.seq_out += 1
+
+    def _byte(self, c):
+        if self.dump is not None:
+            return self._dump_byte(c)
+        if c in (0x0D, 0x0A):
+            line, self.line = self.line.decode("ascii", "replace"), b""
+            self._out(b"\r\n")
+            self.lines.append(line)
+            if self._run(line.split()) is not False and self.dump is None:
+                self._out(b"> ")
+        elif 0x20 <= c < 0x7F and len(self.line) < 63:
+            self.line += bytes([c])
+            self._out(bytes([c]))
+
+    def _run(self, w):
+        if not w:
+            return
+        num = lambda s: int(s, 0)  # noqa: E731
+        if w[0] == "sys":
+            self._out(f"Ferrite reader 0.9.10-fake  clock 120 MHz  mcu idcode 70050242  flash {len(self.mcu) // 1024} KB"
+                      f"  uid 0011223344556677889900AA\r\n".encode())
+        elif w[0] == "help":
+            self._out(b"sys | flash | flashcrc   (SPI flash, read only)\r\nfdump <addr> <len> [baud]   (...)\r\n"
+                      b"mdump <addr> <len>          (MCU flash, read only)\r\n")
+        elif w[0] == "flash":
+            self._out(f"flash id {self.jedec:06X} (Winbond, {len(self.spi) // 1024} KB) status 00 uid 0102030405060708"
+                      f"  cal sector sum 0000ABCD\r\n".encode())
+        elif w[0] == "flashcrc":
+            self._out(b"> ")  # the prompt first: the check runs in the radio's loop
+            crc = zlib.crc32(self.spi) ^ (1 if self.faults.get("flashcrc_bad") else 0)
+            self._out(f"flash crc32 {crc:08X} over {len(self.spi) // 1024} KB, 1 s (read + CRC "
+                      f"1000 KB/s)\r\n".encode())
+            return False
+        elif w[0] == "mdump" and len(w) == 3:
+            a, n = num(w[1]), num(w[2])
+            end = 0x08000000 + len(self.mcu)
+            if not (0x08000000 <= a < end and n <= end - a):
+                self._out(f"mdump: 0x08000000-0x{end - 1:08X} only\r\n".encode())
+                return
+            for at in range(a, a + n, 32):
+                b = bytearray(self.mcu[at - 0x08000000:min(at + 32, a + n) - 0x08000000])
+                bad = self.faults.get("mdump_bad", {})
+                if bad.get(at, 0) > 0:
+                    bad[at] -= 1
+                    b[0] = (b[0] + 1) & 0xFF
+                    b[1] = (b[1] - 1) & 0xFF
+                self._out(f"{at:X}:{b.hex().upper()}*{sum(b) & 0xFF:02X}\r\n".encode())
+            self._out(b"dump: end\r\n")
+        elif w[0] in ("fdump", "fdumpz") and len(w) >= 3:
+            a, n = num(w[1]), num(w[2])
+            if a >= len(self.spi) or n == 0 or n > len(self.spi) - a:
+                self._out(f"fdump: range {a:06X}+{n:X} outside the {len(self.spi) // 1024} KB chip\r\n".encode())
+                return
+            self._out(f"fdump {a:06X} {n:X} 500000 ready, clock 120 MHz\r\n".encode())
+            self.dump = {"z": w[0] == "fdumpz", "addr": a, "len": n, "done": 0, "synced": False, "sync": b"",
+                         "frame": None, "end": False}
+        else:
+            self._out(b"?  (help)\r\n")
+
+    def _frame(self):
+        d = self.dump
+        if d["done"] >= d["len"]:
+            body = struct.pack("<IIII", d["addr"], d["len"], zlib.crc32(self.spi[d["addr"]:d["addr"] + d["len"]]), 0)
+            hdr = b"FD" + bytes([ord("E"), 0]) + struct.pack("<IH", d["addr"], 16)
+            d["end"] = True
+        else:
+            at = d["addr"] + d["done"]
+            step = 16384 if d["z"] else 4096
+            chunk = self.spi[at:at + min(step, d["len"] - d["done"])]
+            if not d["z"]:
+                body, kind = chunk, ord("B")
+            elif chunk == b"\xff" * len(chunk):
+                body, kind = b"\x01", ord("Z")
+            else:
+                c = zlib.compressobj(9, zlib.DEFLATED, -15)
+                z = c.compress(chunk) + c.flush()
+                body, kind = (b"\x04" + z, ord("Z")) if len(z) < len(chunk) - 1 else (b"\x00" + chunk, ord("Z"))
+            hdr = b"FD" + bytes([kind, 0]) + struct.pack("<IH", at, len(body))
+            d["chunk"] = len(chunk)
+        crc = zlib.crc32(hdr + body).to_bytes(4, "little")
+        bad = self.faults.get("frame_bad", {})
+        key = struct.unpack_from("<I", hdr, 4)[0] if not d["end"] else "end"
+        if bad.get(key, 0) > 0:
+            bad[key] -= 1
+            crc = bytes([crc[0] ^ 0xFF]) + crc[1:]
+        d["frame"] = hdr + body
+        self._out(hdr + body + crc)
+
+    def _dump_byte(self, c):
+        d = self.dump
+        if not d["synced"]:
+            d["sync"] = (d["sync"] + bytes([c]))[-4:]
+            if d["sync"] == b"FDS1":
+                d["synced"] = True
+                self._out(b"FDOK")
+                self._frame()
+            return
+        if c == 0x06:  # ACK
+            if d["end"]:
+                crc = zlib.crc32(self.spi[d["addr"]:d["addr"] + d["len"]])
+                self.dump = None
+                self._out(f"\r\nfdump end crc32 {crc:08X}, {d['len']} bytes in 1 blocks, 0 resends, 1 ms\r\n"
+                          f"uart rx 0 framing 0 overrun 0 ring dropped 0\r\n> ".encode())
+                return
+            d["done"] += d["chunk"]
+            self._frame()
+        elif c == 0x15:  # NAK: the same frame again
+            self._out(d["frame"] + zlib.crc32(d["frame"]).to_bytes(4, "little"))
+        elif c == 0x18:  # CAN
+            self.dump = None
+            self._out(f"\r\nfdump stopped at {d['addr'] + d['done']:06X}: cancelled by the host; back to 115200 baud"
+                      f"\r\n> ".encode())
+
+
 # ---- the conversation ----
 
 class Radio:
@@ -678,6 +843,339 @@ def console(radio, lines, out=None, idle_ms=1500):
     out.flush()
 
 
+# ---- the reader image over USB: dump-mcu, dump-spi ----
+
+READER_MARK = b"fdump <addr> <len>"   # in the reader's `help` (Ferrite Console's READER_MARK)
+MCU_BASE = 0x08000000
+FD_ACK, FD_NAK, FD_CAN = 0x06, 0x15, 0x18
+FD_HDR = 10
+ZCHUNK = 16384
+
+
+class DumpError(Exception):
+    pass
+
+
+class ReaderLink:
+    """The reader image's console over the pipe (reader/src/rm08.rs): lines out, bytes in, each CONSOLE report's
+    sequence (`arg`) checked so a report the host missed (hidraw's queue overflowing while this process was busy)
+    is seen, not glossed over: `gaps` counts them. `idle` is how long silence may last inside an answer."""
+
+    def __init__(self, radio, idle=3.0, log=None):
+        self.radio, self.t = radio, radio.t
+        self.idle = idle
+        self.log = log or (lambda s: None)
+        self.buf = bytearray()
+        self.seq_in = 0                  # the radio's first CONSOLE report after the handshake is 0
+        self.seq_out = 0
+        self.gaps = 0
+
+    def write(self, b):
+        for i in range(0, len(b), MAX_DATA):
+            self.t.write(encode(CONSOLE, self.seq_out, b[i:i + MAX_DATA]))
+            self.seq_out = (self.seq_out + 1) & 0xFFFF
+
+    def pull(self, wait_ms=20):
+        """One report into `buf`; False on silence."""
+        try:
+            f = decode(self.t.read(wait_ms))
+        except Timeout:
+            return False
+        except FrameError:
+            self.gaps += 1
+            return True
+        if f.cmd != CONSOLE:
+            return True
+        if f.arg != self.seq_in:
+            self.gaps += 1
+        self.seq_in = (f.arg + 1) & 0xFFFF
+        self.buf += f.data
+        return True
+
+    def read_until(self, pat, idle=None, total=None):
+        """Everything up to and including `pat`; Timeout after `idle` s with nothing new (or `total` s in all)."""
+        idle = self.idle if idle is None else idle
+        t0 = last = time.time()
+        while True:
+            i = self.buf.find(pat)
+            if i >= 0:
+                out = bytes(self.buf[:i + len(pat)])
+                del self.buf[:i + len(pat)]
+                return out
+            if self.pull():
+                last = time.time()
+            elif time.time() - last > idle or (total is not None and time.time() - t0 > total):
+                raise Timeout(f"waiting for {pat!r}: {bytes(self.buf[-80:])!r}")
+
+    def read_exact(self, n, idle=None):
+        idle = self.idle if idle is None else idle
+        last = time.time()
+        while len(self.buf) < n:
+            if self.pull():
+                last = time.time()
+            elif time.time() - last > idle:
+                raise Timeout(f"waiting for {n} bytes, {len(self.buf)} came")
+        out = bytes(self.buf[:n])
+        del self.buf[:n]
+        return out
+
+    def quiet(self, gap=0.3):
+        """Drops whatever comes until the radio has been silent for `gap` s."""
+        last = time.time()
+        while time.time() - last < gap:
+            if self.pull():
+                last = time.time()
+        self.buf.clear()
+
+    def command(self, line, idle=None, total=None):
+        """A console line and its answer, the echo and the prompt left out."""
+        self.buf.clear()
+        self.write(line.encode() + b"\r")
+        # The prompt follows a line end ("> " alone also appears in `help`'s "<addr> <len>").
+        text = self.read_until(b"\r\n> ", idle, total)
+        echo, _, rest = text.partition(b"\r\n")
+        return rest[:-2]
+
+
+def open_reader(radio, log=print, idle=3.0):
+    """The session opened and the image checked to be the reader (its `help`): a ReaderLink."""
+    kind, f = identify(radio)
+    if kind != "ferrite":
+        raise SystemExit(f"not a Ferrite image on the USB ({kind}); flash target/ferrite-rm08-reader.binX first")
+    link = ReaderLink(radio, idle=idle, log=log)
+    # The rest of an answer a previous session left (a host that went away mid-mdump) comes now: let it go by.
+    link.quiet(min(0.5, idle))
+    if READER_MARK not in link.command("help"):
+        raise SystemExit("Ferrite answers, but not the reader image (no fdump in its help); flash the reader first")
+    return link
+
+
+def parse_mdump(text, addr, n):
+    """`mdump`'s lines (ferrite_core::reader::mdump_line) as bytes: each line at the next address, its byte sum
+    right, then `dump: end`, `n` bytes in all."""
+    if text.startswith(b"mdump:"):
+        raise DumpError(text.decode("ascii", "replace").strip())
+    out, at = bytearray(), addr
+    for line in text.split(b"\r\n"):
+        m = re.fullmatch(rb"([0-9A-F]+):([0-9A-F]*)\*([0-9A-F]{2})", line.strip())
+        if not m:
+            continue
+        if int(m.group(1), 16) != at:
+            raise DumpError(f"line for {int(m.group(1), 16):#010x} where {at:#010x} was due")
+        b = bytes.fromhex(m.group(2).decode())
+        if sum(b) & 0xFF != int(m.group(3), 16):
+            raise DumpError(f"line {at:#010x}: byte sum wrong")
+        out += b
+        at += len(b)
+    if b"dump: end" not in text:
+        raise DumpError("no 'dump: end'")
+    if len(out) != n:
+        raise DumpError(f"{len(out)} bytes, {n} asked for")
+    return bytes(out)
+
+
+def mdump(link, addr, n):
+    gaps = link.gaps
+    text = link.command(f"mdump {addr:#x} {n}")
+    if link.gaps != gaps:
+        raise DumpError(f"{link.gaps - gaps} report(s) missed")
+    return parse_mdump(text, addr, n)
+
+
+def fdump(link, addr, n, z=True, tries=4):
+    """`fdumpz` (or `fdump`) of the SPI flash's `addr..addr+n` over the pipe (ferrite_core::reader's frames, no
+    rate switch on USB): every frame's CRC-32, the end frame's CRC of the whole range and the result line all
+    checked. A broken frame is NAKed after the radio has gone quiet, so it is sent again whole."""
+    link.buf.clear()
+    link.write(f"{'fdumpz' if z else 'fdump'} {addr:#x} {n:#x}\r".encode())
+    while True:
+        line = link.read_until(b"\r\n")
+        if b" ready," in line:
+            break
+        if line.startswith((b"fdump:", b"?")):
+            raise DumpError(line.decode("ascii", "replace").strip())
+    for _ in range(10):  # the radio waits 3 s for the sync: one FDS1 at a time, so none is left over
+        link.write(b"FDS1")
+        try:
+            link.read_until(b"FDOK", idle=0.3, total=0.3)
+            break
+        except Timeout:
+            pass
+    else:
+        raise DumpError("no FDOK: the radio didn't take the sync")
+    data, end, bad = bytearray(), None, 0
+    while end is None:
+        try:
+            hdr = link.read_exact(FD_HDR, idle=2.5)
+            if hdr[:2] != b"FD" or hdr[3] != 0:
+                raise DumpError(f"not a frame header: {hdr.hex()}")
+            kind, at, ln = hdr[2], *struct.unpack_from("<IH", hdr, 4)
+            body = link.read_exact(ln, idle=1.0)
+            crc = link.read_exact(4, idle=1.0)
+            if zlib.crc32(hdr + body).to_bytes(4, "little") != crc:
+                raise DumpError(f"frame {at:#08x}: CRC wrong")
+        except (DumpError, Timeout) as e:
+            bad += 1
+            if bad > tries * 4:
+                link.write(bytes([FD_CAN]))
+                raise DumpError(f"fdump {addr:#08x}: too many broken frames ({e})")
+            link.log(f"  {e}: asking again")
+            link.quiet()
+            link.write(bytes([FD_NAK]))
+            continue
+        if kind == ord("E"):
+            end = struct.unpack("<IIII", body)
+        elif at < addr + len(data):
+            pass  # a frame sent again after its ACK was lost: ACKed again, kept once
+        elif at != addr + len(data):
+            link.write(bytes([FD_CAN]))
+            raise DumpError(f"frame for {at:#08x} where {addr + len(data):#08x} was due")
+        elif kind == ord("B"):
+            data += body
+        elif kind == ord("Z"):
+            size = min(ZCHUNK, n - len(data))
+            mode, rest = body[0], body[1:]
+            chunk = (rest if mode == 0 else b"\xff" * size if mode == 1 else zlib.decompress(rest, -15) if mode == 4
+                     else None)
+            if chunk is None or len(chunk) != size:
+                link.write(bytes([FD_CAN]))
+                raise DumpError(f"frame {at:#08x}: mode {mode}, {len(chunk or b'')} bytes for {size}")
+            data += chunk
+        else:
+            link.write(bytes([FD_CAN]))
+            raise DumpError(f"frame type {kind:#04x}")
+        link.write(bytes([FD_ACK]))
+    result = link.read_until(b"\r\n> ", idle=3.0)
+    start, length, crc, resends = end
+    mine = zlib.crc32(data)
+    if (start, length) != (addr, n) or len(data) != n or crc != mine:
+        raise DumpError(f"end frame {start:#x}+{length:#x} crc {crc:08X}; got {len(data):#x} bytes, crc {mine:08X}")
+    if f"fdump end crc32 {mine:08X}".encode() not in result:
+        raise DumpError(f"result line doesn't match: {result.decode('ascii', 'replace').strip()}")
+    return bytes(data)
+
+
+def resume_from(part, step, fresh, log):
+    """Where a dump picks up: the whole steps already in `part` (verified when written), the rest cut off."""
+    if fresh and os.path.exists(part):
+        os.remove(part)
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    keep = have - have % step
+    if have:
+        with open(part, "r+b") as f:
+            f.truncate(keep)
+        log(f"{part}: {keep:#x} bytes from an earlier run kept, going on from there (--fresh starts over)")
+    return keep
+
+
+def read_checked(read, what, passes, tries, log):
+    """`read()` `passes` times in a row with the same bytes (up to `tries` rounds), else DumpError."""
+    for t in range(tries):
+        got = []
+        for _ in range(passes):
+            try:
+                got.append(read())
+            except DumpError as e:
+                log(f"  {what}: {e}")
+                got.append(None)
+        if got[0] is not None and all(g == got[0] for g in got):
+            return got[0]
+        log(f"  {what}: the reads differ or failed, reading again ({t + 1}/{tries})")
+    raise DumpError(f"{what}: no {passes} matching reads in {tries} tries")
+
+
+def write_dump(part, out, info):
+    os.replace(part, out)
+    with open(os.path.splitext(out)[0] + ".json", "w") as f:
+        json.dump(info, f, indent=1)
+
+
+def dump_mcu(link, out, chunk=0x10000, passes=2, fresh=False, log=print, tries=3):
+    """The MCU's whole flash (0x08000000 up, as big as `sys` says) with `mdump`, in `chunk`s, each read `passes`
+    times and kept only when the reads agree; into OUT.part as it goes (a rerun goes on from there), OUT at the
+    end with OUT.json beside it."""
+    sysl = link.command("sys")
+    m = re.search(rb"flash (\d+) KB", sysl)
+    if not m or int(m.group(1)) == 0:
+        raise DumpError(f"no flash size in `sys`: {sysl!r}")
+    size = min(int(m.group(1)), 1024) * 1024
+    part = out + ".part"
+    done = resume_from(part, chunk, fresh, log)
+    t0 = time.time()
+    with open(part, "ab") as f:
+        for a in range(MCU_BASE + done, MCU_BASE + size, chunk):
+            n = min(chunk, MCU_BASE + size - a)
+            try:
+                b = read_checked(lambda: mdump(link, a, n), f"mdump {a:#010x}", passes, tries, log)
+            except (DumpError, Timeout) as e:
+                raise SystemExit(f"stopped at {a:#010x}: {e}. {part} holds {a - MCU_BASE:#x} checked bytes: the "
+                                 f"same command again goes on from there")
+            f.write(b)
+            f.flush()
+            os.fsync(f.fileno())
+            log(f"  {a:#010x}-{a + n - 1:#010x} ok ({(a + n - MCU_BASE) * 100 // size}%, {time.time() - t0:.0f} s)")
+    with open(part, "rb") as f:
+        data = f.read()
+    info = {"what": f"RM-08 MCU flash {MCU_BASE:#010x}-{MCU_BASE + size - 1:#010x}, read with the reader's mdump, "
+                    f"each {chunk:#x} bytes {passes} times alike", "sys": sysl.decode("ascii", "replace").strip(),
+            "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "crc32": f"{zlib.crc32(data):08X}",
+            "missed_reports": link.gaps}
+    write_dump(part, out, info)
+    return data, info
+
+
+def dump_spi(link, out, piece=0x100000, passes=1, fresh=False, z=True, log=print, tries=3, crc_wait=600):
+    """The whole SPI flash (its size from `flash`'s JEDEC ID) with `fdumpz`, in `piece`s (each `passes` times,
+    compared when more than one; every frame CRC-checked either way), into OUT.part as it goes (a rerun goes on from
+    there); then the radio's own `flashcrc` over the whole chip must equal the file's CRC-32 before OUT is written."""
+    fl = link.command("flash")
+    m = re.search(rb"flash id ([0-9A-F]{6}) \(([^,]*), (\d+) KB\)", fl)
+    if not m:
+        raise DumpError(f"no flash ID: {fl!r}")
+    size = int(m.group(3)) * 1024
+    if size == 0:
+        raise DumpError(f"flash ID {m.group(1).decode()}: size unknown (or over 16 MB): the reader won't dump it")
+    piece = min(piece, size)
+    part = out + ".part"
+    done = resume_from(part, piece, fresh, log)
+    t0 = time.time()
+    with open(part, "ab") as f:
+        for a in range(done, size, piece):
+            n = min(piece, size - a)
+            try:
+                b = read_checked(lambda: fdump(link, a, n, z), f"fdump {a:#08x}", passes, tries, log)
+            except (DumpError, Timeout) as e:
+                raise SystemExit(f"stopped at {a:#08x}: {e}. {part} holds {a:#x} checked bytes: the same command "
+                                 f"again goes on from there")
+            f.write(b)
+            f.flush()
+            os.fsync(f.fileno())
+            log(f"  {a:#08x}-{a + n - 1:#08x} ok ({(a + n) * 100 // size}%, {time.time() - t0:.0f} s)")
+    with open(part, "rb") as f:
+        data = f.read()
+    mine = zlib.crc32(data)
+    log(f"  {len(data)} bytes, crc32 {mine:08X}; the radio's own flashcrc over the chip now")
+    try:
+        text = link.command("flashcrc")
+        if b"flash crc32" not in text:
+            text += link.read_until(b"\r\n", idle=crc_wait) if b"not run" not in text else b""
+    except Timeout as e:
+        raise SystemExit(f"flashcrc: no answer ({e}); {part} kept")
+    m2 = re.search(rb"flash crc32 ([0-9A-F]{8}) over (\d+) KB", text)
+    if not m2 or int(m2.group(2)) * 1024 != size:
+        raise SystemExit(f"flashcrc: {text.decode('ascii', 'replace').strip()!r}; {part} kept")
+    if int(m2.group(1), 16) != mine:
+        raise SystemExit(f"flashcrc {m2.group(1).decode()} but the file's is {mine:08X}: {part} kept; read it again "
+                         f"with --fresh --passes 2")
+    info = {"what": f"RM-08 SPI flash 0x000000-{size - 1:#08x}, read with the reader's {'fdumpz' if z else 'fdump'} "
+                    f"(frames CRC-32 checked, {passes} pass(es)), the whole checked against the radio's flashcrc",
+            "flash": fl.decode("ascii", "replace").strip(), "bytes": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(), "crc32": f"{mine:08X}", "flashcrc": m2.group(1).decode(),
+            "missed_reports": link.gaps}
+    write_dump(part, out, info)
+    return data, info
+
+
 # ---- the commands ----
 
 def stock_binx_from_zip(zpath):
@@ -687,6 +1185,8 @@ def stock_binx_from_zip(zpath):
 
 
 def open_transport(args):
+    if args.fake == "reader":
+        return FakeReader()
     if args.fake:
         return FakeRM08(args.fake)
     return HidTransport(args.path)
@@ -851,9 +1351,28 @@ def cmd_link_hello(args):
     return 0
 
 
+def cmd_dump(args):
+    t = open_transport(args)
+    try:
+        link = open_reader(Radio(t, log=print))
+        t0 = time.time()
+        if args.cmd == "dump-mcu":
+            data, info = dump_mcu(link, args.out, chunk=args.chunk, passes=args.passes, fresh=args.fresh)
+        else:
+            data, info = dump_spi(link, args.out, piece=args.chunk, passes=args.passes, fresh=args.fresh,
+                                  z=not args.raw)
+    except DumpError as e:
+        raise SystemExit(f"{args.cmd}: {e}")
+    finally:
+        t.close()
+    print(f"{args.out}: {len(data)} bytes, sha256 {info['sha256']}, crc32 {info['crc32']} "
+          f"({time.time() - t0:.0f} s); {os.path.splitext(args.out)[0]}.json beside it")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--fake", choices=("stock", "bootloader", "ferrite"), help="a simulated radio, no USB")
+    ap.add_argument("--fake", choices=("stock", "bootloader", "ferrite", "reader"), help="a simulated radio, no USB")
     ap.add_argument("--path", help="the hidapi path of the radio (when more than one is connected)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("probe", help="devices, report descriptor, which firmware answers")
@@ -877,6 +1396,20 @@ def main(argv=None):
     p.add_argument("keys", nargs="*", help="keystroke strings ('\\r' Enter, '\\x1b' Esc); stdin's lines when none")
     p.add_argument("--lines", action="store_true", help="a line console (the reader's): each line + Enter, to '> '")
     p.set_defaults(fn=cmd_console)
+    p = sub.add_parser("dump-mcu", help="the reader image: the MCU's whole flash (bootloader included), read twice")
+    p.add_argument("out")
+    p.add_argument("--passes", type=int, default=2, help="reads of each chunk that must agree (default 2)")
+    p.add_argument("--chunk", type=lambda s: int(s, 0), default=0x10000, help="bytes per mdump (default 0x10000)")
+    p.add_argument("--fresh", action="store_true", help="start over instead of going on from OUT.part")
+    p.set_defaults(fn=cmd_dump)
+    p = sub.add_parser("dump-spi", help="the reader image: the whole SPI flash, checked against the radio's flashcrc")
+    p.add_argument("out")
+    p.add_argument("--passes", type=int, default=1, help="reads of each piece that must agree (default 1: every "
+                   "frame is CRC-checked and the whole file against flashcrc)")
+    p.add_argument("--chunk", type=lambda s: int(s, 0), default=0x100000, help="bytes per fdumpz (default 0x100000)")
+    p.add_argument("--fresh", action="store_true", help="start over instead of going on from OUT.part")
+    p.add_argument("--raw", action="store_true", help="fdump (uncoded) instead of fdumpz")
+    p.set_defaults(fn=cmd_dump)
     p = sub.add_parser("link-hello", help="Ferrite's link HELLO over USB: version, build, the radio's model")
     p.set_defaults(fn=cmd_link_hello)
     args = ap.parse_args(argv)

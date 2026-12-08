@@ -452,6 +452,7 @@ dependencies = [
 name = "ferrite-explore"
 version = "0.9.10"
 dependencies = [
+ "at32-usbd",
  "bk4829",
  "cortex-m",
  "cortex-m-rt",
@@ -484,6 +485,7 @@ dependencies = [
 name = "ferrite-reader"
 version = "0.9.10"
 dependencies = [
+ "at32-usbd",
  "cortex-m",
  "cortex-m-rt",
  "critical-section",
