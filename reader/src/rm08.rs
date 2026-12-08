@@ -123,13 +123,14 @@ fn host(u: &Usb) -> bool {
     u.dev.configured() && u.con.connected
 }
 
-/// 'U' acknowledged: the radio quiet, off the bus, then a reset into the stock bootloader.
+/// 'U' acknowledged: the radio quiet, off the bus, then straight into the stock bootloader with no reset (a reset
+/// switches the RM-08 off: `boot::jump_into_bootloader`).
 fn to_bootloader() -> ! {
     cortex_m::interrupt::disable();
     board::safe_state();
     usb_off();
     crate::hal::time::delay_ms_busy(LEAVE_MS);
-    boot::reset_into_bootloader()
+    boot::jump_into_bootloader()
 }
 
 #[path = "../../firmware/src/board/rm08_boot.rs"]

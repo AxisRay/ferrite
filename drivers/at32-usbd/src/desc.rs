@@ -50,8 +50,8 @@ pub static REPORT: [u8; 126] = [
 pub static LANG: [u8; 4] = [0x04, 0x03, 0x09, 0x04];
 /// String 1: "USBHID " padded with NULs to 36 bytes, as stock sends it.
 pub static MANUFACTURER: [u8; 36] = utf16_padded(b"USBHID ");
-/// String 2: "Custom HID" padded with NULs to 30 bytes.
-pub static PRODUCT: [u8; 30] = utf16_padded(b"Custom HID");
+/// String 2: "Custm HID" (stock's spelling, V0.14 0x0806A387) padded with NULs to 30 bytes.
+pub static PRODUCT: [u8; 30] = utf16_padded(b"Custm HID");
 /// String 3 is the serial number from the chip's unique ID: [`serial`].
 pub const SERIAL_LEN: usize = 26;
 /// The AT32F403A's 96-bit unique ID (three words), as on the STM32F1.

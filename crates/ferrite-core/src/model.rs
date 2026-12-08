@@ -18,6 +18,9 @@ pub struct Model {
     pub tag: [u8; 16],
     /// Where the stock bootloader starts the app: the image's first byte in MCU flash.
     pub app_base: u32,
+    /// The end of the MCU's flash: 1 MB on the RT-950 Pro; 960 KB on the RM-08, whose size register says so, whose
+    /// bootloader writes nothing at or past it, and where a read past it faults (bench, Dec 7, 2026).
+    pub flash_end: u32,
     /// The screen, width x height in pixels as the radio is used.
     pub screen: (u16, u16),
     /// The ST7789's MADCTL byte for that orientation (stock's: 0xC0 portrait on the RT-950 Pro, 0x60 landscape on
@@ -35,6 +38,7 @@ pub const MODEL: Model = Model {
     id: 1,
     tag: *b"RT-950      \0\0\0\0",
     app_base: 0x0800_3000,
+    flash_end: 0x0810_0000,
     screen: (240, 320),
     madctl: 0xC0,
     supply: Supply::Battery2S,
@@ -49,11 +53,15 @@ pub const MODEL: Model = Model {
     id: 2,
     tag: *b"C8000       \0\0\0\0",
     app_base: 0x0800_4000,
+    flash_end: 0x080F_0000,
     screen: (320, 240),
     madctl: 0x60,
     // Stock reads the supply on PA1 through a divider (analysis/pinmap.md); the thresholds are Ferrite's (Dec 1, 2026).
     supply: Supply::Fixed13v8 { amber_mv: 11_500, red_mv: 11_000 },
 };
+
+// The app starts inside the flash, which ends on a 64 KB boundary at most at 1 MB.
+const _: () = assert!(MODEL.app_base < MODEL.flash_end && MODEL.flash_end <= 0x0810_0000 && MODEL.flash_end & 0xFFFF == 0);
 
 /// What powers a radio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

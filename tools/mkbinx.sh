@@ -62,6 +62,9 @@ for off in (0x3E0, 0x7E0):
 sp, reset = struct.unpack_from("<II", img, 0)
 if not (binx.APP_BASE <= reset & ~1 < binx.APP_BASE + len(img)) or not 0x2000_0000 < sp <= 0x2001_8000:
     sys.exit(f"{src}: vectors look wrong (sp {sp:#x}, reset {reset:#x}) for an image at {binx.APP_BASE:#x}")
+bad = binx.check_image(img)  # the end of the 960 KB flash, the bootloader's staged-update magic, tags, vectors
+if bad:
+    sys.exit(f"{src}: " + "; ".join(bad))
 pad = 1024 + (-(len(img) + 1024)) % 56  # at least 1 KB of 0xFF, to a whole 56-byte flasher packet
 padded = img + b"\xff" * pad
 enc = binx.crypt(padded)
@@ -75,3 +78,7 @@ print(f"{dst}: {len(enc)} bytes ({len(img)} image + {pad} 0xFF), load at {binx.A
       f"ends at {end:#010x}" + (f" ({limit - end} bytes below {limit:#010x})" if limit else ""))
 EOF
 shasum -a 256 "target/$name.binX"
+# SAFE-8's watchdog is off on the RM-08 while it is developed (firmware/src/board/rm08.rs WATCHDOG): never ship that
+if [ "$1" != reader ] && grep -q '^pub const WATCHDOG: bool = false;' firmware/src/board/rm08.rs; then
+    echo "WARNING: $name is a development build: SAFE-8's watchdog is OFF (board/rm08.rs WATCHDOG). Not for release." >&2
+fi

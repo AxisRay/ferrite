@@ -179,5 +179,11 @@ fn to_bootloader() -> ! {
     crate::board::safe_state();
     usb_off();
     crate::hal::time::delay_ms_busy(LEAVE_MS);
-    boot::reset_into_bootloader()
+    // With the watchdog off (development, `board::WATCHDOG`), straight in with no reset: a reset switches the RM-08
+    // off. With it on, only a reset stops it, and the radio then needs the knob (or the keys) to come back.
+    if crate::board::WATCHDOG {
+        boot::reset_into_bootloader()
+    } else {
+        boot::jump_into_bootloader()
+    }
 }

@@ -457,3 +457,43 @@ class ReaderDumps(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StockImageAndLimits(unittest.TestCase):
+    """Bench, Dec 7, 2026: the RM-08 has 960 KB of flash; stock's icons live past its .binX; the bootloader's
+    staged-update magic must never come from an image; nothing ever goes below 0x08004000."""
+
+    def flat(self, n):
+        img = bytearray(b"\xff" * n)
+        img[0:8] = (0x20018000).to_bytes(4, "little") + (rm08.APP_BASE + 0x801).to_bytes(4, "little")
+        for off in rm08.TAG_OFFSETS:
+            img[off:off + 12] = rm08.MODEL_TAG
+        return img
+
+    def test_app_ends_at_960_kb(self):
+        self.assertEqual(rm08.APP_BASE + rm08.APP_MAX, 0x080F0000)
+        self.assertTrue(any("more than the app area" in b for b in rm08.image_problems(bytes(self.flat(rm08.APP_MAX + 1)))))
+        self.assertEqual(rm08.image_problems(bytes(self.flat(rm08.APP_MAX))), [])
+
+    def test_staged_magic_refused_flat_and_packed(self):
+        img = self.flat(0x7C000 + 0x1000)
+        img[0x7C000:0x7C002] = rm08.STAGED_MAGIC
+        self.assertTrue(any("0xA55A" in b for b in rm08.image_problems(bytes(img))))
+        self.assertTrue(any("0xA55A" in b for b in rm08.image_problems(rm08.crypt(bytes(img)))))
+
+    def test_stock_image_joins_app_and_icons_never_below_app_base(self):
+        app = self.flat(0x6A378)
+        app[0x1000:0x6A378] = bytes((i * 7) & 0x7F for i in range(0x6A378 - 0x1000))
+        mcu = bytearray(b"\xff" * 0xF0000)
+        mcu[0:0x4000] = b"\xbb" * 0x4000                 # the bootloader: must not appear in the result
+        mcu[0x4000:0x4000 + len(app)] = app
+        mcu[0x80000:0xA7FC0] = b"\x57\x04" * ((0xA7FC0 - 0x80000) // 2)
+        img, notes = rm08.stock_image(rm08.crypt(bytes(app)), bytes(mcu))
+        self.assertEqual(img[:len(app)], bytes(app))
+        self.assertEqual(rm08.APP_BASE + len(img), 0x080A7FC0)
+        self.assertEqual(img[0x7C000:0x7C004], b"\x57\x04\x57\x04")
+        self.assertNotIn(b"\xbb" * 64, img)
+        other = bytearray(mcu)
+        other[0x60000] ^= 0xFF
+        with self.assertRaises(SystemExit):
+            rm08.stock_image(rm08.crypt(bytes(app)), bytes(other))

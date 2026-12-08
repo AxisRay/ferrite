@@ -38,7 +38,9 @@ PAD_MIN = 1024
 TAG = b"C8000       "
 TAG_OFFS = (0x3E0, 0x7E0)
 RAM = (0x20000000, 0x20018000)  # 96 KB
-FLASH_END = 0x08100000
+FLASH_END = 0x080F0000  # 960 KB: the bootloader writes nothing past it; reads past it fault
+# The bootloader's staged-update header (0x080007EC): its magic at 0x08080000 must never come from our image
+STAGED_AT, STAGED_MAGIC = 0x08080000, b"\x5a\xa5"
 
 
 def crypt(buf, start=ENC_START, phase=PHASE, plain_tail=PLAIN_TAIL):
@@ -68,6 +70,9 @@ def check_image(raw):
         bad.append(f"reset vector {reset:#010x} is not Thumb code inside the image")
     if APP_BASE + len(raw) > FLASH_END:
         bad.append("runs past the end of the MCU's flash")
+    o = STAGED_AT - APP_BASE
+    if raw[o:o + 2] == STAGED_MAGIC:
+        bad.append(f"0xA55A at {STAGED_AT:#x}: the bootloader's staged-update magic (it would try to install from there)")
     return bad
 
 

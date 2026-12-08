@@ -51,7 +51,8 @@ APP_HELLO, BOOT_HELLO, FERRITE_HELLO = b"PROGRAMC8000U", b"BOOTLOADER", b"FERRIT
 MODEL_TAG = b"C8000       "
 TAG_OFFSETS = (0x3E0, 0x7E0)
 APP_BASE = 0x08004000
-APP_MAX = 0x08100000 - APP_BASE          # 1 MB part less the 16 KB bootloader
+APP_MAX = 0x080F0000 - APP_BASE          # 960 KB of flash less the 16 KB bootloader (its own limit: 0xEC000)
+STAGED_AT, STAGED_MAGIC = 0x08080000, b"\x5a\xa5"   # the bootloader's staged-update magic (0x080007EC)
 PACKET = 56                              # bootloader data bytes per packet
 RAM_WINDOWS = (0x8000, 0x8020, 0x9000, 0x9020, 0x9040, 0xB000, 0xB020, 0xB040, 0xB060)
 BACKUP_END = 0x10000
@@ -137,6 +138,10 @@ def image_problems(data):
     for off in TAG_OFFSETS:
         if data[off:off + 12] != MODEL_TAG:
             bad.append(f"tag at {off:#05x} is {data[off:off + 12]!r}, not {MODEL_TAG!r} (not an RM-08 image)")
+    # As a .binX or decoded: either one with the magic is refused (a flat image's coding can't hide it)
+    o = STAGED_AT - APP_BASE
+    if STAGED_MAGIC in (data[o:o + 2], crypt(data)[o:o + 2]):
+        bad.append(f"0xA55A at {STAGED_AT:#x}: the bootloader's staged-update magic (it would install from there)")
     sp, reset = int.from_bytes(data[0:4], "little"), int.from_bytes(data[4:8], "little")
     if not 0x20000000 < sp <= 0x20038000:
         bad.append(f"initial stack {sp:#010x} not in SRAM")
@@ -1091,7 +1096,7 @@ def write_dump(part, out, info):
 
 
 def dump_mcu(link, out, chunk=0x10000, passes=2, fresh=False, log=print, tries=3):
-    """The MCU's whole flash (0x08000000 up, as big as `sys` says) with `mdump`, in `chunk`s, each read `passes`
+    """The MCU's whole flash (0x08000000 up, as big as `sys` says: 960 KB on the RM-08, where a read past it faults) with `mdump`, in `chunk`s, each read `passes`
     times and kept only when the reads agree; into OUT.part as it goes (a rerun goes on from there), OUT at the
     end with OUT.json beside it."""
     sysl = link.command("sys")
@@ -1184,6 +1189,58 @@ def stock_binx_from_zip(zpath):
         return z.read(name)
 
 
+ICONS_END_MAX = 0x080F0000                # the end of the RM-08's flash (960 KB; the bootloader writes below it)
+
+
+def stock_image(binx, mcu):
+    """Stock as it was on the radio: Radtel's app (the .binX decoded) and, after it, what stock keeps in MCU flash
+    past its own image (its menu icons at 0x08080000, not in the .binX), taken from a reader dump of the MCU
+    (`dump-mcu`: 0x08000000 up). Only bytes from APP_BASE up: the bootloader (0x08000000-0x08003FFF) is never part of
+    it. Returns (image from APP_BASE, notes)."""
+    app = crypt(binx)
+    while app.endswith(b"\xff"):
+        app = app[:-1]
+    if image_problems(app):
+        raise SystemExit("the stock file isn't an RM-08 image: " + "; ".join(image_problems(app)))
+    if len(mcu) < ICONS_END_MAX - 0x08000000:
+        raise SystemExit(f"the MCU dump is {len(mcu)} bytes: it must reach {ICONS_END_MAX:#x}")
+    def at(a, n):
+        assert a >= APP_BASE, "never below the bootloader's end"
+        return mcu[a - 0x08000000:a - 0x08000000 + n]
+    # The dump must be of this stock (what the reader didn't overwrite): its tail matches the file's.
+    tail = 0x20000
+    if at(APP_BASE + len(app) - tail, tail) != app[-tail:]:
+        raise SystemExit("the dump's stock app doesn't match this .binX (another version?)")
+    end = ICONS_END_MAX
+    while end > APP_BASE + len(app) and mcu[end - 1 - 0x08000000] == 0xFF:
+        end -= 1
+    extra = at(APP_BASE + len(app), end - APP_BASE - len(app))
+    img = app + extra
+    assert len(img) == end - APP_BASE and APP_BASE + len(img) <= ICONS_END_MAX
+    return img, [f"stock app {APP_BASE:#010x}-{APP_BASE + len(app) - 1:#010x} ({len(app)} bytes, from the .binX)",
+                 f"from the dump {APP_BASE + len(app):#010x}-{end - 1:#010x} ({len(extra)} bytes: the icons)",
+                 f"bootloader 0x08000000-{APP_BASE - 1:#010x}: not in the file"]
+
+
+def cmd_stock_image(args):
+    if args.stock.lower().endswith(".zip"):
+        binx = stock_binx_from_zip(args.stock)
+    else:
+        with open(args.stock, "rb") as f:
+            binx = f.read()
+    with open(args.mcu, "rb") as f:
+        mcu = f.read()
+    img, notes = stock_image(binx, mcu)
+    for n in notes:
+        print(n)
+    pad = 1024 + (-(len(img) + 1024)) % PACKET
+    out = crypt(img + b"\xff" * pad)
+    with open(args.out, "wb") as f:
+        f.write(out)
+    print(f"{args.out}: {len(out)} bytes ({len(out) // PACKET} packets), sha256 {hashlib.sha256(out).hexdigest()}")
+    return 0
+
+
 def open_transport(args):
     if args.fake == "reader":
         return FakeReader()
@@ -1195,7 +1252,7 @@ def open_transport(args):
 def cmd_probe(args):
     if args.fake:
         devs = [{"path": "fake", "serial_number": "FAKE", "manufacturer_string": "USBHID ",
-                 "product_string": "Custom HID"}]
+                 "product_string": "Custm HID"}]
     else:
         devs = list_devices()
     if not devs:
@@ -1396,6 +1453,11 @@ def main(argv=None):
     p.add_argument("keys", nargs="*", help="keystroke strings ('\\r' Enter, '\\x1b' Esc); stdin's lines when none")
     p.add_argument("--lines", action="store_true", help="a line console (the reader's): each line + Enter, to '> '")
     p.set_defaults(fn=cmd_console)
+    p = sub.add_parser("stock-image", help="stock as found: Radtel's .binX plus its icons from a dump-mcu file")
+    p.add_argument("stock", help="Radtel's .binX, or the zip it came in")
+    p.add_argument("mcu", help="a dump-mcu file (0x08000000 up, at least to 0x080F0000)")
+    p.add_argument("out", help="the .binX to write (keep it beside the dump: it holds stock's code)")
+    p.set_defaults(fn=cmd_stock_image)
     p = sub.add_parser("dump-mcu", help="the reader image: the MCU's whole flash (bootloader included), read twice")
     p.add_argument("out")
     p.add_argument("--passes", type=int, default=2, help="reads of each chunk that must agree (default 2)")

@@ -33,7 +33,7 @@ Stock's descriptors are Artery's "custom HID" demo with Radtel's IDs; `at32-usbd
 | Report (126) | 0x0806A2E1 | vendor page 0xFF00; reports 2, 3, 4, 5 (Artery's demo, unused); **report 0xF0: 63 bytes output (usage 6), 63 bytes input (usage 7)** |
 | String 0 | 0x0806A35F | 0x0409 |
 | String 1 | 0x0806A363 | "USBHID " padded with NULs to 36 bytes |
-| String 2 | 0x0806A387 | "Custom HID" padded with NULs to 30 bytes |
+| String 2 | 0x0806A387 | "Custm HID" (sic) padded with NULs to 30 bytes |
 | String 3 | RAM 0x20000DC1 | 12 hex digits from the chip UID (0x08016E88): `uid[0] + uid[2]` (8 digits), then the top 4 digits of `uid[1]`; "KD32" if the sum is 0 |
 
 So **the report ID is 0xF0**: the "header byte 0xF0" of the PC tools is the report ID HidLibrary puts in byte 0. A
@@ -225,7 +225,7 @@ USB clock on) exists in the image but **V0.14 never takes it**. (This corrects p
 Nothing has been sent to a radio. In order, stopping at the first surprise:
 
 1. **Probe, passive**: `rm08.py probe --no-handshake` with the stock app running. Expect one 2E3C:5745 device,
-   strings "USBHID " / "Custom HID" / 12 hex digits, report 0xF0 63 bytes each way (Linux reads the descriptor from
+   strings "USBHID " / "Custm HID" (sic) / 12 hex digits, report 0xF0 63 bytes each way (Linux reads the descriptor from
    sysfs without talking to the radio).
 2. **Probe**: `rm08.py probe`. Expect "stock app: version 'Ver0.14SVer1.00'". The radio briefly enters and leaves
    CPS mode.
