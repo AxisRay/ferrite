@@ -1213,6 +1213,9 @@ pub async fn task() {
         // PWR-26.8: satellite passes predicted at the top clock
         let top = ferrite_core::clocktree::top_wanted(fixed, lpm_wait, why, audio);
         if let Some(low) = target {
+            // The RM-08, a mobile on a fixed supply: never the 24 MHz step, 120 MHz and up (the user, Dec 7, 2026:
+            // "48 and up"; a home redraw took 36 ms at 24 MHz, 6 ms at 120, and the first key after idle met it)
+            let low = low && !ferrite_core::model::FIXED_SUPPLY;
             use crate::hal::clock::{LOW, NORMAL, TOP};
             let switched = crate::hal::clock::set_tree(if low { LOW } else if top { TOP } else { NORMAL });
             if switched {
