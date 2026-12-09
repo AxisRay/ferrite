@@ -1324,9 +1324,10 @@ impl App {
         self.set.callsign.as_bytes()
     }
 
-    /// Dry TX is on (TX-48): the firmware holds the PA drive at 0 while it is.
+    /// Dry TX is on (TX-48): the firmware holds the PA drive at 0 while it is. Always on in a dry-only radio's
+    /// transmit build (the RM-08, `ferrite_core::model::DRY_ONLY`), where nothing that keys reaches the radio.
     pub fn dry_tx(&self) -> bool {
-        self.dry_tx
+        self.dry_tx || ferrite_core::model::DRY_ONLY && self.radio.tx_built
     }
 
     /// Dry TX on or off: only the radio's menu calls this (TX-48).

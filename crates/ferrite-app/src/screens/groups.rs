@@ -388,6 +388,9 @@ pub(crate) fn items(g: u8, sub: u8) -> &'static [Entry] {
     SUBS.iter().find(|(p, _)| *p == (g, sub)).map_or(&[], |(_, l)| l)
 }
 
+/// 0 8 8 5 on a dry-only radio (the RM-08): Dry TX is on and stays on (`ferrite_core::model::DRY_ONLY`).
+pub(crate) const DRY_ONLY_WHY: &str = "always on";
+
 /// Why an item can't be used here, if it can't (MENU-14).
 pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
     match p {
@@ -396,6 +399,7 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
         [7, 3, 5] if W < H => Some("RM-08 only"), // the drive view: the RM-08's landscape screen only
         [7, 7, 1] if crate::NO_BSAVE => Some(crate::NO_BSAVE_WHY), // Battery Save: the RM-08 has none (13.8 V)
         [8, 8, 5] if !app.radio.tx_built => Some("not in this build"), // TX-48
+        [8, 8, 5] if ferrite_core::model::DRY_ONLY => Some(DRY_ONLY_WHY), // TX-48: the RM-08 transmits dry only
         [8, 8, 5] if app.remote_in => Some("on the radio only"), // TX-48: never the link's (LINK-19)
         _ => None,
     }
@@ -1168,6 +1172,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
         [8, 6, 2] if s.callsign.as_bytes().is_empty() => app.show_toast(b"CW ID", CW_ID_NO_CALL.as_bytes(), false),
         [8, 8, 4] => set_extend(app, !app.set.extend_tx),
         // TX-48: the radio's own keys only, never the link's remote keys (also greyed for them).
+        [8, 8, 5] if ferrite_core::model::DRY_ONLY => return false, // always on (greyed)
         [8, 8, 5] if !app.remote_in => app.set_dry_tx(!app.dry_tx()),
         [8, 8, 5] => return false,
         [9, 3, 2] if !s.chan_only => app.set_chan_only(), // PIN-5: leaving is hold #
@@ -1218,6 +1223,7 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
         [5, 5, 4] => s.aprs_fixed = false,
         [6, 6] => (s.clock, s.clock_gps) = (d.clock, d.clock_gps),
         [8, 8, 4] => s.extend_tx = false,
+        [8, 8, 5] if ferrite_core::model::DRY_ONLY => {} // always on
         [8, 8, 5] if !app.remote_in => app.set_dry_tx(false), // TX-48: # by the radio's own keys only
         [8, 8, 5] => {}
         [3, 1, 3] => s.scope_dwell = d.scope_dwell,
