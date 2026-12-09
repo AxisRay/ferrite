@@ -235,9 +235,8 @@ pub fn init() {
     ENC_B.config(Mode::InPu);
     MIC_RX.config(Mode::InPu);
     SI_RST.output(false, Mode::OutPp); // SI4732 held in reset until its driver needs it
-    // GPS and Bluetooth modules start powered down. The Bluetooth module stays off in every RM-08 build: it isn't the
-    // RT-950's BT513 (~/Code/rm08/FINDINGS.md), and nothing in Ferrite drives it yet (the RM-08's link task leaves PB9,
-    // PA3 and USART1 alone).
+    // GPS and Bluetooth modules start powered down. The Bluetooth module (not the RT-950's BT513) is powered by its
+    // own task once 0 9 2 1 is on (`tasks::bt08`, board/rm08_bt.rs).
     GPS_PWR_N.output(true, Mode::OutPp);
     BT_PWR.output(false, Mode::OutPp);
     pin(GPIOB, 10).config(Mode::InFloat);
@@ -341,6 +340,7 @@ const STOP_RELEASE_READS: u32 = 6_000;
 pub fn speaker(on: bool) {
     SPK_MUTE.write(!on);
     AUDIO_GATE.write(on);
+    bt_speaker(on);
 }
 
 /// A pin the RM-08 doesn't have ([`RELAY`]): what is written is kept and read back, and reaches no pin.
@@ -414,3 +414,31 @@ impl PowerHold {
 
 /// The knob read released this many ms in a row before the power hold is let go ([`PowerHold`]).
 const RELEASE_READS: u32 = 20;
+
+// ---- Bluetooth audio route (the RM-08's Bluetooth task, `tasks::bt08`) ----
+
+/// PC9: audio to the Bluetooth module (stock's arbiter raises it with the speaker while Bluetooth audio is connected).
+const BT_PC9: Pin = pin(GPIOC, 9);
+/// The module holds the audio route (`BT_CONN`): PE4 low, PE9 high, PC9 with the speaker.
+static BT_ROUTE: AtomicBool = AtomicBool::new(false);
+
+/// The Bluetooth task: the module has the audio route (stock on `BT_CONN`: PE4 low, PE9 high) or not (`BT_DISCN`,
+/// off: PE4 high, PE9 and PC9 low).
+pub fn bt_route(on: bool) {
+    BT_ROUTE.store(on, Relaxed);
+    AMP_EN[1].write(!on);
+    BT_AUDIO.write(on);
+    if !on {
+        BT_PC9.write(false);
+    }
+}
+
+/// With the speaker ([`speaker`]): while the module holds the route, PC9 follows the speaker and PE4 stays low
+/// (the Radio task's speaker raised it just before).
+#[inline(always)]
+fn bt_speaker(on: bool) {
+    if BT_ROUTE.load(Relaxed) {
+        AMP_EN[1].write(false);
+        BT_PC9.write(on);
+    }
+}

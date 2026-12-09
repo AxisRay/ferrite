@@ -13,6 +13,10 @@ pub mod gps;
 pub mod input;
 #[cfg_attr(feature = "radio-rm08", path = "../board/rm08_link.rs")]
 pub mod link;
+/// The RM-08's Bluetooth module (its own task: the RT-950's BT513 is the link task's).
+#[cfg(feature = "bt-audio")]
+#[path = "../board/rm08_bt.rs"]
+pub mod bt08;
 pub mod radio;
 pub mod restore;
 pub mod sstv;

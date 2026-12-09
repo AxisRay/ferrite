@@ -35,6 +35,17 @@ pub enum LinkAnswer {
 }
 
 const ROWS: [(&str, Val<()>); 4] = [
+    // The RM-08's module (its Bluetooth task): off, starting, on, audio connected, or not answering.
+    #[cfg(feature = "bt-audio")]
+    ("Bluetooth", |Ctx { dev: d, .. }, b| {
+        if d.bt {
+            b.set(b"Audio connected");
+            return BLUE;
+        }
+        b.set(d.bt08.word());
+        TEXT
+    }),
+    #[cfg(not(feature = "bt-audio"))]
     ("Bluetooth", |Ctx { app: a, dev: d, .. }, b| {
         if d.bt {
             b.set(b"Connected");

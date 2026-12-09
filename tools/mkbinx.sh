@@ -4,6 +4,9 @@
 #
 #   tools/mkbinx.sh            # target/ferrite-rm08.binX, the receive build (`cargo fw --features radio-rm08`)
 #   tools/mkbinx.sh bringup    # target/ferrite-rm08-bringup.binX: the bring-up build (bench commands, key test)
+#   tools/mkbinx.sh bt         # target/ferrite-rm08-bt.binX: the receive build with the line commands, for the
+#                              # Bluetooth bench (the terminal's `bt`: search, list, connect); the bench builds don't
+#                              # fit the RM-08's flash
 #   tools/mkbinx.sh reader     # target/ferrite-rm08-reader.binX: the reader (read only, its console over USB HID,
 #                              # `tools/rm08.py dump-mcu` / `dump-spi`); checked by tools/reader_check.py, and it
 #                              # must end below the stock app's end (0x0806E378), so installing it overwrites only
@@ -33,13 +36,14 @@ elf=target/thumbv7em-none-eabihf/release/ferrite
 limit=0
 case "$1" in
     ""|receive) ;;
+    bt) name=ferrite-rm08-bt build="fw --features radio-rm08,line-cmds" ;;
     bringup) name=ferrite-rm08-bringup build="fw-bringup --features radio-rm08" ;;
     reader) name=ferrite-rm08-reader build="fw-reader --features radio-rm08" limit=0x0806E378
             elf=target/thumbv7em-none-eabihf/release/ferrite-reader ;;
     restorer) name=ferrite-rm08-restorer build="fw-restorer --features radio-rm08" limit=0x0806E378
             elf=target/thumbv7em-none-eabihf/release/ferrite-restorer ;;
     tx|tx-bench) echo "the RM-08 has no transmit build (HW.md rule 2)" >&2; exit 2 ;;
-    *) echo "usage: $0 [receive | bringup | reader | restorer]" >&2; exit 2 ;;
+    *) echo "usage: $0 [receive | bt | bringup | reader | restorer]" >&2; exit 2 ;;
 esac
 cargo $build
 bin=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin
