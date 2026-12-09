@@ -56,6 +56,7 @@ pub mod mic;
 pub mod model;
 pub mod msg;
 pub mod name;
+pub mod ota;
 pub mod part;
 pub mod pagerrx;
 pub mod path;

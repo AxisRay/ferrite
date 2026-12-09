@@ -257,6 +257,8 @@ pub mod msg {
     /// The SI4732's SSB patch into a radio already on Ferrite (HF-18, LINK-8, LINK-73; [`super::ssb`]): Console takes
     /// it from the owner's stock .BTF and sends it in records; only the store writer writes it, to its own region.
     pub const SSB_WRITE: u8 = 0x64;
+    /// Bluetooth / Link OTA firmware staging into SPI update area + SRAM self-flash ([`crate::ota`]).
+    pub const OTA: u8 = 0x65;
 }
 
 /// `DATA_READ` and `DATA_WRITE` (LINK-59 – LINK-62, decision 333): their ops and limits. Both refuse calibration
