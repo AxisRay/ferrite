@@ -29,6 +29,9 @@ TEXT = ASCII + "\u00b7\u00b0\u00b1"  # the middle dot separates values ("VFO · 
 NAME = "".join(sorted(set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -./_#+&()'!")))
 NAME_GPS = NAME + '"\u00b0'
 DIG = " -.0123456789"  # frequencies
+# The RM-08's 58 px home digits: only a frequency's MHz to the kHz (and its 100 Hz digit) or a broadcast's MHz, so
+# digits and the point (ferrite-app's home_land tests check both texts' characters)
+DIG_HOME = ".0123456789"
 WORDMARK = " EFIRT"
 
 # Characters the font files lack, drawn from tools/art.py at the font's cap height, centred in its advance; only
@@ -63,20 +66,17 @@ FONT_LIST = [  # name, file, px, chars, tabular, use
     ("word_40", WORD, 40, WORDMARK, False, "FERRITE wordmark, boot screen"),
     # The RM-08's (a mobile, read at arm's length): only its landscape drawing uses them, so they are not in the
     # RT-950 Pro's image (the linker drops what nothing uses).
-    ("dig_67", NUM, 67, DIG, True, "RM-08: both VFOs' frequencies on home"),
-    ("dig_58", NUM, 58, DIG, True, "RM-08: a VFO's frequency on home where 67 px doesn't fit (1296.125)"),
+    ("dig_58", NUM, 58, DIG_HOME, True, "RM-08: both VFOs' frequencies on home (dig_46 where 58 px doesn't fit: 1296.125)"),
     ("ui_18b", BOLD, 18, TEXT, False, "RM-08: mode and power on home; the menus' rows"),
     ("ui_16", REG, 16, TEXT, False, "RM-08: the menus' values and help"),
     ("ui_16b", BOLD, 16, TEXT, False, "RM-08: home's status bar, the VFO's second line, the C strip"),
     # The RM-08's text roles (ferrite-ui fonts.rs): BODY ui_16, BODY_B ui_16b, MENU ui_18b, TITLE ui_20b. Its text is
     # never under 16 px, so the RT-950's 12, 14 and 15 px role fonts are not in its image.
     ("ui_20b", BOLD, 20, TEXT, False, "RM-08: TITLE, headings (setup pages, alerts, popups), the drive view's lines"),
-    ("name_40", BOLD, 40, NAME, False, "RM-08: a channel's name on home, in the frequency's place (its frequency small under it)"),
-    ("name_28", BOLD, 28, NAME, False, "RM-08: a channel's name on home where 40 px doesn't fit (13 characters)"),
 ]
 # The big fonts, run-length encoded (as the logo; font4.rs decodes a glyph's rows in turn): 6.2 KB smaller. The 12
 # and 15 px fonts stay plain: their glyphs are mostly literal pixels and would grow (size review, Oct 20, 2026).
-RLE_FONTS = ("name_26", "name_22", "dig_46", "dig_28", "word_40", "dig_58", "dig_67", "name_40", "name_28")
+RLE_FONTS = ("name_26", "name_22", "dig_46", "dig_28", "word_40", "dig_58")
 MASK_LIST = [  # name, size, shape, run-length encoded
     ("logo112_ring", 112, art.toroid_ring, True), ("logo112_wind", 112, art.toroid_wind, True),
     ("icon_lock", 14, art.lock, False), ("icon_gps", 12, art.gps, False), ("icon_bt", 11, art.bt, False),

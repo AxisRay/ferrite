@@ -50,6 +50,12 @@ mod tasks {
         pub fn usb_off() {}
         /// Never enabled here (the board's `LINK_IRQ`).
         pub unsafe extern "C" fn usb_isr() {}
+        /// No USB sound card here (the board's `RX_TAP`): nothing.
+        pub fn uac_rx(_: &[i16]) {}
+        /// The board's `rx_tap_on`: never.
+        pub fn uac_in_on() -> bool {
+            false
+        }
     }
 }
 /// The way into the stock bootloader that keeps the radio on (no reset; the update keys read as held): the firmware's.
