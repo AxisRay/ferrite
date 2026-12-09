@@ -773,9 +773,12 @@ fn screens_draw() {
     // the bottom.)
     let land = ferrite_ui::panel::W > ferrite_ui::panel::H;
     if land {
-        // the RM-08's mobile face: A's row marked blue at its left, its RX pill green, C's strip in the hint bar's place
+        // the RM-08's mobile face: A's row receiving, its tab green (not its blue) with a green frame round the row,
+        // its RX pill green, C's strip in the hint bar's place
         use crate::screens::home_land::{m_row, M_PILL};
-        assert_eq!(fb.at(1, 80), BLUE);
+        assert_eq!(fb.at(1, 80), GREEN);
+        assert_eq!(fb.at(ferrite_ui::panel::W - 6, 80), GREEN, "the frame's right edge");
+        assert_eq!(fb.at(160, m_row(0)), GREEN, "the frame's top");
         let y = m_row(0) + M_PILL.1;
         assert!(count_px(&fb, y, y + M_PILL.2, |c| c == GREEN) > 300, "the RX pill green");
     } else {

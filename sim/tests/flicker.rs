@@ -325,8 +325,9 @@ const BUDGET_WIDE: &[(&str, u64)] = &[
     ("C13 Skip list", 121000),
     ("B26 ACARS", 123000),
     ("C3b APRS traffic", 123000),
-    // the RM-08's home under the bezel's taller bars (Dec 8, 2026): 1,371,304 px, over the RT-950's scaled 1,346,666
-    ("Home broadcast", 1380000),
+    // the RM-08's home under the bezel's taller bars (Dec 8, 2026): 1,371,304 px, over the RT-950's scaled 1,346,666;
+    // 1,380,816 with receiving's green tab and frame (Dec 8, 2026: their own region, drawn as receiving starts and ends)
+    ("Home broadcast", 1390000),
 ];
 
 /// DISP-25: no live update on any screen shows a pixel that is neither its old value nor its new one, and none
