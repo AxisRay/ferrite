@@ -1340,20 +1340,34 @@ fn m_bg(r: &MRow) -> u16 {
     }
 }
 
-/// The selection bar's width.
-const M_BAR: i32 = 6;
+/// The slot's tab: its width down the row's left edge (bench review Dec 8, 2026: the letter as a tall tab, not on
+/// the second line).
+const M_BAR: i32 = 20;
 
-/// The slot's letter, 24 x 20 (the second line's rows): solid in its colour while selected, outlined otherwise.
+/// The tab, the row's whole height: solid in the slot's colour with the letter in the ground's while selected,
+/// outlined with the letter in the slot's colour otherwise; white with red while the row transmits, dim when off
+/// and not selected.
 #[inline(always)]
-fn m_letter(b: &mut canvas::Band, x: i32, y: i32, s: u8, solid: bool, c: u16, bg: u16) {
-    let l = [w::LETTERS[s as usize % 3]];
-    let lx = x + 12 - text4_width(&l, &UI_18B) / 2;
-    if solid {
-        b.fill_r(x, y, 24, 20, 3, c);
-        b.text4_rows(lx, y + 17, &l, &UI_18B, bg, c, y + 1, y + 19);
+fn m_tab(b: &mut canvas::Band, y: i32, r: &MRow, bg: u16) {
+    let l = [w::LETTERS[r.s as usize % 3]];
+    let (x, h) = (0, M_ROW);
+    let lx = x + M_BAR / 2 - text4_width(&l, &UI_20B) / 2;
+    let base = y + h / 2 + 8;
+    // (an off slot's tab dim, but solid in its colour while selected: the keys work on it)
+    let c = if r.tx {
+        WHITE
+    } else if r.kind == 3 && !r.sel {
+        DIM
     } else {
-        b.frame_r(x, y, 24, 20, 3, c);
-        b.text4_rows(lx, y + 17, &l, &UI_18B, c, bg, y + 1, y + 19);
+        w::slot_colour(r.s)
+    };
+    b.fill(x, y, M_BAR, h, bg);
+    if r.sel || r.tx {
+        b.fill_r(x, y + 2, M_BAR, h - 4, 3, c);
+        b.text4_rows(lx, base, &l, &UI_20B, if r.tx { RED } else { bg }, c, y + 2, y + h - 2);
+    } else {
+        b.frame_r(x, y + 2, M_BAR, h - 4, 3, c);
+        b.text4_rows(lx, base, &l, &UI_20B, c, bg, y + 3, y + h - 3);
     }
 }
 
@@ -1386,10 +1400,8 @@ fn m_draw(b: &mut canvas::Band, y: i32, r: &MRow) {
         c
     };
     b.fill(0, y, W, M_ROW, bg);
-    if r.sel && !r.tx {
-        b.fill(0, y, M_BAR, M_ROW, c);
-    }
-    let _ = lc;
+    let _ = (lc, c);
+    m_tab(b, y, r, bg);
     m_freq_col(b, y, r);
     m_col(b, y, r);
     m_pill_draw(b, y, r);
@@ -1427,13 +1439,14 @@ fn m_freq_col(b: &mut canvas::Band, y: i32, r: &MRow) {
     };
     let base = y + M_BASE.0;
     if !r.big.is_empty() {
-        // the name, from the left: 40 px (10 characters), 30 (13), 26, 22 (all 16, whole: a channel's name is
+        // the name, from the tab: 40 px (10 characters), 28 (13), 26, 22 (all 16, whole: a channel's name is
         // never cut on home)
         let nb = r.big.as_bytes();
+        let room = M_DIGITS.0 + M_DIGITS.2 - (M_DIGITS.0 + 1);
         let f: &'static Font4 = if text4_width(nb, &NAME_40) <= room {
             &NAME_40
-        } else if text4_width(nb, &NAME_30) <= room {
-            &NAME_30
+        } else if text4_width(nb, &NAME_28) <= room {
+            &NAME_28
         } else if text4_width(nb, &NAME_26) <= room {
             &NAME_26
         } else {
@@ -1441,7 +1454,7 @@ fn m_freq_col(b: &mut canvas::Band, y: i32, r: &MRow) {
         };
         let nb = w::fit(nb, f, room);
         let base = y + M_NAME_BASE;
-        b.text4_rows(M_DIGITS.0 + 4, base, nb, f, fg, bg, y + M_DIGITS.1, y + M_DIGITS.1 + M_DIGITS.3);
+        b.text4_rows(M_DIGITS.0 + 1, base, nb, f, fg, bg, y + M_DIGITS.1, y + M_DIGITS.1 + M_DIGITS.3);
     } else if let Some(full) = r.full {
         // its 10 Hz digits small beside it, as the cards have them
         let mut fb = [0u8; 16];
@@ -1492,15 +1505,10 @@ fn m_line(b: &mut canvas::Band, y: i32, r: &MRow) {
         (TEXT, w::slot_colour(r.s))
     };
     let (y0, y1) = (y + M_LINE.0, y + M_LINE.0 + M_LINE.1);
-    b.fill(0, y0, W, y1 - y0, bg);
-    if r.sel && !r.tx {
-        b.fill(0, y0, M_BAR, (y + M_ROW).min(y1) - y0, w::slot_colour(r.s));
-    }
+    // (the tab at the left is the row's: left as it is)
+    b.fill(M_BAR, y0, W - M_BAR, y1 - y0, bg);
     let base = y + M_BASE.3;
-    // the slot's letter leads the line (solid while selected), the 67 px digits have the row's width above it
-    let solid = r.sel && !off && !r.tx;
-    m_letter(b, M_BAR + 3, y0, r.s, solid, if r.tx { WHITE } else if off { DIM } else { lc }, bg);
-    let mut x = M_BAR + 31 + b.text4_rows(M_BAR + 31, base, r.lead.as_bytes(), &UI_18B, lc, bg, y0, y1) + 8;
+    let mut x = M_BAR + 8 + b.text4_rows(M_BAR + 8, base, r.lead.as_bytes(), &UI_18B, lc, bg, y0, y1) + 8;
     let iw = text4_width(r.info.as_bytes(), &UI_18B);
     let ic = if off { SUB } else { r.ic };
     b.text4_rows(M_RIGHT - iw, base, r.info.as_bytes(), &UI_18B, ic, bg, y0, y1);
@@ -1580,7 +1588,7 @@ fn mobile(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
             canvas::banded(lcd, M_COL.0, y + M_COL.1, M_COL.2, M_COL.3, BG, |b| m_col(b, y, &r));
         }
         if app.dirty(R_HEAD + p, lkey) {
-            canvas::banded(lcd, 0, y + M_LINE.0, W, M_LINE.1, BG, |b| m_line(b, y, &r));
+            canvas::banded(lcd, M_BAR, y + M_LINE.0, W - M_BAR, M_LINE.1, BG, |b| m_line(b, y, &r));
         }
         if app.dirty(R_INFO + p, pkey) {
             canvas::banded(lcd, M_PILL.0, y + M_PILL.1, M_RIGHT - M_PILL.0, M_PILL.2, BG, |b| m_pill_draw(b, y, &r));

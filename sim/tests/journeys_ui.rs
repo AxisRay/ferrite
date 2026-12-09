@@ -254,7 +254,10 @@ fn layout_grid_on_every_screen() {
         for t in &texts {
             let band = |a: i32, b: i32| t.y0 >= a && t.y1 <= b;
             assert!(band(0, 19) || band(20, HINT_Y - 1) || band(HINT_Y, H - 1), "{name}: {:?} at y {}-{} crosses a band", t.s, t.y0, t.y1);
-            assert!(t.x0 >= 8 && t.x1 <= W - 8, "{name}: {:?} at x {}-{} outside the margins", t.s, t.x0, t.x1);
+            // (the RM-08's home: a row's slot letter is in its tab at the screen's edge, a mark like the RT-950's
+            // selection bar, the user's pick of Dec 8, 2026)
+            let tab = W > H && name == "Home" && matches!(t.s.as_str(), "A" | "B") && t.x0 >= 2 && t.x1 <= 18;
+            assert!(tab || (t.x0 >= 8 && t.x1 <= W - 8), "{name}: {:?} at x {}-{} outside the margins", t.s, t.x0, t.x1);
         }
         // The power-off and empty-battery screens take no keys, so their hint bar is rightly empty.
         assert!(name == "Power" || texts.iter().any(|t| t.y0 >= HINT_Y), "{name}: an empty hint bar");
