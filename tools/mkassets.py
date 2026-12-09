@@ -71,10 +71,12 @@ FONT_LIST = [  # name, file, px, chars, tabular, use
     # The RM-08's text roles (ferrite-ui fonts.rs): BODY ui_16, BODY_B ui_16b, MENU ui_18b, TITLE ui_20b. Its text is
     # never under 16 px, so the RT-950's 12, 14 and 15 px role fonts are not in its image.
     ("ui_20b", BOLD, 20, TEXT, False, "RM-08: TITLE, headings (setup pages, alerts, popups), the drive view's lines"),
+    ("name_40", BOLD, 40, NAME, False, "RM-08: a channel's name on home, in the frequency's place (its frequency small under it)"),
+    ("name_30", BOLD, 30, NAME, False, "RM-08: a channel's name on home where 40 px doesn't fit (13 characters)"),
 ]
 # The big fonts, run-length encoded (as the logo; font4.rs decodes a glyph's rows in turn): 6.2 KB smaller. The 12
 # and 15 px fonts stay plain: their glyphs are mostly literal pixels and would grow (size review, Oct 20, 2026).
-RLE_FONTS = ("name_26", "name_22", "dig_46", "dig_28", "word_40", "dig_58", "dig_67")
+RLE_FONTS = ("name_26", "name_22", "dig_46", "dig_28", "word_40", "dig_58", "dig_67", "name_40", "name_30")
 MASK_LIST = [  # name, size, shape, run-length encoded
     ("logo112_ring", 112, art.toroid_ring, True), ("logo112_wind", 112, art.toroid_wind, True),
     ("icon_lock", 14, art.lock, False), ("icon_gps", 12, art.gps, False), ("icon_bt", 11, art.bt, False),

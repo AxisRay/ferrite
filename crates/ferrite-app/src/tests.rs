@@ -279,13 +279,25 @@ fn slot_cycles_and_edit_in_place() {
     assert_eq!(t.app.active(), 0);
     t.hold(Key::Slot); // EDIT-1: first setting focused
     assert_eq!(t.app.screen(), Screen::Edit(Edit { cell: 0 }));
-    t.tap(Key::Right);
-    t.tap(Key::Right);
-    t.tap(Key::Right); // stops at the edge
-    t.tap(Key::Down);
-    assert_eq!(t.app.screen(), Screen::Edit(Edit { cell: 5 })); // Step
-    t.tap(Key::Left);
-    t.tap(Key::Up);
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // the RM-08's list: down and up pick the rows, stopping at the ends
+        for _ in 0..10 {
+            t.tap(Key::Down);
+        }
+        assert_eq!(t.app.screen(), Screen::Edit(Edit { cell: crate::slot::GRID.len() as u8 - 1 }));
+        for _ in 0..10 {
+            t.tap(Key::Up);
+        }
+        t.tap(Key::Down);
+    } else {
+        t.tap(Key::Right);
+        t.tap(Key::Right);
+        t.tap(Key::Right); // stops at the edge
+        t.tap(Key::Down);
+        assert_eq!(t.app.screen(), Screen::Edit(Edit { cell: 5 })); // Step
+        t.tap(Key::Left);
+        t.tap(Key::Up);
+    }
     assert_eq!(t.app.screen(), Screen::Edit(Edit { cell: 1 })); // RX tone
     let rx0 = t.app.slot(0).cfg().rx_tone;
     t.knob(1); // EDIT-3: the knob changes, at once (EDIT-4)

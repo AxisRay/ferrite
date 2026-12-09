@@ -152,7 +152,10 @@ fn scan_start_and_stop() {
 #[test]
 fn band_scope() {
     let mut r = Radio::new();
-    r.run("hold 1; expect screen \"Scope\"; expect text \"Band scope\"; expect text \"bars\"");
+    r.run("hold 1; expect screen \"Scope\"; expect text \"bars\"");
+    if ferrite_ui::panel::W < ferrite_ui::panel::H {
+        r.expect_text("Band scope"); // its popup (the RM-08's: none over the screen it opened, its title names it)
+    }
     r.run("press BACK; expect screen \"Home\"");
 }
 

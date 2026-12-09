@@ -38,7 +38,12 @@ fn vfo_editor() {
     t.wait(3500);
     t.app.screen = Screen::Edit(crate::screens::edit::Edit { cell: 0 });
     t.draw();
-    assert!(t.px(185, 210, ferrite_ui::gfx::AMBER) > 0, "why it is greyed, in amber");
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        // the RM-08's rows: the reason on the menus' help line at the foot, as a greyed menu row's
+        t.shows("Mode: ");
+    } else {
+        assert!(t.px(185, 210, ferrite_ui::gfx::AMBER) > 0, "why it is greyed, in amber");
+    }
 }
 
 fn digits(t: &mut T, ds: &[u8]) {

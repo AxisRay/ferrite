@@ -450,6 +450,11 @@ impl App {
             w::field(lcd, 10, W - 20, 92, 116, 110, line, const { &w::st(&TITLE, TEXT, BG, Align::Center) });
             // (the RM-08's 16 px lines: what doesn't fit above the hints ends at its last whole line)
             const MS: (i32, i32) = if ferrite_ui::fonts::LARGE { (141, 19) } else { (140, 15) };
+            if ferrite_ui::fonts::LARGE && text4_width(text, &BODY) <= W - 32 {
+                // one line: centred under the heading, as the heading is (bench feedback Dec 8, 2026)
+                w::field(lcd, 16, W - 32, 124, w::HINT_Y - 10, MS.0, text, const { &w::st(&BODY, SUB, BG, Align::Center) });
+                return;
+            }
             let text = if ferrite_ui::fonts::LARGE { super::land::wrap_prefix(text, &BODY, W - 32, (w::HINT_Y - 10 - 124) / MS.1) } else { text };
             w::wrap(lcd, 16, W - 32, 124, w::HINT_Y - 10, MS.0, MS.1, text, &BODY, SUB, BG);
         }

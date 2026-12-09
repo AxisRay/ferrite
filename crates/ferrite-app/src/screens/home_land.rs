@@ -1129,6 +1129,9 @@ struct MRow {
     kind: u8,
     tx: bool,
     digits: Buf<12>,
+    /// A named channel's name, in the frequency's place (its frequency small on the second line); empty: the
+    /// digits (bench feedback Dec 8, 2026: "large channel name, VFO is good").
+    big: Buf<16>,
     /// The frequency with its 10 Hz digits (a 6.25 kHz or 8.33 kHz frequency, VFO-18.3): drawn as the cards draw it.
     full: Option<Freq10>,
     mode: Buf<16>,
@@ -1300,12 +1303,21 @@ fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
         };
         (info, ic) = (m_join(&[side], &UI_18B, info_w), SUB);
     }
+    // a named channel (not while it scans): the name big, the frequency where the name was
+    let mut big = Buf::<16>::new();
+    if kind == 0 && app.slots[p].on_channel() && !name.is_empty() && !lv.scanning {
+        big = Buf::from(name.as_bytes());
+        text = Buf::from(match full {
+            Some(f) => w::freq3(f),
+            None => Buf::from(digits.as_bytes()),
+        }.as_bytes());
+    }
     // an off slot (HOME-15.2): dim, and how to turn it back on
     if kind == 3 {
         (mode, power, pill) = (Buf::from(b"OFF"), Buf::new(), Buf::new());
         (info, ic) = (Buf::from(b"* turns it back on"), SUB);
     }
-    MRow { s, sel: s == a, kind, tx, digits, full, mode, power, pc, lead, text, info, ic, pill, pill_c }
+    MRow { s, sel: s == a, kind, tx, digits, big, full, mode, power, pc, lead, text, info, ic, pill, pill_c }
 }
 
 /// A row's ground: red while it transmits; the selected row a shade lighter than the screen (SURFACE), with a 6 px
@@ -1316,7 +1328,13 @@ fn m_bg(r: &MRow) -> u16 {
     if r.tx {
         RED
     } else if r.sel && r.kind != 3 {
-        SURFACE
+        // night red has no lighter shade: the selected row is solid red, its text black (DISP-18's filled
+        // highlight; bench feedback Dec 8, 2026: invert the active one at night)
+        if ferrite_ui::theme::get() == ferrite_ui::theme::NIGHT_RED {
+            TEXT
+        } else {
+            SURFACE
+        }
     } else {
         BG
     }
@@ -1378,6 +1396,9 @@ fn m_draw(b: &mut canvas::Band, y: i32, r: &MRow) {
     m_line(b, y, r);
 }
 
+/// A channel's big name: its baseline below the row's top (its descenders stay in the frequency's box).
+const M_NAME_BASE: i32 = 56;
+
 /// The frequency's box and the mode-and-power column: (x, top below the row's, width, height) each.
 const M_DIGITS: (i32, i32, i32, i32) = (M_BAR + 2, 8, M_DIG_R + 2 - M_BAR - 2, M_BASE.0 + 3 - 8);
 const M_COL: (i32, i32, i32, i32) = (M_PILL.0, M_BASE.1 - 14, M_RIGHT - M_PILL.0, M_BASE.2 + 4 - (M_BASE.1 - 14));
@@ -1405,7 +1426,23 @@ fn m_freq_col(b: &mut canvas::Band, y: i32, r: &MRow) {
         &DIG_46
     };
     let base = y + M_BASE.0;
-    if let Some(full) = r.full {
+    if !r.big.is_empty() {
+        // the name, from the left: 40 px (10 characters), 30 (13), 26, 22 (all 16, whole: a channel's name is
+        // never cut on home)
+        let nb = r.big.as_bytes();
+        let f: &'static Font4 = if text4_width(nb, &NAME_40) <= room {
+            &NAME_40
+        } else if text4_width(nb, &NAME_30) <= room {
+            &NAME_30
+        } else if text4_width(nb, &NAME_26) <= room {
+            &NAME_26
+        } else {
+            &NAME_22
+        };
+        let nb = w::fit(nb, f, room);
+        let base = y + M_NAME_BASE;
+        b.text4_rows(M_DIGITS.0 + 4, base, nb, f, fg, bg, y + M_DIGITS.1, y + M_DIGITS.1 + M_DIGITS.3);
+    } else if let Some(full) = r.full {
         // its 10 Hz digits small beside it, as the cards have them
         let mut fb = [0u8; 16];
         let n = ferrite_core::freq::format(full, &mut fb);
@@ -1479,15 +1516,18 @@ fn m_line(b: &mut canvas::Band, y: i32, r: &MRow) {
 #[inline(always)]
 fn m_act(lcd: &mut canvas::Band, y: i32, s: u8, bits: u32, bg: u16) {
     let n = super::activity::ACT_BUCKETS as i32;
-    let (x0, by, bh) = (40, y + M_BASE.0 + 6, 5);
+    // 9 px tall, from under the digits to over the second line (bench feedback Dec 8, 2026: more height)
+    let (x0, by, bh) = (40, y + M_BASE.0 + 3, 9);
+    // on night red's solid selected row, black bars
+    let (on, dim) = if bg == TEXT { (BG, BG) } else { (w::slot_colour(s), DIM) };
     canvas::banded(lcd, x0, by, n * 6, bh, bg, |b| {
         for i in 0..n {
             let x = x0 + (n - 1 - i) * 6;
             if bits & 1 << i != 0 {
-                b.fill(x, by, 4, bh, w::slot_colour(s));
+                b.fill(x, by, 4, bh, on);
             } else {
                 b.fill(x, by, 4, bh - 1, bg);
-                b.fill(x, by + bh - 1, 2, 1, DIM);
+                b.fill(x, by + bh - 1, 2, 1, dim);
                 b.fill(x + 2, by + bh - 1, 2, 1, bg);
             }
             b.fill(x + 4, by, 2, bh, bg);
@@ -1512,7 +1552,7 @@ fn mobile(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         // the row's key leaves the pill and the second line out: a new reading redraws the pill alone, a new RDS
         // text or state the second line alone
         let key = Mix::new().h(&(r.s, r.sel, r.kind, r.tx)).h(&act).get() | 1;
-        let fkey = Mix::new().h(&(r.kind, r.tx)).h(&(r.digits, r.full)).h(&(r.mode, r.power, r.pc)).get() | 1;
+        let fkey = Mix::new().h(&(r.kind, r.tx)).h(&(r.digits, r.full, r.big)).h(&(r.mode, r.power, r.pc)).get() | 1;
         let lkey = Mix::new().h(&(r.s, r.sel, r.kind, r.tx)).h(&(r.lead, r.text)).h(&(r.info, r.ic)).get() | 1;
         let pkey = Mix::new().h(&(r.pill, r.pill_c, r.tx)).get() | 1;
         let bits = if act && r.kind != 3 { Some(app.radio.act[p]) } else { None };
@@ -1577,11 +1617,18 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
     let mut more = Buf::<48>::new();
     let (mut right, mut rc) = (Buf::<32>::new(), sc);
     let mut msg = false;
-    let mut holder: &'static str = "";
+    // the strip leads with what C receives, not its letter (bench feedback Dec 8, 2026: C is not its own thing on
+    // the RM-08, it is APRS or the pager)
+    let mut tag: &'static str = "Data";
     match app.aprs_card_as(cx.store.data(), false).filter(|_| kind == 1) {
         Some(k) => {
             msg = k.unread > 0 && k.holder != Holder::Beacon;
-            holder = if msg { "" } else { k.holder.name() };
+            tag = match k.holder {
+                Holder::Mode => "APRS",
+                Holder::Kiss => "KISS",
+                Holder::Beacon => "Tracker",
+                Holder::Pager => "POCSAG",
+            };
             if msg {
                 if k.holder == Holder::Pager {
                     let _ = ufmt::uwrite!(left, "{} new page{}", k.unread, if k.unread == 1 { "" } else { "s" });
@@ -1641,7 +1688,7 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
     }
     // the key's low bits: the strip's ground and letter, kept while only its texts change
     let geo = 1 | (msg as u32) << 1 | (active as u32) << 2;
-    let key = Mix::new().h(&2u8).h(&(left, lc, more)).h(&(right, rc, msg, active)).h(&holder).get() & !7 | geo;
+    let key = Mix::new().h(&2u8).h(&(left, lc, more)).h(&(right, rc, msg, active)).h(&tag).get() & !7 | geo;
     let prev = app.drawn.hash[R_HINT];
     if !app.dirty(R_HINT, key) {
         return;
@@ -1651,15 +1698,25 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
     app.drawn.card[2] = key;
     let y = w::HINT_Y;
     let bg = if msg { AMBER } else { BG };
+    // the tag: solid while C is the selected slot, outlined otherwise; on a message's amber, in the ground's colour
+    let tw = text4_width(tag.as_bytes(), &UI_16B) + 10;
+    let tag_end = 5 + tw + 8;
     let draw = |b: &mut canvas::Band| {
         b.fill(0, y, W, ferrite_ui::panel::H - y, bg);
         if !msg {
             b.fill(0, y, W, 1, LINE);
         }
-        w::badge(b, 5, y + 2, S, active, bg);
         let base = y + 16;
         let (y0, y1) = (y + 1, ferrite_ui::panel::H);
-        let mut x = 28;
+        let tc = if msg { BG } else { VIOLET };
+        if active {
+            b.fill_r(5, y + 2, tw, 17, 3, tc);
+            b.text4_rows(10, base, tag.as_bytes(), &UI_16B, bg, tc, y + 3, y + 18);
+        } else {
+            b.frame_r(5, y + 2, tw, 17, 3, tc);
+            b.text4_rows(10, base, tag.as_bytes(), &UI_16B, tc, bg, y + 3, y + 18);
+        }
+        let mut x = tag_end;
         if msg {
             w::envelope(b, x, y + 7, BG);
             x += 18;
@@ -1667,11 +1724,6 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
         let rw = text4_width(right.as_bytes(), &UI_16B);
         b.text4_rows(W - 8 - rw, base, right.as_bytes(), &UI_16B, if msg { BG } else { rc }, bg, y0, y1);
         let end = W - 8 - rw - if rw > 0 { 10 } else { 0 };
-        if !holder.is_empty() {
-            // what holds C (APRS mode, KISS, Tracker, Pager), in C's colour
-            let h = w::fit(holder.as_bytes(), &UI_16B, end - x);
-            x += b.text4_rows(x, base, h, &UI_16B, VIOLET, bg, y0, y1) + 10;
-        }
         let l = w::fit(left.as_bytes(), &UI_16B, end - x);
         x += b.text4_rows(x, base, l, &UI_16B, lc, bg, y0, y1) + 10;
         if end - x > 20 {
@@ -1680,7 +1732,7 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
         }
     };
     if texts_only {
-        canvas::banded_part(lcd, 24, y + 1, W - 24, ferrite_ui::panel::H - y - 1, bg, draw);
+        canvas::banded_part(lcd, tag_end, y + 1, W - tag_end, ferrite_ui::panel::H - y - 1, bg, draw);
     } else {
         canvas::banded(lcd, 0, y, W, ferrite_ui::panel::H - y, bg, draw);
     }

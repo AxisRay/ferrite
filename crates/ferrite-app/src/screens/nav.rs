@@ -502,8 +502,10 @@ pub fn hold_digit(app: &mut App, d: u8, store: &impl ChannelStore) {
     // a shortcut that opens a screen gets just its name.
     match app.toast.filter(|t| !t.center && Some(t.until) != prev) {
         Some(t) => app.show_popup(t.head.as_bytes(), t.body.as_bytes()),
-        // a confirm (hold 9's "Copy to VFO?", KEY-23) names itself: no popup over its title
-        None if app.screen != before && !matches!(app.screen, Screen::Confirm(_)) => {
+        // a confirm (hold 9's "Copy to VFO?", KEY-23) names itself: no popup over its title. On the RM-08 no
+        // screen a hold opens gets one: its title names it, and the box covered the screen's own rows (bench
+        // feedback Dec 8, 2026: "why is Tones in front of the rest of the screen")
+        None if app.screen != before && !matches!(app.screen, Screen::Confirm(_)) && ferrite_core::model::MODEL.id != 2 => {
             app.show_popup(super::shortcut::name(app, d).as_bytes(), b"")
         }
         None => {}

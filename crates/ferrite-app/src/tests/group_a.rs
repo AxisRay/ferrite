@@ -617,13 +617,18 @@ fn shortcut_map() {
     assert_eq!((toast.head.as_bytes(), toast.body.as_bytes()), (&b"TX power"[..], &b"Mid"[..]));
     t.app.key_up(Key::Digit(2), t.t, &s);
     assert_eq!(t.app.slot(0).cfg().power, 1, "the release does nothing");
-    // A screen-opening shortcut names itself.
+    // A screen-opening shortcut names itself; on the RM-08 its title does (no popup over the screen it opened).
+    let land = ferrite_ui::panel::W > ferrite_ui::panel::H;
     t.app.key_down(Key::Digit(1), t.t, &s);
     t.wait(800);
     assert!(matches!(t.app.screen(), Screen::Scope(_)), "{:?}", t.app.screen());
-    let toast = t.app.toast.expect("a popup");
-    assert!(toast.center);
-    assert_eq!((toast.head.as_bytes(), toast.body.as_bytes()), (&b"Band scope"[..], &b""[..]), "just the name");
+    if land {
+        assert!(t.app.toast.is_none_or(|t| t.head.as_bytes() != b"Band scope"), "no popup over the scope");
+    } else {
+        let toast = t.app.toast.expect("a popup");
+        assert!(toast.center);
+        assert_eq!((toast.head.as_bytes(), toast.body.as_bytes()), (&b"Band scope"[..], &b""[..]), "just the name");
+    }
     // It goes after POPUP_MS.
     t.wait(crate::POPUP_MS);
     assert!(t.app.toast.is_none());
@@ -641,7 +646,9 @@ fn shortcut_map() {
     t.tap(Key::Digit(5));
     t.tap(Key::Menu);
     assert!(matches!(t.app.screen(), Screen::Tones(_)), "{:?}", t.app.screen());
-    assert_eq!(t.app.toast.expect("a popup").head.as_bytes(), b"Tones");
+    if !land {
+        assert_eq!(t.app.toast.expect("a popup").head.as_bytes(), b"Tones");
+    }
     t.tap(Key::Exit);
     assert_eq!(t.app.screen(), Screen::Home, "BACK from it goes home, where it ran");
 }

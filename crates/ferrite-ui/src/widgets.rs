@@ -691,7 +691,10 @@ pub fn wrap(lcd: &mut impl Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i3
 
 /// A toast in place of the hint bar (HOME-9): bold head, then body.
 /// The largest box [`popup`] draws (x, y, w, h), for clearing it.
-pub const POPUP_BOX: (i32, i32, i32, i32) = (24, POPUP_MID - 32, W - 48, 64);
+pub const POPUP_BOX: (i32, i32, i32, i32) = (24, POPUP_MID - POPUP_H / 2, W - 48, POPUP_H);
+/// The box's height with a value under the name: the RM-08's value in 26 px (bench feedback Dec 8, 2026: "larger
+/// font please").
+const POPUP_H: i32 = if crate::fonts::LARGE { 80 } else { 64 };
 /// The content area's middle row (160 on the RT-950), which the popup is centred on.
 const POPUP_MID: i32 = (SBAR_H + HINT_Y) / 2;
 
@@ -701,19 +704,24 @@ const POPUP_MID: i32 = (SBAR_H + HINT_Y) / 2;
 pub fn popup(lcd: &mut impl Panel, head: &[u8], body: &[u8]) {
     clip_site!();
     let (x, _, w, _) = POPUP_BOX;
-    let (y, h) = if body.is_empty() { (POPUP_MID - 22, 44) } else { (POPUP_MID - 32, 64) };
+    let (y, h) = if body.is_empty() { (POPUP_MID - 22, 44) } else { (POPUP_BOX.1, POPUP_H) };
     // Off-screen: the box keeps whatever was under its rounded corners (DISP-25).
     crate::canvas::banded_over(lcd, x, y, w, h, |b| popup_now(b, head, body));
 }
 
 fn popup_now(lcd: &mut impl Panel, head: &[u8], body: &[u8]) {
     let (x, _, w, _) = POPUP_BOX;
-    let (y, h) = if body.is_empty() { (POPUP_MID - 22, 44) } else { (POPUP_MID - 32, 64) };
+    let (y, h) = if body.is_empty() { (POPUP_MID - 22, 44) } else { (POPUP_BOX.1, POPUP_H) };
     lcd.fill_r(x, y, w, h, 4, BLUE);
     lcd.fill_r(x + 1, y + 1, w - 2, h - 2, 3, TOAST);
     let hb = if body.is_empty() { y + 28 } else { y + 26 };
     lcd.text4_aligned(W / 2, hb, Align::Center, cut(head, &TITLE, w - 16), &TITLE, TEXT, TOAST);
-    if !body.is_empty() {
+    if crate::fonts::LARGE && !body.is_empty() {
+        // the value in the name font's 26 px where it has every character and it fits, else in TITLE's 20
+        let big = body.iter().all(|&c| crate::assets::NAME_26.has(c as char)) && text4_width(body, &crate::assets::NAME_26) <= w - 16;
+        let f = if big { &crate::assets::NAME_26 } else { &TITLE };
+        lcd.text4_aligned(W / 2, y + 64, Align::Center, cut(body, f, w - 16), f, TEXT, TOAST);
+    } else if !body.is_empty() {
         lcd.text4_aligned(W / 2, y + 50, Align::Center, cut(body, &BODY, w - 16), &BODY, TEXT, TOAST);
     }
 }

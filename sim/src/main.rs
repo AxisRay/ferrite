@@ -180,8 +180,10 @@ fn main() {
     face.put_screen(&mut px, 2, |x, y| ferrite_sim::simcore::rgb565_to_rgb(fb.at(x, y)));
     ferrite_sim::save_rgb(&px, face.w, face.h, &ferrite_sim::out_dir().join("radio.png"));
     press(&mut app, Key::Slot, 800, &mut t); // hold SLOT: edit in place
-    press(&mut app, Key::Right, 100, &mut t);
-    press(&mut app, Key::Right, 100, &mut t);
+    // to Tone: across the grid; down the RM-08's list (its arrows across change the value)
+    let to_tone = if ferrite_ui::panel::W > ferrite_ui::panel::H { Key::Down } else { Key::Right };
+    press(&mut app, to_tone, 100, &mut t);
+    press(&mut app, to_tone, 100, &mut t);
     run(&mut app, &mut fb, t, &mut t);
     save(&fb, "home-edit", scale);
     press(&mut app, Key::Exit, 100, &mut t);

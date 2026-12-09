@@ -1354,8 +1354,11 @@ fn split_in_the_value_editor() {
     tune(&mut t, 44_600_000);
     t.hold(Key::Slot);
     assert!(matches!(t.app.screen(), Screen::Edit(_)), "{:?}", t.app.screen());
-    // The shift cell: Mode, Bandwidth, Tones on the top row, the shift first on the next.
-    t.tap(Key::Down);
+    // The shift cell: Mode, Bandwidth, Tones on the top row, the shift first on the next (the RM-08's list: the
+    // fourth row down).
+    for _ in 0..if ferrite_ui::panel::W > ferrite_ui::panel::H { 3 } else { 1 } {
+        t.tap(Key::Down);
+    }
     assert_eq!(t.app.screen(), Screen::Edit(crate::screens::edit::Edit { cell: 3 }));
     assert_eq!(crate::slot::GRID[3], Item::Offset);
     t.tap(Key::Menu);
