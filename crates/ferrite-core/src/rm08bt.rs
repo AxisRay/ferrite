@@ -48,6 +48,10 @@ pub const SCAN_GAP_MS: u32 = 200;
 /// The gains stock sends at every connect, at its default levels (3 of 0-5: 9; 3 of 0-4: 13).
 pub const MIC_GAIN: u8 = 9;
 pub const DAC_GAIN: u8 = 13;
+/// Stock's BT Voice levels (0-4) as `AT+DACGAIN` values (0x0800A378's table).
+pub const DAC_GAINS: [u8; 5] = [4, 7, 10, 13, 16];
+/// Stock's BT Mic Gain levels (0-5) as `AT+MICGAIN` values (0x0800A3CC's table).
+pub const MIC_GAINS: [u8; 6] = [0, 3, 6, 9, 12, 14];
 
 /// The module's classic Bluetooth role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -344,8 +348,11 @@ pub struct Status {
     pub searching: bool,
     /// Devices found by the last search ([`Bt::devices`]).
     pub found: u8,
-    /// The connected device's index in that list, when the connect came from it.
-    pub peer: Option<u8>,
+    /// The connected device's address, when Ferrite asked for the connection (`AT+CONN=`).
+    pub peer: Option<[u8; ADDR_LEN]>,
+    /// Connections Ferrite asked for that came up (`BT_CONN` after `AT+CONN=`), counted round: the UI saves the
+    /// peer when it changes.
+    pub conns: u8,
     pub version: [u8; VERSION_MAX],
     pub version_n: u8,
     /// Presses seen on the module's PTT lines (PC8, PC7) while it was on: counted, never keyed.
@@ -369,6 +376,7 @@ impl Status {
         searching: false,
         found: 0,
         peer: None,
+        conns: 0,
         version: [0; VERSION_MAX],
         version_n: 0,
         ptt_presses: 0,
@@ -401,6 +409,8 @@ pub enum Req {
     StopSearch,
     /// Connect to the found device with this index.
     Connect(u8),
+    /// Connect to this address (a saved device).
+    ConnectAddr([u8; ADDR_LEN]),
     Disconnect,
     Role(Role),
 }
@@ -442,6 +452,10 @@ pub struct Bt {
     search_until: u32,
     /// The module's PTT lines as last seen (PC8, PC7 pressed).
     ptt: (bool, bool),
+    /// The address of the last `AT+CONN=` asked, until its `BT_CONN` (or its failure).
+    connecting: Option<[u8; ADDR_LEN]>,
+    /// `AT+MICGAIN=` and `AT+DACGAIN=` at each connect.
+    gains: (u8, u8),
 }
 
 impl Default for Bt {
@@ -461,6 +475,8 @@ impl Bt {
             pause_until: None,
             search_until: 0,
             ptt: (false, false),
+            connecting: None,
+            gains: (MIC_GAIN, DAC_GAIN),
         }
     }
 
@@ -508,21 +524,51 @@ impl Bt {
                 self.push(Job::Send(Cmd::ScanAutoConnOff));
                 self.push(Job::Pause(SCAN_GAP_MS));
                 self.push(Job::Send(Cmd::Scan));
-                (self.st.found, self.st.peer) = (0, None);
+                self.st.found = 0;
             }
             Req::StopSearch => self.push(Job::Send(Cmd::ScanStop)),
             Req::Connect(i) => {
                 if self.st.searching {
                     self.push(Job::Send(Cmd::ScanStop));
                 }
-                self.push(Job::Send(Cmd::Connect(self.devs[i as usize].addr)));
-                self.st.peer = Some(i);
+                self.connect(self.devs[i as usize].addr);
+            }
+            Req::ConnectAddr(a) => {
+                if self.st.searching {
+                    self.push(Job::Send(Cmd::ScanStop));
+                }
+                self.connect(a);
             }
             Req::Disconnect => self.push(Job::Send(Cmd::Disconnect)),
             Req::Role(r) => self.push(Job::Send(Cmd::Role(r))),
         }
         let _ = now;
         Ok(())
+    }
+
+    fn connect(&mut self, a: [u8; ADDR_LEN]) {
+        if self.st.audio {
+            self.push(Job::Send(Cmd::Disconnect));
+        }
+        self.push(Job::Send(Cmd::Connect(a)));
+        self.connecting = Some(a);
+    }
+
+    /// The gains to send at each connect (`AT+MICGAIN=`, `AT+DACGAIN=` values); while connected, sent now when
+    /// they change (the menu's BT volume and mic gain).
+    pub fn set_gains(&mut self, mic: u8, dac: u8) {
+        if (mic, dac) == self.gains {
+            return;
+        }
+        if self.st.audio && self.st.phase == Phase::Ready {
+            if mic != self.gains.0 {
+                self.push(Job::Send(Cmd::MicGain(mic)));
+            }
+            if dac != self.gains.1 {
+                self.push(Job::Send(Cmd::DacGain(dac)));
+            }
+        }
+        self.gains = (mic, dac);
     }
 
     /// The module's PTT lines (PC8 "PTT 1", PC7 "PTT 2", true = pulled low): a press is counted while the module
@@ -547,7 +593,7 @@ impl Bt {
             (false, Phase::Off) => return o,
             (false, _) => {
                 self.power_off(&mut o);
-                self.st = Status { ptt_presses: self.st.ptt_presses, ch_keys: self.st.ch_keys, ..Status::default() };
+                self.st = Status { ptt_presses: self.st.ptt_presses, ch_keys: self.st.ch_keys, conns: self.st.conns, ..Status::default() };
                 return o;
             }
             (true, Phase::Off) => {
@@ -628,7 +674,8 @@ impl Bt {
         if self.st.audio {
             o.route = Some(false);
         }
-        (self.st.audio, self.st.ble_ptt, self.st.searching) = (false, false, false);
+        (self.st.audio, self.st.ble_ptt, self.st.searching, self.st.peer) = (false, false, false, None);
+        self.connecting = None;
         self.ptt = (false, false);
     }
 
@@ -683,7 +730,7 @@ impl Bt {
                         // Refused TRIES times: dropped (stock power cycles; a module that answers is left on).
                         self.st.refused = self.st.refused.wrapping_add(1);
                         if matches!(c, Cmd::Connect(_)) {
-                            self.st.peer = None;
+                            self.connecting = None;
                         }
                         self.done();
                     }
@@ -705,8 +752,12 @@ impl Bt {
                 self.audio(on, o);
                 if on {
                     // Stock's gains at every connect (state 3, sub-steps 0x10-0x13).
-                    self.push(Job::Send(Cmd::MicGain(MIC_GAIN)));
-                    self.push(Job::Send(Cmd::DacGain(DAC_GAIN)));
+                    self.push(Job::Send(Cmd::MicGain(self.gains.0)));
+                    self.push(Job::Send(Cmd::DacGain(self.gains.1)));
+                    if let Some(a) = self.connecting.take() {
+                        self.st.peer = Some(a);
+                        self.st.conns = self.st.conns.wrapping_add(1);
+                    }
                 } else {
                     self.st.peer = None;
                 }
@@ -793,7 +844,7 @@ pub fn status_line(st: &Status, devs: &[Dev], list: bool, i: u8, out: &mut [u8; 
             put(b"  audio: ");
             if st.audio {
                 put(b"connected");
-                if let Some(d) = st.peer.and_then(|p| devs.get(p as usize)) {
+                if let Some(d) = st.peer.and_then(|a| devs.iter().find(|d| d.addr == a)) {
                     put(b" to ");
                     put(d.name());
                 }

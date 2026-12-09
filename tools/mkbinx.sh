@@ -23,7 +23,7 @@
 #   just image receive rm08    # the same through just (`just image bringup rm08`, `just image reader rm08`)
 #
 # Every RM-08 build writes the SPI flash only inside ferrite_core::layout::WRITABLE (the RT-950 Pro's layout 3; the
-# reader writes nothing), never sends on the mic's line (UART4) and powers the Bluetooth module only with 0 9 4 1 on, never sending it a
+# reader writes nothing), never sends on the mic's line (UART4) and powers the Bluetooth module only with 0 3 9 1 (0 9 2 1) on, never sending it a
 # command that changes its rate, firmware or pairings (hardware-rm08.md rule 6).
 # The receive and bring-up builds also write their SPI parts (target/parts/NAME, ferrite-mkparts for the RM-08) for
 # the combined update file (tools/mkffw.sh, UPD-32).

@@ -747,6 +747,8 @@
   | set 0 9 5 Chip                    # Squelch
   | set 0 9 9 3 Off                   # Terminal colour
   | set 0 9 9 4 Dynamic               # MCU clock
+  | set 0 3 9 5 4                     # BT volume
+  | set 0 3 9 6 4                     # BT mic gain
   | # 0 9 4 Region: Not set (changes only on the radio)
   | # Zones (a channel's zone=N is one of these)
   | zone 1 "Simplex" scan=off shown=on distance=off resume=radio dwell=radio
@@ -1012,6 +1014,8 @@
   | set 0 9 5 Chip                    # Squelch
   | set 0 9 9 3 Off                   # Terminal colour
   | set 0 9 9 4 Dynamic               # MCU clock
+  | set 0 3 9 5 4                     # BT volume
+  | set 0 3 9 6 4                     # BT mic gain
   | # 0 9 4 Region: Not set (changes only on the radio)
   | # Zones (a channel's zone=N is one of these)
   | zone 1 "Simplex" scan=off shown=on distance=off resume=radio dwell=radio

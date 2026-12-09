@@ -947,6 +947,7 @@ pub async fn task() {
             {
                 let s = super::bt08::status();
                 (dev.bt08, dev.bt) = (s.phase, s.audio);
+                super::bt08::ui_turn(&mut app);
             }
             dev.link = ferrite_core::msg::LinkLive {
                 cable: ports.link_on(Port::Cable, now_ms()),

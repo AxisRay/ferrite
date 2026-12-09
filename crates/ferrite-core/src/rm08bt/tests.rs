@@ -377,3 +377,43 @@ fn status_lines() {
     assert_eq!(lines.len(), 6);
     assert!(status_line(b.bt.status(), b.bt.devices(), true, 0, &mut out).is_none());
 }
+
+#[test]
+fn saved_device_connect_counts_and_gains() {
+    let mut b = Bench::started();
+    b.bt.set_gains(MIC_GAINS[1], DAC_GAINS[4]);
+    assert!(b.bt.status().conns == 0);
+    b.bt.ask(Req::ConnectAddr(*b"AABBCCDDEEFF"), b.now).unwrap();
+    b.run(10);
+    assert_eq!(b.take(), vec![b"AT+CONN=AABBCCDDEEFF\r\n".to_vec()]);
+    b.rx(b"OK\r\n+IM_BT_CONN\r\n");
+    let st = *b.bt.status();
+    assert_eq!((st.peer, st.conns), (Some(*b"AABBCCDDEEFF"), 1));
+    b.run(10);
+    assert_eq!(b.take(), vec![b"AT+MICGAIN=3\r\n".to_vec()]);
+    b.rx(b"OK\r\n");
+    b.run(10);
+    assert_eq!(b.take(), vec![b"AT+DACGAIN=16\r\n".to_vec()]);
+    b.rx(b"OK\r\n");
+    // A change while connected goes at once; the same values again send nothing.
+    b.bt.set_gains(MIC_GAINS[1], DAC_GAINS[0]);
+    b.bt.set_gains(MIC_GAINS[1], DAC_GAINS[0]);
+    b.run(10);
+    assert_eq!(b.take(), vec![b"AT+DACGAIN=4\r\n".to_vec()]);
+    b.rx(b"OK\r\n");
+    // A connection the module makes by itself has no known peer and isn't counted.
+    b.rx(b"+IM_BT_DISCN\r\n+IM_BT_CONN\r\n");
+    let st = *b.bt.status();
+    assert_eq!((st.peer, st.conns, st.audio), (None, 1, true));
+    // Connecting to another while connected disconnects first.
+    b.run(30);
+    b.rx(b"OK\r\n");
+    b.run(10);
+    b.rx(b"OK\r\n");
+    b.take();
+    b.bt.ask(Req::ConnectAddr(*b"001122334455"), b.now).unwrap();
+    b.run(10);
+    b.rx(b"OK\r\n+IM_BT_DISCN\r\n");
+    b.run(10);
+    assert_eq!(b.take(), vec![b"AT+DISCN\r\n".to_vec(), b"AT+CONN=001122334455\r\n".to_vec()]);
+}

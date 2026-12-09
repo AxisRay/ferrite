@@ -462,3 +462,37 @@ fn acars_matches_its_goldens() {
     failures.extend(check("acars-crc-bad", &r.sim.screen_rgb()));
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// The RM-08's Bluetooth group (MENU 0 3 9) and its device pages, with the module on and two devices found and one
+/// saved (the simulator has no module: its state is set as the firmware's UI task would set it).
+#[cfg(feature = "bt-audio")]
+#[test]
+fn bluetooth_screens_match_their_goldens() {
+    use ferrite_core::rm08bt::{Dev, Phase, Status, NAME_MAX};
+    fn dev(addr: &[u8; 12], name: &[u8]) -> Dev {
+        let mut n = [0u8; NAME_MAX];
+        n[..name.len()].copy_from_slice(name);
+        Dev { addr: *addr, name: n, name_n: name.len() as u8 }
+    }
+    let shot = |path: &str, knob: i32| {
+        let mut r = Radio::new();
+        r.home();
+        let st = Status { phase: Phase::Ready, found: 2, peer: Some(*b"0A1B2C3D4E5F"), audio: true, ..Status::OFF };
+        let a = r.sim.app_mut();
+        a.settings_mut().bt = true;
+        ferrite_app::z_bluetooth::remember(a.settings_mut(), *b"0A1B2C3D4E5F");
+        a.bt_update(st, &[dev(b"0A1B2C3D4E5F", b"Helmet BT"), dev(b"112233445566", b"Car speaker")]);
+        r.menu(path);
+        if knob != 0 {
+            r.knob(knob);
+        }
+        r.wait(4000); // past the request's toast
+        r.sim.screen_rgb()
+    };
+    let mut failures = Vec::new();
+    failures.extend(check("bt-menu-0-3-9", &shot("0 3 9", 0)));
+    failures.extend(check("bt-search-devices", &shot("0 3 9 2", 0)));
+    failures.extend(check("bt-devices", &shot("0 3 9 3", 0)));
+    failures.extend(check("bt-devices-forget", &shot("0 3 9 3", 1)));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -30,7 +30,7 @@ use ufmt::uwrite;
 /// "name|value|help". One string per item, not three: 8 bytes of table per item instead of 24 (about 3 KB). The
 /// help line is in the text pack (UPD-22): the string holds its number (`txtc!`, two characters).
 #[derive(Clone, Copy)]
-pub struct Entry(&'static str);
+pub struct Entry(pub(crate) &'static str);
 
 impl Entry {
     fn parts(self) -> (&'static str, &'static str, &'static str) {
@@ -90,7 +90,7 @@ const G2: [Entry; 6] = [
     Entry(concat!("Local zone|50 km|", txtc!("A zone of the channels within this range of you, nearest first. Needs a GPS fix or the fixed position (0 6 9)."))),
     Entry(concat!("FM broadcast||", txtc!("Step, AGC, radio monitor, sleep timer."))),
 ];
-const G3: [Entry; 8] = [
+const G3: [Entry; 8 + cfg!(feature = "bt-audio") as usize] = [
     Entry(concat!("Band scope|60 bars|", txtc!("Bars, step, speed, trigger, waterfall."))),
     Entry(concat!("Frequency counter||", txtc!("Find a nearby transmitter's frequency."))),
     Entry(concat!("HF mode||", txtc!("Below 64 MHz. Everything else pauses."))),
@@ -99,6 +99,8 @@ const G3: [Entry; 8] = [
     Entry(concat!("Satellites||", txtc!("Passes, pointing and Doppler for FM satellites."))),
     Entry(concat!("SSTV||", txtc!("Receive and send pictures."))),
     Entry(concat!("ACARS||", txtc!("Aircraft data messages (on trial)."))),
+    #[cfg(feature = "bt-audio")]
+    crate::z_bluetooth::ROW, // the RM-08's Bluetooth module (UI-RULES rule 13: the radio's own group)
 ];
 const G4: [Entry; 5] = [
     Entry(concat!("Event log||", txtc!("Every decode and alert."))),
@@ -168,7 +170,7 @@ pub(crate) const GROUP_ITEMS: [&[Entry]; 9] = [&G1, &G2, &G3, &G4, &G5, &G6, &G7
 const SHORT: [&str; 9] = ["Scan", "Channels", "Tools", "Decoders", "APRS", "GPS", "Display", "Transmit", "System"];
 
 /// The third-level lists, by group and item.
-pub(crate) const SUBS: [((u8, u8), &[Entry]); 23] = [
+pub(crate) const SUBS: [((u8, u8), &[Entry]); 23 + cfg!(feature = "bt-audio") as usize] = [
     ((1, 6), &[
         Entry(concat!("Pause time|1 min|", txtc!("# on home pauses watch this long."))),
         Entry(concat!("Direction|Up|", txtc!("Scan up or down."))),
@@ -295,7 +297,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 23] = [
         Entry(concat!("Shortcuts||", txtc!("What holding each digit on home does."))),
     ]),
     ((9, 2), &[
-        Entry(concat!("Bluetooth|Off|", txtc!("The Bluetooth link to Ferrite Console."))),
+        Entry(concat!("Bluetooth|Off|", txtc!("The Bluetooth link to Ferrite Console.", rm08 = "The Bluetooth module on or off (also 0 3 9 1)."))),
         Entry(concat!("Link status||", txtc!("Cable and Bluetooth now."))),
         Entry(concat!("Cable port|Auto|", txtc!("Auto, link or terminal; KISS is 0 5 8."))),
     ]),
@@ -317,6 +319,8 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 23] = [
         #[cfg(feature = "bench")]
         Entry(concat!("Cable log|Off|", txtc!("Plain log on the cable at power on."))),
     ]),
+    #[cfg(feature = "bt-audio")]
+    ((3, 9), &crate::z_bluetooth::ITEMS),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -504,7 +508,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 103 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 103 + cfg!(feature = "bench") as usize + 3 * cfg!(feature = "bt-audio") as usize] = [
     field!([1, 1, 0], special),
     field!([1, 2, 0], special),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -626,7 +630,20 @@ static SETTINGS: [Setting; 103 + cfg!(feature = "bench") as usize] = [
     field!([9, 9, 4], mcu_fixed: bool, Kind::Flip(&["Dynamic", "Fixed"]), Nothing), // PWR-26.5
     #[cfg(feature = "bench")]
     field!([9, 9, 5], cable_log: bool, Kind::Flip(&ON_OFF), Nothing), // TERM-28: bench builds only
+    // The RM-08's Bluetooth group (0 3 9): 0 9 2 1's setting again (the terminal has it there), the two levels.
+    #[cfg(feature = "bt-audio")]
+    Setting { path: [3, 9, 1], term: false, kind: Kind::Flip(&ON_OFF), get: |s| s.bt as u8, set: |s, v| s.bt = v != 0, tell: Tell::Nothing },
+    #[cfg(feature = "bt-audio")]
+    Setting { path: [3, 9, 5], term: true, kind: Kind::Level(0, 4, 1, level_text), get: crate::z_bluetooth::vol, set: crate::z_bluetooth::set_vol, tell: Tell::Nothing },
+    #[cfg(feature = "bt-audio")]
+    Setting { path: [3, 9, 6], term: true, kind: Kind::Level(0, 5, 1, level_text), get: crate::z_bluetooth::mic, set: crate::z_bluetooth::set_mic, tell: Tell::Nothing },
 ];
+
+/// 0 3 9 5, 0 3 9 6: stock's levels 0-4 / 0-5 shown from 1, as stock's menu.
+#[cfg(feature = "bt-audio")]
+fn level_text(v: u8, b: &mut Buf<24>) {
+    let _ = uwrite!(b, "{}", v + 1);
+}
 
 fn row(p: &[u8]) -> Option<&'static Setting> {
     SETTINGS.iter().find(|r| r.path() == p)
@@ -1026,6 +1043,29 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
         [9, 2] => {
             b.set(if dev.bt { b"BT connected".as_slice() } else if s.bt { b"BT on" } else { b"BT off" });
             s.bt
+        }
+        // The RM-08's Bluetooth group: off, on, or what is connected.
+        #[cfg(feature = "bt-audio")]
+        [3, 9] => {
+            b.set(if app.bt.st.audio { b"Connected".as_slice() } else if s.bt { b"On" } else { b"Off" });
+            s.bt
+        }
+        #[cfg(feature = "bt-audio")]
+        [3, 9, 3] => {
+            let n = crate::z_bluetooth::saved(s).1;
+            if n == 0 {
+                b.set(b"None");
+            } else {
+                let _ = uwrite!(b, "{} kept", n);
+            }
+            false
+        }
+        #[cfg(feature = "bt-audio")]
+        [3, 9, 4] => {
+            if !app.bt.st.audio {
+                b.set(b"None");
+            }
+            false
         }
         [9, 9, 2] => {
             b.set(cal_text(dev.selftest.cal).as_bytes());
@@ -1611,6 +1651,9 @@ pub(crate) fn open_path(app: &mut App, p: &[u8], name: &str, ok: bool) {
         }
         // MENU-31: a frequency setting opens the frequency entry box; the knob still steps it.
         [5, 4] => super::entry::open_setting(app, super::entry::FreqSet::Aprs),
+        // The RM-08's Bluetooth: drop the connected device.
+        #[cfg(feature = "bt-audio")]
+        [3, 9, 4] => app.bt_ask(ferrite_core::rm08bt::Req::Disconnect, b"Disconnecting"),
         [4, 2, 3] => super::entry::open_setting(app, super::entry::FreqSet::Pager),
         _ => {
             if let Some(d) = nav::menu0(p) {

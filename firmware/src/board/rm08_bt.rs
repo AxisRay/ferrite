@@ -3,13 +3,13 @@
 //! while it holds the route). The module's logic is `ferrite_core::rm08bt` (host-tested); stock's behaviour is
 //! `~/Code/rm08/analysis/bluetooth.md`.
 //!
-//! - 0 9 2 1 (`chan::BT_ON`, off in Low Power Mode) powers it: USART1 at 115200 8N1, PB9 and PA3 high; off: USART1
+//! - 0 3 9 1 / 0 9 2 1 (`chan::BT_ON`, off in Low Power Mode) powers it: USART1 at 115200 8N1, PB9 and PA3 high; off: USART1
 //!   off (its pins analog), PB9 and PA3 low, the route back to the radio. Off at every power-on unless 0 9 2 1 is on.
 //! - **Never a transmission.** This task sends nothing to the Radio task. The module's PTT lines (PC8 "PTT 1", PC7
 //!   "PTT 2", pulled up) are only read and counted while it is on; PC8 is never driven (stock drives it low after a
 //!   transmission: Ferrite has none). A BLE PTT button and an accessory's channel keys are counted the same way.
-//! - The terminal's `bt` (builds with the line commands, [`answer`]; `tools/mkbinx.sh bt`) searches, lists,
-//!   connects, disconnects and sets the role. Every line to and from the module goes to the cable log (TERM-28) in
+//! - MENU 0 3 9 (the App's requests and the two levels, [`ui_turn`]) and the terminal's `bt` ([`answer`]; every
+//!   RM-08 app build has the line commands) search, connect, disconnect and set the levels; `bt role` the role. Every line to and from the module goes to the cable log (TERM-28) in
 //!   builds that have one (the bench builds, which don't fit the RM-08's flash yet).
 
 use crate::chan::BT_ON;
@@ -32,12 +32,27 @@ static SEEN: Mutex<CriticalSectionRawMutex, RefCell<(Status, [Dev; DEVICES])>> =
     Mutex::new(RefCell::new((Status::OFF, [Dev::EMPTY; DEVICES])));
 
 /// A request from the terminal's `bt`, for the task's next turn.
-#[cfg(feature = "line-cmds")]
 static ASK: embassy_sync::signal::Signal<CriticalSectionRawMutex, ferrite_core::rm08bt::Req> = embassy_sync::signal::Signal::new();
+
+/// The `AT+MICGAIN=` (high byte) and `AT+DACGAIN=` (low byte) values: MENU 0 3 9 5 and 0 3 9 6, from the UI task.
+static GAINS: core::sync::atomic::AtomicU16 =
+    core::sync::atomic::AtomicU16::new((ferrite_core::rm08bt::MIC_GAIN as u16) << 8 | ferrite_core::rm08bt::DAC_GAIN as u16);
 
 /// The module's state now.
 pub fn status() -> Status {
     SEEN.lock(|s| s.borrow().0)
+}
+
+/// The UI task's turn: the App gets the module's state and found devices; its request (MENU 0 3 9) and the gains
+/// go to this task.
+pub fn ui_turn(app: &mut ferrite_app::App) {
+    let (st, devs) = SEEN.lock(|s| *s.borrow());
+    app.bt_update(st, &devs[..(st.found as usize).min(DEVICES)]);
+    if let Some(r) = app.bt.ask.take() {
+        ASK.signal(r);
+    }
+    let (mic, dac) = ferrite_app::z_bluetooth::gains(app.settings());
+    GAINS.store((mic as u16) << 8 | dac as u16, Relaxed);
 }
 
 fn now_ms() -> u32 {
@@ -50,10 +65,11 @@ pub async fn task() {
     let mut lines = ferrite_core::rm08bt::Lines::new();
     loop {
         let want = BT_ON.load(Relaxed);
-        #[cfg(feature = "line-cmds")]
         if let Some(r) = ASK.try_take() {
             let _ = bt.ask(r, now_ms());
         }
+        let g = GAINS.load(Relaxed);
+        bt.set_gains((g >> 8) as u8, g as u8);
         while let Some(b) = uart::getc(UART_BT) {
             if lines.push(b) {
                 let l = lines.line();

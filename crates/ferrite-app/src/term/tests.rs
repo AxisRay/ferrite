@@ -2758,7 +2758,9 @@ fn settings_golden() {
         let _ = writeln!(out, "-- end {}", state(&r.app));
     }
 
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/term/settings.golden");
+    // The RM-08's own: its Bluetooth group (MENU 0 3 9) adds rows the RT-950 hasn't got.
+    let name = if cfg!(feature = "bt-audio") { "src/term/settings-rm08.golden" } else { "src/term/settings.golden" };
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
     if std::env::var("FERRITE_BLESS").is_ok() {
         std::fs::write(&path, &out).unwrap();
     }
