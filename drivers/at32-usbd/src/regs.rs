@@ -136,18 +136,67 @@ pub mod audio {
     pub const ISO_BUF: u16 = 40;
 }
 
-/// Where EP0's and EP1's buffers are: stock's layout, or the audio one's.
+/// The enlarged packet memory (LINK-79, the user's decision of Dec 8, 2026): CRM_MISC1's USBBUFS (bit 24, Artery's
+/// `misc1_bit.usbbufs`, `usb_usbbufs_enable`) set moves the block's packet memory to its own window at
+/// [`PMA_BASE_EX`] (0x40007800, the same 2-bytes-in-4 access), 768 to 1280 bytes: 1280 with both CANs off, 1024 with
+/// one on, 768 with both (Artery's at32f403a_407_usb.c). The RM-08 uses no CAN; the map below stays inside 768 so it
+/// holds whatever CAN does. Stock's value is 0 (the 512 bytes at [`PMA_BASE`]): the stock bootloader expects that,
+/// so every path that leaves Ferrite's USB puts it back after the block is off ([`crate::at32::leave`]).
+pub const PMA_BASE_EX: u32 = 0x4000_7800;
+/// The enlarged packet memory's size this map relies on (CAN in any state).
+pub const PMA_EX_LEN: u16 = 768;
+
+/// Packet memory of the whole composite device (LINK-79, in the enlarged buffer): the table for six endpoints at 0
+/// (48 bytes), then 64 bytes each for EP0 and EP1 both ways, the isochronous endpoints' two buffers each (40 bytes,
+/// room for 34) as in [`audio`], the CDC data endpoint EP4 64 bytes each way (bulk 0x84 IN, 0x04 OUT) and its
+/// notification endpoint EP5 16 bytes (interrupt 0x85 IN, declared, never armed); to 0x270 of [`PMA_EX_LEN`].
+pub mod full {
+    pub const ENDPOINTS: u16 = 6;
+    pub const EP0_RX: u16 = 0x040;
+    pub const EP0_TX: u16 = 0x080;
+    pub const EP1_TX: u16 = 0x0C0;
+    pub const EP1_RX: u16 = 0x100;
+    pub const EP2_TX0: u16 = 0x140;
+    pub const EP2_TX1: u16 = 0x168;
+    pub const EP3_RX0: u16 = 0x190;
+    pub const EP3_RX1: u16 = 0x1B8;
+    pub const EP4_TX: u16 = 0x1E0;
+    pub const EP4_RX: u16 = 0x220;
+    pub const EP5_TX: u16 = 0x260;
+    pub const EP5_LEN: u16 = 16;
+    pub const END: u16 = 0x270;
+}
+
+/// Where each endpoint's buffers are: stock's layout, the audio one's, or the whole composite's ([`full`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layout {
     pub ep0_rx: u16,
     pub ep0_tx: u16,
     pub ep1_tx: u16,
     pub ep1_rx: u16,
+    /// EP2 IN's two buffers, EP3 OUT's two (0: no audio function).
+    pub iso: [u16; 4],
+    /// EP4 IN, EP4 OUT, EP5 IN (0: no CDC function).
+    pub cdc: [u16; 3],
 }
 
-pub const STOCK_LAYOUT: Layout = Layout { ep0_rx: EP0_RX, ep0_tx: EP0_TX, ep1_tx: EP1_TX, ep1_rx: EP1_RX };
-pub const AUDIO_LAYOUT: Layout =
-    Layout { ep0_rx: audio::EP0_RX, ep0_tx: audio::EP0_TX, ep1_tx: audio::EP1_TX, ep1_rx: audio::EP1_RX };
+pub const STOCK_LAYOUT: Layout = Layout { ep0_rx: EP0_RX, ep0_tx: EP0_TX, ep1_tx: EP1_TX, ep1_rx: EP1_RX, iso: [0; 4], cdc: [0; 3] };
+pub const AUDIO_LAYOUT: Layout = Layout {
+    ep0_rx: audio::EP0_RX,
+    ep0_tx: audio::EP0_TX,
+    ep1_tx: audio::EP1_TX,
+    ep1_rx: audio::EP1_RX,
+    iso: [audio::EP2_TX0, audio::EP2_TX1, audio::EP3_RX0, audio::EP3_RX1],
+    cdc: [0; 3],
+};
+pub const FULL_LAYOUT: Layout = Layout {
+    ep0_rx: full::EP0_RX,
+    ep0_tx: full::EP0_TX,
+    ep1_tx: full::EP1_TX,
+    ep1_rx: full::EP1_RX,
+    iso: [full::EP2_TX0, full::EP2_TX1, full::EP3_RX0, full::EP3_RX1],
+    cdc: [full::EP4_TX, full::EP4_RX, full::EP5_TX],
+};
 
 /// Buffer-table entries for endpoint `n`.
 pub const fn addr_tx(n: u8) -> u16 {
@@ -207,6 +256,47 @@ mod tests {
         assert_eq!(last.0 + last.1, audio::END);
         assert!(audio::END <= 512);
         assert!(audio::ISO_BUF as usize >= crate::desc::AUDIO_PACKET);
+    }
+
+    /// Every buffer of a layout: (start, length), the buffer table's entries first.
+    fn spans(l: &Layout, endpoints: u16) -> Vec<(u16, u16)> {
+        let mut v = vec![(BTABLE_ADDR, 8 * endpoints), (l.ep0_rx, 64), (l.ep0_tx, 64), (l.ep1_tx, 64), (l.ep1_rx, 64)];
+        v.extend(l.iso.iter().filter(|&&a| a != 0).map(|&a| (a, audio::ISO_BUF)));
+        if l.cdc != [0; 3] {
+            v.extend([(l.cdc[0], 64), (l.cdc[1], 64), (l.cdc[2], full::EP5_LEN)]);
+        }
+        v.sort();
+        v
+    }
+
+    fn assert_apart(v: &[(u16, u16)]) {
+        for w in v.windows(2) {
+            assert!(w[0].0 + w[0].1 <= w[1].0, "{w:?} overlap");
+        }
+        for (a, _) in v {
+            assert_eq!(a % 2, 0, "buffers start on a 16-bit word");
+        }
+    }
+
+    /// LINK-79: the whole composite's map in the enlarged buffer: no overlaps, inside the 768 bytes any CAN state
+    /// leaves, every CDC buffer a full 64-byte bulk packet; the stock and audio layouts still inside the 512 bytes
+    /// with USBBUFS clear (the identity the reader and the stock bootloader use is unaffected).
+    #[test]
+    fn full_layout_fits_the_enlarged_buffer() {
+        let v = spans(&FULL_LAYOUT, full::ENDPOINTS);
+        assert_apart(&v);
+        let last = v[v.len() - 1];
+        assert_eq!(last.0 + last.1, full::END);
+        assert!(full::END <= PMA_EX_LEN);
+        assert!(full::END > 512, "needs USBBUFS: the reason it is set");
+        assert!(full::EP5_LEN >= 10, "room for a SERIAL_STATE notification");
+        let stock = spans(&STOCK_LAYOUT, 2);
+        assert_apart(&stock);
+        assert!(stock.iter().all(|(a, n)| a + n <= 512));
+        assert_eq!(STOCK_LAYOUT, Layout { ep0_rx: 0x18, ep0_tx: 0x58, ep1_tx: 0x100, ep1_rx: 0x180, iso: [0; 4], cdc: [0; 3] });
+        let au = spans(&AUDIO_LAYOUT, 4);
+        assert_apart(&au);
+        assert!(au.iter().all(|(a, n)| a + n <= 512));
     }
 
     #[test]

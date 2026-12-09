@@ -10,9 +10,10 @@
 //! | [`desc`] | stock V0.14's descriptors byte for byte; its serial number from the chip's UID; the composite device with a USB Audio Class 1 function beside the HID (LINK-78) | yes |
 //! | [`control`] | endpoint 0: standard and HID requests | yes |
 //! | [`console`] | the reader console's bytes in [`frame::CONSOLE`] reports, the handshake that names us | yes |
-//! | [`regs`], [`device`] | the STM32F103-style register block, bus reset, EP0 and EP1; EP2 IN and EP3 OUT isochronous (the audio function) | yes, against a model of the block |
+//! | [`regs`], [`device`] | the STM32F103-style register block, bus reset, EP0 and EP1; EP2 IN and EP3 OUT isochronous (the audio function); EP4 bulk and EP5 interrupt (the CDC-ACM serial port, LINK-79) in the enlarged packet memory | yes, against a model of the block |
+//! | [`screen`] | the screen mirror's stream: the panel's windows and pixels coded small for a PC viewer (LINK-80) | yes |
 //! | [`uac`] | the sound card's samples: 24 to 16 kHz, the ring between the DSP task and the interrupt, the packet sizes | yes |
-//! | [`at32`] | the real registers, the 48 MHz clock, the D+ pulse, the UID | no (hardware) |
+//! | [`at32`] | the real registers, the 48 MHz clock, the D+ pulse, the UID; the way out of the bus with USBBUFS restored ([`at32::leave`]) | the way out's order, against a recording model |
 //!
 //! An image uses it like this (`examples/rm08_console.rs` is the whole thing, checked for thumbv7em):
 //!
@@ -44,6 +45,7 @@ pub mod desc;
 pub mod device;
 pub mod frame;
 pub mod regs;
+pub mod screen;
 pub mod uac;
 
 pub use console::{Console, Pipe};

@@ -4,7 +4,9 @@
 //! EP0 (a host without the interrupt OUT path uses it). With the audio function ([`Control::new_audio`], LINK-78):
 //! the composite descriptors, SET_INTERFACE / GET_INTERFACE on the two streaming interfaces (alternate 0 or 1), and
 //! the one sampling frequency read (GET_CUR, MIN, MAX, RES) or set (SET_CUR: taken and ignored) on their endpoints.
-//! Anything else stalls.
+//! With the CDC-ACM function as well ([`Control::new_full`], LINK-79): the whole configuration, SET_INTERFACE 0 on its
+//! two interfaces, the endpoints' halt, and the ACM requests on interface 4 (SET/GET_LINE_CODING: kept and read back,
+//! no rate behind it; SET_CONTROL_LINE_STATE: DTR kept; SEND_BREAK: taken). Anything else stalls.
 
 use crate::desc;
 use crate::frame::REPORT_LEN;
@@ -62,6 +64,18 @@ enum Src {
     Static(&'static [u8]),
     Serial,
     Scratch,
+    Line,
+}
+
+/// Where an OUT data stage goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Keep {
+    /// SET_REPORT: the HID report.
+    Report,
+    /// SET_LINE_CODING.
+    Line,
+    /// An audio SET_CUR: dropped.
+    Drop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +84,7 @@ enum Stage {
     /// Sending `src[off..len]`; `zlp`: end with a zero-length packet (a multiple of 64 shorter than asked for).
     DataIn { src: Src, off: u16, len: u16, zlp: bool },
     /// SET_REPORT data coming (`keep`), or an audio SET_CUR's (dropped): bytes so far.
-    DataOut { got: u16, want: u16, keep: bool },
+    DataOut { got: u16, want: u16, keep: Keep },
     /// Our status ZLP is out; on its completion apply `address` (SET_ADDRESS).
     StatusIn,
 }
@@ -98,6 +112,11 @@ const UAC_GET_CUR: u8 = 0x81;
 const UAC_GET_MIN: u8 = 0x82;
 const UAC_GET_MAX: u8 = 0x83;
 const UAC_GET_RES: u8 = 0x84;
+/// CDC ACM class requests (interface recipient, the communication interface).
+const CDC_SET_LINE_CODING: u8 = 0x20;
+const CDC_GET_LINE_CODING: u8 = 0x21;
+const CDC_SET_CONTROL_LINE_STATE: u8 = 0x22;
+const CDC_SEND_BREAK: u8 = 0x23;
 
 /// What the device layer must do to the hardware after a request (besides endpoint 0 itself).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -106,7 +125,7 @@ pub struct Effects {
     pub address: Option<u8>,
     /// The configuration changed to this (1: set up EP1; 0: EP1 off).
     pub configured: Option<u8>,
-    /// EP1 IN or OUT halt changed: (endpoint address, halted).
+    /// An endpoint's halt changed (EP1 IN or OUT, a CDC endpoint): (endpoint address, halted).
     pub halt: Option<(u8, bool)>,
     /// A streaming interface's alternate setting changed: (interface, alternate).
     pub alt: Option<(u8, u8)>,
@@ -128,6 +147,12 @@ pub struct Control {
     alt: [u8; 2],
     report: [u8; REPORT_LEN],
     report_ready: bool,
+    /// The CDC-ACM function too (LINK-79).
+    cdc: bool,
+    line: [u8; 7],
+    dtr: bool,
+    /// The CDC endpoints halted: bit 0 0x84, bit 1 0x04, bit 2 0x85.
+    cdc_halt: u8,
 }
 
 impl Control {
@@ -138,6 +163,11 @@ impl Control {
     /// The composite device: stock's HID interface and the audio function.
     pub fn new_audio(serial: [u8; desc::SERIAL_LEN]) -> Self {
         Self::with(serial, true)
+    }
+
+    /// The whole composite: stock's HID interface, the audio function and the CDC-ACM function (LINK-79).
+    pub fn new_full(serial: [u8; desc::SERIAL_LEN]) -> Self {
+        Self { cdc: true, ..Self::with(serial, true) }
     }
 
     fn with(serial: [u8; desc::SERIAL_LEN], audio: bool) -> Self {
@@ -155,12 +185,16 @@ impl Control {
             alt: [0; 2],
             report: [0; REPORT_LEN],
             report_ready: false,
+            cdc: false,
+            line: desc::LINE_CODING,
+            dtr: false,
+            cdc_halt: 0,
         }
     }
 
     /// A bus reset: unconfigured, address 0.
     pub fn reset(&mut self) {
-        *self = Self::with(self.serial, self.audio);
+        *self = Self { cdc: self.cdc, ..Self::with(self.serial, self.audio) };
     }
 
     /// A streaming interface's alternate setting (0 with no audio function or unconfigured).
@@ -173,7 +207,9 @@ impl Control {
     }
 
     fn config_desc(&self) -> &'static [u8] {
-        if self.audio {
+        if self.cdc {
+            &desc::CONFIG_FULL
+        } else if self.audio {
             &desc::CONFIG_AUDIO
         } else {
             &desc::CONFIG
@@ -182,6 +218,27 @@ impl Control {
 
     fn is_audio_ep(&self, ep: u8) -> bool {
         self.audio && (ep == desc::AUDIO_IN_EP || ep == desc::AUDIO_OUT_EP)
+    }
+
+    /// A CDC endpoint's bit in `cdc_halt`.
+    fn cdc_bit(&self, ep: u8) -> Option<u8> {
+        match ep {
+            _ if !self.cdc => None,
+            desc::CDC_IN_EP => Some(1),
+            desc::CDC_OUT_EP => Some(2),
+            desc::CDC_INT_EP => Some(4),
+            _ => None,
+        }
+    }
+
+    /// The host holds DTR (SET_CONTROL_LINE_STATE): a terminal or rig program has the port open.
+    pub fn dtr(&self) -> bool {
+        self.dtr
+    }
+
+    /// The line coding the host last set (or [`desc::LINE_CODING`]).
+    pub fn line_coding(&self) -> [u8; 7] {
+        self.line
     }
 
     pub fn configured(&self) -> bool {
@@ -210,6 +267,7 @@ impl Control {
             Src::Static(b) => b,
             Src::Serial => &self.serial,
             Src::Scratch => &self.scratch,
+            Src::Line => &self.line,
         }
     }
 
@@ -239,6 +297,7 @@ impl Control {
                     (2, 0x01) => self.halted_out as u16,
                     (2, 0x00 | 0x80) => 0,
                     (2, ep) if self.is_audio_ep(ep) => 0,
+                    (2, ep) if self.cdc_bit(ep).is_some() => (self.cdc_halt & self.cdc_bit(ep).unwrap_or(0) != 0) as u16,
                     _ => return Action::Stall,
                 };
                 self.send_scratch(&v.to_le_bytes(), s.length)
@@ -252,10 +311,14 @@ impl Control {
                 self.alt = [0; 2];
                 self.halted_in = false;
                 self.halted_out = false;
+                self.cdc_halt = 0;
                 fx.configured = Some(self.config);
                 self.status_in()
             }
-            (false, SET_INTERFACE) if self.config != 0 && s.value == 0 && (s.index == 0 || self.audio && s.index == desc::AUDIO_CONTROL_IF as u16) => {
+            (false, SET_INTERFACE) if self.config != 0 && s.value == 0 && (s.index == 0
+                    || self.audio && s.index == desc::AUDIO_CONTROL_IF as u16
+                    || self.cdc && (s.index == desc::CDC_COMM_IF as u16 || s.index == desc::CDC_DATA_IF as u16)) =>
+            {
                 self.status_in()
             }
             (false, SET_INTERFACE)
@@ -274,6 +337,10 @@ impl Control {
                     0x00 | 0x80 => return self.status_in(),
                     // an isochronous endpoint has no halt: clearing it is nothing, setting it stalls
                     ep if self.is_audio_ep(ep) && !halt => return self.status_in(),
+                    ep if self.cdc_bit(ep).is_some() => {
+                        let b = self.cdc_bit(ep).unwrap_or(0);
+                        self.cdc_halt = if halt { self.cdc_halt | b } else { self.cdc_halt & !b };
+                    }
                     _ => return Action::Stall,
                 }
                 fx.halt = Some((s.index as u8, halt));
@@ -290,11 +357,27 @@ impl Control {
         if s.request_type & 0x1F == 2 && self.is_audio_ep(s.index as u8) && s.index < 256 && s.value >> 8 == 1 {
             return match (s.is_in(), s.request) {
                 (false, UAC_SET_CUR) if s.length <= 3 && s.length > 0 => {
-                    self.stage = Stage::DataOut { got: 0, want: s.length, keep: false };
+                    self.stage = Stage::DataOut { got: 0, want: s.length, keep: Keep::Drop };
                     Action::ReceiveOut
                 }
                 (true, UAC_GET_CUR | UAC_GET_MIN | UAC_GET_MAX) => self.send_scratch(&desc::AUDIO_RATE, s.length),
                 (true, UAC_GET_RES) => self.send_scratch(&desc::AUDIO_RATE_RES, s.length),
+                _ => Action::Stall,
+            };
+        }
+        // CDC ACM on the communication interface (LINK-79)
+        if self.cdc && s.request_type & 0x1F == 1 && s.index == desc::CDC_COMM_IF as u16 {
+            return match (s.is_in(), s.request) {
+                (false, CDC_SET_LINE_CODING) if s.length == 7 => {
+                    self.stage = Stage::DataOut { got: 0, want: 7, keep: Keep::Line };
+                    Action::ReceiveOut
+                }
+                (true, CDC_GET_LINE_CODING) => self.send(Src::Line, s.length),
+                (false, CDC_SET_CONTROL_LINE_STATE) => {
+                    self.dtr = s.value & 1 != 0;
+                    self.status_in()
+                }
+                (false, CDC_SEND_BREAK) => self.status_in(),
                 _ => Action::Stall,
             };
         }
@@ -314,7 +397,7 @@ impl Control {
             (true, HID_GET_PROTOCOL) => self.send_scratch(&[self.protocol], s.length),
             // Output report 0xF0 (type 2) through EP0: 64 bytes with the ID.
             (false, HID_SET_REPORT) if s.value == 0x02F0 && s.length as usize == REPORT_LEN => {
-                self.stage = Stage::DataOut { got: 0, want: s.length, keep: true };
+                self.stage = Stage::DataOut { got: 0, want: s.length, keep: Keep::Report };
                 Action::ReceiveOut
             }
             // GET_REPORT has nothing to give (replies come on EP1 IN): stall, as Artery's demo does for 0xF0.
@@ -402,12 +485,14 @@ impl Control {
         match self.stage {
             Stage::DataOut { got, want, keep } => {
                 let n = data.len().min((want - got) as usize);
-                if keep {
-                    self.report[got as usize..got as usize + n].copy_from_slice(&data[..n]);
+                match keep {
+                    Keep::Report => self.report[got as usize..got as usize + n].copy_from_slice(&data[..n]),
+                    Keep::Line => self.line[got as usize..got as usize + n].copy_from_slice(&data[..n]),
+                    Keep::Drop => {}
                 }
                 let got = got + n as u16;
                 if got >= want || data.len() < MAX_PACKET {
-                    self.report_ready = keep && got == want;
+                    self.report_ready = keep == Keep::Report && got == want;
                     self.status_in()
                 } else {
                     self.stage = Stage::DataOut { got, want, keep };
@@ -549,6 +634,57 @@ mod tests {
         assert_eq!(s.setup(&[0x01, SET_INTERFACE, 1, 0, 2, 0, 0, 0], &mut fx), Action::Stall);
         assert_eq!(s.setup(&[0xA2, UAC_GET_CUR, 0, 1, 0x82, 0, 3, 0], &mut fx), Action::Stall);
         assert_eq!(get(&mut s, 2, 0, 0xFF), desc::CONFIG);
+    }
+
+    /// LINK-79: the whole composite's descriptors and the ACM requests; the CDC endpoints' halt; stock's and the
+    /// audio-only device answer none of it.
+    #[test]
+    fn cdc_requests() {
+        let mut c = Control::new_full(desc::serial([1, 2, 3]));
+        assert_eq!(get(&mut c, 2, 0, 0xFFFF), desc::CONFIG_FULL);
+        assert_eq!(get(&mut c, 1, 0, 18), desc::DEVICE_AUDIO);
+        let mut fx = Effects::default();
+        c.setup(&[0x00, SET_CONFIGURATION, 1, 0, 0, 0, 0, 0], &mut fx);
+        // GET_LINE_CODING: the default; SET_LINE_CODING kept and read back
+        assert_eq!(c.setup(&[0xA1, CDC_GET_LINE_CODING, 0, 0, 4, 0, 7, 0], &mut fx), Action::In(Chunk { len: 7 }));
+        assert_eq!(c.chunk(), &desc::LINE_CODING);
+        let lc = [0x80, 0x25, 0, 0, 0, 0, 8];
+        assert_eq!(c.setup(&[0x21, CDC_SET_LINE_CODING, 0, 0, 4, 0, 7, 0], &mut fx), Action::ReceiveOut);
+        assert_eq!(c.out(&lc), Action::StatusIn);
+        assert_eq!(c.line_coding(), lc);
+        assert_eq!(c.take_report(), None, "never a HID report");
+        // DTR
+        assert_eq!(c.setup(&[0x21, CDC_SET_CONTROL_LINE_STATE, 3, 0, 4, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert!(c.dtr());
+        assert_eq!(c.setup(&[0x21, CDC_SEND_BREAK, 0xFF, 0xFF, 4, 0, 0, 0], &mut fx), Action::StatusIn);
+        // on the data interface or the HID one: not ACM
+        assert_eq!(c.setup(&[0x21, CDC_SET_CONTROL_LINE_STATE, 0, 0, 5, 0, 0, 0], &mut fx), Action::Stall);
+        assert_eq!(c.setup(&[0x21, CDC_SET_CONTROL_LINE_STATE, 0, 0, 0, 0, 0, 0], &mut fx), Action::Stall);
+        assert!(c.dtr());
+        // interfaces 4 and 5 have alternate 0 only
+        assert_eq!(c.setup(&[0x01, SET_INTERFACE, 0, 0, 5, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(c.setup(&[0x01, SET_INTERFACE, 1, 0, 5, 0, 0, 0], &mut fx), Action::Stall);
+        // halt on the bulk IN endpoint, read back, cleared
+        let mut fx = Effects::default();
+        assert_eq!(c.setup(&[0x02, SET_FEATURE, 0, 0, 0x84, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(fx.halt, Some((0x84, true)));
+        c.setup(&[0x82, GET_STATUS, 0, 0, 0x84, 0, 2, 0], &mut fx);
+        assert_eq!(c.chunk(), &[1, 0]);
+        let mut fx = Effects::default();
+        assert_eq!(c.setup(&[0x02, CLEAR_FEATURE, 0, 0, 0x84, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(fx.halt, Some((0x84, false)));
+        c.setup(&[0x82, GET_STATUS, 0, 0, 0x84, 0, 2, 0], &mut fx);
+        assert_eq!(c.chunk(), &[0, 0]);
+        // a bus reset keeps the function, forgets DTR and the coding
+        c.reset();
+        assert!(!c.dtr());
+        assert_eq!(get(&mut c, 2, 0, 0xFFFF), desc::CONFIG_FULL);
+        // the audio-only device has none of it
+        let mut a = Control::new_audio(desc::serial([1, 2, 3]));
+        a.setup(&[0x00, SET_CONFIGURATION, 1, 0, 0, 0, 0, 0], &mut fx);
+        assert_eq!(a.setup(&[0xA1, CDC_GET_LINE_CODING, 0, 0, 4, 0, 7, 0], &mut fx), Action::Stall);
+        assert_eq!(a.setup(&[0x02, SET_FEATURE, 0, 0, 0x84, 0, 0, 0], &mut fx), Action::Stall);
+        assert_eq!(get(&mut a, 2, 0, 0xFFFF), desc::CONFIG_AUDIO);
     }
 
     #[test]

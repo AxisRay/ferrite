@@ -11,11 +11,13 @@
 //! - [`CPS_TO_BOOTLOADER`] ('U') after the handshake: [`ACK`], as stock's app answers it, and [`Pipe::boot_asked`]
 //!   from then on: the image jumps to the stock bootloader once the ACK has left (stock's update path). Before a
 //!   handshake it is refused like any other stock command.
+//! - [`SCREEN`] after the handshake: the screen mirror asked for (`arg` 1 start, 2 keep on, 0 stop), no reply; the
+//!   image reads it with [`Pipe::take_screen`] and sends the stream itself.
 //! - Radio -> host: [`CONSOLE`] reports with up to 57 output bytes, `arg` counting them, so a host sees a lost one.
 //!
 //! No bytes are lost on the radio's side: a host report waits in the endpoint (NAKed) until [`Console`] has room.
 
-use crate::frame::{self, Frame, ACK, APP_HELLO, CONSOLE, CPS_TO_BOOTLOADER, E_ADDRESS, E_WRITE, FERRITE_HELLO, HANDSHAKE, MAX_DATA, REPORT_LEN};
+use crate::frame::{self, Frame, ACK, APP_HELLO, CONSOLE, CPS_TO_BOOTLOADER, E_ADDRESS, E_WRITE, FERRITE_HELLO, HANDSHAKE, MAX_DATA, REPORT_LEN, SCREEN};
 
 /// A fixed-size byte queue.
 pub struct Ring<const N: usize> {
@@ -89,11 +91,13 @@ pub struct Pipe<const TX: usize, const RX: usize> {
     pub connected: bool,
     /// 'U' was acknowledged: the stock bootloader next ([`Pipe::boot_asked`]).
     boot: bool,
+    /// The last screen mirror request not taken yet ([`Pipe::take_screen`]).
+    screen: Option<u8>,
 }
 
 impl<const TX: usize, const RX: usize> Pipe<TX, RX> {
     pub const fn new() -> Self {
-        Self { rx: Ring::new(), tx: Ring::new(), reply: None, seq_out: 0, seq_in: 0, gaps: 0, connected: false, boot: false }
+        Self { rx: Ring::new(), tx: Ring::new(), reply: None, seq_out: 0, seq_in: 0, gaps: 0, connected: false, boot: false, screen: None }
     }
 
     /// Back to no host (a bus reset): nothing queued either way, the next host handshakes first.
@@ -126,6 +130,7 @@ impl<const TX: usize, const RX: usize> Pipe<TX, RX> {
                 self.boot = true;
                 self.reply = Some(frame::reply(CPS_TO_BOOTLOADER, ACK, &[]));
             }
+            Ok(Frame { cmd: SCREEN, arg: a @ 0..=2, .. }) if self.connected => self.screen = Some(a as u8),
             Ok(Frame { cmd: CONSOLE, arg, data }) => {
                 if arg != self.seq_in {
                     self.gaps += 1;
@@ -161,6 +166,11 @@ impl<const TX: usize, const RX: usize> Pipe<TX, RX> {
         let r = frame::encode(CONSOLE, self.seq_out, &d[..n], 0);
         self.seq_out = self.seq_out.wrapping_add(1);
         Some(r)
+    }
+
+    /// The screen mirror request that came (0 stop, 1 start, 2 keep on), once.
+    pub fn take_screen(&mut self) -> Option<u8> {
+        self.screen.take()
     }
 
     /// A typed byte, if one came.
@@ -266,6 +276,26 @@ mod tests {
         assert_eq!(c.pending(), 0);
         c.reset();
         assert!(c.boot_asked() && !c.connected, "a bus reset doesn't take the request back");
+    }
+
+    /// LINK-80: the screen mirror's requests after the handshake (no reply, the console untouched); before one, or
+    /// with an unknown `arg`, refused as any stock command.
+    #[test]
+    fn screen_requests() {
+        let mut c = Console::new();
+        c.on_report(&encode(SCREEN, 1, &[], 0xFF));
+        assert_eq!(decode(&c.next_report().unwrap()).unwrap().arg, E_ADDRESS as u16);
+        assert_eq!(c.take_screen(), None);
+        c.on_report(&encode(HANDSHAKE, 0, APP_HELLO, 0xFF));
+        c.next_report().unwrap();
+        c.on_report(&encode(SCREEN, 1, &[], 0xFF));
+        assert!(c.next_report().is_none());
+        assert_eq!(c.take_screen(), Some(1));
+        assert_eq!(c.take_screen(), None);
+        c.on_report(&encode(SCREEN, 0, &[], 0xFF));
+        assert_eq!(c.take_screen(), Some(0));
+        c.on_report(&encode(SCREEN, 9, &[], 0xFF));
+        assert_eq!(decode(&c.next_report().unwrap()).unwrap().arg, E_ADDRESS as u16);
     }
 
     /// A handshake starts over: what was queued before it is dropped, the counts begin again.

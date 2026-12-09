@@ -40,6 +40,10 @@ pub const CPS_END: u8 = b'E';
 pub const CPS_TO_BOOTLOADER: u8 = b'U';
 /// Ferrite's console bytes (either way): `arg` counts reports in each direction (wraps), the data is the bytes.
 pub const CONSOLE: u8 = b'c';
+/// Ferrite's screen mirror (LINK-80). Host -> radio, after the handshake: `arg` 1 starts it (a whole screen
+/// follows), 2 keeps it on (starts it, a whole screen too, only if it had stopped), 0 stops it; no reply. Radio ->
+/// host: the stream's bytes ([`crate::screen`]), `arg` counting the reports, sent only when no console bytes wait.
+pub const SCREEN: u8 = b's';
 
 /// The app handshake string (CPS); the bootloader's is `BOOTLOADER`.
 pub const APP_HELLO: &[u8] = b"PROGRAMC8000U";
