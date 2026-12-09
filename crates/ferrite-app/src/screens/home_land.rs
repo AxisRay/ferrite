@@ -1343,7 +1343,7 @@ fn m_bg(r: &MRow) -> u16 {
 
 /// The slot's tab: its width down the row's left edge (bench review Dec 8, 2026: the letter as a tall tab, not on
 /// the second line).
-const M_BAR: i32 = 20;
+const M_BAR: i32 = 24;
 
 /// The tab, the row's whole height: solid in the slot's colour with the letter in the ground's while selected,
 /// outlined with the letter in the slot's colour otherwise; white with red while the row transmits, dim when off
@@ -1352,8 +1352,8 @@ const M_BAR: i32 = 20;
 fn m_tab(b: &mut canvas::Band, y: i32, r: &MRow, bg: u16) {
     let l = [w::LETTERS[r.s as usize % 3]];
     let (x, h) = (0, M_ROW);
-    // (centred in the part of the tab in sight: the panel's first 5 columns are behind the bezel)
-    let lx = x + 5 + (M_BAR - 5) / 2 - text4_width(&l, &UI_20B) / 2;
+    // (centred in the bar as drawn: bench feedback Dec 8, 2026, centring on the part in sight read as off-centre)
+    let lx = x + (M_BAR - text4_width(&l, &UI_20B) + 1) / 2;
     let base = y + h / 2 + 8;
     // (an off slot's tab dim, but solid in its colour while selected: the keys work on it)
     let c = if r.tx {
@@ -1719,12 +1719,14 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
         let base = y + HINT_BASE;
         let (y0, y1) = (y + 1, ferrite_ui::panel::H);
         let tc = if msg { BG } else { VIOLET };
+        // the tag's text centred in its box: 2 rows clear of its top and bottom edges (bench feedback Dec 8, 2026)
+        let tbase = y + HINT_BASE + 2;
         if active {
             b.fill_r(5, y + 1, tw, 18, 3, tc);
-            b.text4_rows(10, base, tag.as_bytes(), &UI_16B, bg, tc, y + 2, y + 18);
+            b.text4_rows(10, tbase, tag.as_bytes(), &UI_16B, bg, tc, y + 2, y + 18);
         } else {
             b.frame_r(5, y + 1, tw, 18, 3, tc);
-            b.text4_rows(10, base, tag.as_bytes(), &UI_16B, tc, bg, y + 2, y + 18);
+            b.text4_rows(10, tbase, tag.as_bytes(), &UI_16B, tc, bg, y + 2, y + 18);
         }
         let mut x = tag_end;
         if msg {
