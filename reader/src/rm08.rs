@@ -153,6 +153,15 @@ pub extern "C" fn usb_isr() {
     board::fault()
 }
 
+/// `board::RX_TAP`: the firmware's USB sound card (LINK-78). The reader and the restorer have none (their USB is the
+/// HID pipe alone) and no DSP task to call it: nothing.
+pub fn uac_rx(_: &[i16]) {}
+
+/// `board::rx_tap_on`: no sound card, so never.
+pub fn uac_in_on() -> bool {
+    false
+}
+
 // ---- `hal::uart`'s calls, over the pipe ----
 
 /// Nothing: the block comes on at the first call that moves it ([`with`]).
