@@ -276,7 +276,13 @@ pub fn init() {
 }
 
 /// Any fault, stray interrupt or panic: interrupts off first so nothing else runs, then the safe state,
-/// red LED on, and a restart (SAFE-8.1), or a stop after too many in a row.
+/// red LED on, and a stop ([`stop`]), powered.
+///
+/// Not SAFE-8.1's restart on the RM-08: any reset drops the power hold (PC15) until the bootloader sets it ~100 ms
+/// later, so a reset switched the radio off and the fault's record in RAM went with the power (the bench's reset of
+/// Dec 9, 2026 left no trace). Stopped, it stays on with the red LED, the record kept; the knob's restart from the
+/// stop ([`stop`]) keeps it too, and that start reports it (SAFE-8.2: "Radio restarted after a fault", and
+/// `restart after=fault pc=...` in the link's readback and the terminal).
 pub fn fault() -> ! {
     fault_at(None)
 }
@@ -292,9 +298,6 @@ pub fn fault_at(pc: Option<u32>) -> ! {
     // No fault report on a cable: the RM-08 has none (UART4 is the mic's line, never sent on; `bringup::fault` returns
     // at once for `CABLE` false). The address is kept for the next start (`restart`), which shows it.
     crate::bringup::fault(pc, again);
-    if again {
-        sys::reboot();
-    }
     stop()
 }
 
@@ -313,7 +316,7 @@ pub fn stopped() -> ! {
 /// once the knob has read released (the press that powered the radio on, or that was held through a fault, doesn't
 /// count), held [`STOP_HOLD_READS`] reads in a row asks for the power-off; the hold is released once the knob is let go
 /// again (stock's order, [`PowerHold`]), and if the radio is still powered half a second later (the knob pressed
-/// again), a fresh start. Interrupts are off and the clock may be anything here, so the waits are counted in cycles.
+/// again and held, as for a power-on), a start that reports the fault ([`crate::restart::by_hand`]). Interrupts are off and the clock may be anything here, so the waits are counted in cycles.
 fn stop() -> ! {
     KNOB_SW.config(Mode::InPu);
     let (mut armed, mut held) = (false, 0u32);
@@ -344,7 +347,8 @@ fn stop() -> ! {
             crate::hal::wdt::feed();
             cortex_m::asm::delay(STOP_READ_CYCLES);
         }
-        crate::restart::settled();
+        // pressed again (as for a power-on): a start that keeps the fault's address, so it says why it stopped
+        crate::restart::by_hand();
         sys::reboot();
     }
 }

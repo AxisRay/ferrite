@@ -40,6 +40,8 @@ mod restart {
         false
     }
     pub fn settled() {}
+    #[allow(dead_code)]
+    pub fn by_hand() {}
 }
 /// The firmware's USB link isn't this image's (no USB here): the board file's hooks into it do nothing.
 mod tasks {

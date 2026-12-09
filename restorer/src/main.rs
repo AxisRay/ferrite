@@ -44,6 +44,9 @@ mod restart {
     }
     /// The stop's power-switch exit (SAFE-8.1) clears the firmware's count; the restorer keeps none.
     pub fn settled() {}
+    /// The RM-08's restart by hand from the stop (the firmware keeps the fault's address for it); nothing kept here.
+    #[allow(dead_code)]
+    pub fn by_hand() {}
 }
 #[allow(dead_code)]
 #[path = "../../firmware/src/bus.rs"]
