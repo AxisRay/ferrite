@@ -411,6 +411,9 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
 pub(crate) fn greyed_on_menu(app: &App, p: &[u8]) -> Option<&'static str> {
     match p {
         [7, 1, 2] if app.set.theme != ferrite_ui::theme::COLOR => Some("Colour theme only"),
+        // DISP-16 on the RM-08: the light is full or off (its PWM is heard in the receiver); the setting is kept for
+        // dumps and Console, the hardware ignores it (`hal::backlight::set`)
+        [7, 4, 2] if ferrite_core::model::NO_DIMMING => Some("full only"),
         _ => greyed(app, p),
     }
 }

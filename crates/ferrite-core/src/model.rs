@@ -97,11 +97,16 @@ pub const LINK_STOCK_RESTORE: bool = MODEL.id == 1;
 
 /// TX-48, dry only: transmit on this radio runs dry, always: Dry TX can't be turned off, and nothing that keys reaches the
 /// radio (the transmit enable and the TX path selects never go high, no chip enters transmit: `ferrite_radio::dry`,
-/// the firmware's GPIO and chip bus). The RM-08: stock never writes its DAC2 but a 0 (V0.14 0x0801EF04), so PA5 is
-/// likely not its power control and the RT-950's Dry TX (the PA drive held at 0) would not keep it off the air; until
-/// its keying and power control are measured, the whole transmit flow runs (PTT, sequencer, screens, timeouts) with
-/// no RF. A constant, so a check of it folds away.
+/// the firmware's GPIO and chip bus). The RM-08: its PA drive is DAC2 as on the RT-950 (stock V0.14 writes the
+/// calibration's value at key-up, 0x0801FF4A), but until its keying is measured on the bench the whole transmit flow
+/// runs (PTT, sequencer, screens, timeouts) with no RF: TX enable, the TX selects and the chips' TX bits held off as
+/// well as the drive. A constant, so a check of it folds away.
 pub const DRY_ONLY: bool = MODEL.id == 2;
+
+/// The screen light is on or off, never dimmed (DISP-16 on the RM-08, decided Dec 9, 2026): its PWM, at any duty
+/// short of full, is heard as noise in the RM-08's receiver. Stock V0.14 only ever switches PC6 (0x08018614). Full
+/// on is a steady pin (no edges), so the light is full or dark, and 0 7 4 2 (Brightness) is greyed.
+pub const NO_DIMMING: bool = MODEL.id == 2;
 
 /// This radio runs on a fixed supply ([`Supply::Fixed13v8`]): volts where the RT-950 shows its battery. A constant,
 /// so a check of it folds away.

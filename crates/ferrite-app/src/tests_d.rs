@@ -228,6 +228,25 @@ fn colour_row_is_greyed_outside_the_colour_theme() {
     assert_eq!(crate::screens::groups::greyed(&t.app, &[7, 1, 2]), None, "never greyed for the terminal");
 }
 
+/// DISP-16 on the RM-08 (`NO_DIMMING`): Brightness is greyed on the radio's menu and the knob there changes
+/// nothing; the terminal and Console still set it (the hardware ignores it).
+#[test]
+fn brightness_greyed_where_the_light_never_dims() {
+    let mut t = T::new();
+    let grey = crate::screens::groups::greyed_on_menu(&t.app, &[7, 4, 2]);
+    assert_eq!(crate::screens::groups::greyed(&t.app, &[7, 4, 2]), None, "never greyed for the terminal");
+    if !ferrite_core::model::NO_DIMMING {
+        assert_eq!(grey, None);
+        return;
+    }
+    assert_eq!(grey, Some("full only"));
+    menu0(&mut t, &[7, 4]);
+    t.tap(Key::Down);
+    let before = t.app.settings().brightness();
+    t.knob(if before > 1 { -1 } else { 1 });
+    assert_eq!(t.app.settings().brightness(), before, "greyed: the knob changes nothing");
+}
+
 /// PIN-1.1: Low Power Mode saved as On comes on at the first tick after power on; the PIN stays up until it's
 /// right (it went home: a Discord report, Nov 30, 2026). Auto Low Power Mode on a low battery likewise.
 #[test]

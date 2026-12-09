@@ -123,8 +123,10 @@ fn nominal(t: Tree) -> u32 {
     pwm::counts(t.tmr_hz(), HZ.load(Relaxed))
 }
 
-/// The screen's duty in thousandths.
+/// The screen's duty in thousandths. A radio that never dims (`ferrite_core::model::NO_DIMMING`, the RM-08: its
+/// PWM is heard in the receiver) gets full on for any level above 0: a steady pin, no edges.
 pub fn set(permille: u16) {
+    let permille = if ferrite_core::model::NO_DIMMING && permille > 0 { 1000 } else { permille };
     SCREEN.store(permille, Relaxed);
     if rd(CRM_APB2EN) & CRM_APB2_TMR8 != 0 {
         critical_section::with(|_| screen(clock::tree()));
