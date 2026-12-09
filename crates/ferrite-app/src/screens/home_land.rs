@@ -1129,6 +1129,9 @@ struct MRow {
     sel: bool,
     kind: u8,
     tx: bool,
+    /// Receiving (the squelch open and heard): the tab solid green and a green frame round the row (bench feedback
+    /// Dec 8, 2026: the pill alone was "way too subtle").
+    rx: bool,
     digits: Buf<12>,
     /// A named channel's name, in the frequency's place (its frequency small on the second line); empty: the
     /// digits (bench feedback Dec 8, 2026: "large channel name, VFO is good").
@@ -1318,7 +1321,7 @@ fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
         (mode, power, pill) = (Buf::from(b"OFF"), Buf::new(), Buf::new());
         (info, ic) = (Buf::from(b"* turns it back on"), SUB);
     }
-    MRow { s, sel: s == a, kind, tx, digits, big, full, mode, power, pc, lead, text, info, ic, pill, pill_c }
+    MRow { s, sel: s == a, kind, tx, rx: state == "RX" && !tx, digits, big, full, mode, power, pc, lead, text, info, ic, pill, pill_c }
 }
 
 /// A row's ground: red while it transmits; the selected row a shade lighter than the screen (SURFACE), with a 6 px
@@ -1358,13 +1361,15 @@ fn m_tab(b: &mut canvas::Band, y: i32, r: &MRow, bg: u16) {
     // (an off slot's tab dim, but solid in its colour while selected: the keys work on it)
     let c = if r.tx {
         WHITE
+    } else if r.rx {
+        GREEN
     } else if r.kind == 3 && !r.sel {
         DIM
     } else {
         w::slot_colour(r.s)
     };
     b.fill(x, y, M_BAR, h, bg);
-    if r.sel || r.tx {
+    if r.sel || r.tx || r.rx {
         b.fill_r(x, y + 2, M_BAR, h - 4, 3, c);
         b.text4_rows(lx, base, &l, &UI_20B, if r.tx { RED } else { bg }, c, y + 2, y + h - 2);
     } else {
@@ -1408,6 +1413,22 @@ fn m_draw(b: &mut canvas::Band, y: i32, r: &MRow) {
     m_col(b, y, r);
     m_pill_draw(b, y, r);
     m_line(b, y, r);
+    m_frame(b, y, r);
+}
+
+/// The frame's right edge: 2 px ending at the panel's sixth column from the right, just inside the bezel.
+const RX_R: i32 = W - 5;
+
+/// Receiving: a 2 px green frame round the row, from the tab to just inside the bezel (its top and bottom in the
+/// row's first and last two rows, which nothing else draws in; the right edge redrawn after the second line's fill).
+#[inline(always)]
+fn m_frame(b: &mut canvas::Band, y: i32, r: &MRow) {
+    if !r.rx {
+        return;
+    }
+    b.fill(M_BAR - 4, y, RX_R - (M_BAR - 4), 2, GREEN);
+    b.fill(M_BAR - 4, y + M_ROW - 2, RX_R - (M_BAR - 4), 2, GREEN);
+    b.fill(RX_R - 2, y, 2, M_ROW, GREEN);
 }
 
 /// A channel's big name: its baseline below the row's top (its descenders stay in the frequency's box).
@@ -1519,6 +1540,7 @@ fn m_line(b: &mut canvas::Band, y: i32, r: &MRow) {
         x += b.text4_rows(x, base, w::fit(r.text.as_bytes(), &UI_18B, room), &UI_18B, sub, bg, y0, y1);
     }
     let _ = x;
+    m_frame(b, y, r);
 }
 
 /// Watch + activity (HOME-3's layout 2): the slot's last minute under its frequency, a bar per 1.2 s heard, newest
@@ -1565,6 +1587,8 @@ fn mobile(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         let fkey = Mix::new().h(&(r.kind, r.tx)).h(&(r.digits, r.full, r.big)).h(&(r.mode, r.power, r.pc)).get() | 1;
         let lkey = Mix::new().h(&(r.s, r.sel, r.kind, r.tx)).h(&(r.lead, r.text)).h(&(r.info, r.ic)).get() | 1;
         let pkey = Mix::new().h(&(r.pill, r.pill_c, r.tx)).get() | 1;
+        // receiving's tab and frame, their own key (in R_LINE's two, the edit screen's: home clears them with the rest)
+        let rkey = Mix::new().h(&r.rx).get() | 1;
         let bits = if act && r.kind != 3 { Some(app.radio.act[p]) } else { None };
         let akey = Mix::new().h(&bits).get() | 1;
         let bg = m_bg(&r);
@@ -1579,6 +1603,7 @@ fn mobile(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
                 }
             });
             app.drawn.hash[R_INFO + p] = pkey;
+            app.drawn.hash[R_LINE + p] = rkey;
             app.drawn.hash[R_SUB + p] = akey;
             app.drawn.hash[R_HEAD + p] = lkey;
             app.drawn.hash[R_FREQ + p] = fkey;
@@ -1594,6 +1619,23 @@ fn mobile(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         }
         if app.dirty(R_INFO + p, pkey) {
             canvas::banded(lcd, M_PILL.0, y + M_PILL.1, M_RIGHT - M_PILL.0, M_PILL.2, BG, |b| m_pill_draw(b, y, &r));
+        }
+        if app.dirty(R_LINE + p, rkey) {
+            // receiving starts or ends: the tab and the frame's strips again, not the whole row
+            canvas::banded(lcd, 0, y, M_BAR, M_ROW, BG, |b| {
+                m_tab(b, y, &r, bg);
+                m_frame(b, y, &r);
+            });
+            for (x, fy, w, h) in [
+                (M_BAR, y, W - M_BAR, 2),
+                (M_BAR, y + M_ROW - 2, W - M_BAR, 2),
+                (RX_R - 2, y + 2, 2, M_ROW - 4),
+            ] {
+                canvas::banded(lcd, x, fy, w, h, BG, |b| {
+                    b.fill(x, fy, w, h, bg);
+                    m_frame(b, y, &r);
+                });
+            }
         }
         if let Some(bits) = bits.filter(|_| app.dirty(R_SUB + p, akey)) {
             m_act(lcd, y, s, bits, bg);
