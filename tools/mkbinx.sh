@@ -49,8 +49,8 @@ case "$1" in
             elf=target/thumbv7em-none-eabihf/release/ferrite-reader ;;
     restorer) name=ferrite-rm08-restorer build="fw-restorer --features radio-rm08" limit=0x0806E378
             elf=target/thumbv7em-none-eabihf/release/ferrite-restorer ;;
-    tx) name=ferrite-rm08-tx build="fw --features radio-rm08,tx" ;;
-    tx-bench) name=ferrite-rm08-txbench build="fw --features radio-rm08,tx,cable-log" ;;
+    tx) name=ferrite-rm08-tx build="fw --features tx,$rm08" ;;
+    tx-bench) name=ferrite-rm08-txbench build="fw --features tx,cable-log,$rm08" ;;
     *) echo "usage: $0 [receive | bringup | tx | tx-bench | reader | restorer]" >&2; exit 2 ;;
 esac
 cargo $build
