@@ -918,6 +918,8 @@ pub(crate) mod tests {
         pub static NEXT: Mutex<u16> = Mutex::new(0);
         pub static GOT: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
         pub static ALTS: Mutex<Vec<(u8, u8)>> = Mutex::new(Vec::new());
+        /// Held by each test that uses these statics: the tests run in parallel.
+        pub static ONE: Mutex<()> = Mutex::new(());
         pub fn fill(b: &mut [u8; super::AUDIO_PACKET]) -> usize {
             let mut n = NEXT.lock().unwrap();
             *n += 1;
@@ -940,6 +942,7 @@ pub(crate) mod tests {
     #[test]
     fn audio_streams() {
         use audio_hooks as a;
+        let _one = a::ONE.lock().unwrap_or_else(|e| e.into_inner());
         let mut h = Host::new();
         h.dev = Usbd::new_audio(Model::new(), [0x1234_5678, 0x9ABC_DEF0, 0x1111_1111], AudioHooks { fill: a::fill, sink: a::sink, alt: a::alt });
         h.dev.power_on();
@@ -991,6 +994,7 @@ pub(crate) mod tests {
     #[test]
     fn cdc_serial_port() {
         use audio_hooks as a;
+        let _one = a::ONE.lock().unwrap_or_else(|e| e.into_inner());
         let mut h = Host::new();
         h.dev = Usbd::new_full(Model::new(), [0x1234_5678, 0x9ABC_DEF0, 0x1111_1111], AudioHooks { fill: a::fill, sink: a::sink, alt: a::alt });
         h.dev.power_on();
@@ -1044,6 +1048,65 @@ pub(crate) mod tests {
         h.reset();
         assert!(!h.dev.cdc_can_send());
         assert_eq!(h.dev.cdc_send(b"x"), 0);
+    }
+
+    /// LINK-80 beside LINK-78 (the reset of Dec 9, 2026): the screen mirror's reports streaming on EP1 IN, one per
+    /// host poll, while the sound card's IN stream runs a packet a frame and the host's own reports (keep-alives)
+    /// come in: in the enlarged packet memory no endpoint's buffer touches another's, every mirror report arrives
+    /// once, in order and whole (its `arg` counting up, never the same report twice: the earlier build's bug 3), and
+    /// every audio packet is the one filled for it.
+    #[test]
+    fn mirror_reports_beside_the_audio_stream() {
+        use audio_hooks as a;
+        let _one = a::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut h = Host::new();
+        h.dev = Usbd::new_full(Model::new(), [0x1234_5678, 0x9ABC_DEF0, 0x1111_1111], AudioHooks { fill: a::fill, sink: a::sink, alt: a::alt });
+        h.dev.power_on();
+        h.reset();
+        h.control_out([0x00, 9, 1, 0, 0, 0, 0, 0], &[]).unwrap();
+        let mut con = Console::new();
+        assert_eq!(h.out_report(&frame::encode(HANDSHAKE, 0, APP_HELLO, 0xFF)), Hs::Ack);
+        h.dev.pump(&mut con);
+        assert_eq!(frame::decode(&h.in_report().unwrap()).unwrap().data, FERRITE_HELLO);
+        assert_eq!(h.out_report(&frame::encode(frame::SCREEN, 1, &[], 0xFF)), Hs::Ack);
+        h.dev.pump(&mut con);
+        assert_eq!(con.take_screen(), Some(1));
+        *a::NEXT.lock().unwrap() = 0;
+        h.control_out([0x01, 11, 1, 0, 2, 0, 0, 0], &[]).unwrap();
+        // the stream the panel made: 12 KB, a menu's worth, sent as the firmware's screen_pump sends it
+        let stream: Vec<u8> = (0..12_000u32).map(|i| (i * 7 + i / 251) as u8).collect();
+        let (mut at, mut seq, mut got, mut audio) = (0usize, 0u16, Vec::new(), 0u16);
+        let pump = |h: &mut Host, con: &mut Console, at: &mut usize, seq: &mut u16| {
+            h.dev.pump(con);
+            if h.dev.can_send() && con.pending() == 0 && *at < stream.len() {
+                let n = (stream.len() - *at).min(frame::MAX_DATA);
+                assert!(h.dev.send_report(&frame::encode(frame::SCREEN, *seq, &stream[*at..*at + n], 0)));
+                (*at, *seq) = (*at + n, seq.wrapping_add(1));
+            }
+        };
+        for ms in 0..1000u32 {
+            // a frame: the iso packet, and every other frame the HID poll (2 ms), a keep-alive every 100 ms
+            let p = h.iso_in(2).expect("the stream runs");
+            audio += 1;
+            assert_eq!(u16::from_le_bytes([p[0], p[1]]), audio, "audio packet {audio} out of order");
+            assert!(p.chunks(2).all(|c| c == &audio.to_le_bytes()[..]), "audio packet {audio} overwritten");
+            if ms % 100 == 50 {
+                assert_eq!(h.out_report(&frame::encode(frame::SCREEN, 2, &[], 0xFF)), Hs::Ack);
+            }
+            pump(&mut h, &mut con, &mut at, &mut seq);
+            if ms % 2 == 0 {
+                if let Ok(r) = h.in_report() {
+                    let f = frame::decode(&r).expect("a whole report");
+                    assert_eq!(f.cmd, frame::SCREEN);
+                    assert_eq!(f.arg as usize, got.len() / frame::MAX_DATA, "a report repeated or skipped");
+                    got.extend_from_slice(f.data);
+                }
+                pump(&mut h, &mut con, &mut at, &mut seq);
+            }
+        }
+        assert_eq!(got, stream, "the mirror's bytes, once each and in order");
+        assert_eq!(con.take_screen(), Some(2));
+        assert_eq!(h.dev.seen.audio_in, 1000, "every frame's packet refilled");
     }
 
     #[test]
