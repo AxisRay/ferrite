@@ -13,9 +13,13 @@ use crate::hal::gpio::{pin, Mode, Pin, GPIOA, GPIOB, GPIOC, GPIOD, GPIOE};
 use crate::hal::{clock, gpio, sys, time, tone};
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-// HW.md rule 2: no transmit on the RM-08 until its PA, paths and keying are measured.
-#[cfg(feature = "tx")]
-compile_error!("the RM-08 has no transmit build yet: build `radio-rm08` without `tx` / `tx-bench`");
+// HW.md rule 2: no transmit on the RM-08 until its PA, paths and keying are measured. Its transmit build (`tx`,
+// `tx-bench`) is dry only (`ferrite_core::model::DRY_ONLY`, `ferrite_radio::dry`): the whole flow runs, nothing keys.
+const _: () = assert!(ferrite_core::model::DRY_ONLY, "the RM-08 transmits dry only until its keying is measured");
+/// TX-48, dry only: the RM-08's transmit pins, never driven high in any build (`hal::gpio::Pin::set` refuses): the
+/// transmit enable PE6 and the TX path selects PB1 (VHF), PE7 (UHF), PE14 (HF / CB). The receive selects, the PA drive
+/// (PA5, held at 0 as on the RT-950) and every other pin move as before.
+pub const DRY_LOW: [Pin; 4] = [TX_EN, pin(GPIOB, 1), pin(GPIOE, 7), pin(GPIOE, 14)];
 
 // RF: active-high path selects, plus the PA drive (DAC2 output, held at 0 V as a GPIO) and the transmit enable.
 // Stock's rf_path (0x0801E0A4): band 0 PB0 / PB1, 1 and 3 PE12 / PE7, 2 PB2 / PB1, 4 (HF / CB) PE13 / PE14.
@@ -31,7 +35,7 @@ pub static RF_PINS: [Pin; 9] = [
     TX_EN,
 ];
 /// PE6: high from the start of a transmission to its end (stock 0x0802595E / 0x08025B44). Low in the safe state and
-/// never raised: there is no transmit build for the RM-08.
+/// never raised: the RM-08's transmit build is dry only ([`DRY_LOW`]).
 pub const TX_EN: Pin = pin(GPIOE, 6); // (L)
 /// The RT-950's band relay (PC4, chip 1's HF path): the RM-08 has none, its HF / CB path (PE13 / PE14) is switched by
 /// the selects alone (stock's rf_path drives no other pin for band 4). The path machine's relay steps land here and
@@ -153,6 +157,26 @@ pub const KEY_PTT_A: Pin = pin(GPIOE, 2); // (L) jack pin 1
 pub const KEY_PTT_B: Pin = pin(GPIOE, 3); // (L) jack pin 3
 pub static PTT_KEYS: [(Pin, u8); 2] =
     [(KEY_PTT_A, ferrite_core::keys::CODE_PTT_A), (KEY_PTT_B, ferrite_core::keys::CODE_PTT_B)];
+/// The transmit build's names for the PTT inputs, the RT-950's (`tasks/radio/tx.rs`: TX-42's released-since-boot
+/// guard, SAFE-14's stuck PTT and SND-12.7's mic): PTT A and PTT B, and the RT-950's connector PTT, which the RM-08
+/// hasn't got: its PE6 is the transmit enable, an output held low, which read as a pin would be a PTT held for ever.
+#[cfg(feature = "tx")]
+pub const KEY_PTT: Pin = KEY_PTT_A;
+#[cfg(feature = "tx")]
+pub const KEY_SIDE1: Pin = KEY_PTT_B;
+#[cfg(feature = "tx")]
+pub const KEY_SIDE2: NoPtt = NoPtt;
+/// A PTT input the RM-08 hasn't got ([`KEY_SIDE2`]): always reads released (high).
+#[cfg(feature = "tx")]
+#[derive(Clone, Copy)]
+pub struct NoPtt;
+#[cfg(feature = "tx")]
+impl NoPtt {
+    #[inline(always)]
+    pub fn read(self) -> bool {
+        true
+    }
+}
 pub const ENC_A: Pin = pin(GPIOB, 4);
 pub const ENC_B: Pin = pin(GPIOB, 5);
 /// UART4 on the mic jack's pin 6: PC10 TX and PC11 RX joined outside, half duplex, 9600 (stock 0x08026608). PC10 is

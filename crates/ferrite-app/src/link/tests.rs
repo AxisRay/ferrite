@@ -1158,8 +1158,10 @@ fn remote_keys_never_change_dry_tx() {
     pc.app.radio.tx_built = true;
     pc.keys("MENU 0 8 8 5 OK");
     assert_eq!(std::format!("{:?}", pc.app.screen()), "Group(Group { g: 8, sub: 8, row: 4 })", "on Dry TX's row");
-    assert!(!pc.app.dry_tx(), "OK over the link: still off");
-    assert!(pc.lines("bar")[0].contains(" dry=0"));
+    // (a dry-only radio, the RM-08: on from the start, and it stays on)
+    let dry = ferrite_core::model::DRY_ONLY;
+    assert_eq!(pc.app.dry_tx(), dry, "OK over the link: still off");
+    assert!(pc.lines("bar")[0].contains(" dry=0"), "the bar's mark is the switch's");
     pc.app.set_dry_tx(true);
     pc.keys("OK #");
     assert!(pc.app.dry_tx(), "OK and # over the link: still on");

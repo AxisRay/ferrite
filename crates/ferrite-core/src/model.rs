@@ -95,6 +95,14 @@ pub const LINK_AUDIO: bool = MODEL.id == 1;
 /// instead (BACKUP-16): `STOCK_RESTORE` is refused there. A constant, so a check of it folds away.
 pub const LINK_STOCK_RESTORE: bool = MODEL.id == 1;
 
+/// TX-48, dry only: transmit on this radio runs dry, always: Dry TX can't be turned off, and nothing that keys reaches the
+/// radio (the transmit enable and the TX path selects never go high, no chip enters transmit: `ferrite_radio::dry`,
+/// the firmware's GPIO and chip bus). The RM-08: stock never writes its DAC2 but a 0 (V0.14 0x0801EF04), so PA5 is
+/// likely not its power control and the RT-950's Dry TX (the PA drive held at 0) would not keep it off the air; until
+/// its keying and power control are measured, the whole transmit flow runs (PTT, sequencer, screens, timeouts) with
+/// no RF. A constant, so a check of it folds away.
+pub const DRY_ONLY: bool = MODEL.id == 2;
+
 /// This radio runs on a fixed supply ([`Supply::Fixed13v8`]): volts where the RT-950 shows its battery. A constant,
 /// so a check of it folds away.
 pub const FIXED_SUPPLY: bool = matches!(MODEL.supply, Supply::Fixed13v8 { .. });

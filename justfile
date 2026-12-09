@@ -73,7 +73,7 @@ lint:
     cargo fw-restorer-clippy -q --features radio-rm08 -- -D warnings
     @echo "lint: ok"
 
-# The RM-08's: `just image receive rm08`, `just image bringup rm08` or `just image reader rm08` -> target/ferrite-rm08*.binX (tools/mkbinx.sh)
+# The RM-08's: `just image receive rm08`, `just image bringup rm08`, `just image tx-bench rm08` (dry only) or `just image reader rm08` -> target/ferrite-rm08*.binX (tools/mkbinx.sh)
 # Build an image: receive, tx, tx-bench, reader (more: tools/mkbtf.sh's usage) -> target/*.btf and .ffw
 image kind="tx" *extra:
     mkdir -p target/just

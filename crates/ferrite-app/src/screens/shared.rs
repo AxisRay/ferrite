@@ -362,7 +362,9 @@ impl App {
             battery_cutoff: dev.battery_cutoff,
             blink_off: dev.battery_cutoff && (self.now / 500) % 2 == 1,
             alerts_paused: hf && self.set.same_on(),
-            dry: self.dry_tx(), // SBAR-22, TX-48
+            // SBAR-22, TX-48: the switch's. A dry-only radio (the RM-08) is dry in every transmit build and says so on
+            // the Transmit screen ("Dry TX: no RF"), not as a mark in every bar.
+            dry: self.dry_tx,
             lpm: self.low_power(), // SBAR-24, PWR-24
             sat: self.sat_mark(), // SAT-20
         }
