@@ -97,6 +97,21 @@ class Conversation(unittest.TestCase):
         v.stop()
         self.assertEqual(t.sent[-1], (rs.SCREEN, 0))
 
+    def test_a_refusal_is_not_a_report(self):
+        # an 's' refused (stock's 0xE3, no data: bug 3 of Dec 9, 2026) is neither drawn nor a lost report
+        reps = [rm08.encode(rs.SCREEN, i, VECTOR[i * 10:i * 10 + 10], 0) for i in range(3)]
+        t = Script(reps)
+        v = rs.Viewer(t, log=lambda s: None)
+        v.start()
+        v.step(1)
+        asked = t.sent.count((rs.SCREEN, 1))
+        for _ in range(5):
+            t.reports.append(rm08.encode(rs.SCREEN, 0xE3, b"", 0))
+        v.step(1)
+        self.assertEqual(t.sent.count((rs.SCREEN, 1)), asked, "no start asked again")
+        self.assertEqual(v.seq, 2)
+        self.assertTrue(v.dec.synced)
+
 
 if __name__ == "__main__":
     unittest.main()

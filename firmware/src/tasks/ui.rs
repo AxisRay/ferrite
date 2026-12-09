@@ -1289,19 +1289,38 @@ pub async fn task() {
         // dB woke a whole-screen check 5-6 times a second, 25 ms each with nothing to send (14 % of the CPU, black,
         // Nov 4, 2026); keys and the knob raise the clock and draw at once
         let frame_min = if crate::hal::clock::is_low() { frame_min.max(IDLE_FRAME_MS) } else { frame_min };
-        // LINK-80: a viewer started the screen mirror: its stream starts over and everything is drawn again
+        // LINK-80: the screen mirror. A viewer's start sends the whole screen again, a strip at a time; while one
+        // watches the screen is drawn even with the panel asleep (for the viewer alone: the wake redraws the panel
+        // whole), so a start on a dark radio shows its screen too (Dec 9, 2026: only the SYNC came).
         #[cfg(feature = "screen-mirror")]
-        if crate::tasks::link::mirror_take_repaint() {
-            lcd.1.restart();
-            app.redraw_all();
-            urgent = true;
-        }
+        let mirror = lcd.1.pass(crate::tasks::link::mirror_take_repaint());
+        #[cfg(feature = "screen-mirror")]
+        let asleep = panel_asleep && !mirror.live;
+        #[cfg(not(feature = "screen-mirror"))]
         let asleep = panel_asleep;
         let draw = !asleep && (urgent && !keys_wait || since >= frame_min);
+        // a strip for the viewer follows a draw in the same pass, so the panel shows the App's state before the
+        // strip's whole redraw (for the viewer alone) marks everything drawn
+        #[cfg(feature = "screen-mirror")]
+        let draw = draw || mirror.strip;
         let (c0, b0, i0) = (crate::hal::time::cycles(), crate::bus::LCD_BYTES.load(Relaxed), crate::IRQ_CYCLES.load(Relaxed));
         ferrite_ui::prof::take(); // bench builds: this draw's profile alone
         if draw {
+            #[cfg(feature = "screen-mirror")]
+            {
+                lcd.1.dark = panel_asleep;
+            }
             app.render(&mut lcd, &live, &dev, store);
+            #[cfg(feature = "screen-mirror")]
+            {
+                lcd.1.dark = false;
+                if mirror.strip {
+                    crate::display::Mirror::strip(&mut lcd, |l| {
+                        app.redraw_all();
+                        app.render(l, &live, &dev, store);
+                    });
+                }
+            }
             (last_draw, urgent) = (now_ms(), false);
             #[cfg(feature = "bench")]
             if let Some(at) = sq_at.take() {
@@ -1378,6 +1397,12 @@ pub async fn task() {
         }
         if held.is_some() {
             period = period.min(10); // MODE-6: commands waiting for room on the Radio task's channel
+        }
+        #[cfg(feature = "screen-mirror")]
+        if lcd.1.end() {
+            // LINK-80: a round of strips under way: the next once the ring empties (the interrupt wakes this task
+            // then; this is the fallback)
+            period = period.min(50);
         }
         if aprs.busy() {
             period = period.min(20); // keying or playing an APRS frame: its unkey on time

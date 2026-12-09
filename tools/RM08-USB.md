@@ -191,8 +191,15 @@ handshake the host sends 's' (0x73) reports: `arg` 1 starts it (the radio draws 
 (starts it only if it had stopped), 0 stops it; no reply. The radio sends 's' reports (`arg` counting from 0 at each
 start) whenever no console bytes wait: the panel's windows and pixel runs, coded with a 64-colour cache
 (`at32_usbd::screen`; the op table is in `tools/rm08_screen.py`'s docstring). A viewer reads from the first
-`C2 'S' 'Y' 'N'`. While one watches, a big redraw runs at the link's pace (about 28 KB/s); a host that stops reading
-turns it off within 100 ms of the panel waiting. `python3 tools/rm08_screen.py` shows it (`--png FILE` for one shot).
+`C2 'S' 'Y' 'N'`. A start sends the whole screen even while the radio's own screen is dark (Dec 9, 2026: it sent only
+the SYNC then). The radio never waits for the link inside a draw: what doesn't fit its 2 KB ring, and a start's whole
+screen, go again a strip of rows at a time (each strip begins with a SYNC, which empties the colour cache and leaves
+the picture as it is), so a big change reaches the viewer at the link's pace (about 28 KB/s) without holding the
+radio (Dec 9, 2026: waiting there, with the sound card streaming, reset the radio). A host that stops reading
+turns it off after a second with nothing sent; its next 's' (the keep-alive) starts it again. An 's' report with
+`arg` 0x00E3 and no data is not a screen report but stock's refusal (an 's' before the handshake, or an unknown
+`arg`): a screen report always carries data (bug 3 of Dec 9: an earlier build refused every 's' so, and a viewer
+that took the refusal for report 227 and asked again at once ping-ponged with it). `python3 tools/rm08_screen.py` shows it (`--png FILE` for one shot).
 The link's `UI` what 0 and 3 are refused, `SUBSCRIBE`'s answer leaves out the UI bit, and the terminal's `ui` says
 so; `ui keys`, `ui status` and `ui radio` stay.
 

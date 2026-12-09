@@ -35,8 +35,10 @@
 //!   host asks for it (an 's' report after the handshake), what the UI draws is also coded (`at32_usbd::screen`)
 //!   into [`MIRROR`] by the panel (`display.rs`), and the USB interrupt sends it in 's' reports whenever no console
 //!   bytes wait. A start makes the UI draw everything again ([`mirror_take_repaint`]). `tools/rm08_screen.py` shows
-//!   it. The panel waits for room in the ring (the interrupt keeps emptying it), so a big redraw is as slow as the
-//!   link (about 28 KB/s) while a viewer watches; a host that stops reading turns it off after [`MIRROR_STALL_US`].
+//!   it. Nothing waits for the link inside a draw ([`mirror_put`] drops an op that doesn't fit): what didn't fit, and
+//!   a start's whole screen, go a strip of rows at a time, each drawn for the viewer alone once the ring has emptied
+//!   (`display::Mirror`, `at32_usbd::screen::Strips`), so a big change takes the link's time (about 28 KB/s) without
+//!   holding the UI task; a host that stops reading turns it off after [`MIRROR_STALL_MS`].
 //! - **Stock's update path**: 'U' after the handshake is answered ACK (stock's reply), then the stock bootloader
 //!   ([`to_bootloader`]). Every other stock command gets 0xE3, a damaged report 0xE4, as stock.
 //! - **The USB clock**: the 48 MHz HICK trimmed by the ACC against the host's SOF (`at32::clock_hick48_acc`), not
@@ -60,7 +62,7 @@
 use crate::chan::{BT_OUT, LINK_BAUD, TERM_IN, TERM_OUT, TERM_WAKE};
 use crate::ring::Ring;
 use at32_usbd::{at32, AudioHooks, Pipe, Usbd};
-use core::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering::Relaxed};
 use at32_usbd::uac;
 use core::cell::RefCell;
 use critical_section::Mutex;
@@ -166,40 +168,58 @@ static MIRROR_BUF: [AtomicU8; 2048] = [const { AtomicU8::new(0) }; 2048];
 pub static MIRROR: Ring<'static> = Ring::new(&MIRROR_BUF);
 /// A host wants the screen (its 's' report), and it is flowing.
 pub static MIRROR_ON: AtomicBool = AtomicBool::new(false);
-/// A start: the UI task draws everything again after a SYNC ([`mirror_take_repaint`]).
+/// A start: the UI task sends the whole screen again, from a SYNC ([`mirror_take_repaint`]).
 static MIRROR_REPAINT: AtomicBool = AtomicBool::new(false);
-/// The panel waits this long for room in [`MIRROR`] with nothing leaving it, then the mirror is off (the host
-/// stopped reading); it asks again to start it over.
-pub const MIRROR_STALL_US: u32 = 100_000;
+/// The UI task waits for [`MIRROR`] to empty (a round of strips, `at32_usbd::screen::Strips`): the interrupt wakes
+/// it (`TERM_WAKE`) when the ring runs dry.
+static MIRROR_WAIT: AtomicBool = AtomicBool::new(false);
+/// The mirror's reports sent (the link task's look for a host that stopped reading).
+static MIRROR_SENT: AtomicU32 = AtomicU32::new(0);
+/// With bytes waiting in [`MIRROR`] and none leaving it for this long, the mirror is off (the host stopped reading);
+/// a host's next 's' (its keep-alive, arg 2) starts it again.
+pub const MIRROR_STALL_MS: u64 = 1000;
 
-/// A start asked for since the last call: the panel starts the stream over and the UI draws everything again.
+/// A start asked for since the last call: the UI task sends the whole screen again.
 pub fn mirror_take_repaint() -> bool {
     MIRROR_REPAINT.swap(false, Relaxed)
 }
 
-/// One op of the stream into [`MIRROR`], whole: waits (the interrupt sending meanwhile) while there's no room;
-/// false (the mirror off) if none came for [`MIRROR_STALL_US`].
+/// One op of the stream into [`MIRROR`], whole, or false at once if it doesn't fit (or the mirror is off): never a
+/// wait. The panel calls this from deep inside a draw, and the UI task waiting there for the link (about 28 KB/s)
+/// held its deepest stack for as long as a big redraw took to send, under the Radio and DSP tasks' interrupts (the
+/// sound card's stream keeps the DSP task running): the radio reset with both on (Dec 9, 2026). What doesn't fit is
+/// sent again later, a strip at a time, from a shallow point of the UI task's loop (`display::Mirror`).
 pub fn mirror_put(op: &[u8]) -> bool {
-    let mut waited = 0u32;
-    let mut room = MIRROR.room();
-    while (room as usize) < op.len() {
-        if !MIRROR_ON.load(Relaxed) {
-            return false;
-        }
-        pend_usb();
-        crate::hal::time::delay_us(50);
-        let now = MIRROR.room();
-        waited = if now > room { 0 } else { waited + 50 };
-        room = now;
-        if waited >= MIRROR_STALL_US {
-            MIRROR_ON.store(false, Relaxed);
-            return false;
-        }
+    if !MIRROR_ON.load(Relaxed) || (MIRROR.room() as usize) < op.len() {
+        return false;
     }
     for &b in op {
         MIRROR.put(b);
     }
     true
+}
+
+/// The ring's room when empty (what a strip may fill).
+pub fn mirror_size() -> u32 {
+    MIRROR.room() as u32 + MIRROR.count() as u32
+}
+
+/// True when [`MIRROR`] is empty; otherwise false, and the interrupt wakes the UI task once it is.
+pub fn mirror_empty() -> bool {
+    if MIRROR.count() == 0 {
+        MIRROR_WAIT.store(false, Relaxed);
+        return true;
+    }
+    MIRROR_WAIT.store(true, Relaxed);
+    // the ring may have run dry between the look and the flag: look again
+    MIRROR.count() == 0
+}
+
+/// What the UI task drew for the mirror goes now (the interrupt sends its first report at once).
+pub fn mirror_kick() {
+    if MIRROR_ON.load(Relaxed) && MIRROR.count() > 0 {
+        pend_usb();
+    }
 }
 
 /// The host's screen requests, and the next 's' report when EP1 IN is free and no console bytes wait.
@@ -211,6 +231,7 @@ fn screen_pump(u: &mut Usb) {
             MIRROR_ON.store(true, Relaxed);
             MIRROR_REPAINT.store(true, Relaxed);
             u.screen_seq = 0;
+            TERM_WAKE.signal(()); // the UI task's next pass now, not at its next tick
         }
         _ => {}
     }
@@ -226,6 +247,10 @@ fn screen_pump(u: &mut Usb) {
     }
     u.dev.send_report(&at32_usbd::frame::encode(at32_usbd::frame::SCREEN, u.screen_seq, &d[..n], 0));
     u.screen_seq = u.screen_seq.wrapping_add(1);
+    MIRROR_SENT.fetch_add(1, Relaxed);
+    if MIRROR.count() == 0 && MIRROR_WAIT.swap(false, Relaxed) {
+        TERM_WAKE.signal(()); // the UI task's next strip
+    }
 }
 
 // ---- The USB sound card (LINK-78) ----
@@ -367,7 +392,15 @@ pub async fn task() {
     // LINK-78: whether the DSP task was last told of the IN stream on or off (`Audio(0)` makes it look at
     // `board::rx_tap_on` again; on the RM-08 nothing else sends it but 0: `model::LINK_AUDIO`)
     let mut told_in = false;
+    // LINK-80: the mirror's reports sent as last seen, and since when bytes have waited with none sent
+    let mut mirror_at = (0u32, Instant::now());
     loop {
+        let sent = MIRROR_SENT.load(Relaxed);
+        if MIRROR.count() == 0 || sent != mirror_at.0 || !MIRROR_ON.load(Relaxed) {
+            mirror_at = (sent, Instant::now());
+        } else if mirror_at.1.elapsed() >= Duration::from_millis(MIRROR_STALL_MS) {
+            MIRROR_ON.store(false, Relaxed); // the host stopped reading
+        }
         let on = uac_in_on();
         if on != told_in && crate::chan::DSP.try_send(ferrite_core::msg::DspCmd::Audio(0)).is_ok() {
             told_in = on;

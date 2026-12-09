@@ -168,6 +168,10 @@ class Viewer:
                 continue
             if f.cmd != SCREEN:
                 continue
+            if not f.data:
+                # the radio's refusal (stock's 0xE3 in `arg`: an 's' before the handshake, or one it doesn't know),
+                # not a screen report (they always carry data): asking again would only ping-pong with it
+                continue
             if self.seq is not None and f.arg != (self.seq + 1) & 0xFFFF and f.arg != 0:
                 self.log(f"report {self.seq + 1} lost: starting over")
                 self.dec.resync()
