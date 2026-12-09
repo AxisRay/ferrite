@@ -1046,10 +1046,10 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
 // The mobile face (layouts 0 and 2; the mock-up's m1-m5). A and B are two equal full-width rows; C is not a row:
 // on the RM-08 it is the data receiver (APRS, the pager), shown as one strip in the hint bar's rows ([`c_strip`]),
 // as home has no hint bar here (the keys are printed on the front panel). Read at arm's length: the frequency in
-// 58 px without the 10 Hz digits, mode and power in 18 px bold beside it, under it one 18 px line (the channel
-// number or VFO, the name or band, then tone and offset or the state). The state is a pill at the row's top right
-// (RX with the reading); a transmitting row turns red. Each row is drawn whole when anything on it changed, the
-// pill alone when only it did.
+// 67 px (58, 46 where that doesn't fit) without the 10 Hz digits, mode and power in 16 px bold beside it, under it one
+// 18 px line (the channel number or VFO, the name or band, then tone and offset or the state). The state is a pill at
+// the row's top right (RX with the reading); a transmitting row turns red. Each row is drawn whole when anything on
+// it changed, the pill alone when only it did.
 
 /// The rows: A under the status bar, a 1 px line, B down to the strip.
 pub(crate) const M_TOP: i32 = w::SBAR_H;
@@ -1438,8 +1438,8 @@ const M_NAME_BASE: i32 = 53;
 const M_DIGITS: (i32, i32, i32, i32) = (M_BAR + 2, 8, M_DIG_R + 2 - M_BAR - 2, M_BASE.0 + 3 - 8);
 const M_COL: (i32, i32, i32, i32) = (M_PILL.0, M_BASE.1 - 14, M_RIGHT - M_PILL.0, M_BASE.2 + 4 - (M_BASE.1 - 14));
 
-/// The frequency, its box painted whole (the digits' own rows only: their line box would cover the row; 46 px where
-/// 58 doesn't fit).
+/// The frequency, its box painted whole (the digits' own rows only: their line box would cover the row; 58 px where
+/// 67 doesn't fit, 46 where neither does).
 #[inline(always)]
 fn m_freq_col(b: &mut canvas::Band, y: i32, r: &MRow) {
     let bg = m_bg(r);
@@ -1451,7 +1451,7 @@ fn m_freq_col(b: &mut canvas::Band, y: i32, r: &MRow) {
         (FREQ, TEXT)
     };
     b.fill(M_DIGITS.0, y + M_DIGITS.1, M_DIGITS.2, M_DIGITS.3, bg);
-    // 67 px; 58 where that doesn't fit ("1296.125"), 46 below it
+    // 67 px; 58 where that doesn't fit ("146.520"), 46 below it ("1296.125")
     let room = M_DIG_R - M_DIGITS.0 - 2;
     let f: &'static Font4 = if text4_width(r.digits.as_bytes(), &DIG_67) <= room {
         &DIG_67
@@ -1462,15 +1462,10 @@ fn m_freq_col(b: &mut canvas::Band, y: i32, r: &MRow) {
     };
     let base = y + M_BASE.0;
     if !r.big.is_empty() {
-        // the name, from the tab: 40 px (10 characters), 28 (13), 26, 22 (all 16, whole: a channel's name is
-        // never cut on home)
+        // the name, from the tab: 26 px, else 22 (all 16, whole: a channel's name is never cut on home)
         let nb = r.big.as_bytes();
         let room = M_DIGITS.0 + M_DIGITS.2 - (M_DIGITS.0 + 1);
-        let f: &'static Font4 = if text4_width(nb, &NAME_40) <= room {
-            &NAME_40
-        } else if text4_width(nb, &NAME_28) <= room {
-            &NAME_28
-        } else if text4_width(nb, &NAME_26) <= room {
+        let f: &'static Font4 = if text4_width(nb, &NAME_26) <= room {
             &NAME_26
         } else {
             &NAME_22
@@ -1789,5 +1784,30 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
         canvas::banded_part(lcd, tag_end, y + 1, W - tag_end, ferrite_ui::panel::H - y - 1, bg, draw);
     } else {
         canvas::banded(lcd, 0, y, W, ferrite_ui::panel::H - y, bg, draw);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The 67 and 58 px home digits are cut to the point and the digits (tools/mkassets.py's DIG_HOME): every text the
+    /// frequency's box draws in them, a frequency's (named or not, any 10 Hz value) and a broadcast's MHz, is in it.
+    #[test]
+    fn home_digits_font_has_every_character_it_draws() {
+        let ok = |t: &[u8]| t.iter().all(|&c| DIG_67.has(c as char) && DIG_58.has(c as char));
+        let mut f: Freq10 = 0;
+        while f < 200_000_000 {
+            for g in [f, f | ferrite_core::freq::NAMED, f + 1, f + 9, f + 10, f + 99] {
+                assert!(ok(m_freq(g).as_bytes()), "{f}: {:?}", m_freq(g));
+            }
+            f = f * 3 / 2 + 7;
+        }
+        for mhz in [0u16, 6400, 8750, 8810, 9995, 10800, 10790, u16::MAX] {
+            let mut t = Buf::<8>::new();
+            super::super::fm::fm_mhz(mhz, &mut t);
+            assert!(ok(t.as_bytes()), "{mhz}: {t:?}");
+        }
+        assert!(!DIG_67.has(' ') && !DIG_67.has('-') && !DIG_58.has('-'), "cut to the set");
     }
 }
