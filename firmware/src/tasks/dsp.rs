@@ -528,7 +528,7 @@ pub async fn task() {
                     slot.set(Claim::None, kind);
                 }
                 // PWR-26.9: AFSK only while the APRS slot's squelch is open, and its tail; the pager decoder always
-                let want = claim != Claim::None || kind != DecoderKind::Off && (kind != DecoderKind::Afsk || sq || tail != 0) || listen != 0 || meter_on;
+                let want = claim != Claim::None || kind != DecoderKind::Off && (kind != DecoderKind::Afsk || sq || tail != 0) || listen != 0 || meter_on; #[cfg(feature = "usb-audio")] let want = want || crate::board::rx_tap_on(); // LINK-78: the RM-08's USB sound card
                 if want && !capturing {
                     clock::for_audio().await; // PWR-26.4: the speed first, never under a running capture
                     adc::init();
@@ -562,7 +562,7 @@ pub async fn task() {
                 halves = halves.wrapping_add(1);
                 // PWR-26.9: the squelch shut and its tail done: AFSK's capture stops (the build's speed may go)
                 if tail != 0 {
-                    tail -= 1;
+                    tail -= 1; #[cfg(feature = "usb-audio")] if tail == 0 && crate::board::rx_tap_on() { tail = 1; } // LINK-78: held while the USB sound card streams
                     if tail == 0 && !sq && running == DecoderKind::Afsk && listen == 0 && !meter_on {
                         audio::capture_stop();
                         capturing = false;
@@ -637,7 +637,7 @@ pub async fn task() {
                     // LINK-13.9: the decoders' samples as they are (no gain)
                     #[cfg(feature = "bench")]
                     Stream::Raw(r) => r.chunk(&out[..n]),
-                }
+                } #[cfg(feature = "usb-audio")] if let Some(tap) = crate::board::RX_TAP { tap(&out[..n]) } // LINK-78
                 feed(&mut slot, &out[..n], lvl.0.max(lvl.1), &mut heard, &mut since_cap);
                 #[cfg(feature = "bench")]
                 WORK_MAX_US.fetch_max(crate::hal::time::cycles().wrapping_sub(t0) / mhz, Relaxed);

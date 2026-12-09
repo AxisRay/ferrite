@@ -128,6 +128,13 @@ pub const CABLE: bool = false;
 pub const CABLE_LOG: bool = true;
 /// The link's interrupt: USB_LP (IRQ 20), the RM-08's USB device (`tasks::link`).
 pub const LINK_IRQ: Option<(u16, unsafe extern "C" fn())> = Some((at32_usbd::at32::IRQ_USB_LP, crate::tasks::link::usb_isr));
+/// The receive audio's tap (LINK-78): the DSP task's decoder samples, each capture half, to the USB sound card.
+pub const RX_TAP: Option<fn(&[i16])> = Some(crate::tasks::link::uac_rx);
+/// Whether the USB sound card wants the receive audio captured: the host has the IN stream's alternate 1.
+#[inline(always)]
+pub fn rx_tap_on() -> bool {
+    crate::tasks::link::uac_in_on()
+}
 
 // Keys: five front keys straight to ground (pull-ups), stock's raw codes 0-5 (scan 0x08016658, master init 0x08017044:
 // port C mask 0x019F, port E mask 0x000D, both input pull-up) (C); which printed key each is: stock's actions against

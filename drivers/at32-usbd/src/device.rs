@@ -1,8 +1,10 @@
-//! The device: bus reset, endpoint 0 through [`Control`], and EP1's two 64-byte interrupt endpoints. Polled: call
+//! The device: bus reset, endpoint 0 through [`Control`], EP1's two 64-byte interrupt endpoints, and with the audio
+//! function ([`Usbd::new_audio`], LINK-78) EP2 IN and EP3 OUT isochronous, double-buffered. Polled: call
 //! [`Usbd::poll`] from the USB low-priority interrupt (IRQ 20, USB_LP / CAN1_RX0) or a loop. The registers go through
 //! [`Regs`], so the host tests run the same code against a model of the block ([`tests`]).
 
 use crate::control::{Action, Control, Effects};
+use crate::desc::{AUDIO_IN_IF, AUDIO_OUT_IF, AUDIO_PACKET};
 use crate::desc;
 use crate::frame::REPORT_LEN;
 use crate::regs::*;
@@ -22,11 +24,29 @@ pub struct Seen {
     pub setups: u32,
     pub reports_in: u32,
     pub reports_out: u32,
+    /// Isochronous packets: sent on EP2 IN, received on EP3 OUT.
+    pub audio_in: u32,
+    pub audio_out: u32,
+}
+
+/// The audio function's ties to the image, called from [`Usbd::poll`] (the USB interrupt): plain functions, so the
+/// driver keeps no state of the image's.
+#[derive(Clone, Copy)]
+pub struct AudioHooks {
+    /// The next IN packet into the buffer: its length in bytes (at most [`AUDIO_PACKET`], even).
+    pub fill: fn(&mut [u8; AUDIO_PACKET]) -> usize,
+    /// An OUT packet as it came.
+    pub sink: fn(&[u8]),
+    /// A streaming interface's alternate setting changed (interface, alternate; 0 also at a bus reset or a new
+    /// configuration), before its endpoint's first packet.
+    pub alt: fn(u8, u8),
 }
 
 pub struct Usbd<R: Regs> {
     pub regs: R,
     ctl: Control,
+    layout: Layout,
+    audio: Option<AudioHooks>,
     out: Option<[u8; REPORT_LEN]>,
     in_busy: bool,
     pub seen: Seen,
@@ -39,7 +59,26 @@ pub const CNTR_RUN: u16 = CNTR_CTRM | CNTR_RESETM;
 impl<R: Regs> Usbd<R> {
     /// `uid`: the chip's unique ID ([`crate::at32::uid`]), for stock's serial number string.
     pub fn new(regs: R, uid: [u32; 3]) -> Self {
-        Self { regs, ctl: Control::new(desc::serial(uid)), out: None, in_busy: false, seen: Seen::default() }
+        Self { regs, ctl: Control::new(desc::serial(uid)), layout: STOCK_LAYOUT, audio: None, out: None, in_busy: false, seen: Seen::default() }
+    }
+
+    /// The composite device (LINK-78): stock's HID interface as [`Usbd::new`]'s, and a USB Audio Class 1 function,
+    /// 16 kHz mono 16-bit each way, its samples through `hooks`. Packet memory in [`AUDIO_LAYOUT`].
+    pub fn new_audio(regs: R, uid: [u32; 3], hooks: AudioHooks) -> Self {
+        Self {
+            regs,
+            ctl: Control::new_audio(desc::serial(uid)),
+            layout: AUDIO_LAYOUT,
+            audio: Some(hooks),
+            out: None,
+            in_busy: false,
+            seen: Seen::default(),
+        }
+    }
+
+    /// The streaming interface's alternate setting (1: the host is streaming on it).
+    pub fn audio_alt(&self, iface: u8) -> u8 {
+        self.ctl.alt(iface)
     }
 
     /// The block out of power-down and reset, interrupts on (stock's 0x0801CC90). The USB clock must run first.
@@ -78,6 +117,8 @@ impl<R: Regs> Usbd<R> {
                 match (istr & ISTR_EP_ID) as u8 {
                     0 => self.ep0(),
                     1 => self.ep1(),
+                    2 if self.audio.is_some() => self.ep2(),
+                    3 if self.audio.is_some() => self.ep3(),
                     n => {
                         // Not ours: clear both flags so it can't hold the loop.
                         let e = self.regs.read(epr(n));
@@ -112,7 +153,7 @@ impl<R: Regs> Usbd<R> {
         if !self.ctl.configured() || self.in_busy {
             return false;
         }
-        self.pma_put(EP1_TX, r);
+        self.pma_put(self.layout.ep1_tx, r);
         self.regs.pma_write(count_tx(1), REPORT_LEN as u16);
         self.set_tx(1, Stat::Valid);
         self.in_busy = true;
@@ -146,7 +187,8 @@ impl<R: Regs> Usbd<R> {
         self.out = None;
         self.in_busy = false;
         self.regs.write(BTABLE, BTABLE_ADDR);
-        for (n, tx, rx) in [(0u8, EP0_TX, EP0_RX), (1, EP1_TX, EP1_RX)] {
+        let l = self.layout;
+        for (n, tx, rx) in [(0u8, l.ep0_tx, l.ep0_rx), (1, l.ep1_tx, l.ep1_rx)] {
             self.regs.pma_write(addr_tx(n), tx);
             self.regs.pma_write(count_tx(n), 0);
             self.regs.pma_write(addr_rx(n), rx);
@@ -158,7 +200,100 @@ impl<R: Regs> Usbd<R> {
         self.set_rx(0, Stat::Valid);
         self.set_tx(0, Stat::Nak);
         self.ep1_off();
+        self.audio_off();
         self.regs.write(DADDR, DADDR_EF);
+    }
+
+    /// Both streams stopped (a bus reset, a configuration set): their endpoints disabled, the image told.
+    fn audio_off(&mut self) {
+        if let Some(h) = self.audio {
+            self.iso_in(false);
+            self.iso_out(false);
+            (h.alt)(AUDIO_IN_IF, 0);
+            (h.alt)(AUDIO_OUT_IF, 0);
+        }
+    }
+
+    /// EP2 IN, isochronous: both buffers filled and the endpoint VALID, or disabled. Buffer 0 is the table's TX
+    /// fields (sent while DTOG_TX is 0), buffer 1 its RX fields; the toggle starts at 0.
+    fn iso_in(&mut self, on: bool) {
+        let Some(h) = self.audio else { return };
+        if !on {
+            self.set_tx(2, Stat::Disabled);
+            return;
+        }
+        let e = self.regs.read(epr(2));
+        self.regs.write(epr(2), with_type(e, TYPE_ISO, 2));
+        let e = self.regs.read(epr(2));
+        self.regs.write(epr(2), reset_dtogs(e));
+        self.regs.pma_write(addr_tx(2), audio::EP2_TX0);
+        self.regs.pma_write(addr_rx(2), audio::EP2_TX1);
+        for (at, cnt) in [(audio::EP2_TX0, count_tx(2)), (audio::EP2_TX1, count_rx(2))] {
+            let mut b = [0u8; AUDIO_PACKET];
+            let n = (h.fill)(&mut b).min(AUDIO_PACKET);
+            self.pma_put(at, &b[..n]);
+            self.regs.pma_write(cnt, n as u16);
+        }
+        self.set_rx(2, Stat::Disabled);
+        self.set_tx(2, Stat::Valid);
+    }
+
+    /// EP3 OUT, isochronous: both buffers ready and the endpoint VALID, or disabled. Buffer 0 is the table's TX
+    /// fields (written while DTOG_RX is 0), buffer 1 its RX fields.
+    fn iso_out(&mut self, on: bool) {
+        if self.audio.is_none() {
+            return;
+        }
+        if !on {
+            self.set_rx(3, Stat::Disabled);
+            return;
+        }
+        let e = self.regs.read(epr(3));
+        self.regs.write(epr(3), with_type(e, TYPE_ISO, 3));
+        let e = self.regs.read(epr(3));
+        self.regs.write(epr(3), reset_dtogs(e));
+        self.regs.pma_write(addr_tx(3), audio::EP3_RX0);
+        self.regs.pma_write(count_tx(3), count_rx_blocks(audio::ISO_BUF));
+        self.regs.pma_write(addr_rx(3), audio::EP3_RX1);
+        self.regs.pma_write(count_rx(3), count_rx_blocks(audio::ISO_BUF));
+        self.set_tx(3, Stat::Disabled);
+        self.set_rx(3, Stat::Valid);
+    }
+
+    /// EP2 IN: a packet went (or its frame passed); the hardware flipped DTOG_TX to the buffer it sends next, so the
+    /// other one, just sent, takes the next packet but one. Two buffers ride out an interrupt held off for up to a
+    /// frame (the clock governor's switch, about 0.7 ms).
+    fn ep2(&mut self) {
+        let e = self.regs.read(epr(2));
+        if e & EP_CTR_TX == 0 {
+            self.regs.write(epr(2), clear_ctr_rx(e) & !EP_CTR_TX);
+            return;
+        }
+        self.regs.write(epr(2), clear_ctr_tx(e));
+        let Some(h) = self.audio else { return };
+        let (at, cnt) = if e & EP_DTOG_TX == 0 { (audio::EP2_TX1, count_rx(2)) } else { (audio::EP2_TX0, count_tx(2)) };
+        let mut b = [0u8; AUDIO_PACKET];
+        let n = (h.fill)(&mut b).min(AUDIO_PACKET);
+        self.pma_put(at, &b[..n]);
+        self.regs.pma_write(cnt, n as u16);
+        self.seen.audio_in += 1;
+    }
+
+    /// EP3 OUT: a packet came into the buffer the toggle pointed at before the hardware flipped it.
+    fn ep3(&mut self) {
+        let e = self.regs.read(epr(3));
+        if e & EP_CTR_RX == 0 {
+            self.regs.write(epr(3), clear_ctr_tx(e) & !EP_CTR_RX);
+            return;
+        }
+        self.regs.write(epr(3), clear_ctr_rx(e));
+        let Some(h) = self.audio else { return };
+        let (at, cnt) = if e & EP_DTOG_RX != 0 { (audio::EP3_RX0, count_tx(3)) } else { (audio::EP3_RX1, count_rx(3)) };
+        let n = (self.regs.pma_read(cnt) & 0x3FF).min(AUDIO_PACKET as u16) as usize;
+        let mut b = [0u8; AUDIO_PACKET];
+        self.pma_get(at, &mut b[..n]);
+        (h.sink)(&b[..n]);
+        self.seen.audio_out += 1;
     }
 
     fn ep1_on(&mut self) {
@@ -217,7 +352,7 @@ impl<R: Regs> Usbd<R> {
         if e & EP_CTR_RX != 0 {
             let n = (self.regs.pma_read(count_rx(0)) & 0x3FF).min(64) as usize;
             let mut buf = [0u8; 64];
-            self.pma_get(EP0_RX, &mut buf[..n]);
+            self.pma_get(self.layout.ep0_rx, &mut buf[..n]);
             self.regs.write(epr(0), clear_ctr_rx(e));
             let a = if e & EP_SETUP != 0 {
                 self.seen.setups += 1;
@@ -238,7 +373,7 @@ impl<R: Regs> Usbd<R> {
                 let mut b = [0u8; 64];
                 let n = c.len as usize;
                 b[..n].copy_from_slice(self.ctl.chunk());
-                self.pma_put(EP0_TX, &b[..n]);
+                self.pma_put(self.layout.ep0_tx, &b[..n]);
                 self.regs.pma_write(count_tx(0), n as u16);
                 self.set_tx(0, Stat::Valid);
                 self.set_rx(0, Stat::Valid);
@@ -261,9 +396,23 @@ impl<R: Regs> Usbd<R> {
             self.regs.write(DADDR, DADDR_EF | a as u16);
         }
         match fx.configured {
-            Some(0) => self.ep1_off(),
-            Some(_) => self.ep1_on(),
+            Some(0) => {
+                self.ep1_off();
+                self.audio_off();
+            }
+            Some(_) => {
+                self.ep1_on();
+                self.audio_off();
+            }
             None => {}
+        }
+        if let (Some((iface, alt)), Some(h)) = (fx.alt, self.audio) {
+            (h.alt)(iface, alt);
+            match iface {
+                AUDIO_IN_IF => self.iso_in(alt == 1),
+                AUDIO_OUT_IF => self.iso_out(alt == 1),
+                _ => {}
+            }
         }
         if let Some((ep, halt)) = fx.halt {
             if halt {
@@ -288,7 +437,7 @@ impl<R: Regs> Usbd<R> {
         if e & EP_CTR_RX != 0 {
             let n = (self.regs.pma_read(count_rx(1)) & 0x3FF).min(64) as usize;
             let mut b = [0xFFu8; REPORT_LEN];
-            self.pma_get(EP1_RX, &mut b[..n]);
+            self.pma_get(self.layout.ep1_rx, &mut b[..n]);
             self.regs.write(epr(1), clear_ctr_rx(e));
             self.seen.reports_out += 1;
             // The endpoint stays NAKed (the hardware set it) until the report is taken.
@@ -518,6 +667,40 @@ pub(crate) mod tests {
             assert_eq!(r, desc::REPORT);
         }
 
+        /// An isochronous IN transaction on endpoint `n`: the buffer DTOG_TX picks (0 the TX fields', 1 the RX
+        /// fields'), then the toggle flipped and CTR_TX set, the status left VALID (as the hardware does).
+        pub fn iso_in(&mut self, n: u8) -> Option<Vec<u8>> {
+            let m = &mut self.dev.regs;
+            if m.stat_tx(n) != 3 {
+                return None;
+            }
+            assert_eq!(m.ep[n as usize] & EP_TYPE, TYPE_ISO);
+            let (a, c) = if m.ep[n as usize] & EP_DTOG_TX == 0 { (addr_tx(n), count_tx(n)) } else { (addr_rx(n), count_rx(n)) };
+            let d = m.buf_rd(m.entry(a), (m.entry(c) & 0x3FF) as usize);
+            let e = &mut m.ep[n as usize];
+            *e = (*e ^ EP_DTOG_TX) | EP_CTR_TX;
+            self.dev.poll();
+            Some(d)
+        }
+
+        /// An isochronous OUT transaction: into the buffer DTOG_RX picks, then the toggle flipped and CTR_RX set.
+        pub fn iso_out(&mut self, n: u8, data: &[u8]) -> bool {
+            let m = &mut self.dev.regs;
+            if m.stat_rx(n) != 3 {
+                return false;
+            }
+            let (a, c) = if m.ep[n as usize] & EP_DTOG_RX == 0 { (addr_tx(n), count_tx(n)) } else { (addr_rx(n), count_rx(n)) };
+            let at = m.entry(a);
+            assert!(data.len() <= ((m.entry(c) >> 10 & 0x1F) * 2) as usize, "more than the buffer");
+            m.buf_wr(at, data);
+            let i = (m.btable + c) as usize / 2;
+            m.pma[i] = m.pma[i] & 0xFC00 | data.len() as u16;
+            let e = &mut m.ep[n as usize];
+            *e = (*e ^ EP_DTOG_RX) | EP_CTR_RX;
+            self.dev.poll();
+            true
+        }
+
         pub fn out_report(&mut self, r: &[u8; 64]) -> Hs {
             self.rx(1, r, false)
         }
@@ -609,6 +792,79 @@ pub(crate) mod tests {
         assert_eq!(h.dev.regs.ep[1] & (EP_DTOG_TX | EP_DTOG_RX), 0);
         assert!(h.dev.send_report(&[0xF0; 64]));
         assert_eq!(h.in_report().unwrap()[0], 0xF0);
+    }
+
+    mod audio_hooks {
+        //! The image's side for the tests: IN packets numbered (each sample its packet's number), OUT packets kept.
+        use std::sync::Mutex;
+        pub static NEXT: Mutex<u16> = Mutex::new(0);
+        pub static GOT: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
+        pub static ALTS: Mutex<Vec<(u8, u8)>> = Mutex::new(Vec::new());
+        pub fn fill(b: &mut [u8; super::AUDIO_PACKET]) -> usize {
+            let mut n = NEXT.lock().unwrap();
+            *n += 1;
+            for c in b.chunks_mut(2).take(16) {
+                c.copy_from_slice(&n.to_le_bytes());
+            }
+            32
+        }
+        pub fn sink(b: &[u8]) {
+            GOT.lock().unwrap().push(b.to_vec());
+        }
+        pub fn alt(i: u8, a: u8) {
+            ALTS.lock().unwrap().push((i, a));
+        }
+    }
+
+    /// The composite device: enumerated with the audio descriptors, the HID console still answering; alternate 1
+    /// on each stream starts its endpoint, packets go out in the order they were filled (the two buffers taken in
+    /// turn as the toggle says) and come in to the sink; alternate 0 stops it.
+    #[test]
+    fn audio_streams() {
+        use audio_hooks as a;
+        let mut h = Host::new();
+        h.dev = Usbd::new_audio(Model::new(), [0x1234_5678, 0x9ABC_DEF0, 0x1111_1111], AudioHooks { fill: a::fill, sink: a::sink, alt: a::alt });
+        h.dev.power_on();
+        h.reset();
+        assert_eq!(h.control_in([0x80, 6, 0, 1, 0, 0, 18, 0]).unwrap(), desc::DEVICE_AUDIO);
+        assert_eq!(h.control_in([0x80, 6, 0, 2, 0, 0, 0xFF, 0]).unwrap(), desc::CONFIG_AUDIO);
+        h.control_out([0x00, 9, 1, 0, 0, 0, 0, 0], &[]).unwrap();
+        // the HID console as before, from its new buffers
+        let mut con = Console::new();
+        assert_eq!(h.out_report(&frame::encode(HANDSHAKE, 0, APP_HELLO, 0xFF)), Hs::Ack);
+        h.dev.pump(&mut con);
+        assert_eq!(frame::decode(&h.in_report().unwrap()).unwrap().data, FERRITE_HELLO);
+        // nothing streams at alternate 0
+        assert_eq!(h.iso_in(2), None);
+        assert!(!h.iso_out(3, &[0; 32]));
+        // IN on: the two pre-filled packets first, then each refilled as it goes
+        *a::NEXT.lock().unwrap() = 0;
+        h.control_out([0x01, 11, 1, 0, 2, 0, 0, 0], &[]).unwrap();
+        assert_eq!(h.dev.audio_alt(2), 1);
+        assert!(a::ALTS.lock().unwrap().contains(&(2, 1)));
+        let firsts: Vec<u16> = (0..20).map(|_| {
+            let p = h.iso_in(2).unwrap();
+            assert_eq!(p.len(), 32);
+            u16::from_le_bytes([p[0], p[1]])
+        }).collect();
+        assert_eq!(firsts, (1..=20).collect::<Vec<u16>>());
+        assert_eq!(h.dev.seen.audio_in, 20);
+        // OUT on: packets into either buffer reach the sink whole and in order
+        h.control_out([0x01, 11, 1, 0, 3, 0, 0, 0], &[]).unwrap();
+        a::GOT.lock().unwrap().clear();
+        for i in 0..6u8 {
+            assert!(h.iso_out(3, &[i; 34]));
+        }
+        assert_eq!(*a::GOT.lock().unwrap(), (0..6u8).map(|i| vec![i; 34]).collect::<Vec<_>>());
+        // a sampling-frequency read on the endpoint
+        assert_eq!(h.control_in([0xA2, 0x81, 0, 1, 0x82, 0, 3, 0]).unwrap(), desc::AUDIO_RATE);
+        // alternate 0 stops each; a bus reset stops both and says so
+        h.control_out([0x01, 11, 0, 0, 2, 0, 0, 0], &[]).unwrap();
+        assert_eq!(h.iso_in(2), None);
+        a::ALTS.lock().unwrap().clear();
+        h.reset();
+        assert_eq!(h.iso_out(3, &[0; 2]), false);
+        assert_eq!(*a::ALTS.lock().unwrap(), [(2, 0), (3, 0)]);
     }
 
     #[test]

@@ -46,6 +46,68 @@ pub static REPORT: [u8; 126] = [
     0xC0,
 ];
 
+/// The RM-08 firmware's device (LINK-78): stock's, with the class of a composite device whose functions are described
+/// by interface association (0xEF / 0x02 / 0x01), as Windows wants for an audio function beside the HID interface.
+/// VID, PID, bcdDevice and the strings are stock's.
+pub static DEVICE_AUDIO: [u8; 18] = [
+    0x12, 0x01, 0x00, 0x02, 0xEF, 0x02, 0x01, 0x40, 0x3C, 0x2E, 0x45, 0x57, 0x00, 0x02, 0x01, 0x02, 0x03, 0x01,
+];
+
+/// The audio function's endpoints: 0x82 IN (radio to PC) and 0x03 OUT (PC to radio), isochronous, a packet each
+/// frame of up to [`AUDIO_PACKET`] bytes (17 16-bit samples: 16 kHz is 16 a frame, one more for an asynchronous
+/// source catching up).
+pub const AUDIO_IN_EP: u8 = 0x82;
+pub const AUDIO_OUT_EP: u8 = 0x03;
+pub const AUDIO_PACKET: usize = 34;
+/// The audio function's interfaces: control 1, streaming IN 2, streaming OUT 3 (the HID interface stays 0).
+pub const AUDIO_CONTROL_IF: u8 = 1;
+pub const AUDIO_IN_IF: u8 = 2;
+pub const AUDIO_OUT_IF: u8 = 3;
+/// 16000 Hz, as UAC1's 3-byte sampling frequency (a static, so it stays in fast flash: endpoint 0 answers from
+/// the USB interrupt).
+pub static AUDIO_RATE: [u8; 3] = [0x80, 0x3E, 0x00];
+/// The sampling frequency's resolution (GET_RES): 1 Hz.
+pub static AUDIO_RATE_RES: [u8; 3] = [1, 0, 0];
+
+/// The RM-08 firmware's configuration (LINK-78, 214 bytes): stock's HID interface 0 first, byte for byte (its
+/// interface, HID and endpoint descriptors are [`CONFIG`]'s bytes 9-40), then a USB Audio Class 1 function joined by an
+/// interface association: audio control (interface 1: the receiver's terminal to a USB stream, a USB stream to the
+/// transmitter's terminal), and two streaming interfaces whose alternate setting 0 has no endpoint (no bandwidth) and 1
+/// one isochronous endpoint of 16 kHz mono 16-bit PCM: 0x82 IN asynchronous, 0x03 OUT adaptive. No feature unit (no
+/// volume or mute controls) and no sampling-frequency control: one rate. Class compliant: no driver on Linux, macOS
+/// or Windows.
+pub static CONFIG_AUDIO: [u8; 214] = [
+    0x09, 0x02, 0xD6, 0x00, 0x04, 0x01, 0x00, 0xC0, 0x32, // configuration: 214 bytes, 4 interfaces
+    // interface 0: stock's HID, unchanged
+    0x09, 0x04, 0x00, 0x00, 0x02, 0x03, 0x00, 0x00, 0x00, //
+    0x09, 0x21, 0x10, 0x01, 0x00, 0x01, 0x22, 0x7E, 0x00, //
+    0x07, 0x05, 0x81, 0x03, 0x40, 0x00, 0x02, //
+    0x07, 0x05, 0x01, 0x03, 0x40, 0x00, 0x02, //
+    // interface association: interfaces 1-3, audio
+    0x08, 0x0B, 0x01, 0x03, 0x01, 0x00, 0x00, 0x00, //
+    // interface 1: audio control
+    0x09, 0x04, 0x01, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00, //
+    0x0A, 0x24, 0x01, 0x00, 0x01, 0x34, 0x00, 0x02, 0x02, 0x03, // header: UAC 1.00, 52 bytes, streaming 2 and 3
+    0x0C, 0x24, 0x02, 0x01, 0x10, 0x07, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, // input terminal 1: radio receiver, mono
+    0x09, 0x24, 0x03, 0x02, 0x01, 0x01, 0x00, 0x01, 0x00, // output terminal 2: USB streaming, from 1
+    0x0C, 0x24, 0x02, 0x03, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, // input terminal 3: USB streaming, mono
+    0x09, 0x24, 0x03, 0x04, 0x11, 0x07, 0x00, 0x03, 0x00, // output terminal 4: radio transmitter, from 3
+    // interface 2: streaming, radio to PC
+    0x09, 0x04, 0x02, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, // alternate 0: no endpoint
+    0x09, 0x04, 0x02, 0x01, 0x01, 0x01, 0x02, 0x00, 0x00, // alternate 1
+    0x07, 0x24, 0x01, 0x02, 0x01, 0x01, 0x00, // general: terminal 2, delay 1 frame, PCM
+    0x0B, 0x24, 0x02, 0x01, 0x01, 0x02, 0x10, 0x01, 0x80, 0x3E, 0x00, // type I: mono, 2 bytes, 16 bits, 16000 Hz
+    0x09, 0x05, 0x82, 0x05, 0x22, 0x00, 0x01, 0x00, 0x00, // EP 0x82: isochronous, asynchronous, 34 bytes, each frame
+    0x07, 0x25, 0x01, 0x00, 0x00, 0x00, 0x00, // general: no controls
+    // interface 3: streaming, PC to radio
+    0x09, 0x04, 0x03, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, //
+    0x09, 0x04, 0x03, 0x01, 0x01, 0x01, 0x02, 0x00, 0x00, //
+    0x07, 0x24, 0x01, 0x03, 0x01, 0x01, 0x00, // general: terminal 3
+    0x0B, 0x24, 0x02, 0x01, 0x01, 0x02, 0x10, 0x01, 0x80, 0x3E, 0x00, //
+    0x09, 0x05, 0x03, 0x09, 0x22, 0x00, 0x01, 0x00, 0x00, // EP 0x03: isochronous, adaptive, 34 bytes, each frame
+    0x07, 0x25, 0x01, 0x00, 0x00, 0x00, 0x00, //
+];
+
 /// String 0: US English.
 pub static LANG: [u8; 4] = [0x04, 0x03, 0x09, 0x04];
 /// String 1: "USBHID " padded with NULs to 36 bytes, as stock sends it.
@@ -121,6 +183,56 @@ mod tests {
         for i in f0 {
             assert_eq!(&REPORT[i + 9..i + 13], &[0x75, 0x08, 0x95, 0x3F]);
         }
+    }
+
+    /// A descriptor walk over the audio configuration: every length adds up, the HID part is stock's byte for byte,
+    /// the interfaces and endpoints are where the firmware looks for them.
+    #[test]
+    fn audio_configuration() {
+        let c = &CONFIG_AUDIO;
+        assert_eq!(u16::from_le_bytes([c[2], c[3]]) as usize, c.len());
+        assert_eq!(&c[9..41], &CONFIG[9..41], "the HID interface is stock's");
+        assert_eq!(c[HID_OFFSET + 1], 0x21);
+        let mut at = 0;
+        let (mut ifaces, mut eps, mut ac_len) = (Vec::new(), Vec::new(), None);
+        while at < c.len() {
+            let (len, ty) = (c[at] as usize, c[at + 1]);
+            assert!(len >= 2 && at + len <= c.len(), "a descriptor at {at} runs over");
+            match ty {
+                4 => ifaces.push((c[at + 2], c[at + 3], c[at + 4], c[at + 5], c[at + 6])),
+                5 => eps.push((c[at + 2], c[at + 3], u16::from_le_bytes([c[at + 4], c[at + 5]]), c[at + 6])),
+                0x24 if c[at + 2] == 1 && ifaces.last().map(|i| i.3 == 1 && i.4 == 1) == Some(true) => {
+                    ac_len = Some((at, u16::from_le_bytes([c[at + 5], c[at + 6]]) as usize));
+                }
+                _ => {}
+            }
+            at += len;
+        }
+        assert_eq!(at, c.len());
+        assert_eq!(c[4], 4, "bNumInterfaces");
+        assert_eq!(
+            ifaces,
+            [(0, 0, 2, 3, 0), (1, 0, 0, 1, 1), (2, 0, 0, 1, 2), (2, 1, 1, 1, 2), (3, 0, 0, 1, 2), (3, 1, 1, 1, 2)]
+        );
+        assert_eq!(
+            eps,
+            [(0x81, 3, 64, 2), (0x01, 3, 64, 2), (AUDIO_IN_EP, 0x05, AUDIO_PACKET as u16, 1), (AUDIO_OUT_EP, 0x09, AUDIO_PACKET as u16, 1)]
+        );
+        // the class-specific audio control part: its header's total covers the header and the four terminals
+        let (h, total) = ac_len.unwrap();
+        let mut end = h;
+        while c[end + 1] == 0x24 {
+            end += c[end] as usize;
+        }
+        assert_eq!(end - h, total);
+        // both streams at 16 kHz
+        assert_eq!(c.windows(3).filter(|w| *w == AUDIO_RATE).count(), 2);
+        // the association: first interface 1, three of them, audio
+        let iad = c.windows(4).position(|w| w == [0x08, 0x0B, 0x01, 0x03]).unwrap();
+        assert_eq!(c[iad + 4], 1);
+        assert_eq!(&DEVICE_AUDIO[4..7], &[0xEF, 0x02, 0x01]);
+        assert_eq!(&DEVICE_AUDIO[..4], &DEVICE[..4]);
+        assert_eq!(&DEVICE_AUDIO[7..], &DEVICE[7..]);
     }
 
     #[test]

@@ -58,6 +58,10 @@ pub const EPREG_MASK: u16 = EP_CTR_RX | EP_SETUP | EP_TYPE | EP_KIND | EP_CTR_TX
 pub const TYPE_BULK: u16 = 0 << 9;
 pub const TYPE_CONTROL: u16 = 1 << 9;
 pub const TYPE_INTERRUPT: u16 = 3 << 9;
+/// Isochronous: always double-buffered here, the data toggle choosing the buffer (DTOG_TX for IN: 0 the TX fields' buffer
+/// next, 1 the RX fields'; DTOG_RX for OUT likewise), the status staying VALID; the hardware flips the toggle after each
+/// transaction.
+pub const TYPE_ISO: u16 = 2 << 9;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u16)]
@@ -114,6 +118,37 @@ pub const EP0_TX: u16 = 0x058;
 pub const EP1_TX: u16 = 0x100;
 pub const EP1_RX: u16 = 0x180;
 
+/// Packet memory with the audio function (LINK-78), still in the 512 bytes (CAN's share untouched, CRM_MISC1's
+/// USBBUFS left 0, so the stock bootloader finds the block as it expects): the table for four endpoints at 0, then
+/// 64 bytes each for EP0 and EP1 both ways, then the isochronous endpoints' two buffers each (40 bytes, room for
+/// 34): EP2 IN at 0x120 and 0x148, EP3 OUT at 0x170 and 0x198; to 0x1C0.
+pub mod audio {
+    pub const EP0_RX: u16 = 0x020;
+    pub const EP0_TX: u16 = 0x060;
+    pub const EP1_TX: u16 = 0x0A0;
+    pub const EP1_RX: u16 = 0x0E0;
+    pub const EP2_TX0: u16 = 0x120;
+    pub const EP2_TX1: u16 = 0x148;
+    pub const EP3_RX0: u16 = 0x170;
+    pub const EP3_RX1: u16 = 0x198;
+    pub const END: u16 = 0x1C0;
+    /// Each isochronous buffer's room.
+    pub const ISO_BUF: u16 = 40;
+}
+
+/// Where EP0's and EP1's buffers are: stock's layout, or the audio one's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Layout {
+    pub ep0_rx: u16,
+    pub ep0_tx: u16,
+    pub ep1_tx: u16,
+    pub ep1_rx: u16,
+}
+
+pub const STOCK_LAYOUT: Layout = Layout { ep0_rx: EP0_RX, ep0_tx: EP0_TX, ep1_tx: EP1_TX, ep1_rx: EP1_RX };
+pub const AUDIO_LAYOUT: Layout =
+    Layout { ep0_rx: audio::EP0_RX, ep0_tx: audio::EP0_TX, ep1_tx: audio::EP1_TX, ep1_rx: audio::EP1_RX };
+
 /// Buffer-table entries for endpoint `n`.
 pub const fn addr_tx(n: u8) -> u16 {
     BTABLE_ADDR + 8 * n as u16
@@ -149,6 +184,29 @@ mod tests {
     fn count_rx_for_64() {
         assert_eq!(count_rx_blocks(64), 0x8400);
         assert_eq!(count_rx_blocks(8), 4 << 10);
+    }
+
+    #[test]
+    fn audio_layout_fits_and_never_overlaps() {
+        let mut spans = [
+            (0, 4 * 8),
+            (audio::EP0_RX, 64),
+            (audio::EP0_TX, 64),
+            (audio::EP1_TX, 64),
+            (audio::EP1_RX, 64),
+            (audio::EP2_TX0, audio::ISO_BUF),
+            (audio::EP2_TX1, audio::ISO_BUF),
+            (audio::EP3_RX0, audio::ISO_BUF),
+            (audio::EP3_RX1, audio::ISO_BUF),
+        ];
+        spans.sort();
+        for w in spans.windows(2) {
+            assert!(w[0].0 + w[0].1 <= w[1].0, "{w:?}");
+        }
+        let last = spans[spans.len() - 1];
+        assert_eq!(last.0 + last.1, audio::END);
+        assert!(audio::END <= 512);
+        assert!(audio::ISO_BUF as usize >= crate::desc::AUDIO_PACKET);
     }
 
     #[test]

@@ -12,6 +12,14 @@
 //!   (`ferrite_core::model::LINK_AUDIO`). What the UI writes while no host has handshaken is dropped, as a cable with
 //!   nothing on its far end would, so no writer waits for room that never comes, and a host's first report after its
 //!   handshake is its own answer.
+//! - **A USB sound card beside it** (LINK-78, decided Dec 8, 2026; the app's descriptors only, the bootloader's are
+//!   untouched): the device is composite, stock's HID interface 0 unchanged and a USB Audio Class 1 function joined to
+//!   it (`at32_usbd::desc::CONFIG_AUDIO`), 16 kHz mono 16-bit each way. Radio to PC: while the host has the IN
+//!   stream's alternate 1 ([`uac_in_on`]) the DSP task captures and hands each half's decoder samples to [`uac_rx`]
+//!   (LINK-13.8's gain, silence while nothing is heard, 24 to 16 kHz) into a ring the interrupt empties a packet a
+//!   millisecond ([`at32_usbd::uac`]). PC to radio: counted and dropped ([`UAC_OUT`]); nothing here keys the
+//!   transmitter (LINK-13.2 is a later step). The capture holds the clock at the build's speed (PWR-26.4) while it
+//!   runs; the endpoints' two buffers each way ride out the governor's ~0.7 ms with interrupts off at other times.
 //! - **Stock's update path**: 'U' after the handshake is answered ACK (stock's reply), then the stock bootloader
 //!   ([`to_bootloader`]). Every other stock command gets 0xE3, a damaged report 0xE4, as stock.
 //! - **The USB clock**: the 48 MHz HICK trimmed by the ACC against the host's SOF (`at32::clock_hick48_acc`), not
@@ -32,7 +40,9 @@
 //! disabled and on the fault path, as every line Ferrite doesn't use.
 
 use crate::chan::{BT_OUT, LINK_BAUD, TERM_IN, TERM_OUT, TERM_WAKE};
-use at32_usbd::{at32, Pipe, Usbd};
+use at32_usbd::{at32, AudioHooks, Pipe, Usbd};
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use at32_usbd::uac;
 use core::cell::RefCell;
 use critical_section::Mutex;
 use embassy_futures::select::select;
@@ -76,6 +86,81 @@ pub extern "C" fn usb_isr() {
     });
     WAKE.signal(());
 }
+
+// ---- The USB sound card (LINK-78) ----
+
+/// Receive audio at 16 kHz, from the DSP task to the interrupt.
+static UAC_RING: uac::Ring<{ uac::RING }> = uac::Ring::new();
+/// The interrupt's packet sizes (its own, inside its critical section).
+static UAC_PACER: Mutex<RefCell<uac::Pacer>> = Mutex::new(RefCell::new(uac::Pacer::new()));
+/// The host streams from the IN interface (its alternate 1).
+static UAC_IN: AtomicBool = AtomicBool::new(false);
+/// The tap starts over (its gain and phase) at the next half: a stream just started.
+static UAC_FRESH: AtomicBool = AtomicBool::new(false);
+/// What the PC sent (LINK-13.2's hook: counted, never played or keyed).
+pub static UAC_OUT: uac::OutStats = uac::OutStats::new();
+
+/// The tap's own state: the DSP task's only.
+struct Tap {
+    to16: uac::To16k,
+    agc: ferrite_core::rxlevel::Agc,
+}
+static TAP: Mutex<RefCell<Tap>> = Mutex::new(RefCell::new(Tap { to16: uac::To16k::new(), agc: ferrite_core::rxlevel::Agc::new() }));
+
+/// The host streams receive audio (the DSP task captures for it).
+pub fn uac_in_on() -> bool {
+    UAC_IN.load(Relaxed)
+}
+
+/// The DSP task's decoder samples of one capture half (24 kHz), to the IN stream: LINK-13.8's gain (its own, held
+/// while nothing is heard), silence while nothing is, then 16 kHz into the ring.
+pub fn uac_rx(x: &[i16]) {
+    if !uac_in_on() {
+        return;
+    }
+    let open = ferrite_core::rxaudio::unpack_source(crate::chan::AUDIO_SRC.load(Relaxed)).1 & ferrite_core::rxaudio::SQ_OPEN != 0;
+    critical_section::with(|cs| {
+        let mut t = TAP.borrow_ref_mut(cs);
+        if UAC_FRESH.swap(false, Relaxed) {
+            *t = Tap { to16: uac::To16k::new(), agc: ferrite_core::rxlevel::Agc::new() };
+        }
+        let mut y = [0i16; ferrite_core::rxlevel::CHUNK];
+        for c in x.chunks(ferrite_core::rxlevel::CHUNK) {
+            let y = &mut y[..c.len()];
+            y.copy_from_slice(c);
+            t.agc.chunk(y, open);
+            for &v in y.iter() {
+                t.to16.push(if open { v } else { 0 }, |s| UAC_RING.push(s));
+            }
+        }
+    });
+}
+
+/// EP2 IN wants its next packet (the USB interrupt).
+fn uac_fill(b: &mut [u8; at32_usbd::desc::AUDIO_PACKET]) -> usize {
+    critical_section::with(|cs| uac::fill(&UAC_RING, &mut UAC_PACER.borrow_ref_mut(cs), b))
+}
+
+/// EP3 OUT brought a packet (the USB interrupt): counted and dropped.
+fn uac_sink(b: &[u8]) {
+    UAC_OUT.packet(b);
+}
+
+/// A stream's alternate setting changed (the USB interrupt). The IN stream starting begins empty and unprimed; the
+/// link task tells the DSP task at its next turn.
+fn uac_alt(iface: u8, alt: u8) {
+    if iface == at32_usbd::desc::AUDIO_IN_IF {
+        if alt == 1 {
+            UAC_RING.clear();
+            critical_section::with(|cs| *UAC_PACER.borrow_ref_mut(cs) = uac::Pacer::new());
+            UAC_FRESH.store(true, Relaxed);
+        }
+        UAC_IN.store(alt == 1, Relaxed);
+        WAKE.signal(());
+    }
+}
+
+const HOOKS: AudioHooks = AudioHooks { fill: uac_fill, sink: uac_sink, alt: uac_alt };
 
 /// One turn's moves between the pipe and the UI's rings (interrupts off: the USB interrupt shares the pipe).
 #[derive(Default)]
@@ -128,12 +213,19 @@ fn turn(u: &mut Usb) -> Turn {
 pub async fn task() {
     at32::clock_hick48_acc();
     at32::disconnect_pulse(|| crate::hal::time::delay_ms_busy(PULSE_MS));
-    let mut dev = Usbd::new(at32::At32, crate::hal::sys::uid());
+    let mut dev = Usbd::new_audio(at32::At32, crate::hal::sys::uid(), HOOKS);
     dev.power_on();
     critical_section::with(|cs| USB.borrow(cs).replace(Some(Usb { dev, con: Con::new(), resets: 0 })));
     crate::hal::irq::enable(at32::IRQ_USB_LP, PRIO_USB);
     let mut boot_at: Option<Instant> = None;
+    // LINK-78: whether the DSP task was last told of the IN stream on or off (`Audio(0)` makes it look at
+    // `board::rx_tap_on` again; on the RM-08 nothing else sends it but 0: `model::LINK_AUDIO`)
+    let mut told_in = false;
     loop {
+        let on = uac_in_on();
+        if on != told_in && crate::chan::DSP.try_send(ferrite_core::msg::DspCmd::Audio(0)).is_ok() {
+            told_in = on;
+        }
         let t = critical_section::with(|cs| USB.borrow_ref_mut(cs).as_mut().map(turn)).unwrap_or_default();
         if t.got || t.took {
             TERM_WAKE.signal(()); // bytes for the UI, or room again for the terminal's rows

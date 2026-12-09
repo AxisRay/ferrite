@@ -1,7 +1,10 @@
 //! Endpoint 0: the standard and HID class requests, as a state machine with no registers in it (the device layer
 //! moves the packets). Enough for enumeration on Linux, macOS and Windows and for HidLibrary / hidapi: the
 //! descriptors, SET_ADDRESS, SET/GET_CONFIGURATION, GET_STATUS, SET_IDLE, SET_PROTOCOL, and SET_REPORT through
-//! EP0 (a host without the interrupt OUT path uses it). Anything else stalls.
+//! EP0 (a host without the interrupt OUT path uses it). With the audio function ([`Control::new_audio`], LINK-78):
+//! the composite descriptors, SET_INTERFACE / GET_INTERFACE on the two streaming interfaces (alternate 0 or 1), and
+//! the one sampling frequency read (GET_CUR, MIN, MAX, RES) or set (SET_CUR: taken and ignored) on their endpoints.
+//! Anything else stalls.
 
 use crate::desc;
 use crate::frame::REPORT_LEN;
@@ -66,8 +69,8 @@ enum Stage {
     Idle,
     /// Sending `src[off..len]`; `zlp`: end with a zero-length packet (a multiple of 64 shorter than asked for).
     DataIn { src: Src, off: u16, len: u16, zlp: bool },
-    /// SET_REPORT data coming: bytes so far.
-    DataOut { got: u16, want: u16 },
+    /// SET_REPORT data coming (`keep`), or an audio SET_CUR's (dropped): bytes so far.
+    DataOut { got: u16, want: u16, keep: bool },
     /// Our status ZLP is out; on its completion apply `address` (SET_ADDRESS).
     StatusIn,
 }
@@ -89,6 +92,12 @@ const HID_GET_PROTOCOL: u8 = 0x03;
 const HID_SET_REPORT: u8 = 0x09;
 const HID_SET_IDLE: u8 = 0x0A;
 const HID_SET_PROTOCOL: u8 = 0x0B;
+/// UAC1 class requests (endpoint recipient: the sampling frequency control).
+const UAC_SET_CUR: u8 = 0x01;
+const UAC_GET_CUR: u8 = 0x81;
+const UAC_GET_MIN: u8 = 0x82;
+const UAC_GET_MAX: u8 = 0x83;
+const UAC_GET_RES: u8 = 0x84;
 
 /// What the device layer must do to the hardware after a request (besides endpoint 0 itself).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -99,6 +108,8 @@ pub struct Effects {
     pub configured: Option<u8>,
     /// EP1 IN or OUT halt changed: (endpoint address, halted).
     pub halt: Option<(u8, bool)>,
+    /// A streaming interface's alternate setting changed: (interface, alternate).
+    pub alt: Option<(u8, u8)>,
 }
 
 pub struct Control {
@@ -110,13 +121,26 @@ pub struct Control {
     halted_in: bool,
     halted_out: bool,
     serial: [u8; desc::SERIAL_LEN],
-    scratch: [u8; 2],
+    scratch: [u8; 3],
+    /// The composite device with the audio function (LINK-78), else stock's.
+    audio: bool,
+    /// The streaming interfaces' alternate settings: [`desc::AUDIO_IN_IF`]'s, [`desc::AUDIO_OUT_IF`]'s.
+    alt: [u8; 2],
     report: [u8; REPORT_LEN],
     report_ready: bool,
 }
 
 impl Control {
     pub fn new(serial: [u8; desc::SERIAL_LEN]) -> Self {
+        Self::with(serial, false)
+    }
+
+    /// The composite device: stock's HID interface and the audio function.
+    pub fn new_audio(serial: [u8; desc::SERIAL_LEN]) -> Self {
+        Self::with(serial, true)
+    }
+
+    fn with(serial: [u8; desc::SERIAL_LEN], audio: bool) -> Self {
         Self {
             stage: Stage::Idle,
             pending_address: None,
@@ -126,7 +150,9 @@ impl Control {
             halted_in: false,
             halted_out: false,
             serial,
-            scratch: [0; 2],
+            scratch: [0; 3],
+            audio,
+            alt: [0; 2],
             report: [0; REPORT_LEN],
             report_ready: false,
         }
@@ -134,8 +160,28 @@ impl Control {
 
     /// A bus reset: unconfigured, address 0.
     pub fn reset(&mut self) {
-        let serial = self.serial;
-        *self = Self::new(serial);
+        *self = Self::with(self.serial, self.audio);
+    }
+
+    /// A streaming interface's alternate setting (0 with no audio function or unconfigured).
+    pub fn alt(&self, iface: u8) -> u8 {
+        match iface {
+            desc::AUDIO_IN_IF => self.alt[0],
+            desc::AUDIO_OUT_IF => self.alt[1],
+            _ => 0,
+        }
+    }
+
+    fn config_desc(&self) -> &'static [u8] {
+        if self.audio {
+            &desc::CONFIG_AUDIO
+        } else {
+            &desc::CONFIG
+        }
+    }
+
+    fn is_audio_ep(&self, ep: u8) -> bool {
+        self.audio && (ep == desc::AUDIO_IN_EP || ep == desc::AUDIO_OUT_EP)
     }
 
     pub fn configured(&self) -> bool {
@@ -184,7 +230,7 @@ impl Control {
         match (s.is_in(), s.request) {
             (true, GET_DESCRIPTOR) => self.descriptor(s),
             (true, GET_CONFIGURATION) => self.send_scratch(&[self.config], s.length),
-            (true, GET_INTERFACE) if self.config != 0 => self.send_scratch(&[0], s.length),
+            (true, GET_INTERFACE) if self.config != 0 => self.send_scratch(&[self.alt(s.index as u8)], s.length),
             (true, GET_STATUS) => {
                 let v: u16 = match (recipient, s.index as u8) {
                     (0, _) => 1, // self-powered (CONFIG's 0xC0), no remote wake-up
@@ -192,6 +238,7 @@ impl Control {
                     (2, 0x81) => self.halted_in as u16,
                     (2, 0x01) => self.halted_out as u16,
                     (2, 0x00 | 0x80) => 0,
+                    (2, ep) if self.is_audio_ep(ep) => 0,
                     _ => return Action::Stall,
                 };
                 self.send_scratch(&v.to_le_bytes(), s.length)
@@ -202,18 +249,31 @@ impl Control {
             }
             (false, SET_CONFIGURATION) if s.value <= 1 => {
                 self.config = s.value as u8;
+                self.alt = [0; 2];
                 self.halted_in = false;
                 self.halted_out = false;
                 fx.configured = Some(self.config);
                 self.status_in()
             }
-            (false, SET_INTERFACE) if self.config != 0 && s.value == 0 && s.index == 0 => self.status_in(),
+            (false, SET_INTERFACE) if self.config != 0 && s.value == 0 && (s.index == 0 || self.audio && s.index == desc::AUDIO_CONTROL_IF as u16) => {
+                self.status_in()
+            }
+            (false, SET_INTERFACE)
+                if self.config != 0 && self.audio && s.value <= 1 && matches!(s.index as u8, desc::AUDIO_IN_IF | desc::AUDIO_OUT_IF) && s.index < 256 =>
+            {
+                let i = (s.index as u8 == desc::AUDIO_OUT_IF) as usize;
+                self.alt[i] = s.value as u8;
+                fx.alt = Some((s.index as u8, s.value as u8));
+                self.status_in()
+            }
             (false, CLEAR_FEATURE | SET_FEATURE) if recipient == 2 && s.value == 0 => {
                 let halt = s.request == SET_FEATURE;
                 match s.index as u8 {
                     0x81 => self.halted_in = halt,
                     0x01 => self.halted_out = halt,
                     0x00 | 0x80 => return self.status_in(),
+                    // an isochronous endpoint has no halt: clearing it is nothing, setting it stalls
+                    ep if self.is_audio_ep(ep) && !halt => return self.status_in(),
                     _ => return Action::Stall,
                 }
                 fx.halt = Some((s.index as u8, halt));
@@ -225,6 +285,19 @@ impl Control {
     }
 
     fn class(&mut self, s: Setup) -> Action {
+        // UAC1's sampling frequency control on a streaming endpoint: one rate, so SET_CUR is taken and dropped and the
+        // reads all give it (no host should ask: the format says there is no such control; Windows may anyway).
+        if s.request_type & 0x1F == 2 && self.is_audio_ep(s.index as u8) && s.index < 256 && s.value >> 8 == 1 {
+            return match (s.is_in(), s.request) {
+                (false, UAC_SET_CUR) if s.length <= 3 && s.length > 0 => {
+                    self.stage = Stage::DataOut { got: 0, want: s.length, keep: false };
+                    Action::ReceiveOut
+                }
+                (true, UAC_GET_CUR | UAC_GET_MIN | UAC_GET_MAX) => self.send_scratch(&desc::AUDIO_RATE, s.length),
+                (true, UAC_GET_RES) => self.send_scratch(&desc::AUDIO_RATE_RES, s.length),
+                _ => Action::Stall,
+            };
+        }
         if s.request_type & 0x1F != 1 || s.index != 0 {
             return Action::Stall;
         }
@@ -241,7 +314,7 @@ impl Control {
             (true, HID_GET_PROTOCOL) => self.send_scratch(&[self.protocol], s.length),
             // Output report 0xF0 (type 2) through EP0: 64 bytes with the ID.
             (false, HID_SET_REPORT) if s.value == 0x02F0 && s.length as usize == REPORT_LEN => {
-                self.stage = Stage::DataOut { got: 0, want: s.length };
+                self.stage = Stage::DataOut { got: 0, want: s.length, keep: true };
                 Action::ReceiveOut
             }
             // GET_REPORT has nothing to give (replies come on EP1 IN): stall, as Artery's demo does for 0xF0.
@@ -253,13 +326,14 @@ impl Control {
     fn descriptor(&mut self, s: Setup) -> Action {
         let (ty, idx) = ((s.value >> 8) as u8, s.value as u8);
         let src = match (ty, idx) {
+            (1, 0) if self.audio => Src::Static(&desc::DEVICE_AUDIO),
             (1, 0) => Src::Static(&desc::DEVICE),
-            (2, 0) => Src::Static(&desc::CONFIG),
+            (2, 0) => Src::Static(self.config_desc()),
             (3, 0) => Src::Static(&desc::LANG),
             (3, 1) => Src::Static(&desc::MANUFACTURER),
             (3, 2) => Src::Static(&desc::PRODUCT),
             (3, 3) => Src::Serial,
-            (0x21, 0) => Src::Static(&desc::CONFIG[desc::HID_OFFSET..desc::HID_OFFSET + 9]),
+            (0x21, 0) => Src::Static(&self.config_desc()[desc::HID_OFFSET..desc::HID_OFFSET + 9]),
             (0x22, 0) => Src::Static(&desc::REPORT),
             _ => return Action::Stall,
         };
@@ -267,9 +341,9 @@ impl Control {
     }
 
     fn send_scratch(&mut self, b: &[u8], asked: u16) -> Action {
-        self.scratch = [0; 2];
+        self.scratch = [0; 3];
         self.scratch[..b.len()].copy_from_slice(b);
-        // `src` for Scratch is the whole 2-byte array: cut to what was put there.
+        // `src` for Scratch is the whole 3-byte array: cut to what was put there.
         let len = (b.len() as u16).min(asked);
         self.stage = Stage::DataIn { src: Src::Scratch, off: 0, len, zlp: false };
         self.first_in()
@@ -325,15 +399,17 @@ impl Control {
     /// An OUT packet (not a SETUP): SET_REPORT data, or the status OUT that ends a read.
     pub fn out(&mut self, data: &[u8]) -> Action {
         match self.stage {
-            Stage::DataOut { got, want } => {
+            Stage::DataOut { got, want, keep } => {
                 let n = data.len().min((want - got) as usize);
-                self.report[got as usize..got as usize + n].copy_from_slice(&data[..n]);
+                if keep {
+                    self.report[got as usize..got as usize + n].copy_from_slice(&data[..n]);
+                }
                 let got = got + n as u16;
                 if got >= want || data.len() < MAX_PACKET {
-                    self.report_ready = got == want;
+                    self.report_ready = keep && got == want;
                     self.status_in()
                 } else {
-                    self.stage = Stage::DataOut { got, want };
+                    self.stage = Stage::DataOut { got, want, keep };
                     Action::ReceiveOut
                 }
             }
@@ -429,6 +505,49 @@ mod tests {
         assert_eq!(c.chunk(), &[1, 0]);
         assert_eq!(c.setup(&[0x00, SET_CONFIGURATION, 2, 0, 0, 0, 0, 0], &mut fx), Action::Stall);
         assert_eq!(c.setup(&[0x00, SET_FEATURE, 1, 0, 0, 0, 0, 0], &mut fx), Action::Stall);
+    }
+
+    #[test]
+    fn audio_descriptors_and_interfaces() {
+        let mut c = Control::new_audio(desc::serial([1, 2, 3]));
+        assert_eq!(get(&mut c, 1, 0, 64), desc::DEVICE_AUDIO);
+        assert_eq!(get(&mut c, 2, 0, 9)[2], 0xD6);
+        assert_eq!(get(&mut c, 2, 0, 0xFFFF), desc::CONFIG_AUDIO);
+        assert_eq!(get(&mut c, 0x21, 0, 9), &desc::CONFIG[desc::HID_OFFSET..desc::HID_OFFSET + 9]);
+        let mut fx = Effects::default();
+        c.setup(&[0x00, SET_CONFIGURATION, 1, 0, 0, 0, 0, 0], &mut fx);
+        // alternate 1 on the IN stream, then back to 0
+        let mut fx = Effects::default();
+        assert_eq!(c.setup(&[0x01, SET_INTERFACE, 1, 0, 2, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(fx.alt, Some((2, 1)));
+        assert_eq!(c.alt(2), 1);
+        assert_eq!(c.setup(&[0x81, GET_INTERFACE, 0, 0, 2, 0, 1, 0], &mut fx), Action::In(Chunk { len: 1 }));
+        assert_eq!(c.chunk(), &[1]);
+        let mut fx = Effects::default();
+        assert_eq!(c.setup(&[0x01, SET_INTERFACE, 1, 0, 3, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(fx.alt, Some((3, 1)));
+        assert_eq!(c.setup(&[0x01, SET_INTERFACE, 2, 0, 3, 0, 0, 0], &mut fx), Action::Stall);
+        assert_eq!(c.setup(&[0x01, SET_INTERFACE, 0, 0, 1, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(c.setup(&[0x01, SET_INTERFACE, 1, 0, 0, 0, 0, 0], &mut fx), Action::Stall);
+        // a new configuration puts both streams back to alternate 0
+        c.setup(&[0x00, SET_CONFIGURATION, 1, 0, 0, 0, 0, 0], &mut fx);
+        assert_eq!((c.alt(2), c.alt(3)), (0, 0));
+        // the sampling frequency: read as 16000, a SET_CUR taken and dropped (never a HID report)
+        assert_eq!(c.setup(&[0xA2, UAC_GET_CUR, 0, 1, 0x82, 0, 3, 0], &mut fx), Action::In(Chunk { len: 3 }));
+        assert_eq!(c.chunk(), &desc::AUDIO_RATE);
+        assert_eq!(c.setup(&[0x22, UAC_SET_CUR, 0, 1, 0x03, 0, 3, 0], &mut fx), Action::ReceiveOut);
+        assert_eq!(c.out(&[0x44, 0xAC, 0]), Action::StatusIn);
+        assert_eq!(c.take_report(), None);
+        // endpoint status and clearing a halt that can't be
+        assert_eq!(c.setup(&[0x82, GET_STATUS, 0, 0, 0x82, 0, 2, 0], &mut fx), Action::In(Chunk { len: 2 }));
+        assert_eq!(c.setup(&[0x02, CLEAR_FEATURE, 0, 0, 0x03, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(c.setup(&[0x02, SET_FEATURE, 0, 0, 0x03, 0, 0, 0], &mut fx), Action::Stall);
+        // stock's device has none of it
+        let mut s = ctl();
+        s.setup(&[0x00, SET_CONFIGURATION, 1, 0, 0, 0, 0, 0], &mut fx);
+        assert_eq!(s.setup(&[0x01, SET_INTERFACE, 1, 0, 2, 0, 0, 0], &mut fx), Action::Stall);
+        assert_eq!(s.setup(&[0xA2, UAC_GET_CUR, 0, 1, 0x82, 0, 3, 0], &mut fx), Action::Stall);
+        assert_eq!(get(&mut s, 2, 0, 0xFF), desc::CONFIG);
     }
 
     #[test]
