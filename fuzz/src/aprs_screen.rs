@@ -95,7 +95,7 @@ impl AprsUi {
         let app = self.app.as_deref_mut().unwrap();
         let store = self.store.as_deref().unwrap();
         let extra = &store.extra;
-        let rx = extra.aprs.receive(f, now_s, me.as_bytes(), &extra.cfg());
+        let rx = extra.aprs().unwrap().receive(f, now_s, me.as_bytes(), &extra.cfg());
         if let Some(s) = Data::station(store, 0).filter(|_| rx.row) {
             store.heard_row(&s);
         }
@@ -137,16 +137,16 @@ impl AprsUi {
         let send = self.app().aprs_sending();
         let store = self.store.as_deref().unwrap();
         let extra = &store.extra;
-        if let Some(to) = extra.aprs.reply_now(now_s) {
+        if let Some(to) = extra.aprs().unwrap().reply_now(now_s) {
             let cfg = extra.cfg();
-            if !me.is_empty() && extra.aprs.room() && store.message_in(false, to.as_bytes(), cfg.reply_text(), 0) {
-                extra.aprs.send(to.as_bytes(), cfg.reply_text());
+            if !me.is_empty() && extra.aprs().unwrap().room() && store.message_in(false, to.as_bytes(), cfg.reply_text(), 0) {
+                extra.aprs().unwrap().send(to.as_bytes(), cfg.reply_text());
             }
         }
         let cfg = extra.cfg();
         let mut out = [0u8; FRAME_MAX];
         let fix = self.app.as_deref().unwrap().beacon_fix(store.fix());
-        let t = extra.aprs.tick(now_s, send, true, me.as_bytes(), fix, &cfg, &mut out);
+        let t = extra.aprs().unwrap().tick(now_s, send, true, me.as_bytes(), fix, &cfg, &mut out);
         for (peer, text, st) in t.states.into_iter().flatten() {
             store.message_state(peer.as_bytes(), text.as_bytes(), st);
         }
@@ -155,7 +155,7 @@ impl AprsUi {
         }
         assert!(t.len <= FRAME_MAX);
         if t.len > 0 && t.what == "Beacon" {
-            extra.aprs.beacon_sent(now_s);
+            extra.aprs().unwrap().beacon_sent(now_s);
             extra.changed();
         }
         self.storage();
@@ -184,9 +184,9 @@ impl AprsUi {
         let (f, _) = old.into_parts();
         let s = Box::new(mount(f));
         let now_s = self.now_s();
-        s.heard_rows(ferrite_app::aprs::HEARD_MAX as usize, &mut |st, seq| s.extra.aprs.restore(&st, seq, now_s));
+        s.heard_rows(ferrite_app::aprs::HEARD_MAX as usize, &mut |st, seq| s.extra.aprs().unwrap().restore(&st, seq, now_s));
         if let Some(n) = s.last_sent_id() {
-            s.extra.aprs.after_id(n);
+            s.extra.aprs().unwrap().after_id(n);
         }
         self.store = Some(s);
         let call = self.app().aprs_call();

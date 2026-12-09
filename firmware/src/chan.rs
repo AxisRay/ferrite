@@ -148,7 +148,8 @@ pub static LINK_SESSION: AtomicBool = AtomicBool::new(false);
 /// 64 B in (the UART's own 256 B ring is behind it), 512 B out (a terminal page in a few turns, a link answer,
 /// a KISS frame). `BT_ON` is 0 9 2 1 (the module's power, PB9), `BT_LINK_ON` the link or KISS holding Bluetooth (no
 /// XON/XOFF then).
-static BT_IN_BUF: [AtomicU8; 64] = [const { AtomicU8::new(0) }; 64];
+const BT_IN_LEN: usize = if ferrite_core::model::NO_BT_LINK { 64 } else { 256 };
+static BT_IN_BUF: [AtomicU8; BT_IN_LEN] = [const { AtomicU8::new(0) }; BT_IN_LEN];
 /// The RM-08 has no Bluetooth link (its module is an audio one, `tasks::bt08`): its USB link empties `BT_OUT`
 /// unsent (board/rm08_link.rs), so 64 B there; the 448 B back are the transmit build's stack (stackcheck, Dec 15, 2026).
 const BT_OUT_LEN: usize = if ferrite_core::model::NO_BT_LINK { 64 } else { 512 };

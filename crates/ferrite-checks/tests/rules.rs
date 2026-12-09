@@ -41,17 +41,17 @@ fn one_owner_per_chip() {
     }
 }
 
-/// GOAL-8, INST-1, UPD-10 (with SAFE-3): Ferrite never writes MCU flash or the option bytes and has no update
-/// code: nothing in the firmware or the crates names the flash controller's unlock keys or its write registers
-/// (unlock, option-byte unlock, control and address, banks 1 and 2). Reading the option bytes and the flash
-/// status (the boot report, `:mem`) is fine. Updates go through the stock bootloader.
+/// GOAL-8, INST-1, UPD-10 (with SAFE-3): Ferrite never writes the option bytes (`FLASH_USD_UNLOCK`), and only
+/// the dedicated SRAM self-flasher (`firmware/src/ota_flash.rs`) may name the Bank 1/2 flash unlock keys or
+/// write registers (for verified Bluetooth/Link OTA updates above `APP_BASE`). Reading the option bytes and
+/// flash status (the boot report, `:mem`) is fine.
 #[test]
 fn no_mcu_flash_writes() {
-    const BANNED: [(u64, &str); 9] = [
+    const OPTION_BYTES_BANNED: [(u64, &str); 1] = [(0x4002_2008, "FLASH_USD_UNLOCK")];
+    const BANNED: [(u64, &str); 8] = [
         (0x4567_0123, "flash unlock key 1"),
         (0xCDEF_89AB, "flash unlock key 2"),
         (0x4002_2004, "FLASH_UNLOCK"),
-        (0x4002_2008, "FLASH_USD_UNLOCK"),
         (0x4002_2010, "FLASH_CTRL"),
         (0x4002_2014, "FLASH_ADDR"),
         (0x4002_2044, "FLASH_UNLOCK2"),
@@ -59,19 +59,26 @@ fn no_mcu_flash_writes() {
         (0x4002_2054, "FLASH_ADDR2"),
     ];
     let r = root();
+    let ota_flash = r.join("firmware/src/ota_flash.rs");
     let mut files = rs_files("firmware/src");
     files.extend(rs_files("crates"));
     for p in files {
         if p.starts_with(r.join("crates/ferrite-checks")) {
             continue;
         }
+        let is_ota_flash = p == ota_flash;
         for v in hex_literals(&code(&p)) {
-            if let Some((_, name)) = BANNED.iter().find(|(b, _)| *b == v) {
-                panic!("{} names {name} (0x{v:08X}): Ferrite never writes MCU flash", p.strip_prefix(&r).unwrap().display());
+            if let Some((_, name)) = OPTION_BYTES_BANNED.iter().find(|(b, _)| *b == v) {
+                panic!("{} names {name} (0x{v:08X}): Ferrite never writes MCU option bytes", p.strip_prefix(&r).unwrap().display());
+            }
+            if !is_ota_flash {
+                if let Some((_, name)) = BANNED.iter().find(|(b, _)| *b == v) {
+                    panic!("{} names {name} (0x{v:08X}): only firmware/src/ota_flash.rs may write MCU flash", p.strip_prefix(&r).unwrap().display());
+                }
             }
         }
     }
-    // No update code: the firmware has no module or task for it.
+    // No ad-hoc flash write helpers elsewhere in firmware.
     assert!(files_using("firmware/src", "fn write_flash").is_empty() && files_using("firmware/src", "fn program").is_empty());
 }
 

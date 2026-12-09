@@ -133,6 +133,20 @@ impl<N: Nor> Flash<N> {
         Ok(())
     }
 
+    /// Like [`Flash::wait`], using [`Nor::pause_program`] (~500 us on radio) so 256 B page programs don't oversleep.
+    fn wait_program(&self) -> Result {
+        let mut n = 0;
+        let max = WAIT_MAX * 2;
+        while self.nor.borrow_mut().busy()? {
+            n += 1;
+            if n > max {
+                return Err(crate::NorError);
+            }
+            N::pause_program();
+        }
+        Ok(())
+    }
+
     /// LINK-71: a write at `addr` (`len` bytes) changes the list sectors it touches; marked before it starts and
     /// again when done, so a hash made while it ran is made again.
     fn mark(&self, addr: u32, len: usize) {
@@ -173,7 +187,7 @@ impl<N: Nor> Flash<N> {
             let n = ((PAGE - a % PAGE) as usize).min(rest.len());
             if rest[..n].iter().any(|&b| b != 0xFF) {
                 self.nor.borrow_mut().start_program(a, &rest[..n])?;
-                self.wait()?;
+                self.wait_program()?;
                 self.verify(a, &rest[..n])?; // SAFE-1.4
             }
             a += n as u32;
@@ -190,6 +204,12 @@ impl<N: Nor> Flash<N> {
         let r = self.wait();
         self.mark(addr, 1);
         r
+    }
+
+    /// Erases a 64 KB block (`0xD8`) inside the OTA update window (`addr` must be 64 KB aligned).
+    pub fn erase_block64(&self, addr: u32) -> Result {
+        self.nor.borrow_mut().start_erase_block64(addr)?;
+        self.wait()
     }
 
     /// SAFE-1.4: the bytes just programmed at `addr` read back as `data`; else the write failed (a chip that missed

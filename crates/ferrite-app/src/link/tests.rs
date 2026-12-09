@@ -23,6 +23,30 @@ struct Pc {
 
 struct Wire(Vec<u8>);
 
+#[test]
+fn ota_progress_requests_can_pass_a_pending_write() {
+    use ferrite_core::ota::{op, state};
+    let mut pc = Pc::new(true);
+    let (status, reply) = pc.ask(msg::OTA, &[op::STATUS]);
+    assert_eq!(status, Status::Ok as u8);
+    assert_eq!(reply[0], state::IDLE);
+
+    for (payload, bypasses) in [(&[op::STATUS][..], true), (&[op::CHUNK_END, 0, 1][..], true), (&[op::ABORT][..], false)] {
+        let mut frame = [0; MAX_WIRE];
+        let n = wire::build(msg::OTA, 0, payload, &mut frame).unwrap();
+        pc.raw(&frame[..n]);
+        pc.app.write(crate::chan::ChanWrite::Delete(1));
+        let mut out = Wire(Vec::new());
+        pc.link.poll(&mut pc.app, &pc.st, &pc.dev, &LiveAll::default(), pc.now, &mut out);
+        assert_eq!(!out.0.is_empty(), bypasses);
+        pc.app.pop_write();
+        if !bypasses {
+            pc.link.poll(&mut pc.app, &pc.st, &pc.dev, &LiveAll::default(), pc.now, &mut out);
+            assert!(!out.0.is_empty());
+        }
+    }
+}
+
 impl Sink for Wire {
     fn room(&self) -> usize {
         4096

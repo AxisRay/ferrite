@@ -33,6 +33,7 @@ use w25q::W25q;
 const READ: u8 = 0x03;
 const PAGE_PROGRAM: u8 = 0x02;
 const SECTOR_ERASE: u8 = 0x20;
+const BLOCK_ERASE_64K: u8 = 0xD8;
 const WRITE_ENABLE: u8 = 0x06;
 const READ_STATUS1: u8 = 0x05;
 const READ_STATUS2: u8 = 0x35;
@@ -127,7 +128,7 @@ impl Chip {
         let spi = self.spi.as_mut().ok_or(NorError)?;
         {
             use ferrite_core::flashstats::*;
-            add(if op == SECTOR_ERASE { &ERASES } else { &PROGRAMS }, 1);
+            add(if op == SECTOR_ERASE || op == BLOCK_ERASE_64K { &ERASES } else { &PROGRAMS }, 1);
         }
         Self::command(spi, WRITE_ENABLE);
         spi.select(true);
@@ -189,18 +190,38 @@ impl Nor for Chip {
     }
 
     fn start_program(&mut self, addr: u32, data: &[u8]) -> ferrite_store::Result {
-        // SAFE-1, SAFE-2: the guard (`ferrite_radio::flash`, host-tested).
-        if !ferrite_radio::flash::program_ok(WRITE_OK, addr, data.len() as u32) {
+        // SAFE-1, SAFE-2: the guard (`ferrite_radio::flash`, host-tested), plus the OTA staging window
+        // `0x301000..0x3FE000` (never 0x300000..0x300FFF, never calibration) on >= 4 MB chips.
+        let ota_range = ferrite_core::ota::SPI_BASE..ferrite_core::ota::SPI_END;
+        let ota_ok = self.size >= ferrite_core::ota::MIN_FLASH_BYTES
+            && ferrite_radio::flash::program_ok(core::slice::from_ref(&ota_range), addr, data.len() as u32);
+        if !ferrite_radio::flash::program_ok(WRITE_OK, addr, data.len() as u32) && !ota_ok {
             return Err(NorError);
         }
         self.start(PAGE_PROGRAM, addr, data)
     }
 
     fn start_erase(&mut self, addr: u32) -> ferrite_store::Result {
-        if !ferrite_radio::flash::erase_ok(WRITE_OK, addr) {
+        let ota_range = ferrite_core::ota::SPI_BASE..ferrite_core::ota::SPI_END;
+        let ota_ok = self.size >= ferrite_core::ota::MIN_FLASH_BYTES
+            && ferrite_radio::flash::erase_ok(core::slice::from_ref(&ota_range), addr);
+        if !ferrite_radio::flash::erase_ok(WRITE_OK, addr) && !ota_ok {
             return Err(NorError);
         }
         self.start(SECTOR_ERASE, addr, &[])
+    }
+
+    fn start_erase_block64(&mut self, addr: u32) -> ferrite_store::Result {
+        const BLOCK_64K: u32 = 65_536;
+        // Strictly inside OTA update window (0x310000..0x3F0000): never 0x300000..0x300FFF, never calibration.
+        let ok = self.size >= ferrite_core::ota::MIN_FLASH_BYTES
+            && (addr & (BLOCK_64K - 1)) == 0
+            && addr >= ferrite_core::ota::SPI_BASE
+            && addr.checked_add(BLOCK_64K).is_some_and(|end| end <= ferrite_core::ota::SPI_END);
+        if !ok {
+            return Err(NorError);
+        }
+        self.start(BLOCK_ERASE_64K, addr, &[])
     }
 
     fn busy(&mut self) -> ferrite_store::Result<bool> {
@@ -218,6 +239,10 @@ impl Nor for Chip {
     /// The restore's (the Link task's), which stays a future.
     async fn pause_async() {
         Timer::after_millis(1).await;
+    }
+
+    fn size(&self) -> u32 {
+        self.size
     }
 }
 

@@ -46,7 +46,7 @@ use crate::hal::i2c::I2c;
 use crate::tasks::{check, CHECK_BK0, CHECK_BK1};
 use bk4829::wire::ThreeWire;
 use bk4829::{int, AfOut, Bk4829};
-use embassy_futures::select::{select4, Either4};
+use embassy_futures::select::{select, select4, Either, Either4};
 use embassy_time::{Instant, Timer};
 use ferrite_core::freq::{self, mhz, Freq10};
 #[cfg(feature = "bench")]
@@ -275,6 +275,8 @@ struct Radio {
     /// The path machine muted the receiver (around a relay move or while keyed): the squelch doesn't open the
     /// speaker meanwhile.
     muted: bool,
+    /// Exclusive quiet mode while an authorized Bluetooth/Link OTA session is active.
+    ota_quiet: bool,
     /// The SI4732 has had the antenna since boot: leaving it sets stock's radio state, PA7 = 1, PC5 = 0 (BCR-20).
     si_used: bool,
     /// FM broadcast's receiver state for the live report (BCR-2, BCR-5).
@@ -926,7 +928,7 @@ impl Radio {
         // LINK-13.4, decision 290: what the receive audio carries, for the DSP task: the first slot heard, else the
         // broadcast while it plays (its audio reaches PA2 too), else HF mode's.
         let open = core::array::from_fn(|i| snap.slots[i].squelch_open);
-        crate::chan::heard_now(open, self.bcast_slot.filter(|_| self.si_heard), self.hf.is_some());
+        crate::chan::heard_now(open, self.bcast_slot.filter(|_| self.si_heard), !self.ota_quiet && self.hf.is_some());
         LIVE.sender().send_if_modified(|v| {
             let changed = v.as_ref() != Some(snap);
             if changed {
@@ -955,6 +957,7 @@ pub async fn task() {
         temp: (None, None),
         lease: ferrite_core::lease::Lease::new(),
         bat_at: None,
+        ota_quiet: false,
         sqcal: ferrite_core::sqcal::SqCal::DEFAULT,
         sq_regs: [None; 2],
         rx_set: [None; 2],
@@ -1130,6 +1133,23 @@ pub async fn task() {
     let mut started = ticked;
 
     loop {
+        if r.ota_quiet {
+            // Keep sampling the battery for OTA. RF deadlines do not advance while the radios are off.
+            let wake = Instant::from_millis(ticked + 1_000);
+            crate::restart::mark_radio(ferrite_core::hangmark::radio::WAIT);
+            match select(Timer::at(wake), RADIO.receive()).await {
+                Either::First(()) => {
+                    r.tick().await;
+                    ticked = now_ms();
+                }
+                Either::Second(c) => {
+                    crate::restart::mark_radio(ferrite_core::hangmark::radio::CMD);
+                    r.cmd(c).await;
+                }
+            }
+            r.publish();
+            continue;
+        }
         // Wake for the next command, the next Battery Save phase change, or (awake) the next tick.
         let (at, tick_at) = r.tick_at(started, ticked);
         // MODE-3: a held exclusive mode is checked by its lease's end at the latest.
@@ -1224,7 +1244,7 @@ pub async fn task() {
         r.publish();
         // TONE-8.1: a PTT over's end tone on the speaker once a tick has the receivers back and the UI the unkey
         #[cfg(feature = "tx")]
-        if did_tick {
+        if did_tick && !r.ota_quiet {
             r.end_tone_heard().await;
         }
         #[cfg(not(feature = "tx"))]

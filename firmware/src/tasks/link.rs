@@ -337,7 +337,7 @@ pub async fn task() {
                 }
             }
         }
-        let busy = TERM_OUT.count() > 0 && cable.may_send() || bt_on && BT_OUT.count() > 0;
+        let busy = got || TERM_OUT.count() > 0 && cable.may_send() || bt_on && BT_OUT.count() > 0;
         crate::restart::mark_task(ferrite_core::hangmark::task::LINK, ferrite_core::hangmark::WAIT);
         Timer::after_millis(if busy { 1 } else { 10 }).await;
     }

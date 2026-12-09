@@ -758,8 +758,8 @@ fn heard_details_come_from_the_rows() {
     assert!(s.heard_row(&st(b"VA3RTX", b"Home", 4)));
     s.autosave(30_000, &app());
     let s = FlashStore::mount(s.into_parts().0, RadioData::new());
-    s.heard_rows(50, &mut |x, seq| s.extra.aprs.restore(&x, seq, 0));
-    assert_eq!(s.extra.aprs.station(1).unwrap().comment.as_bytes(), b"", "RAM alone: no comment");
+    s.heard_rows(50, &mut |x, seq| s.extra.aprs().unwrap().restore(&x, seq, 0));
+    assert_eq!(s.extra.aprs().unwrap().station(1).unwrap().comment.as_bytes(), b"", "RAM alone: no comment");
     let got = Data::station(&s, 1).unwrap();
     let want = Station { ago_s: AGO_UNKNOWN, ..st(b"VE3KPW-9", b"Mobile", 1) };
     let k = |x: &Station| (x.call, x.via, x.course, x.alt_m, x.comment, x.fx25, x.times, x.ago_s, x.pos);
@@ -802,7 +802,7 @@ fn messages_stop_resend_and_room() {
     assert!((0..4).all(|i| s.message(i).is_some_and(|m| m.state == MsgState::Failed)), "open ones failed at power-on (APRS-13.5)");
     assert!(send(&s, b"six") && send(&s, b"seven"));
     assert!(s.request(Op::ClearMessages));
-    assert!(s.send_room() && s.extra.aprs.room(), "deleted: tried no more");
+    assert!(s.send_room() && s.extra.aprs().unwrap().room(), "deleted: tried no more");
     for t in [&b"a"[..], b"b", b"c", b"d"] {
         assert!(send(&s, t), "room for four again");
     }
@@ -825,7 +825,7 @@ fn delete_one_message() {
     assert!(s.request(Op::Draft(Draft { to: Buf::from(&b"VE3KPW"[..]), text: Buf::from(&b"second"[..]) })) && s.request(Op::Send));
     assert!(s.message_in(true, b"VE3ABC", b"third", 0));
     assert_eq!(s.messages(), 3);
-    assert!(!s.extra.aprs.room() || s.send_room());
+    assert!(!s.extra.aprs().unwrap().room() || s.send_room());
     // ours, still pending: deleted, and the APRS task drops it
     assert_eq!(s.message(1).map(|m| (m.inbound, m.state)), Some((false, MsgState::Pending)));
     assert!(s.request(Op::DeleteMessage(1)));
@@ -875,7 +875,7 @@ fn heard_shows_every_message_the_log_only_ours() {
     let hear = |from: &[u8], info: &[u8], now: u32| {
         let mut b = [0u8; FRAME_MAX];
         let n = Frame::new(Address::from_text(from).unwrap(), Address::from_text(b"APDR16").unwrap(), &[], info).unwrap().write(&mut b).unwrap();
-        let rx = s.extra.aprs.receive(&b[..n], now, me, &cfg);
+        let rx = s.extra.aprs().unwrap().receive(&b[..n], now, me, &cfg);
         if let Some(st) = Data::station(&s, 0).filter(|_| rx.row) {
             s.heard_row(&st);
         }
@@ -915,7 +915,7 @@ fn heard_shows_every_message_the_log_only_ours() {
     assert_eq!(line(b"VA7FER-4"), (b"CQ".to_vec(), b"net".to_vec(), Some(600)));
     assert_eq!(log()[0], b"To CQ: net".to_vec(), "APRS-6.4: to everyone is logged");
     // 57 minutes on: the clock time it came
-    s.extra.aprs.receive(&[], 3_700, me, &cfg);
+    s.extra.aprs().unwrap().receive(&[], 3_700, me, &cfg);
     assert_eq!(line(b"VA7FER-1").2, Some(600 - (3_700 - 280) / 60));
 }
 
@@ -932,17 +932,17 @@ fn aprs_13_8_message_numbers_go_on_after_power_cycle() {
     let boot = |f: SimFlash| -> S {
         let s = FlashStore::mount(f, RadioData::default());
         if let Some(n) = s.last_sent_id() {
-            s.extra.aprs.after_id(n);
+            s.extra.aprs().unwrap().after_id(n);
         }
         s
     };
     // Ours saved, then taken by the APRS task (as compose's Send and auto reply do): the frame's information field.
     let send = |s: &S, text: &[u8], now: u32| -> std::vec::Vec<u8> {
         assert!(s.message_in(false, b"VE3KPW-9", text, 0));
-        assert!(s.extra.aprs.send(b"VE3KPW-9", text));
+        assert!(s.extra.aprs().unwrap().send(b"VE3KPW-9", text));
         let mut out = [0u8; FRAME_MAX];
-        let t = s.extra.aprs.tick(now, Sending::All, true, b"VA7FER-9", None, &AprsCfg::DEFAULT, &mut out);
-        s.extra.aprs.unqueue(b"VE3KPW-9", text);
+        let t = s.extra.aprs().unwrap().tick(now, Sending::All, true, b"VA7FER-9", None, &AprsCfg::DEFAULT, &mut out);
+        s.extra.aprs().unwrap().unqueue(b"VE3KPW-9", text);
         Frame::parse(&out[..t.len]).unwrap().info.to_vec()
     };
     let s = boot(SimFlash::new());
@@ -954,7 +954,7 @@ fn aprs_13_8_message_numbers_go_on_after_power_cycle() {
     assert_eq!(s.last_sent_id(), Some(2));
     assert_eq!(send(&s, b"three", 10), b":VE3KPW-9 :three{3", "not 1 again");
     // Near the top: 99 wraps to 1.
-    s.extra.aprs.after_id(98);
+    s.extra.aprs().unwrap().after_id(98);
     assert_eq!(send(&s, b"ninety-nine", 20), b":VE3KPW-9 :ninety-nine{99");
     let s = boot(s.into_parts().0);
     assert_eq!(send(&s, b"wrapped", 10), b":VE3KPW-9 :wrapped{1");

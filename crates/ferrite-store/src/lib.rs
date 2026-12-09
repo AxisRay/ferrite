@@ -26,6 +26,7 @@ pub mod restore;
 pub mod sats;
 pub mod scratch;
 pub mod settings;
+pub mod ota;
 pub mod ssb;
 pub mod store;
 
@@ -59,13 +60,25 @@ pub trait Nor {
     fn start_program(&mut self, addr: u32, data: &[u8]) -> Result;
     /// Starts erasing the sector at `addr` (a multiple of [`SECTOR`]).
     fn start_erase(&mut self, addr: u32) -> Result;
+    /// Optional 64 KB block erase (`0xD8`) at `addr` (64 KB aligned, OTA update area only); default unsupported.
+    fn start_erase_block64(&mut self, _addr: u32) -> Result {
+        Err(NorError)
+    }
     /// A program or erase is still running.
     fn busy(&mut self) -> Result<bool>;
     /// Waits a little while the chip is busy. On the radio the store's writes run in the main loop between polls
     /// of the tasks, and this polls them for 1 ms (SAFE-8.6), so the other tasks run.
     fn pause();
+    /// Shorter wait while polling a fast 256 B page program; defaults to [`Nor::pause`].
+    fn pause_program() {
+        Self::pause();
+    }
     /// The same for the restore, which stays a future.
     async fn pause_async();
+    /// Chip capacity in bytes (default 4 MB; real hardware returns JEDEC-detected size).
+    fn size(&self) -> u32 {
+        4 << 20
+    }
 }
 
 /// What a store write returns, as it is: the writes were futures until ferrite#477 (SAFE-8.6) and the simulator's

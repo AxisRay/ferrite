@@ -135,6 +135,17 @@ pub enum Job {
     PicErase(u8),
     /// LINK-73: a step of the SSB patch's write over the link, in its own region (the store's own job, no update).
     Ssb(SsbWrite),
+    /// Bluetooth / Link OTA: erase and program one 2 KB chunk from the shared OTA staging buffer.
+    OtaChunk { base_addr: u32, idx: u16, len: u16 },
+    OtaApplyPatch { patch_base: u32, patch_len: u32, raw_len: u32 },
+    OtaVerify { raw_len: u32 },
+}
+
+#[derive(Clone, Copy)]
+enum OtaJobState {
+    Idle,
+    Pending,
+    Finished(core::result::Result<(), u8>),
 }
 
 /// SSTV-4: received rows waiting to be written. Robot 36, the fastest mode, gives its rows in pairs every 300 ms,
@@ -242,6 +253,9 @@ pub struct FlashStore<N: Nor, D: Data> {
     /// SSTV-4: received rows for [`Job::PicRow`], and the next to fill.
     pic_rows: RefCell<[[u8; ferrite_core::sstv::ROW_LEN]; PIC_RING]>,
     pic_next: Cell<u8>,
+    ota_pending: Cell<bool>,
+    ota_patch_state: Cell<OtaJobState>,
+    ota_verify_state: Cell<OtaJobState>,
     head: Cell<u8>,
     queued: Cell<u8>,
     running: Cell<bool>,
@@ -338,6 +352,9 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                     (*q).get_mut().as_flattened_mut().fill(0xFF);
                 },
                 pic_next: Cell::new(0),
+                ota_pending: Cell::new(false),
+                ota_patch_state: Cell::new(OtaJobState::Idle),
+                ota_verify_state: Cell::new(OtaJobState::Idle),
                 head: Cell::new(0),
                 queued: Cell::new(0),
                 running: Cell::new(false),
@@ -1014,6 +1031,47 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                 self.f.program(addr, &row).is_ok()
             }
             Job::Ssb(w) => self.ssb_job(w).is_ok(),
+            Job::OtaChunk { base_addr, idx, len } => {
+                let n = (len as usize).min(ferrite_core::ota::CHUNK_SIZE);
+                let mut ok = crate::ota::erase_chunk(&self.f, base_addr, idx).is_ok();
+                let mut off = 0usize;
+                let mut page = [0u8; 256];
+                while ok && off < n {
+                    let k = (n - off).min(page.len());
+                    let mut copied = false;
+                    self.extra.ota_ref(&mut |a| {
+                        page[..k].copy_from_slice(&a.stage_buf[off..off + k]);
+                        copied = true;
+                    });
+                    ok = copied && crate::ota::program_chunk_slice(&self.f, base_addr, idx, off, &page[..k]).is_ok();
+                    off += k;
+                }
+                self.extra.ota_mut(&mut |arena| arena.state.chunk_written(idx, ok));
+                self.ota_pending.set(false);
+                ok
+            }
+            Job::OtaApplyPatch { patch_base, patch_len, raw_len } => {
+                let res = crate::ota::apply_detools_patch(&self.f, patch_base, patch_len, raw_len);
+                self.ota_patch_state.set(OtaJobState::Finished(res));
+                self.ota_pending.set(false);
+                res.is_ok()
+            }
+            Job::OtaVerify { raw_len } => {
+                let mut sha = [0u8; 32];
+                let mut have_sha = false;
+                self.extra.ota_ref(&mut |a| {
+                    sha = a.verify_sha;
+                    have_sha = true;
+                });
+                let res = if have_sha {
+                    crate::ota::verify_async(&self.f, raw_len, &sha)
+                } else {
+                    Err(ferrite_core::ota::err::SPI_ERROR)
+                };
+                self.ota_verify_state.set(OtaJobState::Finished(res));
+                self.ota_pending.set(false);
+                res.is_ok()
+            }
             Job::PicErase(slot) => {
                 let mut ok = slot < ferrite_core::sstv::SLOTS;
                 let a = ferrite_core::sstv::slot_addr(slot);
@@ -2863,6 +2921,104 @@ impl<N: Nor, D: Data> Data for FlashStore<N, D> {
             self.ssb.set(None);
         }
         self.submit(Job::Ssb(w))
+    }
+
+    fn ota_flash_ok(&self) -> bool {
+        self.ok() && !self.raw.get() && crate::ota::flash_ok(&self.f)
+    }
+
+    fn ota_enter(&self) -> bool {
+        self.extra.ota_enter()
+    }
+
+    fn ota_exit(&self, keep_resume: bool) {
+        self.extra.ota_exit(keep_resume);
+    }
+
+    fn ota_last_status(&self) -> (u8, u8) {
+        self.extra.ota_last_status()
+    }
+
+    fn ota_ref(&self, f: &mut dyn FnMut(&ferrite_app::ota::OtaArena)) {
+        self.extra.ota_ref(f);
+    }
+
+    fn ota_mut(&self, f: &mut dyn FnMut(&mut ferrite_app::ota::OtaArena)) {
+        self.extra.ota_mut(f);
+    }
+
+    fn ota_busy(&self) -> bool {
+        self.ota_pending.get()
+    }
+
+    fn ota_write_chunk(&self, base_addr: u32, idx: u16, raw_len: u16) -> core::result::Result<(), u8> {
+        use ferrite_core::ota::{err, CHUNK_SIZE};
+        if !self.ota_flash_ok() || self.ota_pending.get() {
+            return Err(err::SPI_ERROR);
+        }
+        let rlen = raw_len as usize;
+        if rlen == 0 || rlen > CHUNK_SIZE {
+            return Err(err::BAD_CHUNK);
+        }
+        self.ota_pending.set(true);
+        if !self.submit(Job::OtaChunk { base_addr, idx, len: raw_len }) {
+            self.ota_pending.set(false);
+            return Err(err::SPI_ERROR);
+        }
+        Ok(())
+    }
+
+    fn ota_apply_patch(&self, patch_base: u32, patch_len: u32, raw_len: u32) -> Option<core::result::Result<(), u8>> {
+        match self.ota_patch_state.get() {
+            OtaJobState::Finished(result) => Some(result),
+            OtaJobState::Pending => None,
+            OtaJobState::Idle => {
+                if !self.ota_flash_ok() || self.ota_pending.get() {
+                    return None;
+                }
+                self.ota_pending.set(true);
+                self.ota_patch_state.set(OtaJobState::Pending);
+                if !self.submit(Job::OtaApplyPatch { patch_base, patch_len, raw_len }) {
+                    self.ota_pending.set(false);
+                    self.ota_patch_state.set(OtaJobState::Idle);
+                    return Some(Err(ferrite_core::ota::err::SPI_ERROR));
+                }
+                None
+            }
+        }
+    }
+
+    fn ota_reset_jobs(&self) {
+        self.ota_patch_state.set(OtaJobState::Idle);
+        self.ota_verify_state.set(OtaJobState::Idle);
+    }
+
+    fn ota_verify(&self, raw_len: u32, sha256: &[u8; 32]) -> Option<core::result::Result<(), u8>> {
+        match self.ota_verify_state.get() {
+            OtaJobState::Finished(result) => Some(result),
+            OtaJobState::Pending => None,
+            OtaJobState::Idle => {
+                if !self.ok() || self.ota_pending.get() || self.busy() {
+                    return None;
+                }
+                let mut saved = false;
+                self.extra.ota_mut(&mut |a| {
+                    a.verify_sha = *sha256;
+                    saved = true;
+                });
+                if !saved {
+                    return Some(Err(ferrite_core::ota::err::SPI_ERROR));
+                }
+                self.ota_pending.set(true);
+                self.ota_verify_state.set(OtaJobState::Pending);
+                if !self.submit(Job::OtaVerify { raw_len }) {
+                    self.ota_pending.set(false);
+                    self.ota_verify_state.set(OtaJobState::Idle);
+                    return Some(Err(ferrite_core::ota::err::SPI_ERROR));
+                }
+                None
+            }
+        }
     }
 
     fn picture_row(&self, addr: u32, row: &[u8]) -> bool {

@@ -27,6 +27,7 @@ mod debug;
 mod display;
 #[allow(dead_code)] // the prototype's HAL, carried over whole; not every part has a user yet
 mod hal;
+mod ota_flash;
 mod report;
 mod restart;
 #[allow(dead_code)]

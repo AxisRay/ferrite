@@ -384,6 +384,9 @@ impl App {
     ///
     /// `by` is who presses: while another holds keys, a press is `busy` (LINK-28).
     pub fn remote_press(&mut self, code: u8, how: Press, by: u8, now: u32, store: &impl ChannelStore) -> Result<(), KeyRefusal> {
+        if self.ota_keep_awake() {
+            return Err(KeyRefusal::Invalid("OTA screen: physical key required"));
+        }
         let k = match ferrite_core::keys::key(code) {
             Some(k) if code <= key::LAST_REMOTE && !matches!(k, Key::Ptt(_)) => k,
             _ if key::LAST_REMOTE > key::LAST_CODE => return Err(KeyRefusal::Invalid("no such key: key codes 0-21 and 27-32")),
@@ -429,6 +432,9 @@ impl App {
 
     /// LINK-19: knob steps from the link, one click at a time as the encoder gives them ([`App::knob`]).
     pub fn remote_knob(&mut self, steps: i8, now: u32, store: &impl ChannelStore) -> Result<(), KeyRefusal> {
+        if self.ota_keep_awake() {
+            return Err(KeyRefusal::Invalid("OTA screen: physical key required"));
+        }
         if steps == 0 || steps.unsigned_abs() > key::KNOB_MAX as u8 {
             return Err(KeyRefusal::Invalid("knob: 1 to 20 steps either way"));
         }

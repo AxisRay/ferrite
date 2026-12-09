@@ -19,6 +19,16 @@ impl Radio {
     /// One command from the UI: what never waits is done outside this state machine ([`Radio::cmd_now`],
     /// ferrite#465), the commands that wait here.
     pub(super) async fn cmd(&mut self, c: RadioCmd) {
+        if self.ota_quiet
+            && !matches!(
+                c,
+                RadioCmd::OtaQuiet(false) | RadioCmd::Shutdown | RadioCmd::VoxScreen(_) | RadioCmd::Accessory(_)
+                    | RadioCmd::Watch(_) | RadioCmd::Awake(_) | RadioCmd::Mute(_) | RadioCmd::SlotOff(_) | RadioCmd::Monitor { .. }
+                    | RadioCmd::BcastSlot(_)
+            )
+        {
+            return;
+        }
         let Some(c) = self.cmd_now(c) else { return };
         match c {
             RadioCmd::TuneSlot { slot, freq } => {
@@ -85,19 +95,24 @@ impl Radio {
                 }
             }
             RadioCmd::Hf { freq, mode, on } => self.hf(freq, mode, on).await,
-            RadioCmd::Shutdown => {
+            RadioCmd::Shutdown | RadioCmd::OtaQuiet(true) => {
+                let shutdown = c == RadioCmd::Shutdown;
                 // TX-33: power off while keyed (a pass of the repeater too) unkeys first: PA drive 0, the chip out
                 // of transmit, the unkey wait, every select off, before any chip sleeps or the SI4732 is touched
                 // (TX audit M6). Stock unkeys nothing at power off (PE0, the save, then PA11 cleared).
                 // Each step in the cable log at its time (ms since boot, as the UI's "power off" lines).
-                log(b"shutdown: start at ms ", now_ms() as u32);
+                if shutdown {
+                    log(b"shutdown: start at ms ", now_ms() as u32);
+                }
                 #[cfg(feature = "tx")]
                 if self.path.keyed().is_some() || self.tx.seq.keyed() {
                     let mut s = Steps::default();
                     self.tx.seq.safe(&mut self.path, now_ms() as u32, &mut s);
                     self.run(&s).await;
                     self.unkeyed();
-                    log(b"shutdown: unkeyed at ms ", now_ms() as u32);
+                    if shutdown {
+                        log(b"shutdown: unkeyed at ms ", now_ms() as u32);
+                    }
                 }
                 for n in 0..2u8 {
                     self.tune_chip(n, None).await;
@@ -108,7 +123,24 @@ impl Radio {
                 self.path.safe(now_ms() as u32, &mut s);
                 self.run(&s).await;
                 speaker(false);
-                log(b"shutdown: chips off at ms ", now_ms() as u32);
+                if shutdown {
+                    log(b"shutdown: chips off at ms ", now_ms() as u32);
+                } else {
+                    self.ota_quiet = true;
+                    self.ldo_release();
+                    self.fm = None;
+                    self.si_heard = false;
+                    self.live.bcast_heard = false;
+                    self.live.mode = ModeLive::Off;
+                    self.live.tx.voice = false;
+                    self.unread(0);
+                }
+            }
+            RadioCmd::OtaQuiet(false) => {
+                self.ota_quiet = false;
+                self.hf_resume = self.hf.is_some();
+                let a = self.save.activity(now_ms());
+                self.apply(a).await;
             }
             RadioCmd::Counter(on) => self.counter(on).await,
             RadioCmd::Beep { hz, ms } => self.beep(hz, ms).await,
@@ -284,7 +316,7 @@ impl Radio {
             // PB8 stays as it is (it may carry receive or repeat audio now) until the next speaker change clears it.
             RadioCmd::Accessory(on) => {
                 ACC_ROUTE.write(on);
-                if on {
+                if on && !self.ota_quiet {
                     AMP_EN[0].write(true);
                 }
             }

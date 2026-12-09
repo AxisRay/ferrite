@@ -8,12 +8,37 @@ use crate::aprs::AprsCfg;
 use crate::aprs_live::AprsLive;
 use crate::data::{Beacon, Data, Draft, Fix, Op, Pos, Sat, Station};
 use crate::gpsdata::GpsData;
-use core::cell::Cell;
+use crate::ota::{OtaArena, Resume};
+use core::cell::{Cell, UnsafeCell};
+use core::mem::ManuallyDrop;
 use ferrite_core::msg::GpsFix;
 use ferrite_ui::text::Buf;
 
+/// Mutually exclusive live working memory shared by APRS and Bluetooth/Link OTA.
+///
+/// `AprsLive` is ~7.8 KB and `OtaArena` is ~4.3 KB, so the two large buffers share their static SRAM.
+union LiveArena {
+    aprs: ManuallyDrop<AprsLive>,
+    ota: ManuallyDrop<OtaArena>,
+}
+
+struct OtaBorrowGuard<'a>(&'a Cell<bool>);
+impl Drop for OtaBorrowGuard<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
 pub struct RadioData {
-    pub aprs: AprsLive,
+    arena: UnsafeCell<LiveArena>,
+    ota_mode: Cell<bool>,
+    ota_resume: Cell<Option<Resume>>,
+    /// Last `(state, err)` recorded on OTA exit so `STATUS` still observes `REJECTED`/`TIMEOUT`.
+    ota_last: Cell<(u8, u8)>,
+    /// Re-entrancy guard for mutable OTA closures (runtime check + unwind-safe drop guard).
+    ota_borrowing: Cell<bool>,
+    /// Set to true when OTA exits and APRS needs to reload persisted heard rows from flash.
+    aprs_needs_restore: Cell<bool>,
     /// ACARS (chapter 27b): the messages heard since power-on.
     pub acars: crate::acars::AcarsLive,
     cfg: Cell<AprsCfg>,
@@ -52,7 +77,14 @@ impl RadioData {
         // SAFETY: the caller's.
         unsafe {
             ferrite_core::init_fields!(p, RadioData {
-                aprs => |q| AprsLive::init_at(q),
+                arena => |q: *mut UnsafeCell<LiveArena>| {
+                    AprsLive::init_at(q as *mut AprsLive);
+                },
+                ota_mode: Cell::new(false),
+                ota_resume: Cell::new(None),
+                ota_last: Cell::new((ferrite_core::ota::state::IDLE, ferrite_core::ota::err::NONE)),
+                ota_borrowing: Cell::new(false),
+                aprs_needs_restore: Cell::new(false),
                 // All zero (`Log::new`, an unborrowed RefCell): a memset.
                 acars: (const { crate::acars::AcarsLive::new() }),
                 cfg: Cell::new(AprsCfg::DEFAULT),
@@ -62,6 +94,63 @@ impl RadioData {
                 ver: Cell::new(0),
                 kiss: Cell::new((0, 0)),
             })
+        }
+    }
+
+    /// Returns the live APRS state when not in OTA mode (`None` while OTA owns the arena).
+    pub fn aprs(&self) -> Option<&AprsLive> {
+        assert!(!self.ota_borrowing.get(), "RadioData::aprs while OTA arena mutably borrowed");
+        if self.ota_mode.get() {
+            return None;
+        }
+        // SAFETY: `RadioData` is `!Sync` and only used on a single thread-mode executor;
+        // `ota_mode == false` guarantees the `aprs` union field is active.
+        Some(unsafe { &(*self.arena.get()).aprs })
+    }
+
+    /// True if OTA recently exited and the caller (`ui.rs`) should reload persisted APRS rows from flash.
+    pub fn take_aprs_needs_restore(&self) -> bool {
+        self.aprs_needs_restore.replace(false)
+    }
+
+    /// Switches the shared arena to OTA mode (reusing `AprsLive`'s RAM) if not already in OTA mode.
+    pub fn enter_ota(&self) {
+        assert!(!self.ota_borrowing.get(), "RadioData::enter_ota while OTA arena borrowed");
+        self.ota_last.set((ferrite_core::ota::state::IDLE, ferrite_core::ota::err::NONE));
+        if !self.ota_mode.get() {
+            // SAFETY: single thread-mode executor, no active borrow across `enter_ota`.
+            unsafe {
+                let slot = &mut *self.arena.get();
+                slot.ota = ManuallyDrop::new(OtaArena::new());
+                if let Some(resume) = self.ota_resume.take() {
+                    slot.ota.state.restore(resume);
+                }
+            }
+            self.ota_mode.set(true);
+            self.aprs_needs_restore.set(false);
+            self.changed();
+        }
+    }
+
+    /// Exits OTA mode and restores an empty `AprsLive` (marking `aprs_needs_restore` for `ui.rs`).
+    pub fn exit_ota(&self, keep_resume: bool) {
+        assert!(!self.ota_borrowing.get(), "RadioData::exit_ota while OTA arena borrowed");
+        if !keep_resume {
+            self.ota_resume.set(None);
+        }
+        if self.ota_mode.get() {
+            // SAFETY: single thread-mode executor, no active borrow across `exit_ota`.
+            unsafe {
+                let arena = &(*self.arena.get()).ota;
+                self.ota_last.set((arena.state.state, arena.state.err));
+                if keep_resume {
+                    self.ota_resume.set(arena.state.resume());
+                }
+                AprsLive::init_at(self.arena.get() as *mut AprsLive);
+            }
+            self.ota_mode.set(false);
+            self.aprs_needs_restore.set(true);
+            self.changed();
         }
     }
 
@@ -114,19 +203,21 @@ impl Data for RadioData {
     }
 
     fn stations(&self) -> u16 {
-        self.aprs.stations()
+        self.aprs().map_or(0, |a| a.stations())
     }
 
     fn station(&self, i: u16) -> Option<Station> {
-        self.aprs.station(i)
+        self.aprs().and_then(|a| a.station(i))
     }
 
     fn row_of(&self, i: u16) -> Option<(u32, u8)> {
-        self.aprs.row_of(i)
+        self.aprs().and_then(|a| a.row_of(i))
     }
 
     fn row_stored(&self, call: &Buf<10>, seq: u32) {
-        self.aprs.row_stored(call, seq);
+        if let Some(a) = self.aprs() {
+            a.row_stored(call, seq);
+        }
     }
 
     fn callsign(&self) -> Option<Buf<10>> {
@@ -138,19 +229,19 @@ impl Data for RadioData {
     }
 
     fn beacon(&self) -> Beacon {
-        self.aprs.beacon(&self.cfg.get())
+        self.aprs().map_or(Beacon { waiting: false, fix_wait: false, next_s: None, digi: Buf::new() }, |a| a.beacon(&self.cfg.get()))
     }
 
     fn traffic(&self) -> Option<&crate::aprs_traffic::Traffic> {
-        Some(self.aprs.traffic())
+        self.aprs().map(|a| a.traffic())
     }
 
     fn beacons_sent(&self) -> u16 {
-        self.aprs.beacons_sent()
+        self.aprs().map_or(0, |a| a.beacons_sent())
     }
 
     fn beacon_sent(&self, i: u16) -> Option<crate::data::SentBeacon> {
-        self.aprs.sent_beacon(i)
+        self.aprs().and_then(|a| a.sent_beacon(i))
     }
 
     fn kiss_counts(&self) -> (u16, u16) {
@@ -158,7 +249,7 @@ impl Data for RadioData {
     }
 
     fn aprs_malformed(&self) -> (u16, &'static str) {
-        self.aprs.malformed()
+        self.aprs().map_or((0, ""), |a| a.malformed())
     }
 
     fn draft(&self) -> Draft {
@@ -166,23 +257,24 @@ impl Data for RadioData {
     }
 
     fn send_room(&self) -> bool {
-        self.aprs.room()
+        self.aprs().is_some_and(|a| a.room())
     }
 
     fn next_msg_id(&self) -> Option<u8> {
-        Some(self.aprs.next_id())
+        self.aprs().map(|a| a.next_id())
     }
 
     fn notices(&self) -> u16 {
-        self.aprs.notices()
+        self.aprs().map_or(0, |a| a.notices())
     }
 
     fn notice(&self, i: u16) -> Option<crate::data::Notice> {
-        self.aprs.notice_at(i)
+        self.aprs().and_then(|a| a.notice_at(i))
     }
 
     fn notice_read(&self, i: u16) -> bool {
-        let was = self.aprs.notice_read(i);
+        let Some(a) = self.aprs() else { return false };
+        let was = a.notice_read(i);
         self.changed();
         was
     }
@@ -213,29 +305,84 @@ impl Data for RadioData {
             // The store has saved it (pending); the APRS task tries it (APRS-13).
             Op::Send => {
                 let d = self.draft.get();
-                if !self.aprs.send(d.to.as_bytes(), d.text.as_bytes()) {
+                let Some(a) = self.aprs() else { return false };
+                if !a.send(d.to.as_bytes(), d.text.as_bytes()) {
                     return false; // APRS-13.3: four being tried already
                 }
             }
-            Op::Queue(to, text) if !self.aprs.send(to.as_bytes(), text.as_bytes()) => return false,
-            Op::Queue(..) => {}
-            Op::Unqueue(to, text) => {
-                self.aprs.unqueue(to.as_bytes(), text.as_bytes());
+            Op::Queue(to, text) => {
+                let Some(a) = self.aprs() else { return false };
+                if !a.send(to.as_bytes(), text.as_bytes()) {
+                    return false;
+                }
             }
-            Op::ClearMessages => self.aprs.clear_out(), // APRS-46: deleted messages are tried no more
+            Op::Unqueue(to, text) => {
+                if let Some(a) = self.aprs() {
+                    a.unqueue(to.as_bytes(), text.as_bytes());
+                }
+            }
+            Op::ClearMessages => {
+                if let Some(a) = self.aprs() {
+                    a.clear_out(); // APRS-46: deleted messages are tried no more
+                }
+            }
             Op::BeaconNow if !crate::data::ax25_call_ok(self.callsign.get().as_bytes()) => return false, // SETUP-13
-            Op::BeaconNow => self.aprs.beacon_now(),
-            Op::AfterVoice => self.aprs.after_voice(),
-            Op::ClearHeard => self.aprs.clear_heard(),
+            Op::BeaconNow => {
+                if let Some(a) = self.aprs() {
+                    a.beacon_now();
+                }
+            }
+            Op::AfterVoice => {
+                if let Some(a) = self.aprs() {
+                    a.after_voice();
+                }
+            }
+            Op::ClearHeard => {
+                if let Some(a) = self.aprs() {
+                    a.clear_heard();
+                }
+            }
             Op::AprsCfg(c) => self.cfg.set(c),
             Op::Wipe => {
-                self.aprs.clear();
+                if let Some(a) = self.aprs() {
+                    a.clear();
+                }
                 self.cfg.set(AprsCfg::DEFAULT);
             }
             _ => return false,
         }
         self.changed();
         true
+    }
+
+    fn ota_enter(&self) -> bool {
+        self.enter_ota();
+        true
+    }
+
+    fn ota_exit(&self, keep_resume: bool) {
+        self.exit_ota(keep_resume);
+    }
+
+    fn ota_last_status(&self) -> (u8, u8) {
+        self.ota_last.get()
+    }
+
+    fn ota_ref(&self, f: &mut dyn FnMut(&OtaArena)) {
+        assert!(!self.ota_borrowing.get(), "RadioData::ota_ref while OTA arena mutably borrowed");
+        if self.ota_mode.get() {
+            // SAFETY: single thread-mode executor, `ota_borrowing` guards against nested mutable borrows.
+            f(unsafe { &(*self.arena.get()).ota });
+        }
+    }
+
+    fn ota_mut(&self, f: &mut dyn FnMut(&mut OtaArena)) {
+        assert!(!self.ota_borrowing.replace(true), "re-entrant RadioData::ota_mut");
+        let _guard = OtaBorrowGuard(&self.ota_borrowing);
+        if self.ota_mode.get() {
+            // SAFETY: single thread-mode executor and `ota_borrowing` enforces exclusive access.
+            f(unsafe { &mut (*self.arena.get()).ota });
+        }
     }
 }
 
@@ -274,8 +421,28 @@ mod tests {
         assert!(d.request(Op::Draft(Draft { to: Buf::from(b"VE3KPW"), text: Buf::from(b"Hi") })));
         assert!(d.request(Op::Send));
         let mut out = [0u8; crate::aprs_live::FRAME_MAX];
-        let t = d.aprs.tick(0, crate::aprs_live::Sending::All, true, b"VE3XYZ", d.fix(), &d.cfg(), &mut out);
+        let t = d.aprs().unwrap().tick(0, crate::aprs_live::Sending::All, true, b"VE3XYZ", d.fix(), &d.cfg(), &mut out);
         assert_eq!(t.what, "Message");
+    }
+
+    #[test]
+    fn ota_arena_reuses_aprs_ram() {
+        assert!(
+            core::mem::size_of::<OtaArena>() <= core::mem::size_of::<AprsLive>(),
+            "OtaArena ({}) must fit inside AprsLive ({})",
+            core::mem::size_of::<OtaArena>(),
+            core::mem::size_of::<AprsLive>()
+        );
+        let d = RadioData::new();
+        assert!(d.aprs().is_some());
+        d.enter_ota();
+        assert!(d.aprs().is_none());
+        assert_eq!(d.stations(), 0);
+        assert!(d.traffic().is_none());
+        d.exit_ota(true);
+        assert!(d.aprs().is_some());
+        assert!(d.take_aprs_needs_restore());
+        assert!(!d.take_aprs_needs_restore());
     }
 
     /// SETUP-13.1: with a callsign over 6 (kept for CW ID, SETUP-13), "Beacon now" is refused up front, not
@@ -319,7 +486,7 @@ mod tests {
         for i in 0..4u8 {
             assert!(d.request(Op::Queue(to, Buf::from(&[b'a' + i][..]))), "{i}");
         }
-        assert!(!d.aprs.room());
+        assert!(!d.aprs().unwrap().room());
         assert!(!d.request(Op::Queue(to, Buf::from(&b"e"[..]))), "APRS-13.3: four being tried already");
         assert!(d.request(Op::Draft(Draft { to: Buf::from(&b"VE3KPW"[..]), text: Buf::from(&b"x"[..]) })));
         assert!(!d.request(Op::Send), "APRS-13.3: the draft waits too");

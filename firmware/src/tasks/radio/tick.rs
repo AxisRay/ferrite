@@ -71,6 +71,10 @@ impl Radio {
         #[cfg(feature = "tx")]
         self.ptt_seen_released();
         self.mcu_temp();
+        if self.ota_quiet {
+            self.unread(0);
+            return;
+        }
         self.seek_poll(); // HF-31: a seek runs here, never inside a command (MODE-7)
         self.fm_poll();
         self.cw_tick(now_ms() as u32); // DEC-25: in every mode, so a mode or a key-up stops it
@@ -581,7 +585,7 @@ impl Radio {
     /// closed, which stops the AFSK capture and lets the core clock down (PWR-26.9). Frozen as the mode found them, C
     /// mid-packet kept the capture at full clock for the whole mode and its carrier made every beacon "busy".
     #[inline(never)]
-    fn unread(&mut self, read: u8) {
+    pub(super) fn unread(&mut self, read: u8) {
         self.unread_slots(read);
         self.aprs_squelch(false);
     }

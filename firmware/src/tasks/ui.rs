@@ -346,11 +346,7 @@ pub async fn task() {
         store::mount().await;
         // APRS-4: the heard list from its stored rows (their times unknown until GPS time: the GPS task gives
         // them again then).
-        store.heard_rows(ferrite_app::aprs::HEARD_MAX as usize, &mut |s, seq| store.extra.aprs.restore(&s, seq, now_ms() / 1000));
-        // APRS-13.8: our message numbers go on from the last one stored, not from 1 again.
-        if let Some(n) = store.last_sent_id() {
-            store.extra.aprs.after_id(n);
-        }
+        restore_aprs(store);
     }
     // The SPI parts (decision 335: the text pack, the logo, the terminal's templates): each checked once here (its
     // build ID and CRC, about 30 KB read), before the boot screen draws the logo.
@@ -953,6 +949,44 @@ pub async fn task() {
                 send_shutdown(app, &mut held).await;
                 super::restore::run(store, &mut lcd, seq, app.settings().leds != 0).await; // DISP-30: LEDs per 0 7 6
             }
+            poll_ota(app, store, &dev);
+            let now = now_ms();
+            let bt_tx_idle = BT_OUT.count() == 0 && !crate::hal::uart::tx_busy(crate::report::UART_BT);
+            let flash_len = ferrite_app::ota::with_ota(&store.extra, |a| {
+                (!dev.battery_low && dev.battery_pct >= ferrite_core::ota::MIN_BATTERY_PCT && a.state.flash_ready(now, bt_tx_idle))
+                    .then_some(a.state.raw_len)
+            })
+            .flatten();
+            if let Some(raw_len) = flash_len {
+                use ferrite_app::data::Data as _;
+                // Keep serving Link until STATUS has had a chance to leave, then shut down and self-flash.
+                app.render(&mut lcd, &live, &dev, store);
+                send_shutdown(app, &mut held).await;
+                store.flush(&app);
+                let t = Instant::now();
+                while (!store.idle() || store.unsaved(&app)) && t.elapsed() < Duration::from_secs(5) {
+                    if store.unsaved(&app) {
+                        store.flush(&app);
+                    }
+                    Timer::after_millis(10).await;
+                }
+                let raw = crate::chan::BATTERY_RAW.load(Relaxed);
+                if let Some(shown) = battery.update(&gauge, raw, now_ms(), false) {
+                    (dev.battery_pct, dev.battery_low) = (shown.pct, shown.low);
+                    if shown.low || shown.pct < ferrite_core::ota::MIN_BATTERY_PCT {
+                        poll_ota(app, store, &dev);
+                        continue;
+                    }
+                }
+                if store.idle() {
+                    // Reuse `OtaArena::stage_buf` (2 KB) as the SRAM flasher's page buffer (zero extra stack).
+                    store.extra.ota_mut(&mut |a| {
+                        // SAFETY: image at SPI_BASE (0x301000) passed SHA-256 + header + battery guards; radio/store idle.
+                        unsafe { crate::ota_flash::flash_from_spi_and_reboot(raw_len, &mut a.stage_buf) };
+                    });
+                }
+                cortex_m::peripheral::SCB::sys_reset();
+            }
             if ports.take_reboot() {
                 // LINK-24: the radio quiet, everything written (at most 3 s; 15 s after raw writes, whose queue
                 // can hold 8 erases and the stamp: LINK-62, decision 339), the answer out, then a system reset: the
@@ -1213,9 +1247,9 @@ pub async fn task() {
         // (sleep out, its 120 ms, display on, a whole redraw) before the backlight comes back. The bench's
         // `lcd sleep` (TERM-40) asks the same.
         #[cfg(feature = "bench")]
-        let want_sleep = app.backlight_duty() == 0 || lcdb.sleep;
+        let want_sleep = !app.ota_keep_awake() && (app.backlight_duty() == 0 || lcdb.sleep);
         #[cfg(not(feature = "bench"))]
-        let want_sleep = app.backlight_duty() == 0;
+        let want_sleep = !app.ota_keep_awake() && app.backlight_duty() == 0;
         if want_sleep != panel_asleep {
             // The panel needs 120 ms between sleep in and sleep out, either way.
             let gap = now_ms().wrapping_sub(panel_at);
@@ -1450,13 +1484,16 @@ pub async fn task() {
         }
         // The lights (decision 63): screen and keypad, and the LEDs with their next change.
         #[cfg(not(feature = "bench"))]
-        let (bl, keys) = (app.backlight_duty(), app.keypad_duty());
+        let (mut bl, keys) = (app.backlight_duty(), app.keypad_duty());
         // TERM-40 (bench): a fixed % over the settings', and dark while the panel sleeps.
         #[cfg(feature = "bench")]
-        let (bl, keys) = (
+        let (mut bl, keys) = (
             if panel_asleep { 0 } else { lcdb.bl.map_or(app.backlight_duty(), |p| p as u16 * 10) },
             lcdb.keys.map_or(app.keypad_duty(), |p| p as u16 * 10),
         );
+        if app.ota_keep_awake() && bl == 0 {
+            bl = 600; // keep screen visible during OTA confirmation and transfer
+        }
         backlight::set(bl); // DISP-16, DISP-23: 0 while dark
         backlight::keypad(keys); // DISP-22: the same level, 0 while off
         let leds = app.leds(&live, &dev);
@@ -1782,4 +1819,74 @@ fn band_done() {
 #[inline(always)]
 fn ui_mark(step: u8) {
     crate::restart::mark_task(ferrite_core::hangmark::task::UI, step);
+}
+
+fn restore_aprs(store: &store::Store) {
+    if let Some(aprs) = store.extra.aprs() {
+        store.heard_rows(ferrite_app::aprs::HEARD_MAX as usize, &mut |s, seq| aprs.restore(&s, seq, now_ms() / 1000));
+        // APRS-13.8: our message numbers go on from the last one stored, not from 1 again.
+        if let Some(n) = store.last_sent_id() {
+            aprs.after_id(n);
+        }
+    }
+}
+
+/// Handles post-OTA APRS reload and autonomous patch-apply / SHA-256 verify once all chunks are staged.
+fn poll_ota(app: &mut App, store: &store::Store, dev: &Device) {
+    use ferrite_app::data::Data as _;
+    use ferrite_core::ota::{algo, err, state, MIN_BATTERY_PCT};
+    if store.extra.take_aprs_needs_restore() && !cfg!(feature = "bringup") {
+        restore_aprs(store);
+    }
+    if !store.idle() {
+        return;
+    }
+    let low_battery = dev.battery_low || dev.battery_pct < MIN_BATTERY_PCT;
+    let Some((ota_algo, patch_base, patch_len, raw_len, sha256)) = ferrite_app::ota::with_ota_mut(&store.extra, |a| {
+        if a.state.state == state::FLASHING && low_battery {
+            a.state.state = state::VERIFYING;
+            app.ota_show_progress();
+        }
+        if a.state.state != state::VERIFYING || a.state.cancel_after_job.is_some() {
+            return None;
+        }
+        if low_battery {
+            if a.state.err != err::LOW_BATTERY {
+                a.state.err = err::LOW_BATTERY;
+                a.state.since_ms = now_ms();
+            }
+            // Keep completed jobs. An applied delta may already have overwritten its staged patch.
+            return None;
+        }
+        a.state.err = err::NONE;
+        Some((a.state.algo, a.state.patch_base, a.state.patch_len, a.state.raw_len, a.state.sha256))
+    })
+    .flatten() else {
+        return;
+    };
+    let step = if ota_algo == algo::DETOOLS {
+        ferrite_app::ota::with_ota_mut(&store.extra, |a| a.state.patch_started = true);
+        match store.ota_apply_patch(patch_base, patch_len, raw_len) {
+            Some(Ok(())) => store.ota_verify(raw_len, &sha256),
+            other => other,
+        }
+    } else {
+        store.ota_verify(raw_len, &sha256)
+    };
+    match step {
+        None => {}
+        Some(Err(e)) => {
+            store.ota_reset_jobs();
+            ferrite_app::ota::with_ota_mut(&store.extra, |a| {
+                a.state.state = state::FAILED;
+                a.state.err = e;
+                a.state.since_ms = now_ms();
+                a.state.bitmap.fill(0);
+            });
+        }
+        Some(Ok(())) => {
+            ferrite_app::ota::with_ota_mut(&store.extra, |a| a.state.start_flashing(now_ms()));
+            app.ota_enter_flashing();
+        }
+    }
 }

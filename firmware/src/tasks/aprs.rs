@@ -132,7 +132,10 @@ impl Aprs {
     #[inline(never)] // its frames and buffers in its own stack frame, not the UI task's (SBAR-23)
     pub fn poll(&mut self, app: &mut App, store: &Store, live: &LiveAll, dev: &ferrite_core::msg::Device, now_ms: u32) {
         let extra = &store.extra;
-        extra.aprs.readings(dev.battery_mv, dev.mcu_temp, app.aprs_freq()); // APRS-54: the values in our position reports
+        let Some(aprs) = extra.aprs() else {
+            return;
+        };
+        aprs.readings(dev.battery_mv, dev.mcu_temp, app.aprs_freq()); // APRS-54: the values in our position reports
         let me = app.aprs_call(); // APRS-30: callsign and SSID
         extra.set_callsign(me.as_bytes());
         // KISS-6: the cable (0 9 2 3 on KISS, or 0 5 8 on Cable) or Bluetooth (0 5 8, with Bluetooth on).
@@ -206,7 +209,7 @@ impl Aprs {
                         continue;
                     };
                     if d.duplicate {
-                        extra.aprs.note_fx25(d.frame, d.corrected); // heard plain already
+                        aprs.note_fx25(d.frame, d.corrected); // heard plain already
                         continue;
                     }
                     (d.frame, Some(d.corrected))
@@ -235,9 +238,9 @@ impl Aprs {
             }
             // SAT-14.3: heard through a satellite, as with no callsign set (APRS-8): heard and in Traffic, never acked,
             // answered, digipeated or replied to (nothing heard there keys the radio later on the APRS frequency)
-            let rx = extra.aprs.receive(f, now_s, app.aprs_rx_call().as_bytes(), &extra.cfg());
+            let rx = aprs.receive(f, now_s, app.aprs_rx_call().as_bytes(), &extra.cfg());
             if let Some(n) = fx {
-                extra.aprs.note_fx25(f, n);
+                aprs.note_fx25(f, n);
             }
             // APRS-4: the station's row, when its rule says one is due (the front of the heard list); through the
             // store, so details RAM no longer holds come from its last row (APRS-4.5).
@@ -276,10 +279,10 @@ impl Aprs {
         }
         // APRS-57: the auto reply, once its delay is up: one of our messages, stored and tried as any (APRS-13);
         // none without room for it (APRS-13.3) or a callsign to send as (APRS-8).
-        if let Some(to) = extra.aprs.reply_now(now_s) {
+        if let Some(to) = aprs.reply_now(now_s) {
             let cfg = extra.cfg();
-            if !me.is_empty() && extra.aprs.room() && store.message_in(false, to.as_bytes(), cfg.reply_text(), 0) {
-                extra.aprs.send(to.as_bytes(), cfg.reply_text());
+            if !me.is_empty() && aprs.room() && store.message_in(false, to.as_bytes(), cfg.reply_text(), 0) {
+                aprs.send(to.as_bytes(), cfg.reply_text());
             }
         }
         match &self.tx {
@@ -327,7 +330,7 @@ impl Aprs {
                     }
                     AFSK_TX.signal(out);
                     if what == "Beacon" {
-                        extra.aprs.beacon_sent(now_s); // APRS-53: on the Sent page
+                        aprs.beacon_sent(now_s); // APRS-53: on the Sent page
                         extra.changed();
                     }
                     if what == "KISS" {
@@ -411,14 +414,14 @@ impl Aprs {
             // TX-51.1, TX-51.2: paused, beacons and our messages wait for the mode's end; acks and digipeats go
             Tx::Idle if paused && now_s != self.last_s => {
                 self.last_s = now_s;
-                extra.aprs.paused();
+                aprs.paused();
             }
             Tx::Idle if now_s != self.last_s => {
                 self.last_s = now_s;
                 let relay_ok = txplan::relay_ok(app.tuned_freq(app.active()), app.aprs_freq());
                 let cfg = extra.cfg();
                 let mut out = [0u8; FRAME_MAX];
-                let t = extra.aprs.tick(now_s, send, relay_ok, me.as_bytes(), app.beacon_fix(extra.fix()), &cfg, &mut out);
+                let t = aprs.tick(now_s, send, relay_ok, me.as_bytes(), app.beacon_fix(extra.fix()), &cfg, &mut out);
                 for (peer, text, st) in t.states.into_iter().flatten() {
                     store.message_state(peer.as_bytes(), text.as_bytes(), st);
                 }

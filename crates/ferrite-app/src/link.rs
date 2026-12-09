@@ -400,7 +400,7 @@ impl Session {
         // to be idle, so what it reads includes every write before it.
         let many = self.many.is_some() || self.rn >= 2 && self.rx[0] >= 2 && self.rx[1] == msg::WRITE_MANY;
         let waits = if many { !write_room(app, store, self.many.map_or(what::CHANNEL, |m| m.what)) } else { app.write_pending() || store.data().busy() };
-        if !self.have || !key && (out.room() < MAX_WIRE || waits) {
+        if !self.have || !key && (out.room() < MAX_WIRE || waits && !self.ota_during_write()) {
             return;
         }
         if self.many.is_some() {
@@ -450,6 +450,10 @@ impl Session {
                     return;
                 }
                 let len = self.handle(app, store, dev, live, now, ty, &p[..pl], &mut ans);
+                if ty == msg::OTA && p.first() == Some(&ferrite_core::ota::op::CHUNK_DATA_NOACK) {
+                    (self.have, self.rn) = (false, 0);
+                    return;
+                }
                 if ty == msg::STOCK_RESTORE && ans[0] == Status::Ok as u8 {
                     self.restore = Some(seq); // the caller answers (BACKUP-7)
                     (self.have, self.rn) = (false, 0);
@@ -471,6 +475,19 @@ impl Session {
             }
         };
         self.send(ty, seq, &ans[..len], out);
+    }
+
+    /// These short OTA requests read in-memory progress even while the store owns the SPI bus.
+    fn ota_during_write(&self) -> bool {
+        use ferrite_core::ota::op;
+        let n = self.rn as usize;
+        if self.many.is_some() || !matches!(n, 6 | 8) || self.rx[1] != msg::OTA {
+            return false;
+        }
+        // Decode a copy because a waiting frame must keep its original COBS encoding.
+        let mut frame = [0; 8];
+        frame[..n].copy_from_slice(&self.rx[..n]);
+        wire::parse(&mut frame[..n]).is_ok_and(|f| matches!(f.payload, [op::STATUS] | [op::CHUNK_END, _, _]))
     }
 
     /// The answer out, and the port takes the next frame.
@@ -582,6 +599,7 @@ impl Session {
             msg::USED => used(st, p, &mut o),
             msg::READ_MANY => read_many(st, p, &mut o),
             msg::LOG_READ => log_read(st, p, &mut o),
+            msg::WRITE | msg::DELETE | msg::BEGIN | msg::WRITE_MANY if app.ota_active(st) => Status::Busy,
             msg::WRITE | msg::DELETE | msg::BEGIN | msg::WRITE_MANY => match self.may_write(app) {
                 Status::Ok => match ty {
                     msg::WRITE => self.write(app, &|op| st.data().request(op), &|| st.data().acars_own(), p, &mut o),
@@ -614,8 +632,13 @@ impl Session {
                 data_read(st, p, &mut o)
             }
             msg::CLOCK => clock(app, p, &mut o), // LINK-65
-            // LINK-60: raw writes from the cable only, not while the other port writes
-            msg::DATA_WRITE if self.by != crate::remote::BY_CABLE => Status::Refused,
+            // LINK-60: raw writes from the cable, or over Bluetooth during an authorized parts-only update.
+            msg::DATA_WRITE if crate::ota::with_ota(st.data(), |a| a.state.active() && !a.state.parts_only).unwrap_or(false) => Status::Busy,
+            msg::DATA_WRITE if self.by != crate::remote::BY_CABLE
+                && !crate::ota::with_ota_mut(st.data(), |a| a.state.parts_activity(now)).unwrap_or(false) =>
+            {
+                Status::Refused
+            }
             msg::DATA_WRITE if self.other_writing => Status::Busy,
             msg::DATA_WRITE if p.first() == Some(&ferrite_core::link::data::PART) => match p {
                 // UPD-16.2: which part the installer writes now, for the Updating page
@@ -634,7 +657,16 @@ impl Session {
             // LINK-8, LINK-73: either port (past AUTH above), not while the other port writes
             msg::SSB_WRITE if self.other_writing && p.first() != Some(&ferrite_core::link::ssb::CHECK) => Status::Busy,
             msg::SSB_WRITE => self.ssb_write(st, p, &mut o),
-            msg::REBOOT if app.radio.keyed.is_some() || live.tx.keyed => Status::Busy, // LINK-24.3: a data key-up too
+            msg::OTA if self.other_writing
+                && !matches!(
+                    p.first().copied(),
+                    Some(ferrite_core::ota::op::STATUS | ferrite_core::ota::op::IMAGE_HASH | ferrite_core::ota::op::CAPABILITIES)
+                ) =>
+            {
+                Status::Busy
+            }
+            msg::OTA => self.ota_cmd(app, st, live, dev, now, p, &mut o),
+            msg::REBOOT if app.radio.keyed.is_some() || live.tx.keyed || app.ota_active(st) => Status::Busy, // LINK-24.3: a data key-up too
             msg::REBOOT => {
                 self.reboot = true;
                 Status::Ok
@@ -643,10 +675,11 @@ impl Session {
             // here (the rest go to the restore the caller runs once this is accepted). Not on a radio whose way back
             // is its restorer image (the RM-08, BACKUP-16).
             msg::STOCK_RESTORE if self.by != crate::remote::BY_CABLE || !stock_restore!() => Status::Refused,
-            msg::STOCK_RESTORE if app.radio.keyed.is_some() || live.tx.keyed || self.other_writing => Status::Busy,
+            msg::STOCK_RESTORE if app.radio.keyed.is_some() || live.tx.keyed || self.other_writing || app.ota_active(st) => Status::Busy,
             msg::STOCK_RESTORE if p != [ferrite_core::restore::START] => Status::BadArg,
             msg::STOCK_RESTORE => Status::Ok,
             msg::KEY => key(app, st, self.by, now, p, &mut o),
+            msg::SLOT if p.get(1).is_some_and(|&mask| mask != 0) && app.ota_active(st) => Status::Busy,
             msg::SLOT => slot(app, st, p, &mut o),
             // LINK-67: the radio state record; LINK-68: a slot tuned by command
             msg::STATE if !p.is_empty() => Status::BadArg,
@@ -654,6 +687,7 @@ impl Session {
                 o.put(&state::record(app, st, dev, live));
                 Status::Ok
             }
+            msg::TUNE | msg::CMD | msg::BEACON if app.ota_active(st) => Status::Busy,
             msg::TUNE => tune(app, st, p, &mut o),
             // LINK-69: a beacon now, as the radio's own; transmits, so a PIN lock's Bluetooth needs AUTH first
             // (LINK-30, as every request)
@@ -833,6 +867,149 @@ impl Session {
     /// `SSB_WRITE` (LINK-73, HF-18): the SSB patch in records, each step queued for the store's owner, which alone
     /// writes the region. Only the known stock patch is taken: the radio's on-screen question for another one (D15)
     /// isn't asked over the link, so an unknown hash is refused before anything is erased.
+    /// Bluetooth / Link OTA command handler (`msg::OTA = 0x65`).
+    fn ota_cmd<S: ChannelStore>(
+        &mut self,
+        app: &mut App,
+        st: &S,
+        live: &LiveAll,
+        dev: &Device,
+        now: u32,
+        p: &[u8],
+        o: &mut Out,
+    ) -> Status {
+        use crate::ota::{with_ota, with_ota_mut};
+        use ferrite_core::ota::{self, err, op, state, CHUNK_SIZE, MIN_BATTERY_PCT};
+        let put_err = |o: &mut Out, e: u8, s: Status| {
+            o.put(&[e]);
+            s
+        };
+        let Some(&sub) = p.first() else { return Status::BadArg };
+        match sub {
+            op::BEGIN => {
+                let Some(req) = ota::decode_begin(p) else { return Status::BadArg };
+                if app.radio.keyed.is_some() || live.tx.keyed || app.ota_active(st) || st.data().ota_busy() {
+                    return Status::Busy;
+                }
+                if !crate::ota::OtaState::can_begin_len(req.raw_len)
+                    || req.chunk_size as usize != CHUNK_SIZE
+                    || !matches!(req.algo, ota::algo::RAW | ota::algo::HEATSHRINK | ota::algo::DETOOLS)
+                    || (req.algo == ota::algo::DETOOLS && ota::patch_spi_base(req.patch_len).is_none())
+                {
+                    return Status::BadArg;
+                }
+                if req.raw_len > 0 && !st.data().ota_flash_ok() {
+                    return put_err(o, err::FLASH_TOO_SMALL, Status::Refused);
+                }
+                if dev.battery_low || dev.battery_pct < MIN_BATTERY_PCT {
+                    return put_err(o, err::LOW_BATTERY, Status::Refused);
+                }
+                if !st.data().ota_enter() {
+                    return put_err(o, err::SPI_ERROR, Status::Refused);
+                }
+                st.data().ota_reset_jobs();
+                let Some(resumed) = with_ota_mut(st.data(), |a| a.state.begin(&req, now)) else {
+                    return put_err(o, err::SPI_ERROR, Status::Refused);
+                };
+                app.ota_ask_confirm(now);
+                o.put(&[state::WAIT_CONFIRM]);
+                o.put(&resumed.to_le_bytes());
+                if req.raw_len > 0 {
+                    ota_capabilities(o);
+                }
+                Status::Ok
+            }
+            op::CAPABILITIES if p.len() == 1 => {
+                ota_capabilities(o);
+                Status::Ok
+            }
+            #[cfg(target_arch = "arm")]
+            op::IMAGE_HASH => {
+                let Some(range) = ota::decode_image_hash(p) else { return Status::BadArg };
+                // SAFETY: decode_image_hash bounds this read to the mapped internal application flash.
+                let bytes = unsafe {
+                    core::slice::from_raw_parts((ota::APP_BASE as usize + range.start) as *const u8, range.len())
+                };
+                o.put(&ferrite_core::sha256::sha256(bytes));
+                Status::Ok
+            }
+            op::STATUS if p.len() == 1 => {
+                let (last_st, last_err) = st.data().ota_last_status();
+                let (st_u8, done, total, err_u8, bitmap) = with_ota(st.data(), |a| {
+                    (a.state.state, a.state.done_chunks(), a.state.total_chunks, a.state.err, a.state.bitmap)
+                })
+                .unwrap_or((last_st, 0, 0, last_err, [0u8; ota::BITMAP_BYTES]));
+                if st_u8 == state::FLASHING && self.by == crate::remote::BY_BT {
+                    with_ota_mut(st.data(), |a| {
+                        a.state.flashing_seen_at.get_or_insert(now);
+                    });
+                }
+                o.put(&[st_u8]);
+                o.put(&done.to_le_bytes());
+                o.put(&total.to_le_bytes());
+                o.put(&[dev.battery_pct, err_u8]);
+                o.put(&bitmap);
+                Status::Ok
+            }
+            op::CHUNK_BEGIN => {
+                if st.data().ota_busy() {
+                    return Status::Busy;
+                }
+                let Some(req) = ota::decode_chunk_begin(p) else { return Status::BadArg };
+                match with_ota_mut(st.data(), |a| a.state.chunk_begin(req, now)).unwrap_or(Err(err::NOT_AUTHORIZED)) {
+                    Ok(()) => Status::Ok,
+                    Err(e) => put_err(o, e, if e == err::NOT_AUTHORIZED { Status::Refused } else { Status::BadArg }),
+                }
+            }
+            op::CHUNK_DATA | op::CHUNK_DATA_NOACK => {
+                let Some((idx, off, data)) = ota::decode_chunk_data(p) else { return Status::BadArg };
+                match with_ota_mut(st.data(), |a| a.chunk_data(idx, off, data, now)).unwrap_or(Err(err::NOT_AUTHORIZED)) {
+                    Ok(()) => Status::Ok,
+                    Err(e) => put_err(o, e, if e == err::NOT_AUTHORIZED { Status::Refused } else { Status::BadArg }),
+                }
+            }
+            op::CHUNK_END => {
+                let Some(idx) = ota::decode_chunk_end(p) else { return Status::BadArg };
+                if let Some(result) = with_ota_mut(st.data(), |a| a.state.chunk_result(idx, now)).flatten() {
+                    return match result {
+                        Ok(done) => {
+                            o.put(&done.to_le_bytes());
+                            Status::Ok
+                        }
+                        Err(e) => put_err(o, e, Status::Invalid),
+                    };
+                }
+                if st.data().busy() {
+                    return Status::Busy;
+                }
+                let (base, raw_len) = match with_ota_mut(st.data(), |a| a.stage_ready_chunk(idx, now))
+                    .unwrap_or(Err((err::NOT_AUTHORIZED, 0)))
+                {
+                    Ok(v) => v,
+                    Err((e, mask)) => {
+                        o.put(&[e]);
+                        if e == err::BAD_CHUNK {
+                            o.put(&mask.to_le_bytes());
+                        }
+                        return if e == err::NOT_AUTHORIZED { Status::Refused } else { Status::Invalid };
+                    }
+                };
+                match st.data().ota_write_chunk(base, idx, raw_len) {
+                    Ok(()) => Status::Busy,
+                    Err(e) => put_err(o, e, Status::Invalid),
+                }
+            }
+            op::ABORT if p.len() <= 2 => {
+                if app.ota_abort(p.get(1) == Some(&1), st) {
+                    Status::Ok
+                } else {
+                    Status::Busy
+                }
+            }
+            _ => Status::BadArg,
+        }
+    }
+
     fn ssb_write<S: ChannelStore>(&mut self, st: &S, p: &[u8], o: &mut Out) -> Status {
         use crate::data::SsbWrite;
         use ferrite_core::link::ssb::*;
@@ -1146,6 +1323,19 @@ fn request<S: ChannelStore>(st: &S, op: Op) -> Status {
     }
 }
 
+fn ota_capabilities(out: &mut Out) {
+    use ferrite_core::ota;
+    #[cfg(target_arch = "arm")]
+    {
+        // SAFETY: the first BASE_FP_LEN bytes of the mapped internal application flash.
+        let base = unsafe { core::slice::from_raw_parts(ota::APP_BASE as *const u8, ota::BASE_FP_LEN) };
+        out.put(&[ota::caps::NOACK_DATA | ota::caps::DELTA | ota::caps::AUTO_STATUS]);
+        out.put(&ota::base_fingerprint(base));
+    }
+    #[cfg(not(target_arch = "arm"))]
+    out.put(&[ota::caps::NOACK_DATA | ota::caps::AUTO_STATUS]);
+}
+
 /// An answer's payload being written: after the status byte.
 struct Out<'a> {
     a: &'a mut [u8; MAX_PAYLOAD],
@@ -1228,6 +1418,10 @@ fn remote_ptt<S: ChannelStore>(app: &mut App, st: &S, by: u8, now: u32, p: &[u8]
         Some(Ptt::Off) => {
             app.remote_unkey(RemoteEnd::Off, now, st);
             return Status::Ok;
+        }
+        Some(Ptt::On(_)) if app.ota_active(st) => {
+            o.put(b"OTA update in progress");
+            return Status::Busy;
         }
         Some(Ptt::On(slot)) => app.remote_key(slot, by, now, st).map(|s| o.put(&[s])),
         Some(Ptt::Alive) => app.remote_keepalive(by, now),
@@ -1742,7 +1936,7 @@ fn name_of<const N: usize>(b: &[u8]) -> Option<Buf<N>> {
 /// commands, events or audio.
 fn transfer(ty: u8, p: &[u8]) -> bool {
     match ty {
-        msg::READ | msg::WRITE | msg::DELETE | msg::BEGIN | msg::USED | msg::READ_MANY | msg::WRITE_MANY | msg::LOG_READ | msg::HEARD | msg::MSGS | msg::STOCK_RESTORE | msg::DATA_READ | msg::DATA_WRITE | msg::SSB_WRITE => true,
+        msg::READ | msg::WRITE | msg::DELETE | msg::BEGIN | msg::USED | msg::READ_MANY | msg::WRITE_MANY | msg::LOG_READ | msg::HEARD | msg::MSGS | msg::STOCK_RESTORE | msg::DATA_READ | msg::DATA_WRITE | msg::SSB_WRITE | msg::OTA => true,
         msg::STREAM => p.first().is_some_and(|&t| t != msg::UI),
         _ => false,
     }

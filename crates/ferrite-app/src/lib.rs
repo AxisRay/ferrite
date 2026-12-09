@@ -53,6 +53,7 @@ pub mod lights;
 pub mod local;
 pub mod lpm;
 pub mod link;
+pub mod ota;
 pub mod pager;
 pub mod persist;
 pub mod ports;
@@ -838,7 +839,7 @@ impl App {
         if let Some(c) = self.out.pop() {
             return Some(c);
         }
-        if self.out.sync == 0 {
+        if self.out.sync == 0 || self.ota_quiet_screen() {
             return None;
         }
         if self.out.cur == NO_SLOT {
@@ -1449,6 +1450,93 @@ impl App {
         self.link_answer.take()
     }
 
+    /// True while OTA confirmation, transfer, or flashing should keep the screen awake and inhibit auto-sleep.
+    pub fn ota_keep_awake(&self) -> bool {
+        matches!(
+            self.screen,
+            Screen::Link(l)
+                if matches!(
+                    l.page,
+                    screens::link::LinkPage::OtaConfirm
+                        | screens::link::LinkPage::OtaProgress
+                        | screens::link::LinkPage::OtaFlashing
+                )
+        )
+    }
+
+    fn ota_quiet_screen(&self) -> bool {
+        matches!(
+            self.screen,
+            Screen::Link(l) if matches!(l.page, screens::link::LinkPage::OtaProgress | screens::link::LinkPage::OtaFlashing)
+        )
+    }
+
+    /// True while OTA is authorized/flashing (exclusive quiet mode).
+    pub fn ota_active(&self, store: &impl ChannelStore) -> bool {
+        ota::with_ota(store.data(), |a| a.state.active()).unwrap_or(false)
+    }
+
+    pub(crate) fn ota_ask_confirm(&mut self, now: u32) {
+        self.wake(now);
+        if !self.ota_keep_awake() {
+            self.push_back();
+        }
+        self.screen = Screen::Link(screens::link::Link::new(screens::link::LinkPage::OtaConfirm));
+    }
+
+    /// Transitions the UI to the non-cancellable "Flashing" screen right before SRAM self-flash.
+    pub fn ota_enter_flashing(&mut self) {
+        self.screen = Screen::Link(screens::link::Link::new(screens::link::LinkPage::OtaFlashing));
+    }
+
+    pub fn ota_show_progress(&mut self) {
+        self.screen = Screen::Link(screens::link::Link::new(screens::link::LinkPage::OtaProgress));
+    }
+
+    /// Physical OK on the OTA confirmation screen: enters exclusive quiet mode and opens progress screen.
+    pub fn ota_confirm(&mut self, store: &impl ChannelStore) {
+        let confirmed = ota::with_ota_mut(store.data(), |a| a.state.confirm(self.now)).unwrap_or(false);
+        if confirmed {
+            self.ota_show_progress();
+            self.reconcile_mode();
+            self.out.push(RadioCmd::OtaQuiet(true));
+        }
+    }
+
+    /// Physical BACK (or timeout) on the OTA confirmation screen: exits OTA and returns arena to APRS.
+    pub fn ota_reject(&mut self, reason: u8, store: &impl ChannelStore) {
+        ota::with_ota_mut(store.data(), |a| a.state.reject(reason));
+        store.data().ota_exit(true);
+        if matches!(self.screen, Screen::Link(l) if l.page == screens::link::LinkPage::OtaConfirm) {
+            self.back();
+        }
+    }
+
+    /// Exits OTA exclusive quiet mode, returns arena to APRS, and restores normal radio reception.
+    pub fn ota_abort(&mut self, clear_bitmap: bool, store: &impl ChannelStore) -> bool {
+        if ota::with_ota(store.data(), |a| a.state.state == ferrite_core::ota::state::FLASHING).unwrap_or(false) {
+            return false;
+        }
+        if store.data().ota_busy() {
+            ota::with_ota_mut(store.data(), |a| {
+                a.state.cancel_after_job = Some(clear_bitmap || a.state.cancel_after_job.unwrap_or(false));
+            });
+            return false;
+        }
+        let clear = clear_bitmap
+            || ota::with_ota_mut(store.data(), |a| a.state.cancel_after_job.take()).flatten().unwrap_or(false);
+        let was_active = self.ota_active(store);
+        ota::with_ota_mut(store.data(), |a| a.state.reject(ferrite_core::ota::err::USER_CANCELLED));
+        store.data().ota_exit(!clear);
+        if was_active {
+            self.out.push(RadioCmd::OtaQuiet(false));
+        }
+        if self.ota_keep_awake() {
+            self.back();
+        }
+        true
+    }
+
     /// The callsign, for the boot screen (empty until set).
     pub fn callsign(&self) -> &[u8] {
         self.set.callsign.as_bytes()
@@ -1657,20 +1745,39 @@ impl App {
         if core::mem::take(&mut self.pack_notice_due) {
             self.show_toast(b"No text pack", by_radio!(b"reinstall the .ffw", rm08 = b"reinstall .ffw"), false); // UPD-22
         }
-        crate::screens::scan::feed_range(self, store); // SCAN-27
+        if !store.data().ota_busy() {
+            let cancel = ota::with_ota_mut(store.data(), |a| a.state.cancel_after_job.take()).flatten();
+            if let Some(clear_bitmap) = cancel {
+                self.ota_abort(clear_bitmap, store);
+            } else if let Some(was_active) = ota::with_ota_mut(store.data(), |a| a.state.check_timeout(now)).flatten() {
+                store.data().ota_exit(true);
+                if was_active {
+                    self.out.push(RadioCmd::OtaQuiet(false));
+                }
+                if self.ota_keep_awake() {
+                    self.back();
+                }
+            }
+        }
+        let ota_quiet = self.ota_quiet_screen();
+        if !ota_quiet {
+            crate::screens::scan::feed_range(self, store); // SCAN-27
+        }
         // Decision 333: the store keeps the member lists of the slots' zones (CHAN-36)
         store.slot_zones([self.slots[0].zone, self.slots[1].zone, self.slots[2].zone]);
         // UPD-16, LINK-61: the chip's data waits for Console: said once, over whatever is up
-        if store.data().layout_found() != 0 && !self.update_told {
+        if store.data().layout_found() != 0 && !self.update_told && !self.ota_keep_awake() {
             self.update_told = true;
             self.open(Dest::FinishUpdate);
         }
         local::tick(self, store); // CHAN-34: before anything steps through a slot's zone
         // Channel scans in the Radio task: their set going out, and the frequencies it asks for.
-        chanscan::feed(self, store);
-        chanscan::answer(self, live, store);
+        if !ota_quiet {
+            chanscan::feed(self, store);
+            chanscan::answer(self, live, store);
+            self.lpm_tick(); // PWR-24
+        }
         self.lights_tick(now, live);
-        self.lpm_tick(); // PWR-24
         self.pin_wait_tick(); // PIN-3
         self.meter_peak_tick(now, live);
         let mut rx = 0;

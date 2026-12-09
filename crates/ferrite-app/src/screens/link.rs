@@ -27,6 +27,9 @@ pub enum LinkPage {
     /// The RM-08's saved Bluetooth devices (MENU 0 3 9 3); true: Push forgets the device instead of connecting.
     #[cfg(feature = "bt-audio")]
     BtDevices(bool),
+    OtaConfirm,
+    OtaProgress,
+    OtaFlashing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -103,6 +106,9 @@ impl View for Link {
             LinkPage::BtSearch => "Search devices",
             #[cfg(feature = "bt-audio")]
             LinkPage::BtDevices(_) => "Devices",
+            LinkPage::OtaConfirm => "OTA confirm",
+            LinkPage::OtaProgress => "Updating",
+            LinkPage::OtaFlashing => "Flashing",
         }
     }
 
@@ -114,14 +120,17 @@ impl View for Link {
             LinkPage::BtSearch => b"Search",
             #[cfg(feature = "bt-audio")]
             LinkPage::BtDevices(_) => b"Devices",
+            LinkPage::OtaConfirm => b"Update?",
+            LinkPage::OtaProgress => b"Updating",
+            LinkPage::OtaFlashing => b"Flashing",
         });
     }
 
     fn modal(self) -> bool {
-        self.page == LinkPage::Progress // LINK-9: keys ignored but BACK
+        matches!(self.page, LinkPage::Progress | LinkPage::OtaConfirm | LinkPage::OtaProgress | LinkPage::OtaFlashing)
     }
 
-    fn key(self, app: &mut App, e: KeyEvent, _: &impl ChannelStore) {
+    fn key(self, app: &mut App, e: KeyEvent, st: &impl ChannelStore) {
         use Press::*;
         match (self.page, e.key, e.press) {
             (LinkPage::Progress, Key::Exit, Short | Long) => {
@@ -130,6 +139,20 @@ impl View for Link {
                 app.show_toast(b"Write cancelled", b"", false);
             }
             (LinkPage::Progress, ..) => {}
+            // OTA confirmation strictly requires a physical key press (remote_in == false).
+            (LinkPage::OtaConfirm, Key::Menu, Short) if !app.remote_in => {
+                app.ota_confirm(st);
+            }
+            (LinkPage::OtaConfirm, Key::Exit, Short | Long) if !app.remote_in => {
+                app.ota_reject(ferrite_core::ota::err::USER_CANCELLED, st);
+                app.show_toast(b"Update rejected", b"", false);
+            }
+            (LinkPage::OtaConfirm, ..) => {}
+            (LinkPage::OtaProgress, Key::Exit, Long) if !app.remote_in => {
+                app.ota_abort(false, st);
+                app.show_toast(b"Update cancelled", b"", false);
+            }
+            (LinkPage::OtaProgress | LinkPage::OtaFlashing, ..) => {}
             (_, Key::Exit, Short) => app.back(),
             #[cfg(feature = "bt-audio")]
             (LinkPage::BtSearch | LinkPage::BtDevices(_), ..) => bt::key(self, app, e),
@@ -143,7 +166,7 @@ impl View for Link {
     }
 
     fn ptt(self, app: &mut App, down: bool) {
-        if down && self.page != LinkPage::Progress {
+        if down && self.page == LinkPage::Status {
             super::nav::transmit(app);
         }
     }
@@ -168,6 +191,90 @@ impl View for Link {
             }
             #[cfg(feature = "bt-audio")]
             LinkPage::BtSearch | LinkPage::BtDevices(_) => bt::render(self, app, lcd),
+            LinkPage::OtaConfirm => {
+                let mut sub = Buf::<32>::new();
+                let mut has_ver = false;
+                crate::ota::with_ota(cx.store.data(), |a| {
+                    let ver = a.state.version_bytes();
+                    if !ver.is_empty() {
+                        sub.set(ver);
+                        has_ver = true;
+                    }
+                });
+                if !has_ver {
+                    sub.set(b"Bluetooth firmware update");
+                }
+                app.message(lcd, b"Update firmware?", sub.as_bytes(), b"Press MENU to confirm on this radio. BACK cancels.", TEXT);
+            }
+            LinkPage::OtaProgress | LinkPage::OtaFlashing => {
+                use ferrite_core::ota::{err, state};
+                let (pct, done, total, phase, error, parts_only) = crate::ota::with_ota(cx.store.data(), |a| {
+                    (
+                        a.state.pct(),
+                        a.state.done_chunks(),
+                        a.state.total_chunks,
+                        a.state.state,
+                        a.state.err,
+                        a.state.parts_only,
+                    )
+                })
+                .unwrap_or((0, 0, 0, state::IDLE, err::NONE, false));
+                let flashing = phase == state::FLASHING;
+                let verifying = phase == state::VERIFYING;
+                let (title, sub, body) = if error != err::NONE {
+                    let (sub, body): (&[u8], &[u8]) = match error {
+                        err::LOW_BATTERY => (b"Battery below 30 %", b"Charge the radio to continue. Hold BACK to cancel."),
+                        err::BAD_SHA256 => (b"Checksum mismatch", b"Hold BACK, then try the update again."),
+                        err::BAD_HEADER => (b"Invalid firmware image", b"Hold BACK and check the update file."),
+                        err::SPI_ERROR => (b"SPI flash error", b"Hold BACK, then try the update again."),
+                        _ => (b"Invalid firmware data", b"Hold BACK, then try the update again."),
+                    };
+                    let title: &[u8] = if error == err::LOW_BATTERY { b"Update paused" } else { b"Update failed" };
+                    (title, sub, body)
+                } else if flashing {
+                    (
+                        b"Flashing".as_slice(),
+                        b"Writing MCU flash...".as_slice(),
+                        b"Do not turn off the radio. It will restart automatically.".as_slice(),
+                    )
+                } else if verifying {
+                    (
+                        b"Updating".as_slice(),
+                        b"Applying & verifying...".as_slice(),
+                        b"Checking firmware integrity. Do not turn off the radio.".as_slice(),
+                    )
+                } else if parts_only {
+                    (
+                        b"Updating".as_slice(),
+                        b"Writing SPI resources".as_slice(),
+                        b"Radio muted, TX off. Do not turn off. Hold BACK to cancel.".as_slice(),
+                    )
+                } else {
+                    (
+                        b"Updating".as_slice(),
+                        b"Receiving over Bluetooth".as_slice(),
+                        b"Radio muted, TX off. Do not turn off. Hold BACK to cancel.".as_slice(),
+                    )
+                };
+                app.message(lcd, title, sub, body, TEXT);
+                if app.dirty(R_NOTE, Mix::new().h(&pct).h(&done).h(&total).h(&phase).h(&error).get()) {
+                    let mut t = Buf::<24>::new();
+                    if error != err::NONE {
+                        t.set(b"");
+                    } else if flashing {
+                        t.set(b"Flashing (~20 s)...");
+                    } else if verifying {
+                        t.set(b"100 % - Verifying...");
+                    } else if total > 0 {
+                        let _ = uwrite!(t, "{} % ({}/{})", pct, done, total);
+                    } else {
+                        t.set(b"Working...");
+                    }
+                    let y = (w::HINT_Y - 30).min(210);
+                    w::progress(lcd, W / 2 - 90, y, 180, 6, if flashing { 100 } else { pct }, BLUE);
+                    w::field(lcd, 10, W - 20, y + 12, y + 30, y + 26, t.as_bytes(), &w::st(&ferrite_ui::fonts::BODY_B, TEXT, BG, Align::Center));
+                }
+            }
         }
     }
 
@@ -179,6 +286,9 @@ impl View for Link {
             LinkPage::BtSearch => hints!("Push" "Connect", "#" "Again", "EXIT" "Back"),
             #[cfg(feature = "bt-audio")]
             LinkPage::BtDevices(_) => hints!("Knob" "Action", "Push" "Do it", "EXIT" "Back"),
+            LinkPage::OtaConfirm => hints!("MENU" "Confirm", "BACK" "Cancel"),
+            LinkPage::OtaProgress => hints!("Hold BACK" "Cancel"),
+            LinkPage::OtaFlashing => Hints::packed(""),
         }
     }
 }

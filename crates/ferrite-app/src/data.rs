@@ -904,6 +904,56 @@ pub trait Data {
         false
     }
 
+    /// Bluetooth / Link OTA: true when SPI flash is mounted and >= 4 MB (`UPDATE_AREA` present).
+    fn ota_flash_ok(&self) -> bool {
+        false
+    }
+
+    /// Bluetooth / Link OTA: switches the shared live arena into OTA mode (reusing `AprsLive`'s RAM).
+    /// Returns true if the backend supports the shared OTA arena (whether newly entered or already in OTA mode).
+    fn ota_enter(&self) -> bool {
+        false
+    }
+
+    /// Bluetooth / Link OTA: exits OTA mode and restores an empty APRS live arena.
+    fn ota_exit(&self, _keep_resume: bool) {}
+
+    /// Last `(state, err)` captured when OTA exited (so `STATUS` still observes `REJECTED`/`TIMEOUT`).
+    fn ota_last_status(&self) -> (u8, u8) {
+        (ferrite_core::ota::state::IDLE, ferrite_core::ota::err::NONE)
+    }
+
+    /// Runs `f` with immutable access to the active `OtaArena` (no-op when not in OTA mode).
+    fn ota_ref(&self, _f: &mut dyn FnMut(&crate::ota::OtaArena)) {}
+
+    /// Runs `f` with mutable access to the active `OtaArena` (no-op when not in OTA mode).
+    fn ota_mut(&self, _f: &mut dyn FnMut(&mut crate::ota::OtaArena)) {}
+
+    /// True while an OTA job owns the shared arena's data.
+    fn ota_busy(&self) -> bool {
+        false
+    }
+
+    /// Bluetooth / Link OTA: queues writing the staged 2 KB chunk (`OtaArena::stage_buf`) at `base_addr + idx * 2048`.
+    fn ota_write_chunk(&self, _base_addr: u32, _idx: u16, _raw_len: u16) -> Result<(), u8> {
+        Err(ferrite_core::ota::err::SPI_ERROR)
+    }
+
+    /// Bluetooth / Link OTA: starts or polls applying a tail-staged `detools` patch into `SPI_BASE`.
+    /// Returns `None` while applying in background, `Some(Ok(()))` when ready for `ota_verify`, or `Some(Err(e))`.
+    fn ota_apply_patch(&self, _patch_base: u32, _patch_len: u32, _raw_len: u32) -> Option<Result<(), u8>> {
+        Some(Err(ferrite_core::ota::err::SPI_ERROR))
+    }
+
+    /// Resets any cached patch-apply completion state on a new OTA session.
+    fn ota_reset_jobs(&self) {}
+
+    /// Bluetooth / Link OTA: reads back the staged image from `SPI_BASE` asynchronously and checks header + full SHA-256.
+    /// Returns `None` while verifying in background, `Some(Ok(()))` when verified, or `Some(Err(e))`.
+    fn ota_verify(&self, _raw_len: u32, _sha256: &[u8; 32]) -> Option<Result<(), u8>> {
+        Some(Err(ferrite_core::ota::err::SPI_ERROR))
+    }
+
     /// SSTV-4: an erase or program inside the picture slots, queued as the store's own write (no update, unlike
     /// [`Data::data_write`]; false: no room, or no flash here).
     fn picture_write(&self, _w: DataWrite) -> bool {

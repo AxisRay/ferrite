@@ -57,6 +57,8 @@ pub enum RadioCmd {
     BcastSlot(Option<u8>),
     /// Everything off but the MCU (power switch).
     Shutdown,
+    /// Bluetooth / Link OTA exclusive silent mode: quiet RF chips, stop scan/decoders, block TX (reversible).
+    OtaQuiet(bool),
     /// Receive on a frequency in one slot (0 = A, 1 = B, 2 = C).
     TuneSlot { slot: u8, freq: Freq10 },
     /// One of a slot's settings (the UI sends it whenever the user changes it).
