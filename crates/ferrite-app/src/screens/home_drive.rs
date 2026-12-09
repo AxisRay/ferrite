@@ -178,7 +178,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
         }
     }
     // C (or B while C is active) along the bottom, as home's landscape layout draws it
-    super::home_land::rows(app, lcd, cx, super::home_land::strip_slot(a));
+    super::home_land::strip_row(app, lcd, cx);
 }
 
 /// The big card: the letter and the slot's line, the name very large with the frequency under it (and the channel's
