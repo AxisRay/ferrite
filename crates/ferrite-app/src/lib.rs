@@ -15,6 +15,8 @@
 //! commands for the Radio task. Rules are cited by their manual IDs.
 
 #![no_std]
+// LINK-80: without the screen's text description (the RM-08's pixel mirror) the helpers only it read go unused.
+#![cfg_attr(feature = "pixel-mirror", allow(dead_code, unused_imports))]
 
 #[cfg(test)]
 extern crate std;
@@ -34,6 +36,8 @@ macro_rules! by_radio {
 pub mod aprs;
 pub mod aprs_card;
 pub mod bcast;
+#[cfg(feature = "cat")]
+pub mod cat;
 pub mod aprs_live;
 pub mod aprs_traffic;
 pub mod chan;

@@ -660,6 +660,9 @@ impl Session {
             // LINK-19: what the screen shows, as the terminal's `ui` (or `ui keys`) prints it.
             // what=2: the compact one-line status (`ui status`), for a slow link; 4 the radio itself (LINK-19.6).
             msg::UI => match p.first().copied().unwrap_or(0) {
+                // LINK-80: the RM-08 mirrors its screen as pixels over USB; the screen's description isn't built
+                #[cfg(feature = "pixel-mirror")]
+                0 | 3 => Status::Refused,
                 w @ (0..=4) => {
                     self.run = Run::List([List::Ui, List::UiKeys, List::UiStatus, List::UiTexts, List::UiRadio][w as usize], 0);
                     self.more(app, st, dev, live, &mut o);

@@ -1733,6 +1733,12 @@ fn line_run<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, loading: bool,
         C::Get => get(app, dev, t),
         C::Slot => slot(app, st, t),
         C::Ui => match t.next()? {
+            // LINK-80: the RM-08 mirrors its screen as pixels over USB (`tools/rm08_screen.py`), not as this text: `ui`
+            // alone gives the forms there are (the same text as below: the text pack, built from every literal
+            // whatever the build, stays the RT-950's)
+            #[cfg(feature = "pixel-mirror")]
+            None => Err(t.say_t(txt!("ui, ui keys, ui status or ui radio"))),
+            #[cfg(not(feature = "pixel-mirror"))]
             None => Ok(Done::List(List::Ui)),
             Some(Tok::Word(w)) if same(w, b"keys") => Ok(Done::List(List::UiKeys)),
             Some(Tok::Word(w)) if same(w, b"status") => Ok(Done::List(List::UiStatus)),
