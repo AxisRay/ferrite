@@ -198,7 +198,7 @@ impl View for Save {
         let f = s.freq_of(app);
         // landscape: the heading, the frequency and the tip in a column at the left, the rows at the right
         if app.dirty(R_TOP, Mix::new().any(&s.kind).h(&f).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 21, if const { W > H } { LAND_LW } else { W }, if const { W > H } { 80 } else { 72 }, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, w::SBAR_H + 1, if const { W > H } { LAND_LW } else { W }, if const { W > H } { 101 } else { 93 } - (w::SBAR_H + 1), BG, |lcd| {
                 let head: &[u8] = match s.kind {
                     Kind::Repeater => b"Add a repeater",
                     Kind::Hf => b"Save this HF frequency",
@@ -211,7 +211,7 @@ impl View for Save {
                     _ => head,
                 };
                 if const { W > H } {
-                    w::wrap(lcd, 8, LAND_LW - 12, 22, 60 + 2 * LARGE as i32, 36 + 2 * LARGE as i32, 16 + 3 * LARGE as i32, head, &BODY_B, TEXT, BG);
+                    w::wrap(lcd, 8, LAND_LW - 12, w::SBAR_H + 1, 64, w::SBAR_H + 17, 19, head, &BODY_B, TEXT, BG); // (the RM-08's: under its 23 px bar)
                     w::freq(lcd, 8, LAND_LW - 4, 92, f, &DIG_28, &DIG_17, TEXT, SUB, BG);
                     return;
                 }

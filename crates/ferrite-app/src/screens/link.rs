@@ -68,7 +68,7 @@ const ROWS: [(&str, Val<()>); 4] = [
     }),
 ];
 
-pub(crate) const STATUS: Table<()> = Table { rows: &ROWS, go: &[], y: 22, h: 20, style: w::KV_STATUS };
+pub(crate) const STATUS: Table<()> = Table { rows: &ROWS, go: &[], y: 22 + w::TOP_DY as i16, h: 20, style: w::KV_STATUS };
 
 impl Link {
     pub fn new(page: LinkPage) -> Self {

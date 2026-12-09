@@ -34,12 +34,12 @@ mod pick {
 mod pick {
     pub use crate::assets::{UI_16 as BODY, UI_16B as BODY_B, UI_18B as MENU, UI_20B as TITLE};
     pub const LARGE: bool = true;
-    // The bars keep their 20 rows, so every screen's content area is the RT-950's: 16 px text's capitals and
-    // descenders fit them (rows 1-18 above the rule), the line box doesn't.
-    pub const SBAR_H: i32 = 20;
-    pub const SBAR_BASE: i32 = 15;
-    pub const HINT_H: i32 = 20;
-    pub const HINT_BASE: i32 = 16;
+    // The panel's outer 5 px are behind the bezel (the user, Dec 8, 2026): the bars are taller so their text's ink
+    // stays clear of it, capitals from row 6 of the status bar and descenders to 6 rows above the bottom.
+    pub const SBAR_H: i32 = 23;
+    pub const SBAR_BASE: i32 = 17;
+    pub const HINT_H: i32 = 24;
+    pub const HINT_BASE: i32 = 14;
     pub const BODY_LINE: i32 = 22;
     pub const BODY_ASC: i32 = 17;
     pub const BODY_ADV: i32 = 10;

@@ -18,6 +18,10 @@ pub use crate::fonts::SBAR_H;
 pub const HINT_Y: i32 = H - crate::fonts::HINT_H;
 /// The status bar's icons, moved down to stay centred in a taller bar (Ferrite Large's).
 const SBAR_DY: i32 = (SBAR_H - 20) / 2;
+/// How much lower a screen's content starts than under the RT-950's 20 px status bar: 0 there, 3 on the RM-08,
+/// whose bar is taller so its text clears the bezel (about 5 px of the panel's edge hidden, Dec 8, 2026). Fixed
+/// top positions add it.
+pub const TOP_DY: i32 = SBAR_H - 20;
 /// Half the clock's slot in the middle of the status bar (SBAR-2): wide enough for `14:32Z` in the bold role.
 /// The slot letter's box ([`badge`]), a tag's height ([`tag`]) and a chip's ([`chip`]): they hold [`BODY_B`] and
 /// [`BODY`] text, so they grow with it.
@@ -1545,7 +1549,10 @@ impl StatusBar {
 /// The landscape status bar (the RM-08's, a mobile read at arm's length): the same marks in the same places, in 16 px
 /// text (bold for the clock, the inbox count and the supply) inside the same 20 rows, so every screen's content area
 /// is unchanged. The capitals sit on row 15; descenders stop above the rule.
-const LB: i32 = 15;
+const LB: i32 = SBAR_BASE;
+/// The RM-08's status bar marks, this far below where a 20 px bar has them (its bar is taller: the panel's top 5
+/// rows are behind the bezel).
+const LD: i32 = SBAR_H - 20;
 const LCLOCK: (i32, i32) = (W / 2 - 32, 64);
 
 impl StatusBar {
@@ -1597,8 +1604,8 @@ impl StatusBar {
             x += lcd.text4_rows(x, LB, name, f, SUB, BG, y0, y1) + gap;
         }
         if self.locked {
-            lcd.mask4(x, 2, &ICON_LOCK, if self.lock_ptt { RED } else { SUB }, None, BG);
-            lcd.fill(x, 16, 14, 3, BG);
+            lcd.mask4(x, 2 + LD, &ICON_LOCK, if self.lock_ptt { RED } else { SUB }, None, BG);
+            lcd.fill(x, 16 + LD, 14, 3, BG);
             x += 14 + gap;
         }
         for (on, t, c) in [
@@ -1612,12 +1619,12 @@ impl StatusBar {
             }
         }
         if self.inbox > 0 {
-            envelope(lcd, x, 5, if self.alert { RED } else { AMBER });
+            envelope(lcd, x, 5 + LD, if self.alert { RED } else { AMBER });
             x += 15;
             x += lcd.text4_rows(x, LB, count.as_bytes(), &UI_16B, if self.alert { RED } else { AMBER }, BG, y0, y1) + gap;
         }
         if self.alerts_paused {
-            bell(lcd, x, 4, SUB, BG, true);
+            bell(lcd, x, 4 + LD, SUB, BG, true);
         }
     }
 
@@ -1627,7 +1634,7 @@ impl StatusBar {
         lcd.fill(x0, 0, W - x0, SBAR_H - 1, BG);
         let mut x = if self.battery == ferrite_core::model::DV_ABOVE {
             // above the supply sense's range (about 12.3 V: ferrite_core::model::SUPPLY_ABOVE): its icon, no number
-            supply_icon(lcd, W - 8 - 19, 4);
+            supply_icon(lcd, W - 8 - 19, 4 + LD);
             W - 8 - 19
         } else {
             let mut b = Buf::<8>::new();
@@ -1644,19 +1651,19 @@ impl StatusBar {
         if self.bt_on || self.bt {
             x -= 17;
             if crate::theme::get() == crate::theme::NIGHT_RED && self.bt {
-                lcd.fill_r(x - 1, 3, 13, 13, 2, BLUE);
-                lcd.mask4(x, 4, &ICON_BT, BG, None, BLUE);
+                lcd.fill_r(x - 1, 3 + LD, 13, 13, 2, BLUE);
+                lcd.mask4(x, 4 + LD, &ICON_BT, BG, None, BLUE);
             } else {
-                lcd.mask4(x, 4, &ICON_BT, if self.bt { BLUE } else { SUB }, None, BG);
+                lcd.mask4(x, 4 + LD, &ICON_BT, if self.bt { BLUE } else { SUB }, None, BG);
             }
         }
         if self.gps != GpsState::Off {
             x -= 18;
             if self.gps == GpsState::Fix {
-                lcd.mask4(x, 4, &ICON_GPS, GREEN, None, BG);
-                lcd.fill_r(x + 3, 7, 6, 6, 3, GREEN);
+                lcd.mask4(x, 4 + LD, &ICON_GPS, GREEN, None, BG);
+                lcd.fill_r(x + 3, 7 + LD, 6, 6, 3, GREEN);
             } else {
-                lcd.mask4(x, 4, &ICON_GPS, DIM, None, BG);
+                lcd.mask4(x, 4 + LD, &ICON_GPS, DIM, None, BG);
             }
         }
         // (the marks in 16 px bold where the right half holds them beside the supply's volts)
@@ -1682,7 +1689,7 @@ impl StatusBar {
                 }
                 field(lcd, x, 20, 0, SBAR_H - 1, LB, b.as_bytes(), &st(&UI_16B, c, BG, Align::Center));
             } else {
-                sat_icon(lcd, x + 3, 3, c);
+                sat_icon(lcd, x + 3, 3 + LD, c);
             }
         }
     }
@@ -1857,7 +1864,7 @@ mod tests {
         let b = StatusBar { clock: Some(14 * 60 + 33), ..a };
         b.draw(&mut lcd, Some(&a));
         let cw = if W > H { LCLOCK.1 } else { 44 };
-        assert!(lcd.1 > 0 && lcd.1 <= cw as u64 * 19, "only the clock (its {cw} px field): {} px", lcd.1);
+        assert!(lcd.1 > 0 && lcd.1 <= cw as u64 * (SBAR_H - 1) as u64, "only the clock (its {cw} px field): {} px", lcd.1);
     }
 
     /// SBAR-22, TX-48: Dry TX's "DRY" sits left of the GPS and Bluetooth marks, inside the right half, in every

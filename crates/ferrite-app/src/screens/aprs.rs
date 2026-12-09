@@ -662,8 +662,8 @@ fn weather(units: u8, w: &crate::aprs::Wx, b: &mut Buf<40>) {
     }
 }
 
-const STATION: Table<Station> = Table { rows: &ROWS, go: &[], y: 122, h: 0, style: w::KV_DETAIL };
-const STATION_MIC: Table<Station> = Table { rows: &ROWS_MIC, go: &[], y: 122, h: 0, style: w::KV_DETAIL };
+const STATION: Table<Station> = Table { rows: &ROWS, go: &[], y: 122 + w::TOP_DY as i16, h: 0, style: w::KV_DETAIL };
+const STATION_MIC: Table<Station> = Table { rows: &ROWS_MIC, go: &[], y: 122 + w::TOP_DY as i16, h: 0, style: w::KV_DETAIL };
 
 /// C4: one station.
 fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &dyn Data, live: &LiveAll, dev: &Device) {
@@ -674,30 +674,30 @@ fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &dyn Data, li
     };
     let moving = s.course.is_some_and(|c| c.1 > 0);
     if app.dirty(R_TOP, Mix::new().h(&s.call).any(&s.sym).h(&moving).h(&where_).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 20, HEAD_W, 102, BG, |lcd| {
-            lcd.text4(8, 42, s.call.as_bytes(), &TITLE, TEXT, BG);
+        ferrite_ui::canvas::banded(lcd, 0, 20 + w::TOP_DY, HEAD_W, 102, BG, |lcd| {
+            lcd.text4(8, 42 + w::TOP_DY, s.call.as_bytes(), &TITLE, TEXT, BG);
             let mut t = Buf::<24>::new();
             t.push(s.sym.name().as_bytes());
             t.push(" \u{b7} ".as_bytes());
             t.push(if moving { b"moving".as_slice() } else if s.course.is_some() { b"stopped" } else { b"fixed" });
             // (the RM-08's narrower heading: the kind and state fitted to it)
             let t = if LARGE { w::fit(t.as_bytes(), &BODY, HEAD_W - 12) } else { t.as_bytes() };
-            lcd.text4(8, 61, t, &BODY, SUB, BG);
+            lcd.text4(8, 61 + w::TOP_DY, t, &BODY, SUB, BG);
             match where_ {
                 Some((m, deg)) => {
                     // the distance big: "4.2" in the digit font, the unit beside it
                     let mut d = Buf::<12>::new();
                     dist_text(m, app.set.units, &mut d);
                     let (num, unit) = d.as_bytes().split_at(d.as_bytes().iter().position(|&c| c == b' ').unwrap_or(d.len()));
-                    let x = 8 + lcd.text4(8, 98, num, &DIG_28, TEXT, BG);
-                    lcd.text4(x + 4, 98, unit.trim_ascii_start(), &BODY_B, TEXT, BG);
+                    let x = 8 + lcd.text4(8, 98 + w::TOP_DY, num, &DIG_28, TEXT, BG);
+                    lcd.text4(x + 4, 98 + w::TOP_DY, unit.trim_ascii_start(), &BODY_B, TEXT, BG);
                     let mut b = Buf::<12>::new();
                     let _ = uwrite!(b, "{} {}\u{b0}", compass_name(deg), deg);
-                    lcd.text4(8, 117, b.as_bytes(), &BODY_B, TEXT, BG);
+                    lcd.text4(8, 117 + w::TOP_DY, b.as_bytes(), &BODY_B, TEXT, BG);
                 }
                 None => {
-                    lcd.text4(8, 98, b"-", &DIG_28, SUB, BG);
-                    lcd.text4(8, 117, if s.pos.is_none() { b"No position".as_slice() } else if LARGE { b"No fix" } else { b"No GPS fix here" }, &BODY, SUB, BG);
+                    lcd.text4(8, 98 + w::TOP_DY, b"-", &DIG_28, SUB, BG);
+                    lcd.text4(8, 117 + w::TOP_DY, if s.pos.is_none() { b"No position".as_slice() } else if LARGE { b"No fix" } else { b"No GPS fix here" }, &BODY, SUB, BG);
                 }
             }
             // DISP-31, DISP-25: the line under the heading, in its band (y 121), not on the table's first row (122):
@@ -728,9 +728,9 @@ const COMPASS: (i32, i32) = if W > ferrite_ui::panel::H { (HEAD_W / 2, 172) } el
 #[inline(always)]
 fn station_rows_land(app: &mut App, lcd: &mut impl Panel, s: &Station, live: &LiveAll, dev: &Device) {
     let rows = if s.mic_e != 0 { STATION_MIC.rows } else { STATION.rows };
-    let t = Table { rows, go: &[], y: 22, h: 22, style: w::KV_DETAIL };
+    let t = Table { rows, go: &[], y: 22 + w::TOP_DY as i16, h: 22, style: w::KV_DETAIL };
     app.table_in(lcd, &t, live, dev, s, HEAD_W + 2, W - HEAD_W - 4, 42);
     if app.dirty(R_HELP, 1) {
-        lcd.fill(HEAD_W, 22, 1, w::HINT_Y - 24, LINE);
+        lcd.fill(HEAD_W, 22 + w::TOP_DY, 1, w::HINT_Y - 24 - w::TOP_DY, LINE);
     }
 }

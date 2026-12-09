@@ -474,7 +474,7 @@ impl View for Entry {
         let a = app.active;
         // What is typed, big, with a block cursor.
         if app.dirty(R_TOP, Mix::new().h(&a).any(&self.to).h(&self.typed()).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 21, W, 92, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, w::SBAR_H + 1, W, 113 - (w::SBAR_H + 1), BG, |lcd| { // (under the status bar's rule: 21 on the RT-950)
                 w::badge(lcd, 8, 26, a, true, BG);
                 let what = self.what();
                 w::field(lcd, 28, W - 36, 24, 41, 37, what, const { &w::st(&BODY, SUB, BG, Align::Left) });
@@ -497,13 +497,14 @@ impl View for Entry {
         if LARGE {
             // the RM-08's 16 px: the rows across the screen, the note (why not) on the line under them; the tip
             // (how typing goes) is left out: the hints name the keys
+            // (21 px rows from 115: four and the note fit over the RM-08's 24 px hint bar)
             for (i, (label, v, c)) in rows.iter().enumerate() {
-                let y = 116 + 22 * i as i32;
+                let y = 115 + 21 * i as i32;
                 if app.dirty(R_ROW + i, Mix::new().h(label).h(&v.as_bytes()).h(c).get()) {
-                    super::land::kv_in(lcd, 2, W - 4, y, 22, label, v.as_bytes(), *c, false);
+                    super::land::kv_in(lcd, 2, W - 4, y, 21, label, v.as_bytes(), *c, false);
                 }
             }
-            let y = 116 + 22 * rows.len() as i32;
+            let y = 115 + 21 * rows.len() as i32;
             if y + 16 <= w::HINT_Y && app.dirty(R_HELP, Mix::new().h(&note).h(&y).get()) {
                 w::field(lcd, 8, W - 16, y, w::HINT_Y, y + 14, w::fit(note, &BODY, W - 16), const { &w::st(&BODY, AMBER, BG, Align::Left) });
             }

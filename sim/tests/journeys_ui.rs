@@ -11,7 +11,7 @@ use ferrite_ui::gfx::RED;
 
 /// The text items drawn in the status bar (rows 0-19).
 fn bar(r: &mut Radio) -> Vec<TextItem> {
-    r.sim.screen_texts().into_iter().filter(|t| t.y1 < 20).collect()
+    r.sim.screen_texts().into_iter().filter(|t| t.y1 < ferrite_ui::widgets::SBAR_H).collect()
 }
 
 /// Every screen of the jump list in turn (0 = home), from a fresh radio each time.
@@ -26,13 +26,14 @@ fn each_screen(mut f: impl FnMut(&mut Radio, &str)) {
     }
 }
 
-/// The bar is 20 px tall and holds device-wide state only: no slot's power, tones, shift or mode
+/// The bar is 20 px tall (the RM-08's 23) and holds device-wide state only: no slot's power, tones, shift or mode
 /// (SBAR-1).
 #[test]
 fn bar_is_device_wide() {
     let mut r = Radio::new();
     for t in r.sim.screen_texts() {
-        assert!(t.y1 < 20 || t.y0 >= 20, "{:?} straddles the bar's edge", t.s);
+        let sb = ferrite_ui::widgets::SBAR_H;
+        assert!(t.y1 < sb || t.y0 >= sb, "{:?} straddles the bar's edge", t.s);
     }
     for t in bar(&mut r) {
         for slot_word in ["LOW", "MID", "HIGH", "FM", "NFM", "AM", "T 100.0", "-600k", "+5M"] {
@@ -253,7 +254,8 @@ fn layout_grid_on_every_screen() {
         let texts = r.sim.screen_texts();
         for t in &texts {
             let band = |a: i32, b: i32| t.y0 >= a && t.y1 <= b;
-            assert!(band(0, 19) || band(20, HINT_Y - 1) || band(HINT_Y, H - 1), "{name}: {:?} at y {}-{} crosses a band", t.s, t.y0, t.y1);
+            let sb = ferrite_ui::widgets::SBAR_H;
+            assert!(band(0, sb - 1) || band(sb, HINT_Y - 1) || band(HINT_Y, H - 1), "{name}: {:?} at y {}-{} crosses a band", t.s, t.y0, t.y1);
             // (the RM-08's home: a row's slot letter is in its tab at the screen's edge, a mark like the RT-950's
             // selection bar, the user's pick of Dec 8, 2026)
             let tab = W > H && name == "Home" && matches!(t.s.as_str(), "A" | "B") && t.x0 >= 2 && t.x1 <= 18;
@@ -408,6 +410,43 @@ fn sat_alarm_picker_stays_whole() {
         }
         a.press(Key::Exit).wait(300);
         b.wait(500);
-        assert!(a.sim.screen_rgb() == b.sim.screen_rgb(), "up={up}: closing it left something behind");
+        let (pa, pb) = (a.sim.screen_rgb(), b.sim.screen_rgb());
+        let w = ferrite_ui::panel::W as usize;
+        let rows: Vec<usize> = (0..pa.len()).filter(|&i| pa[i] != pb[i]).map(|i| i / w).collect();
+        assert!(rows.is_empty(), "up={up}: closing it left something behind (rows {:?}..{:?})", rows.first(), rows.last());
     }
+}
+
+/// The RM-08's panel sits behind its bezel with about 5 px of each edge hidden (the user, Dec 8, 2026): no text's
+/// ink within 5 px of any edge on any screen (its backgrounds may run to the edge). A text's ink: the pixels in its
+/// box not of the box's own ground (its most common colour).
+#[test]
+fn rm08_text_clear_of_the_bezel() {
+    use ferrite_ui::panel::{H, W};
+    if W < H {
+        return;
+    }
+    const EDGE: i32 = 5;
+    let mut bad = Vec::new();
+    each_screen(|r, name| {
+        let rgb = r.sim.screen_rgb();
+        let at = |x: i32, y: i32| rgb[(y * W + x) as usize];
+        for t in r.sim.screen_texts() {
+            let (x0, y0, x1, y1) = (t.x0.max(0), t.y0.max(0), t.x1.min(W - 1), t.y1.min(H - 1));
+            let mut count = std::collections::HashMap::new();
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    *count.entry(at(x, y)).or_insert(0u32) += 1;
+                }
+            }
+            let Some((&ground, _)) = count.iter().max_by_key(|(_, &n)| n) else { continue };
+            let inked = |x: i32, y: i32| at(x, y) != ground;
+            let near = (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| (x, y))).filter(|&(x, y)| x < EDGE || y < EDGE || x >= W - EDGE || y >= H - EDGE);
+            if let Some((x, y)) = near.into_iter().find(|&(x, y)| inked(x, y)) {
+                bad.push(format!("{name}: {:?} has ink at ({x}, {y})", t.s));
+            }
+        }
+    });
+    bad.dedup();
+    assert!(bad.is_empty(), "text under the RM-08's bezel:\n{}", bad.join("\n"));
 }

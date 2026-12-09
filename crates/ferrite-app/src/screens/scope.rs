@@ -31,7 +31,7 @@ use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
 /// The graph's rows: bars stand on BASE. The graph takes the height the parts under it leave.
-pub(crate) const TOP: i32 = 50;
+pub(crate) const TOP: i32 = 50 + w::TOP_DY; // (under the header, 3 px lower on the RM-08)
 /// (On the short screen the waterfall's rows are 2 px and the parts under the graph closer, so it keeps 60 px.)
 pub(crate) const BASE: i32 = if w::SHORT { w::HINT_Y - 110 } else { w::HINT_Y - 138 };
 const H: i32 = BASE - TOP;
@@ -375,16 +375,16 @@ impl View for Scope {
         let base = lay.base;
         // The waterfall turned on or off moves the graph: everything between the header and the box is redrawn.
         if app.dirty(9, Mix::new().h(&wf).get()) {
-            lcd.fill(0, 41, W, BOX_Y - 41, BG);
+            lcd.fill(0, 41 + w::TOP_DY, W, BOX_Y - 41 - w::TOP_DY, BG);
         }
         // Header: band, centre; the MHz labels under the graph (SCOPE-2).
         if app.dirty(1, Mix::new().h(&centre).h(&n).h(&step).h(&wf).get()) {
-            w::field(lcd, 8, 80, 21, 39, 34, band_name(centre).as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::field(lcd, 8, 80, 21 + w::TOP_DY, 39 + w::TOP_DY, 34 + w::TOP_DY, band_name(centre).as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             let fq = w::freq3(centre);
             let fw = text4_width(fq.as_bytes(), &BODY_B);
-            w::field(lcd, 88, W - 96 - fw - 4, 21, 39, 34, b"centre", const { &w::st(&BODY, SUB, BG, Align::Right) });
-            w::field(lcd, W - 8 - fw, fw, 21, 39, 34, fq.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
-            lcd.fill(0, 40, W, 1, LINE);
+            w::field(lcd, 88, W - 96 - fw - 4, 21 + w::TOP_DY, 39 + w::TOP_DY, 34 + w::TOP_DY, b"centre", const { &w::st(&BODY, SUB, BG, Align::Right) });
+            w::field(lcd, W - 8 - fw, fw, 21 + w::TOP_DY, 39 + w::TOP_DY, 34 + w::TOP_DY, fq.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+            lcd.fill(0, 40 + w::TOP_DY, W, 1, LINE);
             let lo = w::freq3(bar_freq(centre, step, n, 0));
             let hi = w::freq3(bar_freq(centre, step, n, n as i32 - 1));
             lcd.fill(0, base, W, 1, LINE);

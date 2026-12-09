@@ -69,8 +69,8 @@ fn hhmm(b: &mut Buf<28>, m: u16) {
 }
 
 /// The rows (Issued, Until, From, Heard): the first's top, the step, the label's width, the value's left edge (the
-/// RM-08's 16 px: 18 apart, a wider label).
-const AR: (i32, i32, i32, i32) = if LARGE { (118, 18, 66, 84) } else { (122, 16, 52, 70) };
+/// RM-08's 16 px: 17 apart, ending over the tone's line above its 24 px hint bar; a wider label).
+const AR: (i32, i32, i32, i32) = if LARGE { (118, 17, 66, 84) } else { (122, 16, 52, 70) };
 
 impl View for Alert {
     fn own_hold_menu(self) -> bool {

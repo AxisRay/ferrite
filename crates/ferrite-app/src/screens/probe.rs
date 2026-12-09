@@ -394,16 +394,16 @@ impl View for Counter {
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let (f, rssi, live) = self.shown(app, cx.live);
         if app.dirty(1, Mix::new().h(&self.hold).get()) {
-            w::field(lcd, 8, W - 70, 22, 40, 35, b"Strongest nearby signal", const { &w::st(&BODY, SUB, BG, Align::Left) });
-            ferrite_ui::canvas::banded(lcd, W - 62, 22, 62, 18, BG, |lcd| {
+            w::field(lcd, 8, W - 70, 22 + w::TOP_DY, 40 + w::TOP_DY, 35 + w::TOP_DY, b"Strongest nearby signal", const { &w::st(&BODY, SUB, BG, Align::Left) });
+            ferrite_ui::canvas::banded(lcd, W - 62, 22 + w::TOP_DY, 62, 18, BG, |lcd| {
                 if self.hold {
-                    w::tag(lcd, W - 8, 23, b"HOLD", AMBER, BG);
+                    w::tag(lcd, W - 8, 23 + w::TOP_DY, b"HOLD", AMBER, BG);
                 }
             });
         }
         // DISP-31: and whether it is live (white) or the last reading (grey): it stayed white once stale
         if app.dirty(2, Mix::new().h(&f).h(&(live || self.hold)).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 42, W, 52, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 42 + w::TOP_DY, W, 52 - w::TOP_DY, BG, |lcd| {
                 if f == 0 {
                     w::field(lcd, 8, W - 16, 56, 76, 70, b"Listening...", const { &w::st(&BODY_B, AMBER, BG, Align::Left) });
                 } else {

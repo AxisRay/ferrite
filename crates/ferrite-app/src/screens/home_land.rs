@@ -817,11 +817,12 @@ fn aprs_line(b: &mut canvas::Band, y: i32, s: u8, hd: &Head, k: &AprsCard, activ
 /// the portrait page's (1-13), so leaving for it or coming back draws the page whole.
 #[inline(always)] // only in the landscape render: nothing of it in a portrait build
 fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
-    const MAIN: (i32, i32) = (42, 94);
-    const CELLS: i32 = 96;
+    // (the header 25-45 under the RM-08's 23 px bar; the other slots' line clear of its 24 px hint bar, Dec 8, 2026)
+    const MAIN: (i32, i32) = (45, 95);
+    const CELLS: i32 = 97;
     const MY: i32 = SINGLE_METER.1;
     const STRIP: (i32, i32) = (148, 30);
-    const OTHERS: i32 = 199;
+    const OTHERS: i32 = 195;
     let live = cx.live;
     let a = app.active;
     let lv = live.slots[a as usize];
@@ -837,22 +838,22 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
     app.head_text(a, live, cx.store, &mut h);
     // (the reading is right of the meter, as on the portrait page)
     if app.dirty(1, Mix::new().h(&a).h(&h).h(&state).h(&ht).get()) {
-        canvas::banded(lcd, 0, 22, W, 20, BG, |lcd| {
-            w::badge(lcd, 8, 25, a, true, BG);
+        canvas::banded(lcd, 0, 22 + w::TOP_DY, W, 20, BG, |lcd| {
+            w::badge(lcd, 8, 25 + w::TOP_DY, a, true, BG);
             let r: &[u8] = if !ht.is_empty() { ht.as_bytes() } else if state == "idle" { b"" } else { state.as_bytes() };
             let rw = text4_width(r, &BODY_B) + 10 + if state == "RX muted" { 40 } else { 0 };
             let hw = W - 8 - rw - 8 - 26;
-            w::field(lcd, 26, hw, 22, 40, 36, w::fit(h.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::field(lcd, 26, hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, w::fit(h.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) });
             if !ht.is_empty() {
-                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22, 40, 36, ht.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
+                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, ht.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
             } else if matches!(state, "RX" | "TX" | "MON" | "WFM" | "RX muted") {
                 let st = if state == "RX muted" { "RX" } else { state };
-                let tw = w::tag(lcd, W - 8, 24, st.as_bytes(), if state == "RX muted" { GREEN } else { sc }, BG);
+                let tw = w::tag(lcd, W - 8, 24 + w::TOP_DY, st.as_bytes(), if state == "RX muted" { GREEN } else { sc }, BG);
                 if state == "RX muted" {
-                    w::field(lcd, 26 + hw, W - 8 - tw - 4 - 26 - hw, 22, 40, 36, b"Muted", const { &w::st(&BODY, AMBER, BG, Align::Right) });
+                    w::field(lcd, 26 + hw, W - 8 - tw - 4 - 26 - hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, b"Muted", const { &w::st(&BODY, AMBER, BG, Align::Right) });
                 }
             } else if state != "idle" {
-                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22, 40, 36, state.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
+                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, state.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
             }
         });
     }
@@ -875,21 +876,21 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         canvas::banded(lcd, 0, MAIN.0, W, MAIN.1 - MAIN.0, BG, |lcd| {
             let mw = RIGHT_X - 16;
             if name.is_empty() {
-                w::freq(lcd, 8, 8 + mw, 86, fl, &DIG_46, &DIG_28, FREQ, SUB, BG);
+                w::freq(lcd, 8, 8 + mw, 88, fl, &DIG_46, &DIG_28, FREQ, SUB, BG);
             } else {
                 let nb = name.as_bytes();
                 let font = if text4_width(nb, &NAME_26) <= mw { &NAME_26 } else { &NAME_22 };
-                w::field(lcd, 8, mw, 43, 74, 70, w::fit(nb, font, mw), &w::st(font, TEXT, BG, Align::Left));
-                w::freq(lcd, 8, 8 + 110, 92, fl, &DIG_17, &DIG_17, SUB, SUB, BG);
-                super::home::place_field(lcd, RIGHT_X - 4, 78, 94, 92, pl.as_bytes(), BG);
+                w::field(lcd, 8, mw, 46, 76, 72, w::fit(nb, font, mw), &w::st(font, TEXT, BG, Align::Left));
+                w::freq(lcd, 8, 8 + 110, 93, fl, &DIG_17, &DIG_17, SUB, SUB, BG);
+                super::home::place_field(lcd, RIGHT_X - 4, 79, 95, 93, pl.as_bytes(), BG);
             }
             if bcast {
                 if stereo {
-                    w::tag(lcd, W - 8, 48, b"STEREO", SUB, BG);
+                    w::tag(lcd, W - 8, 49, b"STEREO", SUB, BG);
                 }
             } else {
-                w::field(lcd, RIGHT_X, W - 8 - RIGHT_X, 46, 66, 62, mode.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Right) });
-                w::field(lcd, RIGHT_X, W - 8 - RIGHT_X, 68, 88, 84, pw.as_bytes(), &w::st(&TITLE, pc, BG, Align::Right));
+                w::field(lcd, RIGHT_X, W - 8 - RIGHT_X, 47, 67, 63, mode.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Right) });
+                w::field(lcd, RIGHT_X, W - 8 - RIGHT_X, 69, 89, 85, pw.as_bytes(), &w::st(&TITLE, pc, BG, Align::Right));
             }
         });
     }
@@ -1060,7 +1061,7 @@ pub(crate) const M_RIGHT: i32 = W - 8;
 /// The state pill's box: its left edge, its top below the row's, its height.
 pub(crate) const M_PILL: (i32, i32, i32) = (M_DIG_R + 2, 6, 22);
 /// Baselines below the row's top: the frequency, mode, power, the second line.
-pub(crate) const M_BASE: (i32, i32, i32, i32) = (64, 50, 70, 92);
+pub(crate) const M_BASE: (i32, i32, i32, i32) = (61, 47, 67, 89);
 
 /// Slot `s`'s row (A or B): its top.
 #[inline(always)]
@@ -1351,7 +1352,8 @@ const M_BAR: i32 = 20;
 fn m_tab(b: &mut canvas::Band, y: i32, r: &MRow, bg: u16) {
     let l = [w::LETTERS[r.s as usize % 3]];
     let (x, h) = (0, M_ROW);
-    let lx = x + M_BAR / 2 - text4_width(&l, &UI_20B) / 2;
+    // (centred in the part of the tab in sight: the panel's first 5 columns are behind the bezel)
+    let lx = x + 5 + (M_BAR - 5) / 2 - text4_width(&l, &UI_20B) / 2;
     let base = y + h / 2 + 8;
     // (an off slot's tab dim, but solid in its colour while selected: the keys work on it)
     let c = if r.tx {
@@ -1409,7 +1411,7 @@ fn m_draw(b: &mut canvas::Band, y: i32, r: &MRow) {
 }
 
 /// A channel's big name: its baseline below the row's top (its descenders stay in the frequency's box).
-const M_NAME_BASE: i32 = 56;
+const M_NAME_BASE: i32 = 53;
 
 /// The frequency's box and the mode-and-power column: (x, top below the row's, width, height) each.
 const M_DIGITS: (i32, i32, i32, i32) = (M_BAR + 2, 8, M_DIG_R + 2 - M_BAR - 2, M_BASE.0 + 3 - 8);
@@ -1714,15 +1716,15 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
         if !msg {
             b.fill(0, y, W, 1, LINE);
         }
-        let base = y + 16;
+        let base = y + HINT_BASE;
         let (y0, y1) = (y + 1, ferrite_ui::panel::H);
         let tc = if msg { BG } else { VIOLET };
         if active {
-            b.fill_r(5, y + 2, tw, 17, 3, tc);
-            b.text4_rows(10, base, tag.as_bytes(), &UI_16B, bg, tc, y + 3, y + 18);
+            b.fill_r(5, y + 1, tw, 18, 3, tc);
+            b.text4_rows(10, base, tag.as_bytes(), &UI_16B, bg, tc, y + 2, y + 18);
         } else {
-            b.frame_r(5, y + 2, tw, 17, 3, tc);
-            b.text4_rows(10, base, tag.as_bytes(), &UI_16B, tc, bg, y + 3, y + 18);
+            b.frame_r(5, y + 1, tw, 18, 3, tc);
+            b.text4_rows(10, base, tag.as_bytes(), &UI_16B, tc, bg, y + 2, y + 18);
         }
         let mut x = tag_end;
         if msg {

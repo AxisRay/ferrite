@@ -336,18 +336,21 @@ impl View for Setup {
         app.new_page(lcd, Mix::new().h(&page).get());
         // Top bar: "Setup 2 of 8" and eight dashes, the pages so far in blue.
         if app.dirty(R_LINE, Mix::new().h(&page).h(&single).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 0, W, 19, BG, |lcd| {
-                let x = 8 + lcd.text4(8, 14, b"Setup", &BODY_B, TEXT, BG);
+            // (the status bar's rows: the RM-08's is taller, its top rows behind the bezel; the RT-950's 0-19)
+            const SB: i32 = w::SBAR_H - 1;
+            const DY: i32 = w::SBAR_H - 20;
+            ferrite_ui::canvas::banded(lcd, 0, 0, W, SB, BG, |lcd| {
+                let x = 8 + lcd.text4(8, 14 + DY, b"Setup", &BODY_B, TEXT, BG);
                 if !single {
                     let mut t = Buf::<12>::new();
                     let _ = uwrite!(t, " {} of {}", shown_page(page), SHOWN_PAGES);
-                    lcd.text4(x, 14, t.as_bytes(), &BODY, SUB, BG);
+                    lcd.text4(x, 14 + DY, t.as_bytes(), &BODY, SUB, BG);
                     for i in 0..SHOWN_PAGES as i32 {
                         let at = page as i32 - (crate::NO_BSAVE && page > BSAVE_PAGE) as i32;
-                        lcd.fill_r(W - 86 + 10 * (8 - SHOWN_PAGES as i32) + 10 * i, 8, 7, 3, 1, if i <= at { BLUE } else { LINE }); // right-aligned
+                        lcd.fill_r(W - 86 + 10 * (8 - SHOWN_PAGES as i32) + 10 * i, 8 + DY, 7, 3, 1, if i <= at { BLUE } else { LINE }); // right-aligned
                     }
                 }
-                lcd.fill(0, 19, W, 1, LINE);
+                lcd.fill(0, SB, W, 1, LINE);
             });
         }
         // Landscape: the pages whose rows don't fit under the text get two columns; the others fit as they are
@@ -738,7 +741,7 @@ const LX: i32 = 10;
 const RX: i32 = 150;
 const RW: i32 = W - RX - 8;
 /// The region page's row pitch: every region and Extend TX (4 px lower) end above the hint bar.
-const LAND_ROW: i32 = 19;
+const LAND_ROW: i32 = 18; // (19 before the taller bars, Dec 8, 2026)
 const _: () = assert!(W <= H || w::SBAR_H + 5 + LAND_ROW * REGION_ROWS as i32 + 4 + LAND_ROW - 2 <= w::HINT_Y);
 /// The summary: its rows at the left (their values are long: "UTC-5, from GPS"), its heading and note right of them.
 const SUM_TX: i32 = if LARGE { 204 } else { 186 };

@@ -661,14 +661,14 @@ fn list(app: &mut App, lcd: &mut impl Panel, s: SatScr) {
             let _ = uwrite!(r, "Elements {} d", age);
         }
         let c = [GREEN, AMBER, RED][lvl as usize % 3];
-        let rw = w::field(lcd, W - 8 - EL_W, EL_W, 22, 40, 34, r.as_bytes(), &w::st(&BODY, c, BG, Align::Right));
+        let rw = w::field(lcd, W - 8 - EL_W, EL_W, 22 + w::TOP_DY, 40 + w::TOP_DY, 34 + w::TOP_DY, r.as_bytes(), &w::st(&BODY, c, BG, Align::Right));
         // one satellite's name beside the elements' age didn't fit ("LILACSAT-2 · 4 passes", 147 px in 134): the
         // count alone then, as each row names it
         if s.filter != ALL && state != State::Busy && text4_width(l.as_bytes(), &BODY) > W - 16 - rw - 6 {
             l.clear();
             let _ = uwrite!(l, "{} passes", n);
         }
-        w::field(lcd, 8, W - 16 - rw - 6, 22, 40, 34, l.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+        w::field(lcd, 8, W - 16 - rw - 6, 22 + w::TOP_DY, 40 + w::TOP_DY, 34 + w::TOP_DY, l.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
     }
     let msg: Option<(&[u8], &[u8])> = match state {
         State::NoSats => Some((b"No satellites", b"Load them from Ferrite Console")),
@@ -681,15 +681,15 @@ fn list(app: &mut App, lcd: &mut impl Panel, s: SatScr) {
     if let Some((a, b)) = msg {
         if app.dirty(15, Mix::new().b(a).b(b).get()) {
             app.forget(2, 12);
-            lcd.fill(0, 40, W, w::HINT_Y - 40, BG);
+            lcd.fill(0, 40 + w::TOP_DY, W, w::HINT_Y - 40 - w::TOP_DY, BG);
             app.empty(lcd, a, b);
         }
         return;
     }
     if app.dirty(2, 1) {
-        lcd.fill(0, 40, W, ROW_Y - 40, BG);
+        lcd.fill(0, 40 + w::TOP_DY, W, ROW_Y - 40 - w::TOP_DY, BG);
         for (t, x) in [(&b"Satellite"[..], 8), (b"Rises", C_RISE), (b"Max", C_MAX), (b"Min", C_MIN)] {
-            lcd.text4_rows(x, HEADS.0, t, &BODY, DIM, BG, 40, HEADS.1);
+            lcd.text4_rows(x, HEADS.0, t, &BODY, DIM, BG, 40 + w::TOP_DY, HEADS.1);
         }
         lcd.fill(0, HEADS.1, W, 1, LINE);
         app.drawn.hash[15] = 0;
@@ -944,10 +944,12 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
     }
     let (su, open) = s_level(live);
     if app.dirty(4, Mix::new().n(up as u32 | (open as u32) << 1).n(su as u32).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 183, if w::SHORT { TL_X - 4 } else { W }, 10, BG, |lcd| {
+        // (the RM-08's meter and uplink lines 2 px higher: over its 24 px hint bar)
+        const DY: i32 = if LARGE { 2 } else { 0 };
+        ferrite_ui::canvas::banded(lcd, 0, 183 - DY, if w::SHORT { TL_X - 4 } else { W }, 10, BG, |lcd| {
             if up {
                 // (on the short screen it ends before the timeline's column, TL_X)
-                bars(lcd, 26, 184, if w::SHORT { TL_X - 72 } else { W - 72 }, 7, 7, (su as i32 * 7 + 8) / 9, if open { GREEN } else { DIM });
+                bars(lcd, 26, 184 - DY, if w::SHORT { TL_X - 72 } else { W - 72 }, 7, 7, (su as i32 * 7 + 8) / 9, if open { GREEN } else { DIM });
                 // (the RM-08's 16 px reading has no room in the meter's 10 rows: its bars alone)
                 if !LARGE {
                     let mut sb = Buf::<4>::new();
@@ -972,19 +974,20 @@ fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
         }
     }
     if app.dirty(5, Mix::new().b(uf.as_bytes()).b(us.as_bytes()).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 194, if w::SHORT { TL_X - 4 } else { W }, 24, BG, |lcd| {
+        const DY: i32 = if LARGE { 2 } else { 0 };
+        ferrite_ui::canvas::banded(lcd, 0, 194 - DY, if w::SHORT { TL_X - 4 } else { W }, 24, BG, |lcd| {
             if t.up == 0 {
-                lcd.text4(26, 211, b"Receive only", &BODY, SUB, BG);
+                lcd.text4(26, 211 - DY, b"Receive only", &BODY, SUB, BG);
                 return;
             }
-            arrow(lcd, 8, 198, true, BLUE);
-            let wd = lcd.text4(26, 213, uf.as_bytes(), &DIG_17, TEXT, BG);
+            arrow(lcd, 8, 198 - DY, true, BLUE);
+            let wd = lcd.text4(26, 213 - DY, uf.as_bytes(), &DIG_17, TEXT, BG);
             if w::SHORT {
                 // short of the timeline's column
-                lcd.text4(32 + wd, 212, w::fit(us.as_bytes(), &BODY, TL_X - 40 - wd), &BODY, SUB, BG);
+                lcd.text4(32 + wd, 212 - DY, w::fit(us.as_bytes(), &BODY, TL_X - 40 - wd), &BODY, SUB, BG);
                 return;
             }
-            lcd.text4(32 + wd, 212, us.as_bytes(), &BODY, SUB, BG);
+            lcd.text4(32 + wd, 212 - DY, us.as_bytes(), &BODY, SUB, BG);
         });
     }
     // the transponder, arming tone, trim, duplex and the elements' age (SAT-9, SAT-10, SAT-11)
@@ -1107,12 +1110,14 @@ fn short_timeline(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32) {
         let mx = x0 + wd * p.tmax as i32 / (p.dur as i32).max(1);
         lcd.fill(mx, 150, 2, 13, SUB);
         lcd.fill_r(fx - 6, 150, 13, 13, 6, c);
-        lcd.text4(X, 178, a.as_bytes(), &BODY, SUB, BG);
-        w::field(lcd, X + TW / 2, TW - TW / 2, 164, 182, 178, z.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
-        lcd.text4(X, 197, mid.as_bytes(), &BODY, SUB, BG);
+        // (the three lines 18 apart from 176: the last over the RM-08's 24 px hint bar; 178, 197, 216 before)
+        const L: (i32, i32, i32) = if LARGE { (176, 194, 212) } else { (178, 197, 216) };
+        lcd.text4(X, L.0, a.as_bytes(), &BODY, SUB, BG);
+        w::field(lcd, X + TW / 2, TW - TW / 2, 164, L.0 + 4, L.0, z.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+        lcd.text4(X, L.1, mid.as_bytes(), &BODY, SUB, BG);
         if !nl.is_empty() {
-            let wd = lcd.text4(X, 216, b"Next ", &BODY, c, BG);
-            lcd.text4(X + wd, 216, w::fit(nl.as_bytes(), &BODY, TW - wd), &BODY, c, BG);
+            let wd = lcd.text4(X, L.2, b"Next ", &BODY, c, BG);
+            lcd.text4(X + wd, L.2, w::fit(nl.as_bytes(), &BODY, TW - wd), &BODY, c, BG);
         }
     });
 }

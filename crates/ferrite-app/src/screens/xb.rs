@@ -649,23 +649,23 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
     }
     if app.dirty(1, Mix::new().h(&x.state).h(&t).get()) {
         let (border, fill) = if passing { (GREEN, rgb565(0x10, 0x22, 0x16)) } else { (LINE, SURFACE) };
-        ferrite_ui::canvas::banded(lcd, 6, 22, W - 12, 24, BG, |lcd| {
-            lcd.fill_r(6, 22, W - 12, 24, 2, fill);
-            lcd.frame_r(6, 22, W - 12, 24, 2, border);
-            parts::dot(lcd, 14, 30, 7, if passing { RED } else { GREEN }, fill);
+        ferrite_ui::canvas::banded(lcd, 6, 22 + w::TOP_DY, W - 12, 24, BG, |lcd| {
+            lcd.fill_r(6, 22 + w::TOP_DY, W - 12, 24, 2, fill);
+            lcd.frame_r(6, 22 + w::TOP_DY, W - 12, 24, 2, border);
+            parts::dot(lcd, 14, 30 + w::TOP_DY, 7, if passing { RED } else { GREEN }, fill);
             if passing {
-                let wd = lcd.text4_rows(26, 40, b"PASSING ", &BODY_B, GREEN, fill, 24, 45);
-                dir_label(lcd, 26 + wd, 40, inp, outp, GREEN, fill);
+                let wd = lcd.text4_rows(26, 40 + w::TOP_DY, b"PASSING ", &BODY_B, GREEN, fill, 24 + w::TOP_DY, 45 + w::TOP_DY);
+                dir_label(lcd, 26 + wd, 40 + w::TOP_DY, inp, outp, GREEN, fill);
             } else {
-                let wd = lcd.text4_rows(26, 40, b"READY ", &BODY_B, TEXT, fill, 24, 45);
+                let wd = lcd.text4_rows(26, 40 + w::TOP_DY, b"READY ", &BODY_B, TEXT, fill, 24 + w::TOP_DY, 45 + w::TOP_DY);
                 let state: &[u8] = match x.state {
                     3 => b"hang",
                     4 => b"timed out",
                     _ => b"listening both",
                 };
-                lcd.text4_rows(26 + wd, 40, state, &BODY, SUB, fill, 24, 45);
+                lcd.text4_rows(26 + wd, 40 + w::TOP_DY, state, &BODY, SUB, fill, 24 + w::TOP_DY, 45 + w::TOP_DY);
             }
-            w::field(lcd, W - 86, 74, 24, 45, 40, t.as_bytes(), &w::st(&BODY, TEXT, fill, Align::Right));
+            w::field(lcd, W - 86, 74, 24 + w::TOP_DY, 45 + w::TOP_DY, 40 + w::TOP_DY, t.as_bytes(), &w::st(&BODY, TEXT, fill, Align::Right));
         });
     }
     let lit_in = (w::meter_level(x.rssi) as u32 * 8 / 20) as u8;

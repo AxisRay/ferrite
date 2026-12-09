@@ -341,7 +341,7 @@ impl View for Scan {
         let lv = cx.live.slots[s as usize];
         let sl = *app.slot(s);
         // The slot card: letter, SCAN and band, the state; the frequency it is on now; the channel's name.
-        let (y, h) = (25, 92);
+        let (y, h) = (25, if LARGE { 90 } else { 92 }); // (the RM-08: 2 px shorter, its five rows over the taller hint bar)
         let (state, sc) = if !lv.scanning {
             ("stopped", AMBER)
         } else if lv.squelch_open {
@@ -506,9 +506,9 @@ const ST_EXTRA: i32 = if LARGE { 18 } else { 0 };
 /// The short screen's right half, for the last hits.
 const HX: i32 = if LARGE { W / 2 + 40 } else { W / 2 + 16 };
 
-/// The short screen's left half: its rows' top and height, the label's width (the RM-08's 16 px: 22 px rows, four
-/// of them above the hint bar).
-const HALF_Y: i32 = if LARGE { 120 } else { 121 };
+/// The short screen's left half: its rows' top and height, the label's width (the RM-08's 16 px: 20 px rows, all
+/// five above its 24 px hint bar).
+const HALF_Y: i32 = if LARGE { 116 } else { 121 };
 const HALF_H: i32 = if LARGE { 20 } else { 19 };
 const HALF_LW: i32 = if LARGE { 88 } else { 56 };
 
@@ -516,7 +516,7 @@ const HALF_LW: i32 = if LARGE { 88 } else { 56 };
 const HALF_VW: i32 = HX - 12 - HALF_LW;
 
 /// The right half's "Last hits" line (top, bottom, baseline) and a hit's height (two lines).
-const HITS_Y: (i32, i32, i32) = if LARGE { (118, 138, 134) } else { (119, 134, 131) };
+const HITS_Y: (i32, i32, i32) = if LARGE { (116, 136, 132) } else { (119, 134, 131) };
 const HIT_H: i32 = if LARGE { 40 } else { 28 };
 
 /// A label + value row in the short screen's left half, [`HALF_H`] px, a line under it.

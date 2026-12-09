@@ -879,14 +879,18 @@ fn status_value_change_redraws_its_row_only() {
             self.0.push_buf(p)
         }
     }
-    const ROW_PX: u64 = ferrite_ui::panel::W as u64 * 18;
+    // (the page's rows from PAGE.y, PAGE.h apart: 20 and 18 on the RT-950 Pro, under the RM-08's taller bar 23 and 17)
+    const PY: i32 = crate::screens::status::PAGE.y as i32;
+    const RH: i32 = crate::screens::status::PAGE.h as i32;
+    const SB: i32 = ferrite_ui::widgets::SBAR_H;
+    const ROW_PX: u64 = ferrite_ui::panel::W as u64 * RH as u64;
     let mut t = T::new();
     t.hold(Key::Menu);
     t.tap(Key::Digit(0)); // MENU 0 0
     assert!(matches!(t.app.screen(), Screen::Status(_)));
     // The page's first row: 0 where rows 0-14 fit (the RT-950 Pro); on a shorter screen the selection goes to row
     // 18 (▲ twice, with wrap), which shows the last page, rows 9 to 19, and moving to 19 doesn't scroll it.
-    let fit = (ferrite_ui::widgets::HINT_Y - 2 - 20) / 18;
+    let fit = (ferrite_ui::widgets::HINT_Y - 2 - PY) / RH;
     let (top, sel) = if fit >= 15 { (0, 0) } else { (20 - fit, 18) };
     if sel == 18 {
         t.tap(Key::Up);
@@ -918,25 +922,25 @@ fn status_value_change_redraws_its_row_only() {
     for (row, change) in changes {
         change(&mut dev);
         let (wins, px) = pass(&mut t, &mut lcd, &dev);
-        let (y0, y1) = (20 + 18 * (row - top), 20 + 18 * (row - top) + 17);
-        let gps = 20 + 18 * (9 - top); // the GPS row's top: 182 on the RT-950 Pro
+        let (y0, y1) = (PY + RH * (row - top), PY + RH * (row - top) + RH - 1);
+        let gps = PY + RH * (9 - top); // the GPS row's top: 182 on the RT-950 Pro
         if row == 11 {
             // Searching: the GPS row says so too, the clock's source is now "Set by hand" and the status bar's GPS
             // icon changes; nothing else
-            let ok = |w: &(i32, i32, i32, i32)| w.3 < 20 || (w.1 >= gps && w.3 <= gps + 17) || (w.1 >= y0 && w.3 <= y1);
+            let ok = |w: &(i32, i32, i32, i32)| w.3 < SB || (w.1 >= gps && w.3 < gps + RH) || (w.1 >= y0 && w.3 <= y1);
             assert!(wins.iter().all(ok), "rows 9 and 11 and the status bar only: {wins:?}");
             assert!(px <= 3 * ROW_PX, "{px} px");
             continue;
         }
         if row == 13 {
             // a speaker mic plugged in: its row and the status bar's SPK mark (SBAR-26), nothing else
-            assert!(wins.iter().all(|w| w.3 < 20 || (w.1 >= y0 && w.3 <= y1)), "row 13 and the status bar only: {wins:?}");
+            assert!(wins.iter().all(|w| w.3 < SB || (w.1 >= y0 && w.3 <= y1)), "row 13 and the status bar only: {wins:?}");
             assert!(px > 0 && px <= 2 * ROW_PX, "{px} px");
             continue;
         }
         if row == 14 && ferrite_core::model::FIXED_SUPPLY {
             // the RM-08's supply: its row and the status bar's volts, nothing else
-            assert!(wins.iter().all(|w| w.3 < 20 || (w.1 >= y0 && w.3 <= y1)), "row 14 and the status bar only: {wins:?}");
+            assert!(wins.iter().all(|w| w.3 < SB || (w.1 >= y0 && w.3 <= y1)), "row 14 and the status bar only: {wins:?}");
             assert!(px > 0 && px <= 2 * ROW_PX, "{px} px");
             continue;
         }
@@ -947,8 +951,8 @@ fn status_value_change_redraws_its_row_only() {
     t.tap(Key::Down);
     let (wins, px) = pass(&mut t, &mut lcd, &dev);
     assert!(px <= 2 * ROW_PX, "{px} px");
-    let y = 20 + 18 * (sel - top);
-    assert!(wins.iter().all(|w| w.1 >= y && w.3 < y + 36), "rows {sel} and {} only: {wins:?}", sel + 1);
+    let y = PY + RH * (sel - top);
+    assert!(wins.iter().all(|w| w.1 >= y && w.3 < y + 2 * RH), "rows {sel} and {} only: {wins:?}", sel + 1);
 }
 
 #[test]
@@ -974,12 +978,14 @@ fn slots_stay_in_order() {
         let (yb, _) = card(1, active);
         let (yc, hc) = card(2, active);
         assert!(ya < yb && yb < yc, "A above B above C");
-        assert_eq!(ya, 25);
-        assert!(yc + hc <= 296, "fits above the hint bar");
+        assert_eq!(ya, ferrite_ui::widgets::SBAR_H + 5);
+        // (the portrait cards: the RM-08's home is rows, home_land)
+        assert!(ferrite_ui::panel::W > ferrite_ui::panel::H || yc + hc <= ferrite_ui::widgets::HINT_Y - 4, "fits above the hint bar");
         assert_eq!(card(active, active).1, 124);
     }
-    assert_eq!(card(1, 1), (98, 124));
-    assert_eq!(card(2, 2).0 + card(2, 2).1, 295, "5 px clear above the hint bar, as below the status bar");
+    assert_eq!(card(1, 1), (98 + ferrite_ui::widgets::TOP_DY, 124));
+    // (the portrait cards: the RM-08's home is rows, home_land)
+    assert!(ferrite_ui::panel::W > ferrite_ui::panel::H || card(2, 2).0 + card(2, 2).1 == 295, "5 px clear above the hint bar, as below the status bar");
 }
 
 /// HOME-11: after SLOT moves the large card, nothing of the old large card is left in the new gaps.

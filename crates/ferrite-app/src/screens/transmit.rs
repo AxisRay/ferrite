@@ -697,24 +697,24 @@ impl View for Transmit {
     }
 }
 
-const TOP: i32 = if LARGE { 22 } else { 25 };
-const CARD_H: i32 = if LARGE { 170 } else { 164 };
+const TOP: i32 = 25; // (both radios: under the RM-08's 23 px bar too)
+const CARD_H: i32 = 164;
 /// The card's three lines under the chips (Mic, TOT, the supply), below the card's top; the RM-08's 16 px lines 19
-/// apart.
+/// apart (6 px higher in its card, 6 px shorter since the bars grew for the bezel, Dec 8, 2026).
 /// (Each a whole offset: the firmware checks overflow, so `y + a + b` isn't `y + c`.) The Mic line's top, bottom,
 /// baseline and its segments' top; TOT's top, bottom, baseline and its bar's top; the supply line's top, bottom,
 /// baseline.
-const MIC_Y0: i32 = if LARGE { 112 } else { 110 };
-const MIC_Y1: i32 = if LARGE { 131 } else { 127 };
-const MIC_B: i32 = if LARGE { 127 } else { 123 };
-const MIC_SEG: i32 = if LARGE { 118 } else { 115 };
-const TOT_Y0: i32 = if LARGE { 131 } else { 127 };
-const TOT_Y1: i32 = if LARGE { 150 } else { 144 };
-const TOT_B: i32 = if LARGE { 146 } else { 140 };
-const TOT_BAR: i32 = if LARGE { 137 } else { 132 };
-const SUP_Y0: i32 = if LARGE { 150 } else { 144 };
-const SUP_Y1: i32 = if LARGE { 169 } else { 161 };
-const SUP_B: i32 = if LARGE { 165 } else { 157 };
+const MIC_Y0: i32 = if LARGE { 106 } else { 110 };
+const MIC_Y1: i32 = if LARGE { 125 } else { 127 };
+const MIC_B: i32 = if LARGE { 121 } else { 123 };
+const MIC_SEG: i32 = if LARGE { 112 } else { 115 };
+const TOT_Y0: i32 = if LARGE { 125 } else { 127 };
+const TOT_Y1: i32 = 144;
+const TOT_B: i32 = 140;
+const TOT_BAR: i32 = if LARGE { 131 } else { 132 };
+const SUP_Y0: i32 = 144;
+const SUP_Y1: i32 = if LARGE { 163 } else { 161 };
+const SUP_B: i32 = if LARGE { 159 } else { 157 };
 /// The right-hand fields (RX, the mic, the timeout) grow left for the 16 px text.
 const RX_EXTRA: i32 = if LARGE { 20 } else { 0 };
 const ROW_H: i32 = 23;

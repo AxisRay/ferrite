@@ -331,7 +331,7 @@ fn detail(app: &mut App, lcd: &mut impl Panel, e: &Event, i: u16, cx: &Cx<impl C
     age_text(e.ago_s, &mut age);
     let top = Row2 { tag: e.src.name().as_bytes(), title: t.as_bytes(), big: e.src == Src::Aprs, right: time.as_bytes(), sub: e.src_text(), tag_w: if LARGE { 78 } else { 58 }, ..Row2::default() };
     if app.dirty(R_TOP, Mix::new().any(&top).get()) {
-        row2(lcd, 22, &top, w::Cue::default());
+        row2(lcd, 22 + w::TOP_DY, &top, w::Cue::default());
     }
     let mut rows: [(&str, Buf<40>); 7] = Default::default();
     let mut n = 0;
@@ -477,7 +477,7 @@ fn long_rows(app: &mut App, lcd: &mut impl Panel, rows: &[(&str, Buf<40>)]) -> i
 const LS: (i32, i32) = if LARGE { (19, 17) } else { (17, 13) };
 
 /// The detail's rows start under its two-line top row.
-const DETAIL_Y: i32 = if LARGE { 22 + ROW2_H + 2 } else { 58 };
+const DETAIL_Y: i32 = if LARGE { 22 + w::TOP_DY + ROW2_H + 2 } else { 58 };
 
 /// The detail's message, wrapped from `y` down to the hint bar.
 fn note(app: &mut App, lcd: &mut impl Panel, body: &[u8], y: i32) {

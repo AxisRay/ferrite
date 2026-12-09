@@ -301,7 +301,7 @@ impl View for Tones {
         }
         if app.dirty(R_SUB, Mix::new().h(&page).h(&t).get()) {
             // (the short screen's starts under the modes' chips, which end 3 px under PY - 6)
-            ferrite_ui::canvas::banded(lcd, PX, PY - if w::SHORT { 3 } else { 6 }, 160, if LARGE { 66 } else if w::SHORT { 59 } else { 72 }, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, PX, PY - if w::SHORT { 3 } else { 6 }, 160, if LARGE { 61 } else if w::SHORT { 59 } else { 72 }, BG, |lcd| {
                 if m == 0 {
                     w::field(lcd, PX, 160, PY, PY + 3 * PH, PY + 31, b"No tone", const { &w::st(&BODY, DIM, BG, Align::Center) });
                 } else {
@@ -391,7 +391,7 @@ const PY: i32 = if LARGE { 130 } else if w::SHORT { 128 } else { 146 };
 const HELP: (i32, i32) = if LARGE { (w::HINT_Y - 27, 25) } else if w::SHORT { (w::HINT_Y - 36, 34) } else { (250, 46) };
 const SIDE_X: i32 = if LARGE { 176 } else { 180 };
 /// The picker's row height (20 for the RM-08's 16 px).
-const PH: i32 = if LARGE { 20 } else { 18 };
+const PH: i32 = if LARGE { 19 } else { 18 }; // (19: the RM-08's three over the help box above its 24 px hint bar)
 /// A row's value: its left edge and width; the kind's width at the right ("CTCSS custom", 120 px in 16 px).
 const VX: (i32, i32, i32) = if LARGE { (104, 74, 124) } else { (84, 54, 88) };
 

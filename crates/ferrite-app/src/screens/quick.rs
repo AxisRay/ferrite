@@ -121,15 +121,15 @@ impl View for Quick {
                 body_relayout(app, lcd);
             }
             // MENU-13: whose settings these are.
-            w::badge(lcd, 8, 23, a, true, BG);
-            w::field(lcd, 22, 4, 21, 39, 35, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::badge(lcd, 8, 23 + w::TOP_DY, a, true, BG);
+            w::field(lcd, 22, 4, 21 + w::TOP_DY, 39 + w::TOP_DY, 35 + w::TOP_DY, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
             // a longer head ("VFO · 1.25 m") moves the frequency right: it has room to spare
             let hw = ferrite_ui::gfx::text4_width(head.as_bytes(), &BODY).max(66);
-            w::field(lcd, 26, hw, 21, 39, 35, head.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::field(lcd, 26, hw, 21 + w::TOP_DY, 39 + w::TOP_DY, 35 + w::TOP_DY, head.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             let mut fb = [0u8; 16];
             let n = ferrite_core::freq::format(f, &mut fb);
-            w::field(lcd, 26 + hw, W - 66 - hw, 21, 39, 35, &fb[..n], const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
-            w::field(lcd, W - 40, 32, 21, 39, 35, m.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+            w::field(lcd, 26 + hw, W - 66 - hw, 21 + w::TOP_DY, 39 + w::TOP_DY, 35 + w::TOP_DY, &fb[..n], const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+            w::field(lcd, W - 40, 32, 21 + w::TOP_DY, 39 + w::TOP_DY, 35 + w::TOP_DY, m.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
             lcd.fill(0, 40, W, 1, LINE);
         }
         let mut gone = Buf::<24>::new();
@@ -243,12 +243,12 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
         if clear {
             body_relayout(app, lcd);
         }
-        w::badge(lcd, 8, 23, a, true, BG);
-        w::field(lcd, 22, 4, 21, 39, 35, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
+        w::badge(lcd, 8, 23 + w::TOP_DY, a, true, BG);
+        w::field(lcd, 22, 4, 21 + w::TOP_DY, 39 + w::TOP_DY, 35 + w::TOP_DY, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
         // (the RM-08's 16 px: "100.6 MHz" is 90 px)
         const FW: i32 = if LARGE { 96 } else { 66 };
-        w::field(lcd, 26, FW, 21, 39, 35, fb.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
-        w::field(lcd, 26 + FW, W - 34 - FW, 21, 39, 35, "Broadcast FM".as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+        w::field(lcd, 26, FW, 21 + w::TOP_DY, 39 + w::TOP_DY, 35 + w::TOP_DY, fb.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+        w::field(lcd, 26 + FW, W - 34 - FW, 21 + w::TOP_DY, 39 + w::TOP_DY, 35 + w::TOP_DY, "Broadcast FM".as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
         lcd.fill(0, 40, W, 1, LINE);
     }
     let mut gone = Buf::<24>::new();

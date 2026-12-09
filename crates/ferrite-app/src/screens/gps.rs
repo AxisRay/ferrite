@@ -600,8 +600,8 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
     let where_ = fix.map(|f| dist_bearing(f.pos, wp.pos));
     let course = fix.filter(|f| f.speed_kmh >= MOVING_KMH).map(|f| (f.heading, f.speed_kmh));
     if app.dirty(R_TOP, Mix::new().any(&wp).h(&where_).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 20, W, 50, BG, |lcd| {
-            lcd.text4(8, 42, wp.name.as_bytes(), &BODY_B, TEXT, BG);
+        ferrite_ui::canvas::banded(lcd, 0, 20 + w::TOP_DY, W, 50, BG, |lcd| {
+            lcd.text4(8, 42 + w::TOP_DY, wp.name.as_bytes(), &BODY_B, TEXT, BG);
             // the position page's coordinate format (deg-min under a grid square), not the lists' compact one
             let fmt = if app.set.coord_fmt == 3 { 1 } else { app.set.coord_fmt };
             let (mut la, mut lo) = (Buf::<24>::new(), Buf::<24>::new());
@@ -611,7 +611,7 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
             b.push(la.as_bytes());
             b.push(b"  ");
             b.push(lo.as_bytes());
-            lcd.text4(8, 60, w::fit(b.as_bytes(), &BODY, W - 16), &BODY, SUB, BG);
+            lcd.text4(8, 60 + w::TOP_DY, w::fit(b.as_bytes(), &BODY, W - 16), &BODY, SUB, BG);
         });
     }
     if app.dirty(R_NOTE, Mix::new().h(&where_).h(&course).get()) {
@@ -677,7 +677,9 @@ fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>, i:
 fn go_course_short(lcd: &mut impl Panel, t: &[u8]) {
     // (the RM-08's 16 px: "Course up" alone, the speed's room is the ETA's line beside it)
     let t = if LARGE { t.split(|&c| c == 0xC2).next().unwrap_or(t).trim_ascii_end() } else { t };
-    w::field(lcd, 8, 140, 199, 216 + 2 * LARGE as i32, 212 + 2 * LARGE as i32, t, const { &w::st(&BODY, SUB, BG, Align::Center) });
+    // (the RM-08's: over its 24 px hint bar)
+    const Y: (i32, i32, i32) = if LARGE { (197, 216, 212) } else { (199, 216, 212) };
+    w::field(lcd, 8, 140, Y.0, Y.1, Y.2, t, const { &w::st(&BODY, SUB, BG, Align::Center) });
 }
 
 /// The RM-08's bearing (16 px): "SE 115°" under the distance, the ETA on a line of its own under it.

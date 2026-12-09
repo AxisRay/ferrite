@@ -247,6 +247,9 @@ pub(crate) fn note_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, text: &[u8]
 /// The menu list's width (the screen's: no pane beside it, the user's pick of Dec 8, 2026); its rows' height and
 /// how many show above the help line ([`menu_foot`]).
 pub(crate) const M_LIST_W: i32 = W;
+/// The scroll cue's column at the list's right, wide enough that the cue is 7 px in from the panel's edge (5 px
+/// are behind the bezel).
+pub(crate) const M_CUE: i32 = 11;
 pub(crate) const M_ROW_H: i32 = 33;
 pub(crate) const M_ROWS: usize = 5;
 
@@ -262,7 +265,7 @@ pub(crate) fn menu_top(sel: usize, n: usize, shown: usize) -> usize {
 }
 
 /// The room a menu row's name and value share: from the number's column to the cue's.
-const M_ROOM: i32 = M_LIST_W - 6 - 8 - M_NAME_X;
+const M_ROOM: i32 = M_LIST_W - M_CUE - 8 - M_NAME_X;
 const M_NAME_X: i32 = 26;
 
 /// A menu row's name and value as they fit: both (the value in 16 px); a short value whole beside the
@@ -295,8 +298,8 @@ pub(crate) fn menu_fit<'a>(name: &'a [u8], value: &'a [u8], dot: bool) -> (&'a [
 /// the others.
 #[inline(always)]
 pub(crate) fn menu_row(lcd: &mut impl Panel, y: i32, h: i32, r: &Row) {
-    ferrite_ui::canvas::banded(lcd, 0, y, M_LIST_W - 6, h, BG, |lcd| {
-        const WD: i32 = M_LIST_W - 6;
+    ferrite_ui::canvas::banded(lcd, 0, y, M_LIST_W - M_CUE, h, BG, |lcd| {
+        const WD: i32 = M_LIST_W - M_CUE;
         let bg = if r.selected { BLUE } else { BG };
         let (fg, sub) = if r.selected { (BLUE_FG, BLUE_FG) } else { (if r.grey { DIM } else { TEXT }, SUB) };
         lcd.fill(0, y, WD, h, bg);
@@ -417,7 +420,7 @@ impl App {
             let ry = y + M_ROW_H * j as i32;
             if i >= n {
                 if self.dirty(R_ROW + j, 1) {
-                    lcd.fill(0, ry, M_LIST_W - 6, M_ROW_H, BG);
+                    lcd.fill(0, ry, M_LIST_W - M_CUE, M_ROW_H, BG);
                 }
                 continue;
             }
@@ -434,8 +437,8 @@ impl App {
         // the cue: a 3 px track down the list's right edge, its thumb where the page is
         let more = n > shown;
         if self.dirty(R_SCROLL, Mix::new().h(&(more, top, n)).h(&(shown, y)).get() | 1) {
-            let (x, h) = (M_LIST_W - 4, M_ROW_H * shown as i32);
-            lcd.fill(M_LIST_W - 6, y, 6, h, BG);
+            let (x, h) = (M_LIST_W - M_CUE + 2, M_ROW_H * shown as i32);
+            lcd.fill(M_LIST_W - M_CUE, y, M_CUE, h, BG);
             if more {
                 lcd.fill(x, y + 2, 2, h - 4, LINE);
                 let th = ((h - 4) * shown as i32 / n as i32).max(12);

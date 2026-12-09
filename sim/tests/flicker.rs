@@ -307,10 +307,12 @@ const BUDGET: &[(&str, u64)] = &[
 /// A landscape screen's own budgets where [`BUDGET`]'s scaled by the width is short for the same drawing.
 const BUDGET_WIDE: &[(&str, u64)] = &[
     // the same rows as the RT-950's (145,648 px there, a budget with no headroom), between the same 12 px margins:
-    // 296 px wide against 216, x 1.37 (200,048 px measured Dec 1, 2026)
-    ("A5 Value editor", 201000),
-    // the RM-08's 16 px rows (24 px, the preset's seven) and its help column: 79,156 px measured Dec 7, 2026
-    ("A11 Range preset", 80000),
+    // 296 px wide against 216, x 1.37 (200,048 px measured Dec 1, 2026; 202,104 under the bezel's taller bars,
+    // Dec 8, 2026)
+    ("A5 Value editor", 203000),
+    // the RM-08's 16 px rows (24 px, the preset's seven) and its help column: 79,156 px measured Dec 7, 2026; 81,344
+    // under the bezel's taller bars, Dec 8, 2026
+    ("A11 Range preset", 82000),
     // the RM-08's 43 px two-line rows (16 px): 121,856 px measured Dec 7, 2026
     ("A16a Quick messages", 123000),
     ("C1 Event log", 123000),
@@ -323,6 +325,8 @@ const BUDGET_WIDE: &[(&str, u64)] = &[
     ("C13 Skip list", 121000),
     ("B26 ACARS", 123000),
     ("C3b APRS traffic", 123000),
+    // the RM-08's home under the bezel's taller bars (Dec 8, 2026): 1,371,304 px, over the RT-950's scaled 1,346,666
+    ("Home broadcast", 1380000),
 ];
 
 /// DISP-25: no live update on any screen shows a pixel that is neither its old value nor its new one, and none

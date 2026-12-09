@@ -139,9 +139,10 @@ fn rows_land(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> 
 fn rows_large(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clone) {
     let mut b = 38;
     if !head.is_empty() {
-        w::field(lcd, 8, W - 16, 21, 41, 37, head, const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
-        lcd.fill(0, 42, W, 1, LINE);
-        b = 61;
+        // (under the RM-08's 23 px bar's rule)
+        w::field(lcd, 8, W - 16, 24, 43, 39, head, const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+        lcd.fill(0, 43, W, 1, LINE);
+        b = 62;
     }
     for (key, action) in rows {
         if b + 4 > w::HINT_Y {
@@ -244,7 +245,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, h: Help) {
     if !app.dirty(R_TOP, Mix::new().any(&h).get()) {
         return;
     }
-    lcd.fill(0, 21, W, w::HINT_Y - 21, BG);
+    lcd.fill(0, w::SBAR_H + 1, W, w::HINT_Y - w::SBAR_H - 1, BG); // (21 on the RT-950)
     match h {
         Help::Manual => manual(lcd),
         Help::HomeKeys => rows(lcd, b"", CARD_HOME.iter().copied(), ROW_H),

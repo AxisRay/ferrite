@@ -48,23 +48,23 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     let mut h = Buf::<32>::new();
     app.head_text(a, live, cx.store, &mut h);
     if app.dirty(1, Mix::new().h(&a).h(&h).h(&state).h(&ht).get()) {
-        w::badge(lcd, 8, 25, a, true, BG);
+        w::badge(lcd, 8, 25 + w::TOP_DY, a, true, BG);
         let ww = (text4_width(ht.as_bytes(), &BODY) + 2).max(HEARD_W);
         // HOME-4.3: the header takes what the state leaves (a 16-character zone name fits), at least 140 px
         let hw = if ht.is_empty() { (W - 8 - 6 - super::home::head_right_w(true, state, &Buf::new()) - 26).max(140) } else { W - 8 - ww - 26 };
-        w::field(lcd, 26, hw, 22, 40, 36, w::fit(h.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) });
-        canvas::banded(lcd, 26 + hw, 22, W - 26 - hw, 20, BG, |lcd| {
+        w::field(lcd, 26, hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, w::fit(h.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) });
+        canvas::banded(lcd, 26 + hw, 22 + w::TOP_DY, W - 26 - hw, 20, BG, |lcd| {
             if !ht.is_empty() {
-                w::field(lcd, W - 8 - ww, ww, 22, 40, 36, ht.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
+                w::field(lcd, W - 8 - ww, ww, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, ht.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
             } else if state == "RX muted" {
                 // HOME-15.3: the RX tag, "Muted" left of it
-                w::tag(lcd, W - 8, 24, b"RX", GREEN, BG);
+                w::tag(lcd, W - 8, 24 + w::TOP_DY, b"RX", GREEN, BG);
                 // to x W - 36 (204), 4 px short of the tag: with the header at its 140 px least, to 200 cut "Muted" (35 px in 34)
-                w::field(lcd, 26 + hw, W - 36 - 26 - hw, 22, 40, 36, b"Muted", &w::st(&BODY, sc, BG, Align::Right));
+                w::field(lcd, 26 + hw, W - 36 - 26 - hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, b"Muted", &w::st(&BODY, sc, BG, Align::Right));
             } else if matches!(state, "RX" | "TX" | "MON" | "WFM") {
-                w::tag(lcd, W - 8, 24, state.as_bytes(), sc, BG);
+                w::tag(lcd, W - 8, 24 + w::TOP_DY, state.as_bytes(), sc, BG);
             } else if state != "idle" {
-                w::field(lcd, 26 + hw, W - 34 - hw, 22, 40, 36, state.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
+                w::field(lcd, 26 + hw, W - 34 - hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, state.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
             }
         });
     }

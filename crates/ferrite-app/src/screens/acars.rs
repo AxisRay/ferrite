@@ -303,12 +303,12 @@ impl Acars {
         if app.dirty(R_TOP, Mix::new().h(&title).h(&who).h(&chip).get()) {
             // (on the short screen the left column's: the text has the right one, from TX)
             const HW: i32 = if w::SHORT { TX - 6 } else { W };
-            ferrite_ui::canvas::banded(lcd, 0, 20, HW, 70, BG, |lcd| {
-                lcd.text4(8, 42, title, &TITLE, if m.crc_ok() { TEXT } else { RED }, BG);
-                lcd.text4(8, 61, w::fit(who.as_bytes(), &BODY, HW - 16), &BODY, SUB, BG);
-                lcd.fill(0, 89, HW, 1, LINE);
+            ferrite_ui::canvas::banded(lcd, 0, 20 + w::TOP_DY, HW, 70, BG, |lcd| {
+                lcd.text4(8, 42 + w::TOP_DY, title, &TITLE, if m.crc_ok() { TEXT } else { RED }, BG);
+                lcd.text4(8, 61 + w::TOP_DY, w::fit(who.as_bytes(), &BODY, HW - 16), &BODY, SUB, BG);
+                lcd.fill(0, 89 + w::TOP_DY, HW, 1, LINE);
             });
-            super::parts::path_chip(lcd, 8, 67, w::fit(chip.as_bytes(), &BODY_B, HW - 30), BG);
+            super::parts::path_chip(lcd, 8, 67 + w::TOP_DY, w::fit(chip.as_bytes(), &BODY_B, HW - 30), BG);
         }
         // the rows: label, value, colour (each a line, two for a long airline name)
         let mut rows: [(&[u8], Buf<40>, u16); 5] = Default::default();

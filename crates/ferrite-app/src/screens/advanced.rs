@@ -180,7 +180,7 @@ impl View for Advanced {
 #[inline(always)]
 fn land_recent(lcd: &mut impl Panel, recent: &[Option<crate::slot::Item>; 3], sel: Option<usize>) {
     const X: i32 = 76;
-    const RW: i32 = super::land::M_LIST_W - 6 - X;
+    const RW: i32 = super::land::M_LIST_W - super::land::M_CUE - X;
     let (y0, y1) = (w::SBAR_H, LAND_TOP);
     let base = y0 + 17;
     lcd.fill(0, y0, 8, y1 - y0, BG);

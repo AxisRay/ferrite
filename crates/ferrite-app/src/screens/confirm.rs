@@ -262,7 +262,7 @@ impl View for Confirm {
             Ask::Reset { .. } | Ask::AcceptCal | Ask::ClearSkips | Ask::ClearRecent => {}
         }
         if app.dirty(R_TOP, Mix::new().any(&self.ask).h(&what).h(&title).get()) {
-            lcd.fill(0, 21, W, w::HINT_Y - 21, BG);
+            lcd.fill(0, w::SBAR_H + 1, W, w::HINT_Y - w::SBAR_H - 1, BG); // (21 on the RT-950)
             let col = if matches!(self.ask, Ask::ToneTx(_) | Ask::CopyToVfo) { TEXT } else { AMBER };
             w::field(lcd, 12, W - 24, 36, 54, 50, title.as_bytes(), &w::st(&BODY_B, col, BG, Align::Left));
             let mut y = 64;

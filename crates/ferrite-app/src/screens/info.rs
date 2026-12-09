@@ -598,7 +598,7 @@ impl View for Info {
             // System's note is the long one: its short values give it more room
             return land_page(app, lcd, self.page, &d, cx);
         }
-        app.table(lcd, &Table { rows: d.rows, go: &[], y: 22, h: 20, style: w::KV_STATUS }, cx.live, cx.dev, &(), None);
+        app.table(lcd, &Table { rows: d.rows, go: &[], y: 22 + w::TOP_DY as i16, h: 20, style: w::KV_STATUS }, cx.live, cx.dev, &(), None);
         if !matches!(d.note, Note::None) && app.dirty(R_HELP, Mix::new().any(&self.page).get()) {
             let y = 30 + 20 * d.rows.len() as i32;
             let h = (w::HINT_Y - 8 - y).min(110);

@@ -126,12 +126,13 @@ const KEYS_X: i32 = if LARGE { W } else { W - 100 };
 /// The RM-08's held keys (16 px): one line under the meter, in the meter scale's place ("Hold 3 Seek 4 AGC ...").
 #[inline(always)]
 fn held_line(lcd: &mut impl Panel) {
-    ferrite_ui::canvas::banded(lcd, 0, 166, W, 16, BG, |lcd| {
-        let mut x = 12 + lcd.text4(12, 179, b"Hold", &BODY, DIM, BG) + 6;
+    // (166-180, the Recent line 182-196 and the keys 198-215: the three over the RM-08's 24 px hint bar)
+    ferrite_ui::canvas::banded(lcd, 0, 166, W, 15, BG, |lcd| {
+        let mut x = 12 + lcd.text4(12, 178, b"Hold", &BODY, DIM, BG) + 6;
         for (k, what) in &KEY_GRID[4..] {
             let d = &k.as_bytes()[k.len() - 1..];
-            x += lcd.text4(x, 179, d, &BODY, DIM, BG) + 4;
-            x += lcd.text4(x, 179, what.as_bytes(), &BODY_B, TEXT, BG) + 8;
+            x += lcd.text4(x, 178, d, &BODY, DIM, BG) + 4;
+            x += lcd.text4(x, 178, what.as_bytes(), &BODY_B, TEXT, BG) + 8;
         }
     });
 }
@@ -142,11 +143,11 @@ fn held_line(lcd: &mut impl Panel) {
 fn short_keys(lcd: &mut impl Panel) {
     if LARGE {
         // the plain keys but the digits (they type a frequency, as everywhere)
-        return ferrite_ui::canvas::banded(lcd, 0, 201, W, 18, BG, |lcd| {
+        return ferrite_ui::canvas::banded(lcd, 0, 198, W, w::HINT_Y - 198, BG, |lcd| {
             let mut x = 12;
             for (k, what) in &KEY_GRID[..3] {
-                x += lcd.text4(x, 214, w::shown_key(k).as_bytes(), &BODY, DIM, BG) + 4;
-                x += lcd.text4(x, 214, what.as_bytes(), &BODY_B, TEXT, BG) + 10;
+                x += lcd.text4(x, 211, w::shown_key(k).as_bytes(), &BODY, DIM, BG) + 4;
+                x += lcd.text4(x, 211, what.as_bytes(), &BODY_B, TEXT, BG) + 10;
             }
         });
     }
@@ -1026,7 +1027,7 @@ impl View for Hf {
         agc_text(h.agc, &mut agc);
         // Row 1: the mode as a badge, the filter and AGC as chips, the band at the right.
         if app.dirty(R_HEAD, Mix::new().h(&h.mode).b(h.bw_text().as_bytes()).b(agc.as_bytes()).b(band.as_bytes()).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 22, W, 20, BG, |lcd| {
+            ferrite_ui::canvas::banded(lcd, 0, 22 + w::TOP_DY, W, 20, BG, |lcd| {
                 let name = mode_name(h.mode).as_bytes();
                 let c = mode_colour(h.mode);
                 if LARGE {
@@ -1125,12 +1126,14 @@ impl View for Hf {
             rec.push(mode_name(m).as_bytes());
         }
         if app.dirty(R_NOTE, Mix::new().b(ent.as_bytes()).b(rec.as_bytes()).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 184, W, 16, BG, |lcd| {
+            // (the RM-08's: 2 px higher, over its keys' line)
+            const R: (i32, i32, i32) = if LARGE { (182, 15, 194) } else { (184, 16, 196) };
+            ferrite_ui::canvas::banded(lcd, 0, R.0, W, R.1, BG, |lcd| {
                 if !ent.is_empty() {
-                    lcd.text4(12, 196, ent.as_bytes(), &BODY_B, AMBER, BG);
+                    lcd.text4(12, R.2, ent.as_bytes(), &BODY_B, AMBER, BG);
                 } else if !rec.is_empty() {
-                    let x = lcd.text4(12, 196, b"Recent ", &BODY, DIM, BG);
-                    lcd.text4(12 + x, 196, rec.as_bytes(), &BODY, TEXT, BG);
+                    let x = lcd.text4(12, R.2, b"Recent ", &BODY, DIM, BG);
+                    lcd.text4(12 + x, R.2, rec.as_bytes(), &BODY, TEXT, BG);
                 }
             });
         }

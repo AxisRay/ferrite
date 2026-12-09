@@ -259,9 +259,9 @@ pub(crate) fn delete(app: &mut App, store: &impl ChannelStore) {
 }
 
 /// A message's page: its rows under the two-line top row, its text under them (the RM-08's 16 px top row is taller).
-const DETAIL_Y: i32 = if LARGE { 67 } else { 58 };
-const TEXT_Y0: i32 = if LARGE { 108 } else { 100 };
-const TEXT_Y: i32 = if LARGE { 112 } else { 104 };
+const DETAIL_Y: i32 = if LARGE { 22 + w::TOP_DY + super::lists::ROW2_H + 2 } else { 58 }; // (under the message's header row)
+const TEXT_Y0: i32 = if LARGE { 110 } else { 100 };
+const TEXT_Y: i32 = if LARGE { 114 } else { 104 };
 
 impl View for Msgs {
     /// Hold MENU: the messages' options, with Stop sending or Send again first on one of ours (APRS-13.1, 13.2).
@@ -378,7 +378,7 @@ impl View for Msgs {
                 }
                 let top = Row2 { tag: if m.inbound { b"From" } else { b"To" }, title: m.peer.as_bytes(), big: true, right: time.as_bytes(), sub: to.as_bytes(), ..Row2::default() };
                 if app.dirty(R_TOP, Mix::new().any(&top).get()) {
-                    row2(lcd, 22, &top, w::Cue::default());
+                    row2(lcd, 22 + w::TOP_DY, &top, w::Cue::default());
                 }
                 let mut b = Buf::<40>::new();
                 // The clock time is in the header: here how long ago, and for a sent message its state.
@@ -486,7 +486,7 @@ fn notice_page(app: &mut App, lcd: &mut impl Panel, clock_min: Option<u16>, n: &
     sub.push(n.to.as_bytes());
     let top = Row2 { tag: b"From", title: n.from.as_bytes(), big: true, right: time.as_bytes(), sub: sub.as_bytes(), ..Row2::default() };
     if app.dirty(R_TOP, Mix::new().any(&top).get()) {
-        row2(lcd, 22, &top, w::Cue::default());
+        row2(lcd, 22 + w::TOP_DY, &top, w::Cue::default());
     }
     let mut b = Buf::<40>::new();
     let y = app.kv(lcd, 0, DETAIL_Y, 0, &w::KV_DETAIL, b"Age", ferrite_ui::v!(b, "{} ago", Txt(age.as_bytes())), TEXT, false);

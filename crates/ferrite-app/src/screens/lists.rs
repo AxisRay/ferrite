@@ -25,8 +25,8 @@ pub(crate) const R_GATE: usize = 17;
 pub(crate) const HEAD_Y: i32 = w::SBAR_H;
 /// Rows start under the header's line (Ferrite Large's header is 25 rows, for its bigger text).
 pub(crate) const LIST_Y: i32 = if LARGE { HEAD_Y + 25 } else { 41 };
-/// Two-line rows: 32 px, eight on a page (the AprsHeard mock-up); the RM-08's 16 px lines, 43 px, four.
-pub(crate) const ROW2_H: i32 = if LARGE { 43 } else { 32 };
+/// Two-line rows: 32 px, eight on a page (the AprsHeard mock-up); the RM-08's 16 px lines, 42 px, four.
+pub(crate) const ROW2_H: i32 = if LARGE { 42 } else { 32 }; // (42: four under the RM-08's taller bars)
 pub(crate) const ROWS2: u16 = ((w::HINT_Y - LIST_Y) / ROW2_H) as u16;
 /// Compact two-line rows ([`Row2::compact`]): 25 px, the title in the 12 px bold font; ten on a page (APRS-59).
 /// The RM-08's text is never under 16 px: its compact rows are its normal ones.
@@ -268,8 +268,8 @@ struct Geo {
 static GEO: [Geo; 2] = if LARGE {
     // the RM-08's 16 px lines: the tag's box 20 rows round the first line's capitals, the second line 20 px under it
     [
-        Geo { h: ROW2_H, tag: (3, 20, 18, 4, 22), arrow: 12, base: 18, rows: (1, 23), sub: (38, 23) },
-        Geo { h: ROW2C_H, tag: (3, 20, 18, 4, 22), arrow: 12, base: 18, rows: (1, 23), sub: (38, 23) },
+        Geo { h: ROW2_H, tag: (3, 20, 18, 4, 22), arrow: 12, base: 18, rows: (1, 23), sub: (37, 23) },
+        Geo { h: ROW2C_H, tag: (3, 20, 18, 4, 22), arrow: 12, base: 18, rows: (1, 23), sub: (37, 23) },
     ]
 } else {
     [

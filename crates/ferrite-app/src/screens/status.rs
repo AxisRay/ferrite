@@ -261,7 +261,7 @@ const GO: [Go; 20] = [
     Go::Open(Dest::Mailbox),
 ];
 
-pub(crate) const PAGE: Table<()> = Table { rows: &ROWS, go: &GO, y: 20, h: 18, style: w::KV_STATUS };
+pub(crate) const PAGE: Table<()> = Table { rows: &ROWS, go: &GO, y: 20 + w::TOP_DY as i16, h: if ferrite_ui::fonts::LARGE { 17 } else { 18 }, style: w::KV_STATUS }; // (the RM-08: 17 px rows keep eleven in sight under its taller bars)
 
 impl View for Status {
     fn name(self) -> &'static str {

@@ -2024,8 +2024,8 @@ fn knob_holds_the_heavier_redraws() {
         t.knob(1);
         assert_ne!(t.freq(), f0);
         t.app.render(&mut lcd, &t.live, &dev, &store());
-        let held: Vec<_> = lcd.1.iter().filter(|r| r.1 >= 21 && r.1 < end && !(r.1 < live_end)).collect();
-        assert!(lcd.1.iter().any(|r| r.1 >= 21 && r.1 < live_end), "layout {layout}: the frequency redrew at once");
+        let held: Vec<_> = lcd.1.iter().filter(|r| r.1 > ferrite_ui::widgets::SBAR_H && r.1 < end && !(r.1 < live_end)).collect();
+        assert!(lcd.1.iter().any(|r| r.1 > ferrite_ui::widgets::SBAR_H && r.1 < live_end), "layout {layout}: the frequency redrew at once");
         assert!(held.is_empty(), "layout {layout}: held parts drew while the knob turned: {held:?}");
         t.wait(500);
         lcd.1.clear();

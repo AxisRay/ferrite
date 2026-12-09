@@ -25,7 +25,7 @@ pub struct Sstv {
 }
 
 /// The picture area: its top and its height (256 lines at three quarters).
-const TOP: i32 = 22;
+const TOP: i32 = 22 + w::TOP_DY;
 const H: i32 = 192;
 /// The picture's width (320 columns at three quarters), centred across the screen.
 const PIC_W: i32 = 240;
@@ -350,14 +350,16 @@ impl View for Sstv {
         // finished later than `ended` covers)
         let (avail, total) = Self::avail(app, st);
         let key = Mix::new().h(&app.sstv.view).h(&app.sstv.ver).h(&total).get();
-        let height = (total as i32 * 3 / 4).min(H);
+        let height = (total as i32 * 3 / 4).min(if ferrite_ui::fonts::LARGE { w::HINT_Y - TOP } else { H }); // (the RM-08: its last rows under the hint bar)
         let target = (avail as i32 * 3 / 4).min(height);
         if app.dirty(R_FRAME, key) {
             ferrite_ui::canvas::banded(lcd, 0, TOP, PIC_BW, target, BG, |b| Self::draw_rows(app, b, st, 0, target));
             // what a shorter picture (or none) leaves, cleared
             if height < H || target < height {
                 let top = if total == 0 { 0 } else { target };
-                ferrite_ui::canvas::banded(lcd, 0, TOP + top, PIC_BW, H - top, BG, |lcd| {
+                // (the RM-08's: to its hint bar, not over it)
+                let hh = if ferrite_ui::fonts::LARGE { (w::HINT_Y - TOP - top).min(H - top) } else { H - top };
+                ferrite_ui::canvas::banded(lcd, 0, TOP + top, PIC_BW, hh, BG, |lcd| {
                     if total == 0 {
                         w::field(lcd, 8, PIC_BW - 16, TOP + 80, TOP + 104, TOP + 97, b"No picture", const { &w::st(&BODY, DIM, BG, Align::Center) });
                     }

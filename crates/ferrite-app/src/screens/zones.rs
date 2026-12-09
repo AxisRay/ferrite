@@ -64,10 +64,10 @@ impl Zones {
 /// zones under the Nearby row).
 pub(crate) const ZROW_H: i32 = 21;
 pub(crate) const ZROWS: u16 = if const { LAND } { 7 } else { ((w::HINT_Y - PV_FOOT_H - PV_ROWS as i32 * PV_ROW_H - PV_HEAD_H - LIST_Y) / ZROW_H) as u16 };
-/// A landscape screen (the RM-08's): the list in a column at the left, seven 25 px rows; the preview beside it.
+/// A landscape screen (the RM-08's): the list in a column at the left, seven 24 px rows; the preview beside it.
 const LAND: bool = W > H;
 /// The list's row height and width.
-const ZH: i32 = if const { LAND } { 25 } else { ZROW_H };
+const ZH: i32 = if const { LAND } { 24 } else { ZROW_H }; // (24: seven over the RM-08's 24 px hint bar)
 /// (The RM-08's 16 px: 206, "Repeaters" whole beside its chips; the preview narrower.)
 pub(crate) const ZW: i32 = if LARGE { 206 } else if const { LAND } { 168 } else { W };
 /// The preview's column: x from PV_X, its text from PV_X + 8 to PV_R.
@@ -80,7 +80,7 @@ pub(crate) const PV_Y: i32 = if const { LAND } { LIST_Y } else { LIST_Y + ZROWS 
 /// (Three on the RM-08: its 16 px rows are taller.)
 pub(crate) const PV_ROWS: usize = if LARGE { 3 } else { 4 };
 /// A previewed channel's row: one line, or two on a landscape screen (the name, then the place and frequency).
-pub(crate) const PV_ROW_H: i32 = if LARGE { 38 } else if const { LAND } { 32 } else { 18 };
+pub(crate) const PV_ROW_H: i32 = if LARGE { 36 } else if const { LAND } { 32 } else { 18 };
 pub(crate) const PV_HEAD_H: i32 = 20;
 /// The preview's header band (CHAN-27, decision 178): LINE, the theme's strongest neutral fill, between the list's
 /// BG and the channels' SURFACE, so the three parts read apart in every theme.
@@ -590,7 +590,7 @@ fn pv_row_land(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>) {
         let Some(r) = r else { return };
         let (name, dx, fx) = pv_columns_land(r);
         // (the RM-08's 16 px lines: 19 apart)
-        const L: (i32, i32, i32) = if LARGE { (16, 19, 35) } else { (13, 16, 28) };
+        const L: (i32, i32, i32) = if LARGE { (15, 18, 33) } else { (13, 16, 28) };
         b.text4_rows(PV_X + 8, y + L.0, name, &BODY, TEXT, SURFACE, y, y + L.1);
         if !r.place.is_empty() {
             let place = w::fit(r.place.as_bytes(), &BODY, fx - GAP - dx);

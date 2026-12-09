@@ -261,10 +261,11 @@ impl KeyTest {
         if app.dirty(R_TOP, Mix::new().h(name).h(line).h(&count).get()) {
             let mut t = Buf::<40>::new();
             let _ = uwrite!(t, "{} of {} seen", count, LAND.len());
-            ferrite_ui::canvas::banded(lcd, 0, w::SBAR_H, W, 46, BG, |lcd| {
-                w::field(lcd, 8, 150, 22, 46, 41, name.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Left) });
-                w::field(lcd, 160, W - 168, 22, 46, 41, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
-                w::field(lcd, 8, W - 16, 47, 64, 60, line.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            // (from under the status bar's rule to the key map at 66)
+            ferrite_ui::canvas::banded(lcd, 0, w::SBAR_H, W, 66 - w::SBAR_H, BG, |lcd| {
+                w::field(lcd, 8, 150, 24, 45, 41, name.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Left) });
+                w::field(lcd, 160, W - 168, 24, 45, 41, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+                w::field(lcd, 8, W - 16, 45, 65, 60, line.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             });
         }
         let now = self.key.and_then(cell).or(matches!(self.got, Got::KnobUp | Got::KnobDown).then_some(KNOB));
