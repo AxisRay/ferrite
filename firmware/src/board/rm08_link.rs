@@ -14,7 +14,7 @@
 //!   handshake is its own answer.
 //! - **A USB sound card beside it** (LINK-78, decided Dec 8, 2026; the app's descriptors only, the bootloader's are
 //!   untouched): the device is composite, stock's HID interface 0 unchanged and a USB Audio Class 1 function joined to
-//!   it (`at32_usbd::desc::CONFIG_AUDIO`), 16 kHz mono 16-bit each way. Radio to PC: while the host has the IN
+//!   it (`at32_usbd::desc::CONFIG_AUDIO`) and named "Ferrite" (the product string), 16 kHz mono 16-bit each way. Radio to PC: while the host has the IN
 //!   stream's alternate 1 ([`uac_in_on`]) the DSP task captures and hands each half's decoder samples to [`uac_rx`]
 //!   (LINK-13.8's gain, silence while nothing is heard, 24 to 16 kHz) into a ring the interrupt empties a packet a
 //!   millisecond ([`at32_usbd::uac`]). PC to radio: counted and dropped ([`UAC_OUT`]); nothing here keys the

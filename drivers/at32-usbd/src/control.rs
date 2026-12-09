@@ -331,6 +331,7 @@ impl Control {
             (2, 0) => Src::Static(self.config_desc()),
             (3, 0) => Src::Static(&desc::LANG),
             (3, 1) => Src::Static(&desc::MANUFACTURER),
+            (3, 2) if self.audio => Src::Static(&desc::PRODUCT_AUDIO),
             (3, 2) => Src::Static(&desc::PRODUCT),
             (3, 3) => Src::Serial,
             (0x21, 0) => Src::Static(&self.config_desc()[desc::HID_OFFSET..desc::HID_OFFSET + 9]),

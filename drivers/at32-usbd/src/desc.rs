@@ -48,7 +48,7 @@ pub static REPORT: [u8; 126] = [
 
 /// The RM-08 firmware's device (LINK-78): stock's, with the class of a composite device whose functions are described
 /// by interface association (0xEF / 0x02 / 0x01), as Windows wants for an audio function beside the HID interface.
-/// VID, PID, bcdDevice and the strings are stock's.
+/// VID, PID, bcdDevice and the manufacturer string are stock's; the product string is "Ferrite" ([`PRODUCT_AUDIO`]).
 pub static DEVICE_AUDIO: [u8; 18] = [
     0x12, 0x01, 0x00, 0x02, 0xEF, 0x02, 0x01, 0x40, 0x3C, 0x2E, 0x45, 0x57, 0x00, 0x02, 0x01, 0x02, 0x03, 0x01,
 ];
@@ -114,6 +114,9 @@ pub static LANG: [u8; 4] = [0x04, 0x03, 0x09, 0x04];
 pub static MANUFACTURER: [u8; 36] = utf16_padded(b"USBHID ");
 /// String 2: "Custm HID" (stock's spelling, V0.14 0x0806A387) padded with NULs to 30 bytes.
 pub static PRODUCT: [u8; 30] = utf16_padded(b"Custm HID");
+/// String 2 with the audio function: "Ferrite", what a host names the sound card by (ALSA, PipeWire, macOS and
+/// Windows all take the device's product string). Unpadded, so no NULs trail the name.
+pub static PRODUCT_AUDIO: [u8; 16] = utf16_padded(b"Ferrite");
 /// String 3 is the serial number from the chip's unique ID: [`serial`].
 pub const SERIAL_LEN: usize = 26;
 /// The AT32F403A's 96-bit unique ID (three words), as on the STM32F1.
@@ -241,6 +244,8 @@ mod tests {
         assert!(MANUFACTURER[16..].iter().all(|&b| b == 0));
         assert_eq!(PRODUCT[0], 30);
         assert_eq!(PRODUCT[2], b'C');
+        let name: Vec<u8> = PRODUCT_AUDIO[2..].chunks(2).map(|c| c[0]).collect();
+        assert_eq!((PRODUCT_AUDIO[0] as usize, &name[..]), (PRODUCT_AUDIO.len(), &b"Ferrite"[..]));
         let s = serial([0x1234_5678, 0x9ABC_DEF0, 0x1111_1111]);
         let text: Vec<u8> = s[2..].chunks(2).map(|c| c[0]).collect();
         assert_eq!(&text, b"234567899ABC");
