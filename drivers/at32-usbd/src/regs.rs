@@ -287,9 +287,8 @@ mod tests {
         assert_apart(&v);
         let last = v[v.len() - 1];
         assert_eq!(last.0 + last.1, full::END);
-        assert!(full::END <= PMA_EX_LEN);
-        assert!(full::END > 512, "needs USBBUFS: the reason it is set");
-        assert!(full::EP5_LEN >= 10, "room for a SERIAL_STATE notification");
+        const _: () = assert!(full::END <= PMA_EX_LEN && full::END > 512, "inside 768, and past 512: why USBBUFS is set");
+        const _: () = assert!(full::EP5_LEN >= 10, "room for a SERIAL_STATE notification");
         let stock = spans(&STOCK_LAYOUT, 2);
         assert_apart(&stock);
         assert!(stock.iter().all(|(a, n)| a + n <= 512));

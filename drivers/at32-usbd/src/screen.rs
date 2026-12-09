@@ -336,6 +336,26 @@ mod tests {
         assert_eq!(n, 2);
     }
 
+    /// The vector `tools/tests/test_rm08_screen.py` decodes too: the same bytes on both sides.
+    #[test]
+    fn shared_vector() {
+        let mut e = Enc::new();
+        let mut w = Vec::new();
+        let mut o = |x: &[u8]| {
+            w.extend_from_slice(x);
+            true
+        };
+        e.sync(&mut o);
+        e.window(1, 2, 3, 3, &mut o);
+        e.push(0xF800, 5, &mut o);
+        e.push(0x07E0, 1, &mut o);
+        e.push(0xF800, 1, &mut o);
+        assert_eq!(
+            w,
+            [0xC2, b'S', b'Y', b'N', 0xC1, 1, 0, 2, 0, 3, 0, 3, 0, 0xC0, 0x00, 0xF8, 0x43, 0xC0, 0xE0, 0x07, 0x1D]
+        );
+    }
+
     #[test]
     fn one_byte_per_cached_pixel() {
         let mut e = Enc::new();

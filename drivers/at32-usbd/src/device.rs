@@ -1029,7 +1029,7 @@ pub(crate) mod tests {
         // the buffers are where the map says, past the first 512 bytes
         assert_eq!(h.dev.regs.entry(addr_tx(4)), full::EP4_TX);
         assert_eq!(h.dev.regs.entry(addr_rx(4)), full::EP4_RX);
-        assert!(full::EP4_RX >= 512);
+        const _: () = assert!(full::EP4_RX >= 512);
         // the sound card streams beside it from its own buffers
         h.control_out([0x01, 11, 1, 0, 2, 0, 0, 0], &[]).unwrap();
         assert_eq!(h.iso_in(2).unwrap().len(), 32);
