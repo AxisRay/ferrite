@@ -123,9 +123,9 @@ fn host(u: &Usb) -> bool {
     u.dev.configured() && u.con.connected
 }
 
-/// 'U' acknowledged: the radio quiet, off the bus, then straight into the stock bootloader with no reset (a reset
-/// switches the RM-08 off: `boot::jump_into_bootloader`).
-fn to_bootloader() -> ! {
+/// 'U' acknowledged (or the restorer's `FINISH`): the radio quiet, off the bus, then straight into the stock bootloader
+/// with no reset (a reset switches the RM-08 off: `boot::jump_into_bootloader`).
+pub fn to_bootloader() -> ! {
     cortex_m::interrupt::disable();
     board::safe_state();
     usb_off();

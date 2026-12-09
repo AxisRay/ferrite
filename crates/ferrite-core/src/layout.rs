@@ -101,21 +101,11 @@ pub const LAYOUT_MOVING: u16 = 255;
 
 /// Everything Ferrite may erase or program: the data range (the layout header to the end of the scratch ring)
 /// less calibration and the bootloader's fonts. The update area is past its end. The link's raw data writes
-/// (`DATA_WRITE`, LINK-60) and the way back to stock (`STOCK_RESTORE`) are held to the same ranges.
+/// (`DATA_WRITE`, LINK-60) and the way back to stock (`STOCK_RESTORE`, the restorer) are held to the same ranges. The
+/// same on every radio: the RM-08's stock map has the RT-950 Pro's calibration (0x00F000-0x00FFFF) and bootloader
+/// fonts (0x0E0000-0x15CFFF) where this layout keeps them (its SPI dump, Dec 7, 2026; GOAL-14 lifted).
 pub static WRITABLE: [Range<u32>; 3] =
     [LAYOUT_HEADER.start..CALIBRATION.start, CALIBRATION.end..BOOT_FONTS.start, BOOT_FONTS.end..UPDATE_AREA.start];
-
-/// Where this radio's builds may erase or program: [`WRITABLE`] on the RT-950 Pro, **nothing at all on the RM-08**
-/// until its SPI flash map is read off a radio (~/Code/rm08/HW.md rule 1: stock's settings, likely calibration, at
-/// 0x000000-0x00FFFF and its boot picture at 0x090000-0x0B57FF; the rest unknown). The firmware's storage driver writes
-/// only here (and nowhere in the bring-up build); an RM-08 build's settings are the defaults, in RAM for the power-on.
-pub const RADIO_WRITABLE: &[Range<u32>] = if crate::model::MODEL.id == 2 { &[] } else { &WRITABLE };
-
-/// This radio's builds write nothing at all to the SPI flash ([`RADIO_WRITABLE`] empty: the RM-08). The link refuses
-/// every request that would store anything (`WRITE`, `WRITE_MANY`, `DELETE`, `BEGIN`, `DATA_WRITE`, `SSB_WRITE`,
-/// `STOCK_RESTORE`: `refused`), and the firmware's storage driver refuses any program or erase underneath. A constant,
-/// so a check of it folds away on the RT-950.
-pub const RADIO_READ_ONLY: bool = RADIO_WRITABLE.is_empty();
 
 /// The data range the link's raw data reads and writes stay inside (LINK-59): the chip below the update area.
 /// Calibration lies inside it, but `link::data::allowed` refuses it to both.

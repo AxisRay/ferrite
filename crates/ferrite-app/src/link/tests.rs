@@ -2369,19 +2369,17 @@ fn dec_4_5_long_page_flags_on_the_link() {
 }
 
 /// The radio's own link facts, as the build is for it (not the rigs' RT-950 stand-in): `HELLO` ends with the model's
-/// id on every radio but the RT-950 Pro (whose answer is as it always was); a radio that stores nothing
-/// (`layout::RADIO_READ_ONLY`, the RM-08) refuses every request that would write, with a bare `refused` and before
-/// anything is looked at (settings, channels by `WRITE_MANY`, `DELETE`, `BEGIN`, raw data writes LINK-59/60, the SSB
-/// patch, the way back to stock), while reads and the SSB patch's `CHECK` go on; receive audio only where
-/// `model::LINK_AUDIO` offers it (not over the RM-08's USB yet).
+/// id on every radio but the RT-950 Pro (whose answer is as it always was); every radio takes the link's writes
+/// (settings, channels by `WRITE_MANY`, `DELETE`, `BEGIN`, raw data writes LINK-59/60, the SSB patch); the way back to
+/// stock (`STOCK_RESTORE`) only where `model::LINK_STOCK_RESTORE` has it (the RM-08's is its restorer image,
+/// BACKUP-16: refused bare); receive audio only where `model::LINK_AUDIO` offers it (not over the RM-08's USB yet).
 #[test]
 fn the_radios_own_link_facts() {
     use ferrite_core::link::{caps, data, ssb};
     let mut pc = Pc::new(true);
     super::radio::own();
-    let ro = ferrite_core::layout::RADIO_READ_ONLY;
     let id = ferrite_core::model::MODEL.id;
-    assert_eq!(ro, id == 2, "the RM-08 alone stores nothing yet");
+    assert_eq!(ferrite_core::model::LINK_STOCK_RESTORE, id == 1, "the RT-950 Pro's Ferrite restores stock itself");
     let (s, a) = pc.ask(msg::HELLO, &[PROTOCOL]);
     assert_eq!(s, 0);
     let v = 4 + a[3] as usize;
@@ -2397,7 +2395,6 @@ fn the_radios_own_link_facts() {
     pc.ask(msg::AUDIO, &[0]);
     assert_eq!(pc.ask(msg::READ, &[what::SETTINGS, 0, 0, 0, 0, 32]).0, 0, "reads go on");
     let wr = [what::SETTINGS, 0, 0, 0, 0, 1, 0, 0];
-    let held = pc.st.count();
     let mut erase = std::vec![data::ERASE];
     erase.extend_from_slice(&ferrite_core::layout::DICTIONARY.start.to_le_bytes());
     let rec = chan_rec(700, 43_500_000, b"RO");
@@ -2405,7 +2402,7 @@ fn the_radios_own_link_facts() {
     many.extend_from_slice(&700u16.to_le_bytes());
     many.push(rec.len() as u8);
     many.extend_from_slice(&rec);
-    let writes: [(u8, &[u8]); 8] = [
+    let writes: [(u8, &[u8]); 7] = [
         (msg::WRITE, &wr),
         (msg::WRITE_MANY, &many),
         (msg::DELETE, &[what::CHANNEL, 0, 0]),
@@ -2413,19 +2410,18 @@ fn the_radios_own_link_facts() {
         (msg::DATA_WRITE, &erase),
         (msg::DATA_WRITE, &[data::PART, 1, 2]),
         (msg::SSB_WRITE, &[ssb::FINISH]),
-        (msg::STOCK_RESTORE, &[0xEE]), // not START: the RT-950 Pro answers that one only once its restore runs
     ];
     for (ty, p) in writes {
-        let (s, rest) = pc.ask(ty, p);
-        if ro {
-            assert_eq!((s, rest.len()), (Status::Refused as u8, 0), "type {ty:#04x}: refused, nothing more");
-        } else {
-            assert_ne!(s, Status::Refused as u8, "type {ty:#04x} on the RT-950 Pro");
-        }
+        let (s, _) = pc.ask(ty, p);
+        assert_ne!(s, Status::Refused as u8, "type {ty:#04x}: every radio stores (GOAL-14 lifted)");
         pc.ask(msg::END, &[]);
     }
-    if ro {
-        assert_eq!(pc.st.count(), held, "nothing stored");
+    // not START: the RT-950 Pro answers that one only once its restore runs
+    let (s, rest) = pc.ask(msg::STOCK_RESTORE, &[0xEE]);
+    if ferrite_core::model::LINK_STOCK_RESTORE {
+        assert_ne!(s, Status::Refused as u8, "STOCK_RESTORE on the RT-950 Pro");
+    } else {
+        assert_eq!((s, rest.len()), (Status::Refused as u8, 0), "STOCK_RESTORE: refused, nothing more");
     }
     assert_eq!(pc.ask(msg::SSB_WRITE, &[ssb::CHECK]).0, 0, "CHECK reads only: on every radio");
     // KEY: the RM-08's front panel (27-31) and APRS (32) are keys on the RM-08 alone; the PTT codes never

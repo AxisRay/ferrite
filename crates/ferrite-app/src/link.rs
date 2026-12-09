@@ -35,23 +35,24 @@ pub const ACTIVE_MS: u32 = 10_000;
 /// A write session with no frame for this long ends by itself (its progress screen closes).
 pub const SESSION_MS: u32 = 5_000;
 
-/// The link refuses every write: `ferrite_core::layout::RADIO_READ_ONLY` (the RM-08). The constant itself outside the
-/// tests (a macro, not a function, so the RT-950 Pro's check is gone before inlining is weighed: its image stays as it
-/// was); the tests' rigs run the write paths on every radio ([`radio`]).
+/// The way back to stock runs on this radio's Ferrite (`STOCK_RESTORE`, BACKUP-7): [`ferrite_core::model::LINK_STOCK_RESTORE`],
+/// the RT-950 Pro's; the RM-08's goes through its restorer image (BACKUP-16). The constant itself outside the tests (a
+/// macro, not a function, so the RT-950 Pro's check is gone before inlining is weighed: its image stays as it was); the
+/// tests' rigs run the restore's paths on every radio ([`radio`]).
 #[cfg(not(test))]
-macro_rules! read_only {
+macro_rules! stock_restore {
     () => {
-        ferrite_core::layout::RADIO_READ_ONLY
+        ferrite_core::model::LINK_STOCK_RESTORE
     };
 }
 #[cfg(test)]
-macro_rules! read_only {
+macro_rules! stock_restore {
     () => {
-        radio::WRITES.with(|c| c.get()).map_or(ferrite_core::layout::RADIO_READ_ONLY, |w| !w)
+        radio::RESTORE.with(|c| c.get()).unwrap_or(ferrite_core::model::LINK_STOCK_RESTORE)
     };
 }
 
-/// Receive audio is offered (LINK-13.4): [`ferrite_core::model::LINK_AUDIO`], as `read_only!` for the tests.
+/// Receive audio is offered (LINK-13.4): [`ferrite_core::model::LINK_AUDIO`], as `stock_restore!` for the tests.
 #[cfg(not(test))]
 macro_rules! link_audio {
     () => {
@@ -65,25 +66,25 @@ macro_rules! link_audio {
     };
 }
 
-/// The tests' stand-in for the radio's link facts, per thread: the rigs take the RT-950's (writes and receive audio),
-/// so the write and audio paths run on every radio's tests; a test of the radio's own refusals sets them back.
+/// The tests' stand-in for the radio's link facts, per thread: the rigs take the RT-950's (the way back to stock and
+/// receive audio), so those paths run on every radio's tests; a test of the radio's own refusals sets them back.
 #[cfg(test)]
 pub(crate) mod radio {
     use core::cell::Cell;
     std::thread_local! {
-        pub static WRITES: Cell<Option<bool>> = const { Cell::new(None) };
+        pub static RESTORE: Cell<Option<bool>> = const { Cell::new(None) };
         pub static AUDIO: Cell<Option<bool>> = const { Cell::new(None) };
     }
-    /// Writes and receive audio as on the RT-950 Pro, whatever this build's radio.
+    /// The way back to stock and receive audio as on the RT-950 Pro, whatever this build's radio.
     pub fn as_rt950() {
-        WRITES.with(|c| c.set(Some(true)));
+        RESTORE.with(|c| c.set(Some(true)));
         AUDIO.with(|c| c.set(Some(true)));
     }
     /// The bytes `HELLO`'s answer has after the lists generation: the model's id, on every radio but the RT-950 Pro.
     pub const TAIL: usize = (ferrite_core::model::MODEL.id != 1) as usize;
     /// Back to this build's radio.
     pub fn own() {
-        WRITES.with(|c| c.set(None));
+        RESTORE.with(|c| c.set(None));
         AUDIO.with(|c| c.set(None));
     }
 }
@@ -600,8 +601,7 @@ impl Session {
             }
             msg::CLOCK => clock(app, p, &mut o), // LINK-65
             // LINK-60: raw writes from the cable only, not while the other port writes
-            // and never on a radio that stores nothing (`read_only`, the RM-08)
-            msg::DATA_WRITE if self.by != crate::remote::BY_CABLE || read_only!() => Status::Refused,
+            msg::DATA_WRITE if self.by != crate::remote::BY_CABLE => Status::Refused,
             msg::DATA_WRITE if self.other_writing => Status::Busy,
             msg::DATA_WRITE if p.first() == Some(&ferrite_core::link::data::PART) => match p {
                 // UPD-16.2: which part the installer writes now, for the Updating page
@@ -626,8 +626,9 @@ impl Session {
                 Status::Ok
             }
             // BACKUP-7, LINK-8: the cable only, never while transmitting or while the other port writes; only `START`
-            // here (the rest go to the restore the caller runs once this is accepted).
-            msg::STOCK_RESTORE if self.by != crate::remote::BY_CABLE || read_only!() => Status::Refused,
+            // here (the rest go to the restore the caller runs once this is accepted). Not on a radio whose way back
+            // is its restorer image (the RM-08, BACKUP-16).
+            msg::STOCK_RESTORE if self.by != crate::remote::BY_CABLE || !stock_restore!() => Status::Refused,
             msg::STOCK_RESTORE if app.radio.keyed.is_some() || live.tx.keyed || self.other_writing => Status::Busy,
             msg::STOCK_RESTORE if p != [ferrite_core::restore::START] => Status::BadArg,
             msg::STOCK_RESTORE => Status::Ok,
@@ -802,9 +803,6 @@ impl Session {
     fn ssb_write<S: ChannelStore>(&mut self, st: &S, p: &[u8], o: &mut Out) -> Status {
         use crate::data::SsbWrite;
         use ferrite_core::link::ssb::*;
-        if read_only!() && p != [CHECK] {
-            return Status::Refused; // a radio that stores nothing: only CHECK, which reads
-        }
         let d = st.data();
         let w = match p {
             [CHECK] => {
@@ -911,11 +909,6 @@ impl Session {
     /// Whether this session's writes go ahead (LINK-9: refused after BACK until `END`; LINK-28: `busy` while the
     /// other port's session is mid-write).
     fn may_write(&mut self, _app: &mut App) -> Status {
-        // A radio whose builds store nothing (`layout::RADIO_READ_ONLY`, the RM-08: its SPI flash map isn't known):
-        // `WRITE`, `WRITE_MANY`, `DELETE` and `BEGIN` are refused before they are looked at.
-        if read_only!() {
-            return Status::Refused;
-        }
         if self.cancelled {
             return Status::Cancelled;
         }

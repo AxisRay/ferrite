@@ -176,6 +176,27 @@ and takes the knob held for a second as the power switch.
   `flash` line) when everything checked. Stopped part way (cable, timeout, reads that won't agree), the same
   command again goes on from the last whole piece in OUT.part; `--fresh` starts over.
 - `rm08.py --fake reader dump-mcu x.bin` runs either against a simulated reader (the tests').
+- Both into one file: `rm08.py dump-spi rm08.fbin` then `rm08.py dump-mcu rm08.fbin` (either order; each keeps the
+  other's part). The `.fbin` is Ferrite Console's RM-08 backup: a zip with `manifest.json` (format `ferrite-backup`,
+  version 1, `radio` `rm08`, the radio's ID as About shows it, the chip, each part's size and SHA-256), `spi.bin` and
+  `mcu.bin`. `restore`, `install --backup` and `stock-image` take it (restore refuses a radio whose ID isn't the
+  backup's, BACKUP-7.4); the older two files (`rm08-spi.bin`, `rm08-mcu.bin`, each with its `.json`) still work.
+
+## Install from the update file, and the way back (install, restore, erase-ferrite)
+
+- `rm08.py install FILE.ffw --backup rm08-spi.bin` checks the combined update file (`tools/ffw.py`, format
+  `ferrite-update-2`, manual UPD-32 - UPD-36) and the whole-chip backup, then prints the plan; `--yes` with the radio in
+  its bootloader sends the file's RM-08 image, waits for Ferrite on USB (switch the radio off and on: the bootloader
+  doesn't start it), writes the RM-08's SPI parts over the link (`DATA_WRITE`, LINK-60), reads each back and stamps
+  the layout. The stamp's restart switches the RM-08 off. `--parts-only` writes the parts to a running Ferrite;
+  `--language CODE` adds that language pack.
+- The restorer image (`tools/mkbinx.sh restorer` -> `ferrite-rm08-restorer.binX`, checked by `tools/restorer_check.py`)
+  answers the CPS handshake as Ferrite does (`FERRITE`) and then only `STOCK_RESTORE` link frames on the console pipe
+  (BACKUP-13's requests; anything else `busy`). `rm08.py restore rm08-spi.bin --yes` writes the backup back into
+  `layout::WRITABLE` sector by sector where it differs (`tools/restorer.py`), `erase-ferrite --yes` erases Ferrite's
+  own data for a clean install; both end with `FINISH`, on which the restorer jumps into the bootloader (no reset).
+  Then `rm08.py flash rm08-stock-with-icons.binX --yes` (from `stock-image`).
+- Ferrite itself refuses `STOCK_RESTORE` on the RM-08 (`model::LINK_STOCK_RESTORE`).
 
 ## The USB block and its clock (V0.14 code)
 

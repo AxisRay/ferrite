@@ -24,10 +24,16 @@ fn ask(sim: &mut SimCore, t: &mut u32, ty: u8, seq: u8, payload: &[u8]) -> Vec<u
     f.payload.to_vec()
 }
 
+/// The two layouts in `HELLO`'s answer (LINK-62): before the lists generation, and the model's byte after it on
+/// every radio but the RT-950 Pro.
+fn layouts(a: &[u8]) -> &[u8] {
+    let end = a.len() - 4 - (ferrite_core::model::MODEL.id != 1) as usize;
+    &a[end - 2..end]
+}
+
 /// HELLO, a channel read and written back over the cable; then the terminal still opens on Enter once the link
 /// has been quiet (TERM-2). HELLO's answer ends with the lists generation on the RT-950 Pro, and with the model's id
-/// after it on any other radio; the RM-08's build writes nothing (`layout::RADIO_READ_ONLY`): its write is refused and
-/// the channel stays as it was.
+/// after it on any other radio.
 #[test]
 fn link_over_the_cable() {
     let mut sim = SimCore::new(1, false);
@@ -53,15 +59,9 @@ fn link_over_the_cable() {
     rec[8] = b'Q';
     let mut p = vec![what::CHANNEL, 0, 0, total as u8];
     p.extend_from_slice(&rec);
-    if ferrite_core::layout::RADIO_READ_ONLY {
-        assert_eq!(ask(&mut sim, &mut t, msg::WRITE_MANY, 3, &p), [wire::Status::Refused as u8]);
-        let r = ask(&mut sim, &mut t, msg::READ_MANY, 4, &[what::CHANNEL, 0, 0, 1, 0]);
-        assert_ne!(r[6 + 8], b'Q', "nothing written");
-    } else {
-        assert_eq!(ask(&mut sim, &mut t, msg::WRITE_MANY, 3, &p)[..2], [0, 1]);
-        let r = ask(&mut sim, &mut t, msg::READ_MANY, 4, &[what::CHANNEL, 0, 0, 1, 0]);
-        assert_eq!(r[6 + 8], b'Q');
-    }
+    assert_eq!(ask(&mut sim, &mut t, msg::WRITE_MANY, 3, &p)[..2], [0, 1]);
+    let r = ask(&mut sim, &mut t, msg::READ_MANY, 4, &[what::CHANNEL, 0, 0, 1, 0]);
+    assert_eq!(r[6 + 8], b'Q');
     // quiet past the link's hold: Enter is the terminal's again
     t += 11_000;
     sim.step(t);
@@ -103,9 +103,6 @@ fn reboot_restarts_the_simulator() {
 /// radio restarts on layout 3 with what was written. UPD-16.1: the page says "Updating..." while the writes come.
 #[test]
 fn a_layout_2_chip_waits_for_console() {
-    if ferrite_core::layout::RADIO_READ_ONLY {
-        return; // this radio's link refuses every write (link_over_the_cable checks it)
-    }
     use ferrite_core::link::data::{CRC, ERASE, PROGRAM, READ, STAMP};
     use ferrite_sim::simcore::Stored;
     use ferrite_store::sim::SimFlash;
@@ -127,7 +124,7 @@ fn a_layout_2_chip_waits_for_console() {
     }
     assert_eq!(sim.screen_name(), "Update", "D25");
     let a = ask(&mut sim, &mut t, msg::HELLO, 1, &[PROTOCOL, 0, 0, 0, 0, 0, 0, 0, 0]);
-    assert_eq!(&a[a.len() - 6..a.len() - 4], &[3, 2], "this firmware's layout, the chip's");
+    assert_eq!(layouts(&a), &[3, 2], "this firmware's layout, the chip's");
     let rd = |addr: u32, n: u8| {
         let mut p = vec![READ];
         p.extend_from_slice(&addr.to_le_bytes());
@@ -166,7 +163,7 @@ fn a_layout_2_chip_waits_for_console() {
         assert_eq!(ask(&mut sim, &mut t, msg::DATA_WRITE, 9, &e)[0], 4, "{at:#x}: refused");
     }
     let a = ask(&mut sim, &mut t, msg::HELLO, 9, &[PROTOCOL, 0, 0, 0, 0, 0, 0, 0, 0]);
-    assert_eq!(&a[a.len() - 6..a.len() - 4], &[3, 255], "LINK-61: half moved until the stamp");
+    assert_eq!(layouts(&a), &[3, 255], "LINK-61: half moved until the stamp");
     let mut crc = vec![CRC];
     crc.extend_from_slice(&0x1_0000u32.to_le_bytes());
     crc.extend_from_slice(&64u32.to_le_bytes());
@@ -186,7 +183,7 @@ fn a_layout_2_chip_waits_for_console() {
     }
     assert_eq!(sim.store().layout_found(), None);
     let a = ask(&mut sim, &mut t, msg::HELLO, 14, &[PROTOCOL, 0, 0, 0, 0, 0, 0, 0, 0]);
-    assert_eq!(&a[a.len() - 6..a.len() - 4], &[3, 3]);
+    assert_eq!(layouts(&a), &[3, 3]);
     let r = ask(&mut sim, &mut t, msg::DATA_READ, 15, &rd(0x1_0000, 64));
     assert_eq!(&r[1..], &rec[..], "what Console wrote is there");
 }
@@ -197,9 +194,6 @@ fn a_layout_2_chip_waits_for_console() {
 /// finishes the move.
 #[test]
 fn a_power_cut_right_after_the_stamp_loses_nothing() {
-    if ferrite_core::layout::RADIO_READ_ONLY {
-        return; // this radio's link refuses every write (link_over_the_cable checks it)
-    }
     use ferrite_core::link::data::{ERASE, PROGRAM, READ, STAMP};
     use ferrite_sim::simcore::Stored;
     use ferrite_store::sim::SimFlash;
@@ -219,7 +213,7 @@ fn a_power_cut_right_after_the_stamp_loses_nothing() {
         sim.step(t);
     }
     let a = ask(&mut sim, &mut t, msg::HELLO, 1, &[PROTOCOL, 0, 0, 0, 0, 0, 0, 0, 0]);
-    assert_eq!(&a[a.len() - 6..a.len() - 4], &[3, 2]);
+    assert_eq!(layouts(&a), &[3, 2]);
     let w = |op: u8, at: u32, rest: &[u8]| {
         let mut p = vec![op];
         p.extend_from_slice(&at.to_le_bytes());
@@ -238,7 +232,7 @@ fn a_power_cut_right_after_the_stamp_loses_nothing() {
     }
     assert_eq!(sim.screen_name(), "Update", "D25: waiting for Console, not a first boot");
     let a = ask(&mut sim, &mut t, msg::HELLO, 6, &[PROTOCOL, 0, 0, 0, 0, 0, 0, 0, 0]);
-    assert_eq!(&a[a.len() - 6..a.len() - 4], &[3, 255], "half moved: only Console's copy finishes it");
+    assert_eq!(layouts(&a), &[3, 255], "half moved: only Console's copy finishes it");
     let r = ask(&mut sim, &mut t, msg::DATA_READ, 7, &w(READ, 0x1_0000, &[64]));
     assert_eq!(&r[1..], &rec[..], "nothing formatted");
     assert_eq!(ask(&mut sim, &mut t, msg::DATA_WRITE, 8, &[STAMP, 3, 0])[0], 0);
@@ -247,7 +241,7 @@ fn a_power_cut_right_after_the_stamp_loses_nothing() {
         sim.step(t);
     }
     let a = ask(&mut sim, &mut t, msg::HELLO, 9, &[PROTOCOL, 0, 0, 0, 0, 0, 0, 0, 0]);
-    assert_eq!(&a[a.len() - 6..a.len() - 4], &[3, 3], "stamped");
+    assert_eq!(layouts(&a), &[3, 3], "stamped");
     let r = ask(&mut sim, &mut t, msg::DATA_READ, 10, &w(READ, 0x1_0000, &[64]));
     assert_eq!(&r[1..], &rec[..]);
 }
@@ -257,9 +251,6 @@ fn a_power_cut_right_after_the_stamp_loses_nothing() {
 /// stalled the limits test on the simulator (Nov 19, 2026).
 #[test]
 fn windowed_bulk_writes_answer_every_frame() {
-    if ferrite_core::layout::RADIO_READ_ONLY {
-        return; // this radio's link refuses every write (link_over_the_cable checks it)
-    }
     let mut sim = SimCore::new(1, false);
     let mut t = 0;
     while t < 6000 {
@@ -359,9 +350,6 @@ fn windowed_bulk_writes_answer_every_frame() {
 /// failure is told once, so the next write goes. The simulated chip has no dictionary sectors: a write there fails.
 #[test]
 fn a_failed_raw_write_says_so() {
-    if ferrite_core::layout::RADIO_READ_ONLY {
-        return; // this radio's link refuses every write (link_over_the_cable checks it)
-    }
     use ferrite_core::layout::DICTIONARY;
     use ferrite_core::link::data::ERASE;
     let mut sim = SimCore::new(1, false);

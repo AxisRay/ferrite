@@ -390,6 +390,44 @@ class ReaderDumps(unittest.TestCase):
             first = [ln for ln in dev2.lines if ln.startswith("mdump")][0]
             self.assertEqual(first, f"mdump {0x08000000 + have:#x} 16384")
 
+    def test_both_dumps_into_one_fbin(self):
+        """BACKUP-16: dump-spi and dump-mcu into one .fbin, Ferrite Console's backup (spi.bin, mcu.bin, radio rm08,
+        the radio's ID as About shows it); each dump keeps the other's part; stock-image, install and restore read it."""
+        import zipfile
+        dev = rm08.FakeReader(spi=self.spi())
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "rm08.fbin")
+            rm08.dump_spi(self.link(dev), out, piece=0x40000, log=lambda s: None)
+            m, spi, mcu = rm08.read_fbin(out)
+            self.assertEqual((spi, mcu), (dev.spi, None))
+            self.assertFalse(os.path.exists(out + ".spi.part") or os.path.exists(os.path.join(d, "rm08.json")))
+            rm08.dump_mcu(self.link(rm08.FakeReader(spi=self.spi())), out, chunk=0x4000, log=lambda s: None)
+            m, spi, mcu = rm08.read_fbin(out)
+            self.assertEqual((spi, mcu), (dev.spi, dev.mcu), "the SPI dump kept")
+            self.assertEqual((m["format"], m["version"], m["radio"]), ("ferrite-backup", 1, "rm08"))
+            self.assertEqual(m["radio_id"], rm08.uid_from_sys(b"uid 0011223344556677889900AA"))
+            self.assertRegex(m["radio_id"], r"^[0-9A-Z]{5}( [0-9A-Z]{5}){3}$")
+            self.assertEqual(m["spi"]["file"], "spi.bin")
+            self.assertEqual(m["mcu"]["sha256"], __import__("hashlib").sha256(dev.mcu).hexdigest())
+            self.assertIn("Winbond", m["chip"])
+            self.assertEqual(rm08.read_spi_backup(out), (dev.spi, m["radio_id"]))
+            self.assertEqual(rm08.read_mcu_backup(out), dev.mcu)
+            with zipfile.ZipFile(out) as z:
+                self.assertEqual(z.namelist(), ["manifest.json", "spi.bin", "mcu.bin"])
+            # A changed byte: refused
+            bad = os.path.join(d, "bad.fbin")
+            with zipfile.ZipFile(out) as z, zipfile.ZipFile(bad, "w") as w:
+                for n in z.namelist():
+                    b = z.read(n)
+                    w.writestr(n, b[:-1] + bytes([b[-1] ^ 1]) if n == "spi.bin" else b)
+            with self.assertRaises(SystemExit):
+                rm08.read_fbin(bad)
+            # The older two-file backup still reads
+            raw = os.path.join(d, "spi.bin")
+            with open(raw, "wb") as f:
+                f.write(dev.spi)
+            self.assertEqual(rm08.read_spi_backup(raw), (dev.spi, None))
+
     def test_mcu_refused_range(self):
         with self.assertRaises(rm08.DumpError):
             rm08.mdump(self.link(rm08.FakeReader()), 0x08100000, 32)

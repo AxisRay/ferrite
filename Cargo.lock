@@ -505,6 +505,7 @@ dependencies = [
 name = "ferrite-restorer"
 version = "0.9.10"
 dependencies = [
+ "at32-usbd",
  "cortex-m",
  "cortex-m-rt",
  "critical-section",
