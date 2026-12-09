@@ -17,6 +17,8 @@ pub static RF_PINS: [Pin; 7] = [
     pin(GPIOE, 14), // HF TX
     pin(GPIOA, 5),  // PA drive
 ];
+/// Pins never driven high (`hal::gpio::Pin::set`): none, the RT-950 Pro transmits (the RM-08's: its transmit pins).
+pub const DRY_LOW: [Pin; 0] = [];
 /// The band relay (Omron G6K): energised for chip 1's HF path below 64 MHz. Only the Radio task's path machine
 /// (ferrite_core::path) moves it.
 pub const RELAY: Pin = pin(GPIOC, 4);

@@ -15,6 +15,8 @@ pub mod acarsrx;
 pub mod acc;
 pub mod airlines;
 pub mod audio;
+#[cfg(feature = "cat")]
+pub mod cat;
 pub mod audioout;
 pub mod battery;
 pub mod flashstats;

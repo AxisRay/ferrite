@@ -18,10 +18,24 @@ use ferrite_radio::chip::{self, TxExpect, TxSetup};
 use ferrite_radio::chipsim::{event, run_bytes, Ev, Excl, Key, Reach, Sim, SimBroken, Tone, AWAY, C, REACH};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-fn model(owner: Use, writer: Writer) -> ferrite_radio::chipsim::ModelBus {
+fn model(owner: Use, writer: Writer) -> Raw {
     let mut r = Regs::new();
     (r.owner, r.writer) = (owner, writer);
-    ferrite_radio::chipsim::ModelBus(r, 0, None)
+    Raw(r)
+}
+
+/// The register model fed the recipes' writes straight: the chip as the driver leaves it, with no radio's bus in
+/// between (the simulator's `ModelBus` adds the firmware's register shadow and a dry-only radio's gate,
+/// `ferrite_radio::dry`, under which no chip ever reaches transmit).
+struct Raw(Regs);
+
+impl bk4829::Bus for Raw {
+    fn write(&mut self, reg: u8, value: u16) {
+        self.0.write(reg, value)
+    }
+    fn read(&mut self, reg: u8) -> u16 {
+        self.0.read(reg)
+    }
 }
 
 const SETUP: TxSetup = TxSetup { freq: 14_652_000, narrow: false, tone: 885, tone_dev: 0x50, mic: 0x2C, pre: ferrite_core::vox::PRE_STOCK };
@@ -172,7 +186,8 @@ fn tx_49_dtmf_tones_under_the_voice() {
     assert_eq!(s.decoder_on(0), Some(Use::Dtmf));
     ok(&mut s, &[Ev::KeyUp(Key::Ptt, 0)]);
     let r = s.regs(0);
-    assert!(!r.dtmf() && !r.tones() && r.transmitting());
+    // (a dry-only radio's chip is held out of transmit: `ferrite_radio::dry`)
+    assert!(!r.dtmf() && !r.tones() && r.transmitting() != ferrite_radio::dry::ON);
     ok(&mut s, &[Ev::Tone(Tone::Burst), Ev::Tone(Tone::Mic), Ev::Tone(Tone::EndTone), Ev::Unkey]);
     s.settle().unwrap();
     assert_eq!((s.decoder_on(0), s.decoder_on(1)), (Some(Use::Dtmf), Some(Use::Dtmf)));

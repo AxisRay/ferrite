@@ -439,3 +439,32 @@ fn large_cfg_stays_in_its_place() {
         }
     }
 }
+
+/// TX-48, dry only (the RM-08, `ferrite_core::model::DRY_ONLY`): the RM-08's transmit pins can't be driven high by
+/// any code. Its board names them in `DRY_LOW` (the transmit enable PE6 and the TX selects PB1, PE7, PE14), the GPIO layer's one way up (`Pin::set`, which `write`, `output` and a pull-up
+/// all use) refuses them, nothing else writes a GPIO set register, and nothing names the transmit enable but the
+/// board's safe state. The chips' side is `ferrite_radio::dry`'s tests (`dry_only_ptt_over_never_keys`).
+#[test]
+fn rm08_transmit_pins_never_rise() {
+    let board = code(&root().join("firmware/src/board/rm08.rs"));
+    assert!(board.contains("pub const TX_EN: Pin = pin(GPIOE, 6);"), "PE6 is the transmit enable");
+    assert!(
+        board.contains("pub const DRY_LOW: [Pin; 4] = [TX_EN, pin(GPIOB, 1), pin(GPIOE, 7), pin(GPIOE, 14)];"),
+        "the RM-08's DRY_LOW: PE6, PB1, PE7, PE14"
+    );
+    assert!(board.contains("assert!(ferrite_core::model::DRY_ONLY"), "the RM-08 is dry only");
+    let gpio = code(&root().join("firmware/src/hal/gpio.rs"));
+    let set = gpio.split("pub fn set(self)").nth(1).expect("Pin::set");
+    let set = &set[..set.find("\n    }").unwrap()];
+    assert!(set.contains("DRY_LOW") && set.find("DRY_LOW") < set.find("GPIO_SCR"), "Pin::set refuses DRY_LOW first: {set}");
+    // The GPIO set register is written by Pin::set and by the two port-wide byte writes, which only the display's
+    // data bus (port D on the RM-08: no transmit pin there) uses.
+    assert_eq!(gpio.matches("GPIO_SCR").count(), 3, "Pin::set and the two port-wide byte writes");
+    only(files_using("firmware/src", "write_high_byte"), &["firmware/src/hal/gpio.rs", "firmware/src/bus.rs"], "a port-wide GPIO write");
+    let bus = code(&root().join("firmware/src/bus.rs"));
+    assert!(bus.matches("write_high_byte").count() == bus.matches("write_high_byte_clear(LCD_DATA_PORT").count());
+    assert!(board.contains("pub const LCD_DATA_PORT: u32 = GPIOD;"));
+    // No other file writes a port's set/clear register or names the transmit enable.
+    only(files_using("firmware/src", "GPIO_SCR"), &["firmware/src/hal/gpio.rs", "firmware/src/hal/regs.rs"], "the GPIO set register");
+    only(files_using("firmware/src", "TX_EN"), &["firmware/src/board/rm08.rs"], "the RM-08's transmit enable");
+}

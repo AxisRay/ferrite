@@ -301,6 +301,8 @@ pub async fn task() {
     ferrite_ui::prof::set_clock(crate::hal::time::cycles); // bench builds: the drawing profile
     ferrite_ui::canvas::set_band_hook(crate::hal::clock::raise_for_audio); // decision 360
     let mut lcd = Screen::new();
+    #[cfg(feature = "usb-cat")]
+    let mut cat = ferrite_core::cat::Cat::new(); // LINK-81
     // Start-up as awaited steps (up to 150 ms each), then black, then the panel on.
     // the radio's orientation; the RT-950 Pro's is the driver's own sequence
     let startup: &[st7789::Step] = if crate::display::MADCTL[0] == st7789::MADCTL_RT950 { st7789::STARTUP } else { &crate::display::STARTUP };
@@ -739,6 +741,27 @@ pub async fn task() {
                 while let Some(w) = app.pop_write() {
                     store.apply(w);
                 }
+            }
+        }
+        // LINK-81: the USB serial port's CAT commands, through the App as the link's (nothing here transmits)
+        #[cfg(feature = "usb-cat")]
+        {
+            use crate::tasks::link::{cat_kick, CAT_IN, CAT_OUT};
+            let mut said = false;
+            while let Some(b) = CAT_IN.get() {
+                fed = true;
+                ferrite_app::cat::feed(&mut cat, &mut app, store, &live, b, &mut |a| {
+                    for &c in a {
+                        CAT_OUT.put(c);
+                    }
+                    said = true;
+                });
+                while let Some(w) = app.pop_write() {
+                    store.apply(w);
+                }
+            }
+            if said {
+                cat_kick();
             }
         }
         // Every pass, bring-up log or not (inside the `!bringup::ON` branch they never updated About). PWR-20: the battery from the Radio task's PA1 reading, with the user trim (10 mV steps).
@@ -1265,6 +1288,13 @@ pub async fn task() {
         // dB woke a whole-screen check 5-6 times a second, 25 ms each with nothing to send (14 % of the CPU, black,
         // Nov 4, 2026); keys and the knob raise the clock and draw at once
         let frame_min = if crate::hal::clock::is_low() { frame_min.max(IDLE_FRAME_MS) } else { frame_min };
+        // LINK-80: a viewer started the screen mirror: its stream starts over and everything is drawn again
+        #[cfg(feature = "screen-mirror")]
+        if crate::tasks::link::mirror_take_repaint() {
+            lcd.1.restart();
+            app.redraw_all();
+            urgent = true;
+        }
         let asleep = panel_asleep;
         let draw = !asleep && (urgent && !keys_wait || since >= frame_min);
         let (c0, b0, i0) = (crate::hal::time::cycles(), crate::bus::LCD_BYTES.load(Relaxed), crate::IRQ_CYCLES.load(Relaxed));

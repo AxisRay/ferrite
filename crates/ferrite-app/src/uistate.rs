@@ -45,6 +45,7 @@ use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
 /// Line `i` of the description into `out`; false past the last.
+#[cfg(not(feature = "pixel-mirror"))]
 pub fn line<S: ChannelStore>(app: &App, st: &S, dev: &Device, live: &LiveAll, i: u16, out: &mut Line) -> bool {
     out.clear();
     let mut d = Desc { want: i, n: 0, out, got: false, bare: false };
@@ -55,6 +56,7 @@ pub fn line<S: ChannelStore>(app: &App, st: &S, dev: &Device, live: &LiveAll, i:
 /// LINK-19.5: line `i` of the readback with the screen as drawn when `texts`: the description without the screen's
 /// own lines (its rows, values, help: the drawing says them), then `t` lines (see [`Listener`]); as [`line`] without
 /// `texts`, and for home's default layout, which keeps its structured cards (its meters and card shapes aren't text).
+#[cfg(not(feature = "pixel-mirror"))]
 pub fn line_all<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, live: &LiveAll, texts: bool, i: u16, out: &mut Line) -> bool {
     // Home's default layout keeps its structured cards; its other two (HOME-3) and Low Power Mode's are sent as drawn
     if !texts || matches!(app.screen, Screen::Home) && app.home_layout() == 0 && !app.lpm_home() {
@@ -71,6 +73,20 @@ pub fn line_all<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, live: &Liv
     let mut l = Listener { d: &mut d, k: 0, row: None, open: false, on: false, style: (0, 0, 0), win: (0, 0, 0, 0), bg: ferrite_ui::theme::map_bg(ferrite_ui::gfx::BG) };
     app.render_texts(&mut l, live, dev, st);
     d.got
+}
+
+/// The pixel mirror's build (`pixel-mirror`, the RM-08: its USB carries the screen's pixels, LINK-18): no description
+/// of the screen; the readback's screen lines are refused by their callers.
+#[cfg(feature = "pixel-mirror")]
+pub fn line<S: ChannelStore>(_app: &App, _st: &S, _dev: &Device, _live: &LiveAll, _i: u16, out: &mut Line) -> bool {
+    out.clear();
+    false
+}
+
+#[cfg(feature = "pixel-mirror")]
+pub fn line_all<S: ChannelStore>(_app: &mut App, _st: &S, _dev: &Device, _live: &LiveAll, _texts: bool, _i: u16, out: &mut Line) -> bool {
+    out.clear();
+    false
 }
 
 /// LINK-19.5: a `t` line holds one row of the screen: items whose top is inside its first full-height item's line

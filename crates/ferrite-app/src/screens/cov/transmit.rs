@@ -199,6 +199,9 @@ fn transmit_screen_rows() {
     t.shows_unless_large(core::str::from_utf8(ch.name()).unwrap()); // (the RM-08's 16 px row: the name fitted)
     t.reads("hints \"PTT\" \"Release to stop\"");
     t.ptt(false);
+    if ferrite_core::model::DRY_ONLY {
+        return; // the RM-08: dry in every transmit build, its Dry TX row always shown
+    }
     t.app.set_dry_tx(false);
     t.ptt(true);
     assert!(matches!(t.screen(), Screen::Transmit(_)), "{:?}", t.screen());
@@ -240,6 +243,12 @@ fn remote_key_up_shows_remote() {
 fn cable_link_blocks_the_radios_ptt() {
     let mut t = T::ready();
     t.app.cable_link = true;
+    if ferrite_core::model::DRY_ONLY {
+        // A dry-only radio (the RM-08): always dry, so PTT keys with the cable connected, as with Dry TX on.
+        t.ptt(true);
+        assert!(matches!(t.screen(), Screen::Transmit(_)), "{:?}", t.screen());
+        return;
+    }
     t.ptt(true);
     assert!(matches!(t.screen(), Screen::TxRefused(r) if r.why == Refusal::Cable), "{:?}", t.screen());
     t.ptt(false);

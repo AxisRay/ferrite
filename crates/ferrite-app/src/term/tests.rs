@@ -899,6 +899,14 @@ fn battery_save_terminal() {
 fn dry_tx_on_from_the_pc_never_off() {
     let mut r = Rig::main();
     r.app.radio.tx_built = true;
+    if ferrite_core::model::DRY_ONLY {
+        // A dry-only radio (the RM-08): on, and the PC can't turn it off either.
+        r.cmd("set 0 8 8 5 Off");
+        assert!(r.bottom().contains("Dry TX is always on") && r.app.dry_tx(), "{}", r.bottom());
+        r.cmd("get 0 8 8 5");
+        assert!(r.bottom().contains("Dry TX: On"), "{}", r.bottom());
+        return;
+    }
     for c in ["set 0 8 8 5 Off", "set 0 8 8 4 On"] {
         r.cmd(c);
         assert!(r.bottom().contains("only on the radio"), "{c}: {}", r.bottom());
@@ -2780,8 +2788,13 @@ fn per_screen(s: &str) -> String {
     // readback has the supply in place of the battery (both left out), and the hint keys are as the RM-08 prints them.
     // No Battery Save there (`crate::NO_BSAVE`): 0 7 7 1 is greyed and 0 7 7 the Power saving row is Low Power Mode's,
     // so their lines (a command's whole answer) are left out too; `battery_save_terminal` checks the RM-08's own.
+    // Dry TX (0 8 8 5) is always on in the RM-08's transmit build (`ferrite_core::model::DRY_ONLY`): its lines too;
+    // `dry_tx_on_from_the_pc_never_off` and `dry_tx_switch` check the RM-08's own.
     let mut out = String::new();
-    let bsave = |l: &str| crate::NO_BSAVE && (l.contains("0 7 7 1") || l.contains("[7, 7]") || l.contains("[7, 7, 1]"));
+    let bsave = |l: &str| {
+        crate::NO_BSAVE && (l.contains("0 7 7 1") || l.contains("[7, 7]") || l.contains("[7, 7, 1]"))
+            || ferrite_core::model::DRY_ONLY && (l.contains("0 8 8 5") || l.contains("[8, 8, 5]"))
+    };
     let mut skip = false;
     // 0 7 4 2, Brightness, starts at 10 on the RM-08 (7 on the RT-950 Pro): its lines are left out too
     for l in s.lines().filter(|l| {

@@ -14,9 +14,16 @@
 //! **Leaving the bus** ([`disconnect`]): the block reset and powered down, D+ (PA12) held low as a GPIO (as stock's
 //! start-up pulse does, so the host sees the device go whether the pull-up is the chip's or the board's), the block's
 //! registers reset and its clock off. For the fault path, the power-off and the way to the bootloader.
+//!
+//! **The enlarged packet memory** (LINK-79): the whole composite ([`crate::Usbd::new_full`]) needs more than the
+//! 512 bytes, so the firmware sets CRM_MISC1's USBBUFS ([`big_buffer`], before the block's clock) and addresses the
+//! buffer at its own window through [`At32Ex`]. Stock (its app and its bootloader) runs with USBBUFS clear, so
+//! [`leave`], every way out of Ferrite's USB, ends by clearing it: the sound card's streams off first (both
+//! isochronous endpoints disabled), the block reset, powered down and off the bus, its clock off, then USBBUFS back
+//! to 0, and only then whatever comes next ([`leave_then`]: the bootloader's jump). A system reset clears it too.
 
 use crate::device::Regs;
-use crate::regs::{PMA_BASE, USB_BASE};
+use crate::regs::{PMA_BASE, PMA_BASE_EX, USB_BASE};
 use core::ptr::{read_volatile, write_volatile};
 
 /// The block itself.
@@ -45,6 +52,31 @@ impl Regs for At32 {
     }
 }
 
+/// The block with CRM_MISC1's USBBUFS set ([`big_buffer`]): its packet memory in the enlarged window at
+/// [`PMA_BASE_EX`], the same 16 bits in each 32-bit word (Artery's `g_usb_packet_address`).
+pub struct At32Ex;
+
+impl Regs for At32Ex {
+    #[inline(always)]
+    fn read(&self, off: u32) -> u16 {
+        At32.read(off)
+    }
+    #[inline(always)]
+    fn write(&mut self, off: u32, v: u16) {
+        At32.write(off, v)
+    }
+    #[inline(always)]
+    fn pma_read(&self, addr: u16) -> u16 {
+        // SAFETY: the enlarged packet memory, 16 bits in each 32-bit word; only addressed with USBBUFS set.
+        unsafe { read_volatile((PMA_BASE_EX + 2 * addr as u32) as *const u32) as u16 }
+    }
+    #[inline(always)]
+    fn pma_write(&mut self, addr: u16, v: u16) {
+        // SAFETY: as above.
+        unsafe { write_volatile((PMA_BASE_EX + 2 * addr as u32) as *mut u32, v as u32) }
+    }
+}
+
 /// Interrupts (AT32F403A numbering, as the vector table of V0.14 has them).
 pub const IRQ_USB_HP: u16 = 19; // USB high priority / CAN1 TX (stock: an empty handler)
 pub const IRQ_USB_LP: u16 = 20; // USB low priority / CAN1 RX0 (stock: the whole USB interrupt routine)
@@ -68,6 +100,11 @@ const APB1EN_USB: u32 = 1 << 23;
 const APB2EN_ACC: u32 = 1 << 22;
 const APB2EN_GPIOA: u32 = 1 << 2;
 const MISC1_HICKDIV: u32 = 1 << 25; // HICK to USB / SCLK switch undivided (48 MHz)
+/// USB packet memory size (Artery's `misc1_bit.usbbufs`, bit 24): 0 the 512 bytes at 0x40006000 (stock's), 1 the
+/// enlarged window at 0x40007800 (768 bytes with both CANs on, 1024 with one, 1280 with none).
+pub const MISC1_USBBUFS: u32 = 1 << 24;
+pub const CRM_MISC1_ADDR: u32 = CRM_MISC1;
+pub const CRM_APB1EN_ADDR: u32 = CRM_APB1EN;
 const MISC2_HICK_TO_USB: u32 = 1 << 8;
 const CFG_USBDIV_MASK: u32 = 0x08C0_0000;
 
@@ -101,6 +138,32 @@ fn rd(a: u32) -> u32 {
 fn wr(a: u32, v: u32) {
     // SAFETY: as above.
     unsafe { write_volatile(a as *mut u32, v) }
+}
+
+/// 32-bit register access for [`leave`]: [`Hw`] on the chip, a recording model in the host tests.
+pub trait Mmio {
+    fn rd(&mut self, a: u32) -> u32;
+    fn wr(&mut self, a: u32, v: u32);
+}
+
+/// The chip's registers.
+pub struct Hw;
+
+impl Mmio for Hw {
+    #[inline(always)]
+    fn rd(&mut self, a: u32) -> u32 {
+        rd(a)
+    }
+    #[inline(always)]
+    fn wr(&mut self, a: u32, v: u32) {
+        wr(a, v)
+    }
+}
+
+/// CRM_MISC1's USBBUFS set: the enlarged packet memory ([`At32Ex`]). Before the block's clock comes on; [`leave`]
+/// clears it again.
+pub fn big_buffer() {
+    wr(CRM_MISC1, rd(CRM_MISC1) | MISC1_USBBUFS);
 }
 
 /// The USB clock from the PLL: `usbdiv` one of the `USBDIV_*` for the PLL's frequency. Then the USB block's clock.
@@ -144,10 +207,16 @@ pub fn disconnect_pulse(hold: impl FnOnce()) {
 /// D+ (PA12) driven low as a GPIO: output push-pull, 2 MHz.
 #[inline(always)]
 fn pa12_low() {
-    wr(CRM_APB2EN, rd(CRM_APB2EN) | APB2EN_GPIOA);
-    let crh = rd(GPIOA_CRH) & !(0xF << 16);
-    wr(GPIOA_BRR, 1 << 12);
-    wr(GPIOA_CRH, crh | (0x2 << 16));
+    pa12_low_on(&mut Hw)
+}
+
+#[inline(always)]
+fn pa12_low_on(m: &mut impl Mmio) {
+    let v = m.rd(CRM_APB2EN);
+    m.wr(CRM_APB2EN, v | APB2EN_GPIOA);
+    let crh = m.rd(GPIOA_CRH) & !(0xF << 16);
+    m.wr(GPIOA_BRR, 1 << 12);
+    m.wr(GPIOA_CRH, crh | (0x2 << 16));
 }
 
 /// PA12 back to input floating: the USB block owns the pin.
@@ -162,22 +231,127 @@ fn pa12_release() {
 /// device leave, then the block's registers reset and its clock off. PA12 stays low until the chip resets (a reset
 /// makes it an input again) or [`disconnect_pulse`]'s release; PA11 is never touched. The caller disables IRQ 20 first
 /// if a driver may still be running from it.
+///
+/// It is [`leave`] on the chip: the streams off first and USBBUFS back to stock's 0 last.
 #[inline(always)]
 pub fn disconnect() {
-    if rd(CRM_APB1EN) & APB1EN_USB != 0 {
-        use crate::regs::{CNTR, CNTR_FRES, CNTR_PDWN, ISTR};
-        wr(USB_BASE + CNTR, CNTR_FRES as u32);
-        wr(USB_BASE + ISTR, 0);
-        wr(USB_BASE + CNTR, (CNTR_FRES | CNTR_PDWN) as u32);
+    leave(&mut Hw)
+}
+
+/// Every way out of Ferrite's USB (LINK-79), registers only: (1) if the block is clocked, the sound card's streams
+/// stopped (EP2 IN's and EP3 OUT's status to disabled) and the block reset and powered down; (2) D+ held low; (3) the
+/// block's registers reset and its clock off; (4) CRM_MISC1's USBBUFS back to 0, stock's value, so the stock
+/// bootloader (and stock's app) find the packet memory where they expect it. A host test checks the order.
+#[inline(always)]
+pub fn leave(m: &mut impl Mmio) {
+    if m.rd(CRM_APB1EN) & APB1EN_USB != 0 {
+        use crate::regs::{epr, with_stat_rx, with_stat_tx, Stat, CNTR, CNTR_FRES, CNTR_PDWN, ISTR};
+        let e = m.rd(USB_BASE + epr(2)) as u16;
+        m.wr(USB_BASE + epr(2), with_stat_tx(e, Stat::Disabled) as u32);
+        let e = m.rd(USB_BASE + epr(3)) as u16;
+        m.wr(USB_BASE + epr(3), with_stat_rx(e, Stat::Disabled) as u32);
+        m.wr(USB_BASE + CNTR, CNTR_FRES as u32);
+        m.wr(USB_BASE + ISTR, 0);
+        m.wr(USB_BASE + CNTR, (CNTR_FRES | CNTR_PDWN) as u32);
     }
-    pa12_low();
-    wr(CRM_APB1RST, rd(CRM_APB1RST) | APB1EN_USB);
-    wr(CRM_APB1RST, rd(CRM_APB1RST) & !APB1EN_USB);
-    wr(CRM_APB1EN, rd(CRM_APB1EN) & !APB1EN_USB);
+    pa12_low_on(m);
+    let v = m.rd(CRM_APB1RST);
+    m.wr(CRM_APB1RST, v | APB1EN_USB);
+    m.wr(CRM_APB1RST, v & !APB1EN_USB);
+    let v = m.rd(CRM_APB1EN);
+    m.wr(CRM_APB1EN, v & !APB1EN_USB);
+    let v = m.rd(CRM_MISC1);
+    m.wr(CRM_MISC1, v & !MISC1_USBBUFS);
+}
+
+/// [`leave`], then `next` (the bootloader's jump, the power hold let go): nothing comes after the jump, so nothing
+/// can come between it and USBBUFS restored either.
+#[inline(always)]
+pub fn leave_then<M: Mmio, R>(m: &mut M, next: impl FnOnce(&mut M) -> R) -> R {
+    leave(m);
+    next(m)
 }
 
 /// The chip's unique ID, three words.
 pub fn uid() -> [u32; 3] {
     let a = crate::desc::UID_ADDR;
     [rd(a), rd(a + 4), rd(a + 8)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::regs::{epr, CNTR, CNTR_FRES, CNTR_PDWN, EP_STAT_RX, EP_STAT_TX};
+
+    /// Registers as a map, every write logged; a write to [`JUMP`] stands for the bootloader's jump.
+    struct Rec {
+        mem: std::collections::HashMap<u32, u32>,
+        log: Vec<(u32, u32)>,
+    }
+    const JUMP: u32 = 0x0800_0000;
+
+    impl Mmio for Rec {
+        fn rd(&mut self, a: u32) -> u32 {
+            *self.mem.get(&a).unwrap_or(&0)
+        }
+        fn wr(&mut self, a: u32, v: u32) {
+            let v = if a == USB_BASE + epr(2) || a == USB_BASE + epr(3) {
+                // the endpoint register's toggle bits: a 1 flips
+                let c = self.rd(a);
+                let tog = (EP_STAT_RX | EP_STAT_TX) as u32;
+                (c & tog ^ v & tog) | v & !tog
+            } else {
+                v
+            };
+            self.mem.insert(a, v);
+            self.log.push((a, v));
+        }
+    }
+
+    fn at(log: &[(u32, u32)], f: impl Fn(&(u32, u32)) -> bool) -> usize {
+        log.iter().position(f).expect("the write happened")
+    }
+
+    /// LINK-79: the way out of Ferrite's USB, in order: both streams disabled, the block reset and powered down, D+
+    /// low, the clock off, USBBUFS back to stock's 0 (the other MISC1 bits kept), then the jump.
+    #[test]
+    fn leave_order_streams_disconnect_usbbufs_then_jump() {
+        let mut m = Rec { mem: Default::default(), log: Vec::new() };
+        m.mem.insert(CRM_APB1EN, APB1EN_USB | 1);
+        m.mem.insert(CRM_MISC1, MISC1_USBBUFS | MISC1_HICKDIV);
+        // EP2 IN streaming (STAT_TX valid), EP3 OUT streaming (STAT_RX valid)
+        m.mem.insert(USB_BASE + epr(2), 0x0032 | 2);
+        m.mem.insert(USB_BASE + epr(3), 0x3000 | 0x0400 | 3);
+        let r = leave_then(&mut m, |m| {
+            m.wr(JUMP, 1);
+            7
+        });
+        assert_eq!(r, 7);
+        let l = &m.log;
+        let ep2 = at(l, |w| w.0 == USB_BASE + epr(2));
+        let ep3 = at(l, |w| w.0 == USB_BASE + epr(3));
+        let pdwn = at(l, |w| w.0 == USB_BASE + CNTR && w.1 == (CNTR_FRES | CNTR_PDWN) as u32);
+        let clk = at(l, |w| w.0 == CRM_APB1EN && w.1 & APB1EN_USB == 0);
+        let bufs = at(l, |w| w.0 == CRM_MISC1);
+        let jump = at(l, |w| w.0 == JUMP);
+        assert!(ep2 < pdwn && ep3 < pdwn, "streams off before the block goes");
+        assert!(pdwn < clk && clk < bufs && bufs < jump, "{l:x?}");
+        assert_eq!(jump, l.len() - 1);
+        assert_eq!(m.mem[&(USB_BASE + epr(2))] as u16 & EP_STAT_TX, 0, "EP2 IN disabled");
+        assert_eq!(m.mem[&(USB_BASE + epr(3))] as u16 & EP_STAT_RX, 0, "EP3 OUT disabled");
+        assert_eq!(m.mem[&CRM_MISC1], MISC1_HICKDIV, "USBBUFS 0, the rest kept");
+        assert_eq!(m.mem[&CRM_APB1EN], 1);
+    }
+
+    /// With the block already off (unclocked: never started, or left before), its registers aren't touched, and
+    /// USBBUFS is still cleared.
+    #[test]
+    fn leave_when_already_off_still_restores_usbbufs() {
+        let mut m = Rec { mem: Default::default(), log: Vec::new() };
+        m.mem.insert(CRM_MISC1, MISC1_USBBUFS);
+        leave(&mut m);
+        assert!(m.log.iter().all(|w| w.0 < USB_BASE || w.0 >= USB_BASE + 0x400));
+        assert_eq!(m.mem[&CRM_MISC1], 0);
+        assert_eq!(m.log.last().unwrap().0, CRM_MISC1);
+    }
 }

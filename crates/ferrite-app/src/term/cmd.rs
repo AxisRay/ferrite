@@ -1218,6 +1218,10 @@ fn value(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> bool {
     }
 }
 
+/// The RM-08's wording of `set 0 8 8 5 Off`'s refusal: its transmit build is dry only (`ferrite_core::model::DRY_ONLY`),
+/// so Dry TX doesn't go off at all. The same text, its RM-08 pack's wording (no new text: the others keep their numbers).
+const _DRY_OFF_RM08: crate::text::Txt = txt!("Dry TX goes off only on the radio", rm08 = "Dry TX is always on: the RM-08 transmits dry only");
+
 fn set(app: &mut App, dev: &Device, t: &mut Toks) -> Result<Done, No> {
     let (p, n) = path(t)?;
     let p = &p[..n];
@@ -1228,7 +1232,7 @@ fn set(app: &mut App, dev: &Device, t: &mut Toks) -> Result<Done, No> {
             app.set_dry_tx(true);
             return Ok(Done::Said(msg!("0 8 8 5 Dry TX: On")));
         }
-        return Err(no!(t, "Dry TX goes off only on the radio"));
+        return Err(no!(t, "Dry TX goes off only on the radio")); // the RM-08's wording: `_DRY_OFF_RM08`
     }
     if blocked(p) {
         return Err(no!(t, "{} changes only on the radio", name));
@@ -1738,6 +1742,12 @@ fn line_run<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, loading: bool,
         C::Get => get(app, dev, t),
         C::Slot => slot(app, st, t),
         C::Ui => match t.next()? {
+            // LINK-80: the RM-08 mirrors its screen as pixels over USB (`tools/rm08_screen.py`), not as this text: `ui`
+            // alone gives the forms there are (the same text as below: the text pack, built from every literal
+            // whatever the build, stays the RT-950's)
+            #[cfg(feature = "pixel-mirror")]
+            None => Err(t.say_t(txt!("ui, ui keys, ui status or ui radio"))),
+            #[cfg(not(feature = "pixel-mirror"))]
             None => Ok(Done::List(List::Ui)),
             Some(Tok::Word(w)) if same(w, b"keys") => Ok(Done::List(List::UiKeys)),
             Some(Tok::Word(w)) if same(w, b"status") => Ok(Done::List(List::UiStatus)),

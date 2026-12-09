@@ -69,8 +69,16 @@ fn golden(name: &str, s: &mut Sim, evs: &[Ev]) {
     s.record(true);
     ok(s, evs);
     let got = s.take_log().join("\n") + "\n";
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/chipaudio").join(format!("{name}.txt"));
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/chipaudio");
+    let mut path = dir.join(format!("{name}.txt"));
+    // A dry-only radio (the RM-08, `ferrite_radio::dry`): a transition whose writes differ there (a key-up: no TX
+    // select, a PA ramp of zeros, no REG_30 transmit value on the chip) has its own golden in `dry/`.
+    let dry = dir.join("dry").join(format!("{name}.txt"));
+    if ferrite_radio::dry::ON && (dry.exists() || bless() && std::fs::read_to_string(&path).ok().as_deref() != Some(got.as_str())) {
+        path = dry;
+    }
     if bless() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, &got).unwrap();
         return;
     }

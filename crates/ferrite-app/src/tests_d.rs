@@ -144,6 +144,20 @@ fn dry_tx_switch() {
     t.app.radio.tx_built = true;
     let dev = Device { tx_built: true, ..Default::default() };
     let before = save(&t);
+    if ferrite_core::model::DRY_ONLY {
+        // A dry-only radio (the RM-08): on at every power-on of a transmit build, greyed, and nothing turns it off.
+        assert!(t.app.dry_tx());
+        menu0(&mut t, &[8, 8]);
+        t.tap(Key::Digit(5));
+        t.knob(1);
+        t.tap(Key::Menu);
+        t.tap(Key::Hash);
+        assert!(t.app.dry_tx(), "always on");
+        assert_eq!(save(&t), before, "not stored");
+        t.app.radio.tx_built = false;
+        assert!(!t.app.dry_tx(), "a receive build has no transmit to be dry");
+        return;
+    }
     assert!(!t.app.dry_tx(), "off at power-on");
     assert!(!t.app.status_bar(&t.live, &dev).dry);
     menu0(&mut t, &[8, 8]);

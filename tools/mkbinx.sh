@@ -1,12 +1,12 @@
 #!/bin/sh
 # Build and pack a Ferrite image for the RM-08's stock bootloader (.binX, Radtel's USB HID flasher's file), the sibling
-# of tools/mkbtf.sh (the RT-950 Pro's .btf). Receive only: there is no transmit build for the RM-08.
+# of tools/mkbtf.sh (the RT-950 Pro's .btf). The RM-08's transmit builds are dry only (TX-48,
+# `ferrite_core::model::DRY_ONLY`): the whole transmit flow runs, but the transmit enable (PE6) and the TX selects
+# never go high and no BK4829 enters transmit (`ferrite_radio::dry`, `hal::gpio::Pin::set`). Nothing radiates.
 #
-#   tools/mkbinx.sh            # target/ferrite-rm08.binX, the receive build (`cargo fw --features radio-rm08`)
+#   tools/mkbinx.sh            # target/ferrite-rm08.binX, the receive build (`cargo fw --no-default-features --features
+#                              # radio-rm08,sat-predict`: no vt100 pages on the RM-08, decided Dec 8, 2026, for flash)
 #   tools/mkbinx.sh bringup    # target/ferrite-rm08-bringup.binX: the bring-up build (bench commands, key test)
-#   tools/mkbinx.sh bt         # target/ferrite-rm08-bt.binX: the receive build with the line commands, for the
-#                              # Bluetooth bench (the terminal's `bt`: search, list, connect); the bench builds don't
-#                              # fit the RM-08's flash
 #   tools/mkbinx.sh reader     # target/ferrite-rm08-reader.binX: the reader (read only, its console over USB HID,
 #                              # `tools/rm08.py dump-mcu` / `dump-spi`); checked by tools/reader_check.py, and it
 #                              # must end below the stock app's end (0x0806E378), so installing it overwrites only
@@ -15,10 +15,16 @@
 #                              # SPI data and the clean install's erase, over USB HID); checked by
 #                              # tools/restorer_check.py (SPI writes only behind the guard over WRITABLE, no MCU flash
 #                              # write, no UART), and under the stock app's end as the reader
+#   tools/mkbinx.sh tx         # target/ferrite-rm08-tx.binX: the transmit build, dry only (Dry TX always on)
+#   tools/mkbinx.sh tx-bench   # target/ferrite-rm08-txbench.binX: the RM-08's tx-bench, dry only: the transmit build
+#                              # with the cable log on USB's console (the key-up's steps, the path selects held back).
+#                              # The full bench set (`tx-bench`: the bench commands, line commands) is 76 KB past the
+#                              # RM-08's 944 KB, so it carries the cable log only (6.8 KB spare, Dec 8, 2026)
 #   just image receive rm08    # the same through just (`just image bringup rm08`, `just image reader rm08`)
 #
 # Every RM-08 build writes the SPI flash only inside ferrite_core::layout::WRITABLE (the RT-950 Pro's layout 3; the
-# reader writes nothing), never sends on the mic's line (UART4) and keeps the Bluetooth module off (~/Code/rm08/HW.md).
+# reader writes nothing), never sends on the mic's line (UART4) and powers the Bluetooth module only with 0 9 4 1 on, never sending it a
+# command that changes its rate, firmware or pairings (hardware-rm08.md rule 6).
 # The receive and bring-up builds also write their SPI parts (target/parts/NAME, ferrite-mkparts for the RM-08) for
 # the combined update file (tools/mkffw.sh, UPD-32).
 #
@@ -30,20 +36,24 @@
 set -e
 cd "$(dirname "$0")/.."
 name=ferrite-rm08
-build="fw --features radio-rm08"
+# The RM-08's app builds leave out the vt100 pages (the terminal's full-screen UI; decided Dec 8, 2026, to win back
+# flash: about 11.5 KB). The line terminal, the link, KISS and the screen mirror stay, and the line commands are in
+# (decided Dec 9, 2026: the terminal's `bt` and the rest, in every RM-08 build).
+rm08="radio-rm08,sat-predict,line-cmds --no-default-features"
+build="fw --features $rm08"
 elf=target/thumbv7em-none-eabihf/release/ferrite
 # The highest address the packed image may reach (0: any): the reader stays inside the stock app's own bytes.
 limit=0
 case "$1" in
     ""|receive) ;;
-    bt) name=ferrite-rm08-bt build="fw --features radio-rm08,line-cmds" ;;
-    bringup) name=ferrite-rm08-bringup build="fw-bringup --features radio-rm08" ;;
+    bringup) name=ferrite-rm08-bringup build="fw-bringup --features $rm08" ;;
     reader) name=ferrite-rm08-reader build="fw-reader --features radio-rm08" limit=0x0806E378
             elf=target/thumbv7em-none-eabihf/release/ferrite-reader ;;
     restorer) name=ferrite-rm08-restorer build="fw-restorer --features radio-rm08" limit=0x0806E378
             elf=target/thumbv7em-none-eabihf/release/ferrite-restorer ;;
-    tx|tx-bench) echo "the RM-08 has no transmit build (HW.md rule 2)" >&2; exit 2 ;;
-    *) echo "usage: $0 [receive | bt | bringup | reader | restorer]" >&2; exit 2 ;;
+    tx) name=ferrite-rm08-tx build="fw --features tx,$rm08" ;;
+    tx-bench) name=ferrite-rm08-txbench build="fw --features tx,cable-log,$rm08" ;;
+    *) echo "usage: $0 [receive | bringup | tx | tx-bench | reader | restorer]" >&2; exit 2 ;;
 esac
 cargo $build
 bin=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin

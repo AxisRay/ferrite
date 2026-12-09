@@ -20,6 +20,23 @@
 //!   millisecond ([`at32_usbd::uac`]). PC to radio: counted and dropped ([`UAC_OUT`]); nothing here keys the
 //!   transmitter (LINK-13.2 is a later step). The capture holds the clock at the build's speed (PWR-26.4) while it
 //!   runs; the endpoints' two buffers each way ride out the governor's ~0.7 ms with interrupts off at other times.
+//! - **A USB serial port for CAT control** (LINK-79, LINK-81, decided Dec 8, 2026): a CDC-ACM function joined by an
+//!   interface association (interfaces 4 and 5: `at32_usbd::desc::CONFIG_FULL`), so a PC sees a serial port with no
+//!   driver (Linux /dev/ttyACMn, macOS /dev/cu.usbmodem*, Windows 10+ COMn). Its bytes go to [`CAT_IN`] and come from
+//!   [`CAT_OUT`]; the UI task answers them with `ferrite_app::cat` (a Kenwood TS-2000 subset: hamlib's model 2014),
+//!   setting slots through the App as the link's `SLOT` does. It never transmits: every transmit command is refused.
+//! - **The enlarged packet memory** (LINK-79): the three functions need more than the block's 512 bytes, so CRM_MISC1's
+//!   USBBUFS is set before the block's clock ([`at32::big_buffer`]) and the buffer addressed at 0x40007800
+//!   ([`at32::At32Ex`], the map in `at32_usbd::regs::full`). Stock's app and its bootloader run with it clear, so
+//!   every way out of the bus (the bootloader jump [`to_bootloader`], the power-off [`usb_off`], the fault path's
+//!   `at32::disconnect`) goes through [`at32::leave`]: the sound card's streams stopped, the block reset, powered
+//!   down and off the bus, its clock off, then USBBUFS back to 0, and only then the jump.
+//! - **The screen mirror** (LINK-80, in place of LINK-19's text readback and the Live View on this radio): while a
+//!   host asks for it (an 's' report after the handshake), what the UI draws is also coded (`at32_usbd::screen`)
+//!   into [`MIRROR`] by the panel (`display.rs`), and the USB interrupt sends it in 's' reports whenever no console
+//!   bytes wait. A start makes the UI draw everything again ([`mirror_take_repaint`]). `tools/rm08_screen.py` shows
+//!   it. The panel waits for room in the ring (the interrupt keeps emptying it), so a big redraw is as slow as the
+//!   link (about 28 KB/s) while a viewer watches; a host that stops reading turns it off after [`MIRROR_STALL_US`].
 //! - **Stock's update path**: 'U' after the handshake is answered ACK (stock's reply), then the stock bootloader
 //!   ([`to_bootloader`]). Every other stock command gets 0xE3, a damaged report 0xE4, as stock.
 //! - **The USB clock**: the 48 MHz HICK trimmed by the ACC against the host's SOF (`at32::clock_hick48_acc`), not
@@ -41,8 +58,9 @@
 //! disabled and on the fault path, as every line Ferrite doesn't use.
 
 use crate::chan::{BT_OUT, LINK_BAUD, TERM_IN, TERM_OUT, TERM_WAKE};
+use crate::ring::Ring;
 use at32_usbd::{at32, AudioHooks, Pipe, Usbd};
-use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use at32_usbd::uac;
 use core::cell::RefCell;
 use critical_section::Mutex;
@@ -67,10 +85,12 @@ const ACK_WAIT: Duration = Duration::from_millis(250);
 type Con = Pipe<512, 128>;
 
 struct Usb {
-    dev: Usbd<at32::At32>,
+    dev: Usbd<at32::At32Ex>,
     con: Con,
     /// Bus resets seen when last looked at: a new one starts the pipe over (no host until its handshake).
     resets: u32,
+    /// The screen mirror's report count (its reports' `arg`).
+    screen_seq: u16,
 }
 
 static USB: Mutex<RefCell<Option<Usb>>> = Mutex::new(RefCell::new(None));
@@ -83,9 +103,129 @@ pub extern "C" fn usb_isr() {
         if let Some(u) = USB.borrow_ref_mut(cs).as_mut() {
             u.dev.poll();
             u.dev.pump(&mut u.con);
+            if cdc_pump(u) {
+                TERM_WAKE.signal(()); // CAT bytes for the UI task
+            }
+            screen_pump(u);
         }
     });
     WAKE.signal(());
+}
+
+/// IRQ 20 pended: the interrupt runs as soon as this context lets it (thread mode: at once).
+fn pend_usb() {
+    const NVIC_ISPR: u32 = 0xE000_E200;
+    let irq = at32::IRQ_USB_LP as u32;
+    // SAFETY: NVIC's set-pending register for IRQ 20; writing a 1 pends it, 0s change nothing.
+    unsafe { core::ptr::write_volatile((NVIC_ISPR + 4 * (irq / 32)) as *mut u32, 1 << (irq % 32)) };
+}
+
+// ---- The CAT port (LINK-79, LINK-81) ----
+
+static CAT_IN_BUF: [AtomicU8; 256] = [const { AtomicU8::new(0) }; 256];
+static CAT_OUT_BUF: [AtomicU8; 256] = [const { AtomicU8::new(0) }; 256];
+/// The serial port's bytes from the PC (the interrupt fills it, the UI task reads it).
+pub static CAT_IN: Ring<'static> = Ring::new(&CAT_IN_BUF);
+/// The answers (the UI task fills it, then [`cat_kick`]; the interrupt sends it).
+pub static CAT_OUT: Ring<'static> = Ring::new(&CAT_OUT_BUF);
+
+/// Answers wait in [`CAT_OUT`]: the interrupt sends them now.
+pub fn cat_kick() {
+    pend_usb();
+}
+
+/// The serial port's packets to and from the rings: a packet from the host only when it fits whole (it waits NAKed
+/// in the endpoint meanwhile), answers up to 63 bytes a packet. True if bytes came.
+fn cdc_pump(u: &mut Usb) -> bool {
+    let mut got = false;
+    if CAT_IN.room() as usize >= at32_usbd::desc::CDC_PACKET {
+        if let Some((b, n)) = u.dev.cdc_take() {
+            for &c in &b[..n] {
+                CAT_IN.put(c);
+            }
+            got = n > 0;
+        }
+    }
+    if u.dev.cdc_can_send() && CAT_OUT.count() > 0 {
+        let mut b = [0u8; at32_usbd::desc::CDC_PACKET - 1];
+        let mut n = 0;
+        while n < b.len() {
+            let Some(c) = CAT_OUT.get() else { break };
+            b[n] = c;
+            n += 1;
+        }
+        u.dev.cdc_send(&b[..n]);
+    }
+    got
+}
+
+// ---- The screen mirror (LINK-80) ----
+
+static MIRROR_BUF: [AtomicU8; 2048] = [const { AtomicU8::new(0) }; 2048];
+/// The screen's stream (`at32_usbd::screen`): the panel fills it, the interrupt sends it.
+pub static MIRROR: Ring<'static> = Ring::new(&MIRROR_BUF);
+/// A host wants the screen (its 's' report), and it is flowing.
+pub static MIRROR_ON: AtomicBool = AtomicBool::new(false);
+/// A start: the UI task draws everything again after a SYNC ([`mirror_take_repaint`]).
+static MIRROR_REPAINT: AtomicBool = AtomicBool::new(false);
+/// The panel waits this long for room in [`MIRROR`] with nothing leaving it, then the mirror is off (the host
+/// stopped reading); it asks again to start it over.
+pub const MIRROR_STALL_US: u32 = 100_000;
+
+/// A start asked for since the last call: the panel starts the stream over and the UI draws everything again.
+pub fn mirror_take_repaint() -> bool {
+    MIRROR_REPAINT.swap(false, Relaxed)
+}
+
+/// One op of the stream into [`MIRROR`], whole: waits (the interrupt sending meanwhile) while there's no room;
+/// false (the mirror off) if none came for [`MIRROR_STALL_US`].
+pub fn mirror_put(op: &[u8]) -> bool {
+    let mut waited = 0u32;
+    let mut room = MIRROR.room();
+    while (room as usize) < op.len() {
+        if !MIRROR_ON.load(Relaxed) {
+            return false;
+        }
+        pend_usb();
+        crate::hal::time::delay_us(50);
+        let now = MIRROR.room();
+        waited = if now > room { 0 } else { waited + 50 };
+        room = now;
+        if waited >= MIRROR_STALL_US {
+            MIRROR_ON.store(false, Relaxed);
+            return false;
+        }
+    }
+    for &b in op {
+        MIRROR.put(b);
+    }
+    true
+}
+
+/// The host's screen requests, and the next 's' report when EP1 IN is free and no console bytes wait.
+fn screen_pump(u: &mut Usb) {
+    match u.con.take_screen() {
+        Some(0) => MIRROR_ON.store(false, Relaxed),
+        Some(a) if a == 1 || !MIRROR_ON.load(Relaxed) => {
+            MIRROR.clear(); // the viewer reads from the SYNC the restart begins with
+            MIRROR_ON.store(true, Relaxed);
+            MIRROR_REPAINT.store(true, Relaxed);
+            u.screen_seq = 0;
+        }
+        _ => {}
+    }
+    if !MIRROR_ON.load(Relaxed) || !u.dev.can_send() || u.con.pending() > 0 || MIRROR.count() == 0 {
+        return;
+    }
+    let mut d = [0u8; at32_usbd::frame::MAX_DATA];
+    let mut n = 0;
+    while n < d.len() {
+        let Some(c) = MIRROR.get() else { break };
+        d[n] = c;
+        n += 1;
+    }
+    u.dev.send_report(&at32_usbd::frame::encode(at32_usbd::frame::SCREEN, u.screen_seq, &d[..n], 0));
+    u.screen_seq = u.screen_seq.wrapping_add(1);
 }
 
 // ---- The USB sound card (LINK-78) ----
@@ -182,6 +322,7 @@ fn turn(u: &mut Usb) -> Turn {
     if u.dev.seen.resets != u.resets {
         u.resets = u.dev.seen.resets;
         u.con.reset();
+        MIRROR_ON.store(false, Relaxed); // a new host asks again
     }
     let host = u.dev.configured() && u.con.connected;
     // Host -> UI, as much as TERM_IN has room for (the rest waits in the pipe, then in the endpoint).
@@ -203,7 +344,9 @@ fn turn(u: &mut Usb) -> Turn {
         }
     }
     u.dev.pump(&mut u.con);
-    t.busy = host && TERM_OUT.count() > 0;
+    t.got |= cdc_pump(u);
+    screen_pump(u);
+    t.busy = host && TERM_OUT.count() > 0 || MIRROR_ON.load(Relaxed) && MIRROR.count() > 0;
     if u.con.boot_asked() {
         t.boot = Some(u.con.pending() == 0 && u.dev.can_send());
     }
@@ -212,11 +355,13 @@ fn turn(u: &mut Usb) -> Turn {
 
 #[embassy_executor::task]
 pub async fn task() {
+    // LINK-79: the enlarged packet memory before the block's clock; every way out puts it back (`at32::leave`)
+    at32::big_buffer();
     at32::clock_hick48_acc();
     at32::disconnect_pulse(|| crate::hal::time::delay_ms_busy(PULSE_MS));
-    let mut dev = Usbd::new_audio(at32::At32, crate::hal::sys::uid(), HOOKS);
+    let mut dev = Usbd::new_full(at32::At32Ex, crate::hal::sys::uid(), HOOKS);
     dev.power_on();
-    critical_section::with(|cs| USB.borrow(cs).replace(Some(Usb { dev, con: Con::new(), resets: 0 })));
+    critical_section::with(|cs| USB.borrow(cs).replace(Some(Usb { dev, con: Con::new(), resets: 0, screen_seq: 0 })));
     crate::hal::irq::enable(at32::IRQ_USB_LP, PRIO_USB);
     let mut boot_at: Option<Instant> = None;
     // LINK-78: whether the DSP task was last told of the IN stream on or off (`Audio(0)` makes it look at
@@ -245,10 +390,12 @@ pub async fn task() {
     }
 }
 
-/// Off the bus now, from any context (registers only): its interrupt off, then `at32::disconnect`. The power-off
-/// (`board::PowerHold`) and the bootloader jump; the fault path calls `at32::disconnect` itself (interrupts are off).
+/// Off the bus now, from any context (registers only): its interrupt off, then `at32::disconnect` (`at32::leave`:
+/// the sound card's streams off, the block off the bus, USBBUFS back to stock's 0). The power-off
+/// (`board::PowerHold`); the fault path calls `at32::disconnect` itself (interrupts are off).
 pub fn usb_off() {
     crate::hal::irq::disable(at32::IRQ_USB_LP);
+    MIRROR_ON.store(false, Relaxed);
     at32::disconnect();
 }
 
@@ -271,13 +418,16 @@ pub use boot::bootloader_if_asked;
 fn to_bootloader() -> ! {
     cortex_m::interrupt::disable();
     crate::board::safe_state();
-    usb_off();
-    crate::hal::time::delay_ms_busy(LEAVE_MS);
-    // With the watchdog off (development, `board::WATCHDOG`), straight in with no reset: a reset switches the RM-08
-    // off. With it on, only a reset stops it, and the radio then needs the knob (or the keys) to come back.
-    if crate::board::WATCHDOG {
-        boot::reset_into_bootloader()
-    } else {
-        boot::jump_into_bootloader()
-    }
+    crate::hal::irq::disable(at32::IRQ_USB_LP);
+    // LINK-79: the streams off, off the bus, USBBUFS back to stock's 0, then (only then) the bootloader
+    at32::leave_then(&mut at32::Hw, |_| {
+        crate::hal::time::delay_ms_busy(LEAVE_MS);
+        // With the watchdog off (development, `board::WATCHDOG`), straight in with no reset: a reset switches the
+        // RM-08 off. With it on, only a reset stops it, and the radio then needs the knob (or the keys) to come back.
+        if crate::board::WATCHDOG {
+            boot::reset_into_bootloader()
+        } else {
+            boot::jump_into_bootloader()
+        }
+    })
 }

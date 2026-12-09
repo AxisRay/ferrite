@@ -1,10 +1,12 @@
 //! The device: bus reset, endpoint 0 through [`Control`], EP1's two 64-byte interrupt endpoints, and with the audio
 //! function ([`Usbd::new_audio`], LINK-78) EP2 IN and EP3 OUT isochronous, double-buffered. Polled: call
 //! [`Usbd::poll`] from the USB low-priority interrupt (IRQ 20, USB_LP / CAN1_RX0) or a loop. The registers go through
-//! [`Regs`], so the host tests run the same code against a model of the block ([`tests`]).
+//! [`Regs`], so the host tests run the same code against a model of the block ([`tests`]). With the CDC-ACM function
+//! as well ([`Usbd::new_full`], LINK-79): EP4 bulk both ways (the serial port's data, 64-byte packets) and EP5's
+//! notification endpoint, declared and never armed; its packet memory is the enlarged buffer ([`FULL_LAYOUT`]).
 
 use crate::control::{Action, Control, Effects};
-use crate::desc::{AUDIO_IN_IF, AUDIO_OUT_IF, AUDIO_PACKET};
+use crate::desc::{AUDIO_IN_IF, AUDIO_OUT_IF, AUDIO_PACKET, CDC_PACKET};
 use crate::desc;
 use crate::frame::REPORT_LEN;
 use crate::regs::*;
@@ -27,6 +29,9 @@ pub struct Seen {
     /// Isochronous packets: sent on EP2 IN, received on EP3 OUT.
     pub audio_in: u32,
     pub audio_out: u32,
+    /// CDC data packets: sent on EP4 IN, received on EP4 OUT.
+    pub cdc_in: u32,
+    pub cdc_out: u32,
 }
 
 /// The audio function's ties to the image, called from [`Usbd::poll`] (the USB interrupt): plain functions, so the
@@ -49,6 +54,9 @@ pub struct Usbd<R: Regs> {
     audio: Option<AudioHooks>,
     out: Option<[u8; REPORT_LEN]>,
     in_busy: bool,
+    /// The CDC function (LINK-79): a packet from the host not taken yet (EP4 OUT NAKed meanwhile), and EP4 IN busy.
+    cdc_out: Option<([u8; CDC_PACKET], u8)>,
+    cdc_busy: bool,
     pub seen: Seen,
 }
 
@@ -59,21 +67,62 @@ pub const CNTR_RUN: u16 = CNTR_CTRM | CNTR_RESETM;
 impl<R: Regs> Usbd<R> {
     /// `uid`: the chip's unique ID ([`crate::at32::uid`]), for stock's serial number string.
     pub fn new(regs: R, uid: [u32; 3]) -> Self {
-        Self { regs, ctl: Control::new(desc::serial(uid)), layout: STOCK_LAYOUT, audio: None, out: None, in_busy: false, seen: Seen::default() }
+        Self::with(regs, Control::new(desc::serial(uid)), STOCK_LAYOUT, None)
+    }
+
+    fn with(regs: R, ctl: Control, layout: Layout, audio: Option<AudioHooks>) -> Self {
+        Self { regs, ctl, layout, audio, out: None, in_busy: false, cdc_out: None, cdc_busy: false, seen: Seen::default() }
     }
 
     /// The composite device (LINK-78): stock's HID interface as [`Usbd::new`]'s, and a USB Audio Class 1 function,
     /// 16 kHz mono 16-bit each way, its samples through `hooks`. Packet memory in [`AUDIO_LAYOUT`].
     pub fn new_audio(regs: R, uid: [u32; 3], hooks: AudioHooks) -> Self {
-        Self {
-            regs,
-            ctl: Control::new_audio(desc::serial(uid)),
-            layout: AUDIO_LAYOUT,
-            audio: Some(hooks),
-            out: None,
-            in_busy: false,
-            seen: Seen::default(),
+        Self::with(regs, Control::new_audio(desc::serial(uid)), AUDIO_LAYOUT, Some(hooks))
+    }
+
+    /// The whole composite (LINK-79): [`Usbd::new_audio`]'s device and a CDC-ACM serial port (the CAT port), its bytes
+    /// through [`Usbd::cdc_take`] and [`Usbd::cdc_send`]. Packet memory in [`FULL_LAYOUT`], past 512 bytes: `regs`
+    /// must address the enlarged buffer (`at32::At32Ex`, with CRM_MISC1's USBBUFS set before the block's clock).
+    pub fn new_full(regs: R, uid: [u32; 3], hooks: AudioHooks) -> Self {
+        Self::with(regs, Control::new_full(desc::serial(uid)), FULL_LAYOUT, Some(hooks))
+    }
+
+    fn has_cdc(&self) -> bool {
+        self.layout.cdc != [0; 3]
+    }
+
+    /// The host holds the serial port's DTR (a program has it open).
+    pub fn cdc_dtr(&self) -> bool {
+        self.ctl.dtr()
+    }
+
+    /// A packet from the host on the serial port (EP4 OUT), once: its bytes and count. Taking it lets the next in.
+    pub fn cdc_take(&mut self) -> Option<([u8; CDC_PACKET], usize)> {
+        let (b, n) = self.cdc_out.take()?;
+        if self.ctl.configured() {
+            self.set_rx(4, Stat::Valid);
         }
+        Some((b, n as usize))
+    }
+
+    /// Queues up to 63 bytes on EP4 IN; how many went (0 while the last packet hasn't gone, or not configured).
+    /// Never a whole 64: a full packet would leave the host's read waiting for a short one to end the transfer.
+    pub fn cdc_send(&mut self, b: &[u8]) -> usize {
+        if !self.ctl.configured() || self.cdc_busy || !self.has_cdc() || b.is_empty() {
+            return 0;
+        }
+        let n = b.len().min(CDC_PACKET - 1);
+        self.pma_put(self.layout.cdc[0], &b[..n]);
+        self.regs.pma_write(count_tx(4), n as u16);
+        self.set_tx(4, Stat::Valid);
+        self.cdc_busy = true;
+        self.seen.cdc_in += 1;
+        n
+    }
+
+    /// EP4 IN can take a packet now.
+    pub fn cdc_can_send(&self) -> bool {
+        self.ctl.configured() && !self.cdc_busy && self.has_cdc()
     }
 
     /// The streaming interface's alternate setting (1: the host is streaming on it).
@@ -119,6 +168,7 @@ impl<R: Regs> Usbd<R> {
                     1 => self.ep1(),
                     2 if self.audio.is_some() => self.ep2(),
                     3 if self.audio.is_some() => self.ep3(),
+                    4 if self.has_cdc() => self.ep4(),
                     n => {
                         // Not ours: clear both flags so it can't hold the loop.
                         let e = self.regs.read(epr(n));
@@ -201,6 +251,7 @@ impl<R: Regs> Usbd<R> {
         self.set_tx(0, Stat::Nak);
         self.ep1_off();
         self.audio_off();
+        self.cdc_off();
         self.regs.write(DADDR, DADDR_EF);
     }
 
@@ -226,9 +277,10 @@ impl<R: Regs> Usbd<R> {
         self.regs.write(epr(2), with_type(e, TYPE_ISO, 2));
         let e = self.regs.read(epr(2));
         self.regs.write(epr(2), reset_dtogs(e));
-        self.regs.pma_write(addr_tx(2), audio::EP2_TX0);
-        self.regs.pma_write(addr_rx(2), audio::EP2_TX1);
-        for (at, cnt) in [(audio::EP2_TX0, count_tx(2)), (audio::EP2_TX1, count_rx(2))] {
+        let [b0, b1, ..] = self.layout.iso;
+        self.regs.pma_write(addr_tx(2), b0);
+        self.regs.pma_write(addr_rx(2), b1);
+        for (at, cnt) in [(b0, count_tx(2)), (b1, count_rx(2))] {
             let mut b = [0u8; AUDIO_PACKET];
             let n = (h.fill)(&mut b).min(AUDIO_PACKET);
             self.pma_put(at, &b[..n]);
@@ -252,9 +304,9 @@ impl<R: Regs> Usbd<R> {
         self.regs.write(epr(3), with_type(e, TYPE_ISO, 3));
         let e = self.regs.read(epr(3));
         self.regs.write(epr(3), reset_dtogs(e));
-        self.regs.pma_write(addr_tx(3), audio::EP3_RX0);
+        self.regs.pma_write(addr_tx(3), self.layout.iso[2]);
         self.regs.pma_write(count_tx(3), count_rx_blocks(audio::ISO_BUF));
-        self.regs.pma_write(addr_rx(3), audio::EP3_RX1);
+        self.regs.pma_write(addr_rx(3), self.layout.iso[3]);
         self.regs.pma_write(count_rx(3), count_rx_blocks(audio::ISO_BUF));
         self.set_tx(3, Stat::Disabled);
         self.set_rx(3, Stat::Valid);
@@ -271,7 +323,7 @@ impl<R: Regs> Usbd<R> {
         }
         self.regs.write(epr(2), clear_ctr_tx(e));
         let Some(h) = self.audio else { return };
-        let (at, cnt) = if e & EP_DTOG_TX == 0 { (audio::EP2_TX1, count_rx(2)) } else { (audio::EP2_TX0, count_tx(2)) };
+        let (at, cnt) = if e & EP_DTOG_TX == 0 { (self.layout.iso[1], count_rx(2)) } else { (self.layout.iso[0], count_tx(2)) };
         let mut b = [0u8; AUDIO_PACKET];
         let n = (h.fill)(&mut b).min(AUDIO_PACKET);
         self.pma_put(at, &b[..n]);
@@ -288,12 +340,68 @@ impl<R: Regs> Usbd<R> {
         }
         self.regs.write(epr(3), clear_ctr_rx(e));
         let Some(h) = self.audio else { return };
-        let (at, cnt) = if e & EP_DTOG_RX != 0 { (audio::EP3_RX0, count_tx(3)) } else { (audio::EP3_RX1, count_rx(3)) };
+        let (at, cnt) = if e & EP_DTOG_RX != 0 { (self.layout.iso[2], count_tx(3)) } else { (self.layout.iso[3], count_rx(3)) };
         let n = (self.regs.pma_read(cnt) & 0x3FF).min(AUDIO_PACKET as u16) as usize;
         let mut b = [0u8; AUDIO_PACKET];
         self.pma_get(at, &mut b[..n]);
         (h.sink)(&b[..n]);
         self.seen.audio_out += 1;
+    }
+
+    /// EP4 bulk both ways and EP5's interrupt IN, ready (a configuration set, a halt cleared): EP4 OUT VALID unless a
+    /// packet waits to be taken, EP4 IN and EP5 NAKed (EP5 stays so: no notification is ever sent).
+    fn cdc_on(&mut self) {
+        if !self.has_cdc() {
+            return;
+        }
+        let [tx, rx, int] = self.layout.cdc;
+        self.regs.pma_write(addr_tx(4), tx);
+        self.regs.pma_write(count_tx(4), 0);
+        self.regs.pma_write(addr_rx(4), rx);
+        self.regs.pma_write(count_rx(4), count_rx_blocks(CDC_PACKET as u16));
+        self.regs.pma_write(addr_tx(5), int);
+        self.regs.pma_write(count_tx(5), 0);
+        for (n, ty) in [(4u8, TYPE_BULK), (5, TYPE_INTERRUPT)] {
+            let e = self.regs.read(epr(n));
+            self.regs.write(epr(n), with_type(e, ty, n as u16));
+            let e = self.regs.read(epr(n));
+            self.regs.write(epr(n), reset_dtogs(e));
+        }
+        self.cdc_busy = false;
+        self.set_tx(4, Stat::Nak);
+        self.set_rx(4, if self.cdc_out.is_none() { Stat::Valid } else { Stat::Nak });
+        self.set_tx(5, Stat::Nak);
+        self.set_rx(5, Stat::Disabled);
+    }
+
+    fn cdc_off(&mut self) {
+        if !self.has_cdc() {
+            return;
+        }
+        for n in [4u8, 5] {
+            self.set_tx(n, Stat::Disabled);
+            self.set_rx(n, Stat::Disabled);
+        }
+        self.cdc_busy = false;
+        self.cdc_out = None;
+    }
+
+    /// EP4: a packet went (IN), or one came (OUT: held, the endpoint NAKed, until [`Usbd::cdc_take`]).
+    fn ep4(&mut self) {
+        let e = self.regs.read(epr(4));
+        if e & EP_CTR_TX != 0 {
+            self.regs.write(epr(4), clear_ctr_tx(e));
+            self.cdc_busy = false;
+        }
+        let e = self.regs.read(epr(4));
+        if e & EP_CTR_RX != 0 {
+            let n = (self.regs.pma_read(count_rx(4)) & 0x3FF).min(CDC_PACKET as u16) as usize;
+            let mut b = [0u8; CDC_PACKET];
+            self.pma_get(self.layout.cdc[1], &mut b[..n]);
+            self.regs.write(epr(4), clear_ctr_rx(e));
+            self.seen.cdc_out += 1;
+            self.cdc_out = Some((b, n as u8));
+        }
     }
 
     fn ep1_on(&mut self) {
@@ -399,10 +507,12 @@ impl<R: Regs> Usbd<R> {
             Some(0) => {
                 self.ep1_off();
                 self.audio_off();
+                self.cdc_off();
             }
             Some(_) => {
                 self.ep1_on();
                 self.audio_off();
+                self.cdc_on();
             }
             None => {}
         }
@@ -414,7 +524,15 @@ impl<R: Regs> Usbd<R> {
                 _ => {}
             }
         }
-        if let Some((ep, halt)) = fx.halt {
+        if let Some((ep, halt)) = fx.halt.filter(|&(ep, _)| ep & 0x0F >= 4) {
+            let n = ep & 0x0F;
+            match (halt, ep & 0x80 != 0) {
+                (true, true) => self.set_tx(n, Stat::Stall),
+                (true, false) => self.set_rx(n, Stat::Stall),
+                // cleared: the endpoint ready again, its data toggle at DATA0
+                (false, _) => self.cdc_on(),
+            }
+        } else if let Some((ep, halt)) = fx.halt {
             if halt {
                 if ep == 0x81 {
                     self.set_tx(1, Stat::Stall)
@@ -453,19 +571,19 @@ pub(crate) mod tests {
     use crate::frame::{self, ACK, APP_HELLO, CONSOLE, FERRITE_HELLO, HANDSHAKE};
 
     /// A model of the USB block: EPnR write rules (CTR bits cleared by 0, toggles flipped by 1, the rest written),
-    /// ISTR's clear-by-0 flags, 512 bytes of packet memory; and a host that drives transactions through it.
+    /// ISTR's clear-by-0 flags, packet memory (1280 bytes: the enlarged buffer's most); and a host that drives transactions through it.
     pub struct Model {
         pub ep: [u16; 8],
         pub cntr: u16,
         pub istr_flags: u16,
         pub daddr: u16,
         pub btable: u16,
-        pub pma: [u16; 256],
+        pub pma: [u16; 640],
     }
 
     impl Model {
         pub fn new() -> Self {
-            Self { ep: [0; 8], cntr: CNTR_FRES | CNTR_PDWN, istr_flags: 0, daddr: 0, btable: 0, pma: [0; 256] }
+            Self { ep: [0; 8], cntr: CNTR_FRES | CNTR_PDWN, istr_flags: 0, daddr: 0, btable: 0, pma: [0; 640] }
         }
         fn ctr_ep(&self) -> Option<u8> {
             (0..8).find(|&n| self.ep[n as usize] & (EP_CTR_RX | EP_CTR_TX) != 0)
@@ -567,7 +685,7 @@ pub(crate) mod tests {
             assert_eq!(self.dev.regs.istr_flags & ISTR_RESET, 0);
         }
 
-        fn rx(&mut self, n: u8, data: &[u8], setup: bool) -> Hs {
+        pub fn rx(&mut self, n: u8, data: &[u8], setup: bool) -> Hs {
             let m = &mut self.dev.regs;
             // The hardware takes a SETUP whatever STAT_RX says (unless disabled).
             if !setup {
@@ -599,7 +717,7 @@ pub(crate) mod tests {
             Hs::Ack
         }
 
-        fn tx(&mut self, n: u8) -> Result<Vec<u8>, Hs> {
+        pub fn tx(&mut self, n: u8) -> Result<Vec<u8>, Hs> {
             let m = &mut self.dev.regs;
             match m.stat_tx(n) {
                 1 => return Err(Hs::Stall),
@@ -865,6 +983,67 @@ pub(crate) mod tests {
         h.reset();
         assert_eq!(h.iso_out(3, &[0; 2]), false);
         assert_eq!(*a::ALTS.lock().unwrap(), [(2, 0), (3, 0)]);
+    }
+
+    /// LINK-79: the whole composite: enumerated with its configuration, the HID console and the sound card as before,
+    /// and the CDC port's bytes both ways in 64-byte bulk packets from the enlarged buffer; a packet from the host
+    /// waits (NAKed) until taken; an answer never fills a whole packet; a halt on EP4 IN stalls it until cleared.
+    #[test]
+    fn cdc_serial_port() {
+        use audio_hooks as a;
+        let mut h = Host::new();
+        h.dev = Usbd::new_full(Model::new(), [0x1234_5678, 0x9ABC_DEF0, 0x1111_1111], AudioHooks { fill: a::fill, sink: a::sink, alt: a::alt });
+        h.dev.power_on();
+        h.reset();
+        assert_eq!(h.control_in([0x80, 6, 0, 2, 0, 0, 0xFF, 1]).unwrap(), desc::CONFIG_FULL);
+        h.control_out([0x00, 9, 1, 0, 0, 0, 0, 0], &[]).unwrap();
+        assert_eq!(h.dev.regs.ep[4] & EP_TYPE, TYPE_BULK);
+        assert_eq!(h.dev.regs.ep[5] & EP_TYPE, TYPE_INTERRUPT);
+        assert_eq!(h.dev.regs.stat_tx(5), 2, "the notification endpoint NAKs: nothing is ever sent");
+        // the HID console still answers
+        let mut con = Console::new();
+        assert_eq!(h.out_report(&frame::encode(HANDSHAKE, 0, APP_HELLO, 0xFF)), Hs::Ack);
+        h.dev.pump(&mut con);
+        assert_eq!(frame::decode(&h.in_report().unwrap()).unwrap().data, FERRITE_HELLO);
+        // host -> radio: a full 64-byte packet, then the next NAKed until taken
+        h.control_out([0x21, 0x22, 3, 0, 4, 0, 0, 0], &[]).unwrap();
+        assert!(h.dev.cdc_dtr());
+        let p: Vec<u8> = (0..64u8).collect();
+        assert_eq!(h.rx(4, &p, false), Hs::Ack);
+        assert_eq!(h.rx(4, b"FA;", false), Hs::Nak);
+        let (b, n) = h.dev.cdc_take().unwrap();
+        assert_eq!(&b[..n], &p[..]);
+        assert_eq!(h.rx(4, b"FA;", false), Hs::Ack);
+        let (b, n) = h.dev.cdc_take().unwrap();
+        assert_eq!(&b[..n], b"FA;");
+        assert!(h.dev.cdc_take().is_none());
+        // radio -> host: at most 63 a packet, one at a time
+        assert_eq!(h.tx(4), Err(Hs::Nak));
+        let long = [b'x'; 100];
+        assert_eq!(h.dev.cdc_send(&long), 63);
+        assert_eq!(h.dev.cdc_send(&long), 0, "busy");
+        assert_eq!(h.tx(4).unwrap().len(), 63);
+        assert!(h.dev.cdc_can_send());
+        assert_eq!(h.dev.cdc_send(b"FA00145500000;"), 14);
+        assert_eq!(h.tx(4).unwrap(), b"FA00145500000;");
+        // the buffers are where the map says, past the first 512 bytes
+        assert_eq!(h.dev.regs.entry(addr_tx(4)), full::EP4_TX);
+        assert_eq!(h.dev.regs.entry(addr_rx(4)), full::EP4_RX);
+        const _: () = assert!(full::EP4_RX >= 512);
+        // the sound card streams beside it from its own buffers
+        h.control_out([0x01, 11, 1, 0, 2, 0, 0, 0], &[]).unwrap();
+        assert_eq!(h.iso_in(2).unwrap().len(), 32);
+        assert_eq!(h.dev.regs.entry(addr_tx(2)), full::EP2_TX0);
+        // halt EP4 IN: stalls; cleared: NAK (nothing queued), DATA0
+        h.control_out([0x02, 3, 0, 0, 0x84, 0, 0, 0], &[]).unwrap();
+        assert_eq!(h.tx(4), Err(Hs::Stall));
+        h.control_out([0x02, 1, 0, 0, 0x84, 0, 0, 0], &[]).unwrap();
+        assert_eq!(h.tx(4), Err(Hs::Nak));
+        assert_eq!(h.dev.regs.ep[4] & EP_DTOG_TX, 0);
+        // a bus reset: the port's endpoints off, nothing pending
+        h.reset();
+        assert!(!h.dev.cdc_can_send());
+        assert_eq!(h.dev.cdc_send(b"x"), 0);
     }
 
     #[test]

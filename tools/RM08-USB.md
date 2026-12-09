@@ -153,6 +153,63 @@ moves the PLL between 24, 120 and 240 MHz, none of which USBDIV takes to 48 MHz 
 `rm08.py link-hello` sends a link `HELLO` and prints the answer with the model; `ferrite_link.py usb: ...` runs any
 link command over USB.
 
+## The CAT serial port and the screen mirror (ours, Dec 8, 2026)
+
+**The whole composite** (`at32_usbd::desc::CONFIG_FULL`, 280 bytes; device class EF/02/01, product "Ferrite"):
+
+| Interface | Function | Endpoints |
+| --- | --- | --- |
+| 0 | stock's HID, byte for byte (the console, link, KISS, 's' screen reports) | 0x81 IN, 0x01 OUT, interrupt, 64 B, 2 ms |
+| 1-3 (IAD) | UAC1 sound card, 16 kHz mono (LINK-78) | 0x82 iso IN, 0x03 iso OUT, 34 B |
+| 4-5 (IAD) | CDC-ACM serial port, the CAT port (LINK-79) | 0x85 interrupt IN 16 B (never armed); 0x84 bulk IN, 0x04 bulk OUT, 64 B |
+
+**Packet memory**: 280 bytes of descriptors need 624 bytes of buffers, past the 512 the block has by default. CRM_MISC1
+bit 24 (USBBUFS, Artery's `misc1_bit.usbbufs` / `usb_usbbufs_enable`) moves it to its own window at 0x40007800, 768
+bytes with both CANs on, 1024 with one, 1280 with none (the RM-08 runs no CAN; the map stays inside 768). Map
+(`at32_usbd::regs::full`): table 6 x 8 at 0x000; EP0 OUT 0x040, IN 0x080; EP1 IN 0x0C0, OUT 0x100 (64 each); EP2 IN
+0x140 / 0x168, EP3 OUT 0x190 / 0x1B8 (40 each, double-buffered); EP4 IN 0x1E0, OUT 0x220 (64 each); EP5 IN 0x260 (16);
+end 0x270. Stock's app and bootloader use USBBUFS 0, so the firmware sets it only before its block's clock comes on
+and every way out (`at32::leave`: the bootloader jump, the power-off, the fault path) stops both iso streams, resets
+and powers the block down, holds D+ low, stops its clock, then clears USBBUFS, and only then jumps. The stock identity
+(the reader, the restorer, the explore image) never sets it and keeps stock's 512-byte map.
+
+**CAT** (LINK-81, `ferrite_core::cat`): a Kenwood TS-2000 subset on the serial port: `ID` (019), `PS`, `AI0`, `FA`/`FB`
+(slot A/B frequency, 11 digits Hz; a set takes the slot to its VFO as the keypad would), `FR`/`FT` (0 A, 1 B: the
+active slot; `FT` only as `FR`), `MD` (4 FM, 5 AM; NFM/WFM read as 4, NAM as 5), `IF` (38 bytes), `SM0` (0-30, S9 =
+15), `SQ0` (read). `TX`, `KY` and anything else answer `?;`: the RM-08 never transmits. No rate: any line coding is
+taken. With hamlib:
+
+    rigctl -m 2014 -r /dev/ttyACM0 f            # frequency of the current VFO
+    rigctl -m 2014 -r /dev/ttyACM0 F 145500000  # set it
+    rigctl -m 2014 -r /dev/ttyACM0 m            # mode
+    rigctld -m 2014 -r /dev/ttyACM0 &           # for WSJT-X / fldigi / Gpredict (rig "Hamlib NET rigctl")
+
+macOS: `/dev/cu.usbmodem*`; Windows 10+: the COM port the device manager lists (usbser.sys, no driver).
+
+**The screen mirror** (LINK-80, in place of the link's text readback and the Live View on the RM-08): after the
+handshake the host sends 's' (0x73) reports: `arg` 1 starts it (the radio draws everything again), 2 keeps it on
+(starts it only if it had stopped), 0 stops it; no reply. The radio sends 's' reports (`arg` counting from 0 at each
+start) whenever no console bytes wait: the panel's windows and pixel runs, coded with a 64-colour cache
+(`at32_usbd::screen`; the op table is in `tools/rm08_screen.py`'s docstring). A viewer reads from the first
+`C2 'S' 'Y' 'N'`. While one watches, a big redraw runs at the link's pace (about 28 KB/s); a host that stops reading
+turns it off within 100 ms of the panel waiting. `python3 tools/rm08_screen.py` shows it (`--png FILE` for one shot).
+The link's `UI` what 0 and 3 are refused, `SUBSCRIBE`'s answer leaves out the UI bit, and the terminal's `ui` says
+so; `ui keys`, `ui status` and `ui radio` stay.
+
+**What Ferrite Console must change for the RM-08's Live View** (its Live View draws from the text readback, which
+the RM-08 no longer builds; nothing changes for the RT-950):
+
+1. `core/src/usbhid.rs` `Pipe::read`: a report with `cmd == b's'` becomes a new `Got::Screen { data, seq }` (today it
+   falls through to `Got::Status`); a request builder for `encode(b's', arg, &[], 0xFF)`.
+2. A decoder for the stream (a port of `Decoder` in `tools/rm08_screen.py`, ~80 lines; the test vector is
+   `screen.rs`'s `shared_vector`), drawing into a 320x240 RGB565 buffer and reporting dirty rectangles.
+3. `src/lib/components/PixelScreen.svelte` is already the slot for it: a `screen.ts` source that hands the decoder's
+   dirty rectangles to `draw`, and `LiveView.svelte` showing `PixelScreen` instead of `ReadbackScreen` when the radio
+   is an RM-08 on USB.
+4. On opening the Live View: 's' arg 1; every second while open: arg 2; on closing: arg 0. On a gap in the reports'
+   `arg` (other than a restart at 0): arg 1 again. Don't ask `SUBSCRIBE` for the UI bit on the RM-08 (its answer's
+   mask leaves it out) and don't send `UI` what 0 or 3 (refused); what 2 (`ui status`) and 4 (`ui radio`) still work.
+
 ## The reader image over USB (dump-mcu, dump-spi)
 
 `tools/mkbinx.sh reader` (or `just image reader rm08`) builds `reader/` with `radio-rm08` and packs
@@ -286,4 +343,9 @@ Nothing has been sent to a radio. In order, stopping at the first surprise:
   reset, with its PLL and USB running and no watchdog); whether the host sees the 50 ms disconnect before it.
 - The D+ pull-up: stock never writes the AT32's USB configuration register (0x40005C60), so the pull-up is assumed
   to come on with the block as stock's does; PA12 is pulsed low for a host-visible disconnect first.
+- USBBUFS (CRM_MISC1 bit 24) and the packet memory at 0x40007800 (from Artery's library; not yet seen working on
+  this chip): enumeration of the 280-byte configuration, the CDC port and the sound card together; that Radtel's
+  flasher and CPS still find the HID interface of the bigger composite (they open 2E3C:5745 by VID/PID: on Windows
+  the HID interface is then `&MI_00`); that the bootloader after a 'U' enumerates with USBBUFS clear.
+- Windows binding usbser.sys to interfaces 4-5 with no INF (class 02/02, IAD) and keeping the audio and HID ones.
 - Windows HidLibrary writes via WriteFile (interrupt OUT); SET_REPORT through EP0 is handled too, untested.

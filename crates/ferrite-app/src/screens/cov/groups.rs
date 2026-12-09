@@ -61,6 +61,16 @@ fn calibration_names() {
 #[test]
 fn dry_tx_not_from_the_link() {
     let mut t = T::ready();
+    if ferrite_core::model::DRY_ONLY {
+        // A dry-only radio (the RM-08): on, and neither the link's keys nor the radio's turn it off.
+        for remote in [true, false] {
+            t.app.remote_in = remote;
+            assert!(!groups::change(&mut t.app, &[8, 8, 5], 1));
+            groups::reset(&mut t.app, &[8, 8, 5]);
+            assert!(t.app.dry_tx());
+        }
+        return;
+    }
     t.app.remote_in = true;
     assert!(!groups::change(&mut t.app, &[8, 8, 5], 1));
     assert!(!t.app.dry_tx());
@@ -73,7 +83,9 @@ fn dry_tx_not_from_the_link() {
 /// shows, and as its value with another row picked.
 #[test]
 fn dry_tx_reasons_fit() {
-    for (built, remote, why) in [(false, false, "not in this build"), (true, true, "on the radio only")] {
+    // (a dry-only radio's transmit build: always on)
+    let built_why = if ferrite_core::model::DRY_ONLY { groups::DRY_ONLY_WHY } else { "on the radio only" };
+    for (built, remote, why) in [(false, false, "not in this build"), (true, true, built_why)] {
         let mut t = T::ready();
         t.dev.tx_built = built; // the app's copy follows the device's each tick
         t.app.radio.tx_built = built;
