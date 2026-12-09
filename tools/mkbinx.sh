@@ -2,7 +2,8 @@
 # Build and pack a Ferrite image for the RM-08's stock bootloader (.binX, Radtel's USB HID flasher's file), the sibling
 # of tools/mkbtf.sh (the RT-950 Pro's .btf). Receive only: there is no transmit build for the RM-08.
 #
-#   tools/mkbinx.sh            # target/ferrite-rm08.binX, the receive build (`cargo fw --features radio-rm08`)
+#   tools/mkbinx.sh            # target/ferrite-rm08.binX, the receive build (`cargo fw --no-default-features --features
+#                              # radio-rm08,sat-predict`: no vt100 pages on the RM-08, decided Dec 8, 2026, for flash)
 #   tools/mkbinx.sh bringup    # target/ferrite-rm08-bringup.binX: the bring-up build (bench commands, key test)
 #   tools/mkbinx.sh reader     # target/ferrite-rm08-reader.binX: the reader (read only, its console over USB HID,
 #                              # `tools/rm08.py dump-mcu` / `dump-spi`); checked by tools/reader_check.py, and it
@@ -27,13 +28,16 @@
 set -e
 cd "$(dirname "$0")/.."
 name=ferrite-rm08
-build="fw --features radio-rm08"
+# The RM-08's app builds leave out the vt100 pages (the terminal's full-screen UI; decided Dec 8, 2026, to win back
+# flash: about 11.5 KB). The line terminal, the link, KISS and the screen mirror stay.
+rm08="radio-rm08,sat-predict --no-default-features"
+build="fw --features $rm08"
 elf=target/thumbv7em-none-eabihf/release/ferrite
 # The highest address the packed image may reach (0: any): the reader stays inside the stock app's own bytes.
 limit=0
 case "$1" in
     ""|receive) ;;
-    bringup) name=ferrite-rm08-bringup build="fw-bringup --features radio-rm08" ;;
+    bringup) name=ferrite-rm08-bringup build="fw-bringup --features $rm08" ;;
     reader) name=ferrite-rm08-reader build="fw-reader --features radio-rm08" limit=0x0806E378
             elf=target/thumbv7em-none-eabihf/release/ferrite-reader ;;
     restorer) name=ferrite-rm08-restorer build="fw-restorer --features radio-rm08" limit=0x0806E378
