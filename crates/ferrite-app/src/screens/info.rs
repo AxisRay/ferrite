@@ -512,7 +512,8 @@ pub(crate) fn message(p: Page, dev: &Device, busy: bool, b: &mut Buf<40>) -> Opt
         ),
         Page::EmptyBattery => {
             volts(b, dev.battery_mv);
-            ("Battery empty", "Switching off safely.", RED)
+            // (the RM-08: "low", the user's word, Dec 8, 2026)
+            (if ferrite_core::model::MODEL.id == 2 { "Battery low" } else { "Battery empty" }, "Switching off safely.", RED)
         }
         _ => return None,
     })
