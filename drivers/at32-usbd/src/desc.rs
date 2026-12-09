@@ -76,7 +76,8 @@ pub static AUDIO_RATE_RES: [u8; 3] = [1, 0, 0];
 /// one isochronous endpoint of 16 kHz mono 16-bit PCM: 0x82 IN asynchronous, 0x03 OUT adaptive. No feature unit (no
 /// volume or mute controls) and no sampling-frequency control: one rate. Class compliant: no driver on Linux, macOS
 /// or Windows.
-pub static CONFIG_AUDIO: [u8; 214] = [
+pub static CONFIG_AUDIO: [u8; 214] = AUDIO_BYTES;
+const AUDIO_BYTES: [u8; 214] = [
     0x09, 0x02, 0xD6, 0x00, 0x04, 0x01, 0x00, 0xC0, 0x32, // configuration: 214 bytes, 4 interfaces
     // interface 0: stock's HID, unchanged
     0x09, 0x04, 0x00, 0x00, 0x02, 0x03, 0x00, 0x00, 0x00, //
@@ -107,6 +108,61 @@ pub static CONFIG_AUDIO: [u8; 214] = [
     0x09, 0x05, 0x03, 0x09, 0x22, 0x00, 0x01, 0x00, 0x00, // EP 0x03: isochronous, adaptive, 34 bytes, each frame
     0x07, 0x25, 0x01, 0x00, 0x00, 0x00, 0x00, //
 ];
+
+/// The CDC-ACM function's endpoints (LINK-79): data 0x84 IN and 0x04 OUT, bulk, 64 bytes (EP4 both ways); notifications
+/// 0x85 IN, interrupt, 16 bytes every 16 ms (EP5: declared, as ACM requires, never armed: no SERIAL_STATE is sent).
+pub const CDC_IN_EP: u8 = 0x84;
+pub const CDC_OUT_EP: u8 = 0x04;
+pub const CDC_INT_EP: u8 = 0x85;
+pub const CDC_PACKET: usize = 64;
+/// The CDC function's interfaces: communication 4 (its class requests come here), data 5.
+pub const CDC_COMM_IF: u8 = 4;
+pub const CDC_DATA_IF: u8 = 5;
+
+/// The CDC-ACM function (66 bytes), joined by an interface association: a communication interface (class 2,
+/// abstract control model, no AT protocol: what Linux's cdc_acm, macOS's AppleUSBCDC and Windows 10+'s usbser.sys
+/// bind with no driver) with the header, call management (none, data on interface 5), ACM (line coding and control
+/// line state) and union functional descriptors and its notification endpoint; then the data interface (class 0x0A)
+/// with its two bulk endpoints.
+const CDC_BYTES: [u8; 66] = [
+    0x08, 0x0B, 0x04, 0x02, 0x02, 0x02, 0x00, 0x00, // interface association: interfaces 4-5, CDC ACM
+    0x09, 0x04, 0x04, 0x00, 0x01, 0x02, 0x02, 0x00, 0x00, // interface 4: communication, one endpoint
+    0x05, 0x24, 0x00, 0x10, 0x01, // header: CDC 1.10
+    0x05, 0x24, 0x01, 0x00, 0x05, // call management: none, data interface 5
+    0x04, 0x24, 0x02, 0x02, // ACM: line coding, control line state
+    0x05, 0x24, 0x06, 0x04, 0x05, // union: control 4, data 5
+    0x07, 0x05, 0x85, 0x03, 0x10, 0x00, 0x10, // EP 0x85: interrupt, 16 bytes, every 16 ms
+    0x09, 0x04, 0x05, 0x00, 0x02, 0x0A, 0x00, 0x00, 0x00, // interface 5: data, two endpoints
+    0x07, 0x05, 0x84, 0x02, 0x40, 0x00, 0x00, // EP 0x84: bulk IN, 64 bytes
+    0x07, 0x05, 0x04, 0x02, 0x40, 0x00, 0x00, // EP 0x04: bulk OUT, 64 bytes
+];
+
+/// The RM-08 firmware's whole configuration (LINK-79, 280 bytes): [`CONFIG_AUDIO`]'s interfaces 0-3 byte for byte (so
+/// stock's HID interface 0 is still stock's), then the CDC-ACM function's interfaces 4 and 5 ([`CDC_BYTES`]): the
+/// CAT port. Its packet memory needs the enlarged buffer ([`crate::regs::full`]).
+pub static CONFIG_FULL: [u8; 280] = full_config();
+
+const fn full_config() -> [u8; 280] {
+    let mut c = [0u8; 280];
+    let mut i = 0;
+    while i < AUDIO_BYTES.len() {
+        c[i] = AUDIO_BYTES[i];
+        i += 1;
+    }
+    let mut j = 0;
+    while j < CDC_BYTES.len() {
+        c[i + j] = CDC_BYTES[j];
+        j += 1;
+    }
+    c[2] = 280u16 as u8;
+    c[3] = (280u16 >> 8) as u8;
+    c[4] = 6; // interfaces
+    c
+}
+
+/// The line coding a host reads before it sets one (GET_LINE_CODING): 115200 8N1. The port has no rate: whatever a
+/// host sets is kept and read back, and changes nothing.
+pub const LINE_CODING: [u8; 7] = [0x00, 0xC2, 0x01, 0x00, 0, 0, 8];
 
 /// String 0: US English.
 pub static LANG: [u8; 4] = [0x04, 0x03, 0x09, 0x04];
@@ -236,6 +292,37 @@ mod tests {
         assert_eq!(&DEVICE_AUDIO[4..7], &[0xEF, 0x02, 0x01]);
         assert_eq!(&DEVICE_AUDIO[..4], &DEVICE[..4]);
         assert_eq!(&DEVICE_AUDIO[7..], &DEVICE[7..]);
+    }
+
+    /// LINK-79: the whole configuration walks: lengths add up, interfaces 0-3 are the audio configuration's byte for
+    /// byte (stock's HID first), the CDC function's interfaces and endpoints are where the firmware looks for them.
+    #[test]
+    fn full_configuration() {
+        let c = &CONFIG_FULL;
+        assert_eq!(u16::from_le_bytes([c[2], c[3]]) as usize, c.len());
+        assert_eq!(&c[9..214], &CONFIG_AUDIO[9..], "interfaces 0-3 unchanged");
+        assert_eq!(&c[9..41], &CONFIG[9..41], "the HID interface is stock's");
+        assert_eq!(c[4], 6);
+        let mut at = 0;
+        let (mut ifaces, mut eps, mut iads) = (Vec::new(), Vec::new(), Vec::new());
+        while at < c.len() {
+            let (len, ty) = (c[at] as usize, c[at + 1]);
+            assert!(len >= 2 && at + len <= c.len());
+            match ty {
+                4 => ifaces.push((c[at + 2], c[at + 3], c[at + 4], c[at + 5], c[at + 6])),
+                5 => eps.push((c[at + 2], c[at + 3], u16::from_le_bytes([c[at + 4], c[at + 5]]))),
+                0x0B => iads.push((c[at + 2], c[at + 3], c[at + 4])),
+                _ => {}
+            }
+            at += len;
+        }
+        assert_eq!(at, c.len());
+        assert_eq!(&ifaces[6..], [(4, 0, 1, 2, 2), (5, 0, 2, 0x0A, 0)]);
+        assert_eq!(&eps[4..], [(CDC_INT_EP, 3, 16), (CDC_IN_EP, 2, CDC_PACKET as u16), (CDC_OUT_EP, 2, CDC_PACKET as u16)]);
+        assert_eq!(iads, [(1, 3, 1), (4, 2, 2)]);
+        // the union names interfaces 4 and 5; call management data interface 5
+        assert!(c.windows(5).any(|w| w == [0x05, 0x24, 0x06, CDC_COMM_IF, CDC_DATA_IF]));
+        assert!(c.windows(5).any(|w| w == [0x05, 0x24, 0x01, 0x00, CDC_DATA_IF]));
     }
 
     #[test]

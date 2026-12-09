@@ -24,10 +24,15 @@ vt100 = ["ferrite-app/vt100"]
 # Transmit. Off until milestone 4: without it the build has no transmit code at all (the bk4829 crate's tx feature).
 tx = ["bk4829/tx", "ferrite-radio/tx"]
 # The RM-08 (ferrite_core::model): `cargo fw --features radio-rm08`. Not buildable yet: its board is plan step 4.
-radio-rm08 = ["ferrite-core/radio-rm08", "ferrite-ui/radio-rm08", "ferrite-app/radio-rm08", "dep:at32-usbd", "usb-audio"]
+radio-rm08 = ["ferrite-core/radio-rm08", "ferrite-ui/radio-rm08", "ferrite-app/radio-rm08", "ferrite-app/pixel-mirror", "dep:at32-usbd", "usb-audio", "usb-cat", "screen-mirror"]
 # The RM-08's USB sound card (LINK-78): the DSP task's receive tap. On with radio-rm08 only; a feature of its own so
 # the shared DSP task names no radio (the RT-950 Pro's images never see it).
 usb-audio = []
+# The RM-08's CAT port (LINK-81: the USB serial port's commands answered by the UI task) and its screen mirror (LINK-80:
+# the panel's calls coded onto the USB link). On with radio-rm08 only, features of their own so the shared UI task
+# and display name no radio.
+usb-cat = []
+screen-mirror = []
 # The bench radio's build (decision 193): the full-power transmit build with the bench commands, starting every
 # power-on with Dry TX on (TX-48.1: the PA drive held at 0 until turned off by hand at 0 8 8 5), so the SDR bench
 # keys it dry and a real-power key-up is a deliberate step. Replaced the tx-dry build (the PA held at 0 at build
