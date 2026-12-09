@@ -192,6 +192,12 @@ pub enum Dest {
     Mailbox,
     /// D25: finish the update in Ferrite Console (UPD-16: the chip holds another layout's data).
     FinishUpdate,
+    /// The RM-08's Bluetooth search (MENU 0 3 9 2): the devices found, Push connects.
+    #[cfg(feature = "bt-audio")]
+    BtSearch,
+    /// The RM-08's saved Bluetooth devices (MENU 0 3 9 3): connect or forget.
+    #[cfg(feature = "bt-audio")]
+    BtDevices,
 }
 
 impl Dest {
@@ -274,6 +280,10 @@ impl Dest {
             EmptyBattery => ("Empty battery", "33", "D23"),
             Mailbox => ("Mailbox", "38", "D24"),
             FinishUpdate => ("Finish the update", "30", "D25"),
+            #[cfg(feature = "bt-audio")]
+            BtSearch => ("Search devices", "29", "D17a"),
+            #[cfg(feature = "bt-audio")]
+            BtDevices => ("Devices", "29", "D17b"),
         }
     }
 
@@ -330,7 +340,7 @@ pub const ALL: [Dest; 72] = {
 
 /// MENU 0 paths that open a screen or a third-level list (manual Appendix A). Every other path
 /// is a plain value, edited in its group's list.
-pub const MENU0: [(&[u8], Dest); 58] = [
+pub const MENU0: [(&[u8], Dest); 58 + 3 * cfg!(feature = "bt-audio") as usize] = [
     (&[1, 6], Dest::Sub(1, 6)),
     (&[1, 4], Dest::RangePresets),
     (&[1, 5], Dest::SkipList),
@@ -389,6 +399,12 @@ pub const MENU0: [(&[u8], Dest); 58] = [
     (&[9, 7, 1], Dest::Setup),
     (&[9, 7, 2], Dest::Confirm),
     (&[9, 8], Dest::About),
+    #[cfg(feature = "bt-audio")]
+    (&[3, 9], Dest::Sub(3, 9)), // the RM-08's Bluetooth group
+    #[cfg(feature = "bt-audio")]
+    (&[3, 9, 2], Dest::BtSearch),
+    #[cfg(feature = "bt-audio")]
+    (&[3, 9, 3], Dest::BtDevices),
 ];
 
 /// The screen at a MENU 0 path, if the path opens one.
@@ -481,6 +497,10 @@ pub fn enter(dest: Dest, app: &mut App) -> Screen {
         Dest::DtmfDialer => Screen::Dtmf(super::dtmf::DtmfPad::dialer()),
         Dest::DtmfMemories => Screen::Dtmf(super::dtmf::DtmfPad::memories()),
         Dest::LinkStatus => Screen::Link(Link::new(LinkPage::Status)),
+        #[cfg(feature = "bt-audio")]
+        Dest::BtSearch => super::link::bt_search(app),
+        #[cfg(feature = "bt-audio")]
+        Dest::BtDevices => Screen::Link(Link::new(LinkPage::BtDevices(false))),
         Dest::WriteProgress => Screen::Link(Link::new(LinkPage::Progress)),
         Dest::HfMode => hf::open(app),
         Dest::Satellites => sat::open(app),

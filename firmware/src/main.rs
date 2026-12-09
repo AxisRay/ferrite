@@ -253,6 +253,8 @@ fn main() -> ! {
         s.spawn(tasks::storage::task().unwrap());
         s.spawn(tasks::link::task().unwrap());
         s.spawn(tasks::gps::task().unwrap());
+        #[cfg(feature = "bt-audio")]
+        s.spawn(tasks::bt08::task().unwrap());
     })
 }
 

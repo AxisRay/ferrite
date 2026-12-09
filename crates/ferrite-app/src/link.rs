@@ -1555,7 +1555,15 @@ fn keep_protected(new: &mut Settings, old: &Settings) {
     new.setup_done = old.setup_done;
     new.cable_port = old.cable_port;
     new.kiss_port = old.kiss_port; // KISS-7: turning KISS on is the owner's consent, made on the radio
-    new.spare_tokens = [0; 30];
+    #[cfg(not(feature = "bt-audio"))]
+    {
+        new.spare_tokens = [0; 30];
+    }
+    // The RM-08 keeps its Bluetooth levels and saved devices there (`z_bluetooth`): the radio's own.
+    #[cfg(feature = "bt-audio")]
+    {
+        new.spare_tokens = old.spare_tokens;
+    }
     new.spare_temp = 0;
     new.spare_lock = 0;
 }

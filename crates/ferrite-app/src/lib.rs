@@ -66,6 +66,9 @@ pub mod settings;
 pub mod slot;
 pub mod text;
 pub mod words;
+/// The RM-08's Bluetooth group (MENU 0 3 9).
+#[cfg(feature = "bt-audio")]
+pub mod z_bluetooth;
 pub mod term;
 pub mod uistate;
 
@@ -328,6 +331,9 @@ pub struct App {
     /// MENU-24: each group's (and third-level list's) last item, a nibble each ([`screens::groups::memo`]), for
     /// this visit to the menu: going home forgets them, so the menu starts on row 1 again.
     pub(crate) group_rows: [u8; screens::groups::MEMO_BYTES],
+    /// The Bluetooth module (MENU 0 3 9): its state and the menu's request (`bt-audio`, the RM-08's).
+    #[cfg(feature = "bt-audio")]
+    pub bt: z_bluetooth::BtUi,
     inbox: u8,
     /// DEC-22, INBOX-3.1: unread pages, which count in the mail badge beside the messages ([`App::badge`]).
     pub(crate) pages_unread: u8,
@@ -560,6 +566,8 @@ impl App {
             lock: None,
             lock_ask: 0,
             group_rows: [0; screens::groups::MEMO_BYTES],
+            #[cfg(feature = "bt-audio")]
+            bt: z_bluetooth::BtUi::default(),
             inbox: 0,
             pages_unread: 0,
             zone_last: [(0, 0, u16::MAX); screens::home::ZONE_LAST],

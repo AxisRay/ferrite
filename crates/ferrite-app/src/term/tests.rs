@@ -1432,6 +1432,13 @@ fn regs(r: DebugReq) -> DebugAns {
         #[cfg(feature = "bench")]
         DebugReq::TxTest(ferrite_core::txtest::Ask::Show) => DebugAns::TxTest(None),
         // The ATGM336H sentence suspected on the black radio: field 9 low, field 11 empty.
+        // The RM-08's `bt`: the module's lines as the firmware writes them, for a module that is off.
+        #[cfg(feature = "bt-audio")]
+        DebugReq::Bt08 { i, .. } => {
+            let mut text = [0u8; 48];
+            let n = ferrite_core::rm08bt::status_line(&ferrite_core::rm08bt::Status::OFF, &[], false, i, &mut text);
+            DebugAns::Bt08 { text, n: n.unwrap_or(0) as u8, more: n.is_some() }
+        }
         DebugReq::Gga => gga(b"$GNGGA,143210.000,4525.2950,N,07541.8600,W,1,09,0.9,-12.3,M,,M,,*57", 12),
         #[cfg(feature = "bench")]
         // A module that answers its firmware version.
@@ -2257,7 +2264,7 @@ fn debug_bk_dump() {
 fn debug_mem() {
     let mut r = Rig::main();
     r.cmd("mem 20000000 100");
-    let seen = r.serve(20, regs);
+    let seen = r.serve(80, regs);
     assert_eq!(seen, vec![DebugReq::Mem { addr: 0x2000_0000, n: 64, words: false }, DebugReq::Mem { addr: 0x2000_0040, n: 36, words: false }]);
     let raw = r.raw();
     assert!(raw.contains("20000000  00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F  |................|"), "{raw}");
@@ -2299,7 +2306,7 @@ fn debug_mem_refuses_unsafe_addresses() {
 fn debug_gpio() {
     let mut r = Rig::main();
     r.cmd("gpio");
-    let seen = r.serve(20, regs);
+    let seen = r.serve(80, regs);
     assert_eq!(seen.len(), 5);
     assert_eq!(seen[4], DebugReq::Mem { addr: 0x4001_1808, n: 8, words: true });
     assert!(r.raw().contains("PA  in 0000 1001 0000 1000   out 0000 1101 0000 1100"), "{}", r.raw());
@@ -2351,6 +2358,9 @@ fn debug_no_answer_and_stop() {
 fn user_build_refuses_bench_commands() {
     let mut r = Rig::main();
     for c in ["mem 20000000 16", "mem32 40010808", "gpio", "bk 0 30", "bk 1 47 6142", "bk 0 dump", "bk settle 2", "si 10 00", "bt AT+VERS?", "rx both", "rx", "mic", "af", "meter", "meter on", "synthfsk cal 1000 0 0", "pin pa15 0", "pin pc9 u", "txtest suite", "txtest", "TXTEST 4fsk", "gps query 1", "gps nmea off", "gps standby 60 quiet", "lcd bl 30", "bk rxaf 700", "fsk", "fsk rx 2400", "fsk tx ffsk1800 5", "crash fault", "crash hang", "acars feed 3", "dac 1000"] {
+        if cfg!(feature = "bt-audio") && c.starts_with("bt ") {
+            continue; // the RM-08's `bt` is its own module's, in every build with the line commands
+        }
         r.cmd(c);
         assert!(r.bottom().contains("not in this build: a bench build has it"), "{c}: {}", r.bottom());
         assert_eq!(r.term.debug_req(), None, "{c}: nothing sent");
@@ -2748,7 +2758,9 @@ fn settings_golden() {
         let _ = writeln!(out, "-- end {}", state(&r.app));
     }
 
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/term/settings.golden");
+    // The RM-08's own: its Bluetooth group (MENU 0 3 9) adds rows the RT-950 hasn't got.
+    let name = if cfg!(feature = "bt-audio") { "src/term/settings-rm08.golden" } else { "src/term/settings.golden" };
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
     if std::env::var("FERRITE_BLESS").is_ok() {
         std::fs::write(&path, &out).unwrap();
     }
@@ -3072,7 +3084,12 @@ fn command_answers_golden() {
     let n = r.store.count();
     run(&mut r, &std::format!("clear channels {n}"), false, &mut out);
     run(&mut r, "dump", false, &mut out);
-    let name = if cfg!(feature = "bench") { "cmds-bench.txt" } else { "cmds.txt" };
+    // The RM-08's own: its `bt` is its module's (the line commands' `bt`, not the bench's).
+    let name = match (cfg!(feature = "bench"), cfg!(feature = "bt-audio")) {
+        (true, _) => "cmds-bench.txt",
+        (false, true) => "cmds-rm08.txt",
+        (false, false) => "cmds.txt",
+    };
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/term/golden").join(name);
     if std::env::var_os("UPDATE_GOLDEN").is_some() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -3103,4 +3120,38 @@ fn acars_tune_overrides_the_frequency() {
     r.send(b"\r");
     r.cmd("acars tune");
     assert!(r.bottom().contains("acars tune FREQ"), "{}", r.bottom());
+}
+
+/// The RM-08's `bt`: its module's state line by line, and requests, with nothing that sets the module's rate,
+/// firmware or pairings to name.
+#[cfg(feature = "bt-audio")]
+#[test]
+fn rm08_bt() {
+    use ferrite_core::msg::Bt08Ask;
+    use ferrite_core::rm08bt::{Req, Role};
+    let mut r = Rig::main();
+    r.cmd("bt");
+    let asked = r.serve(80, regs);
+    assert_eq!(asked.first(), Some(&DebugReq::Bt08 { ask: Bt08Ask::Status, i: 0 }));
+    assert!(asked.len() >= 6, "every status line asked for: {asked:?}");
+    for (c, ask) in [
+        ("bt list", Bt08Ask::List),
+        ("bt search", Bt08Ask::Do(Req::Search)),
+        ("bt stop", Bt08Ask::Do(Req::StopSearch)),
+        ("bt conn 2", Bt08Ask::Do(Req::Connect(2))),
+        ("bt disc", Bt08Ask::Do(Req::Disconnect)),
+        ("bt ver", Bt08Ask::Do(Req::Version)),
+        ("bt role emitter", Bt08Ask::Do(Req::Role(Role::Emitter))),
+        ("bt role receiver", Bt08Ask::Do(Req::Role(Role::Receiver))),
+    ] {
+        r.send(b"\r");
+        r.cmd(c);
+        assert_eq!(r.serve(80, regs).first(), Some(&DebugReq::Bt08 { ask, i: 0 }), "{c}: {}", r.raw());
+    }
+    for c in ["bt AT+BAUD=9600", "bt AT+PAIRCLR", "bt conn 10", "bt role master", "bt search now"] {
+        r.send(b"\r");
+        r.cmd(c);
+        assert!(r.bottom().contains("bt, bt list, bt search"), "{c}: {}", r.bottom());
+        assert_eq!(r.term.debug_req(), None, "{c}: nothing sent");
+    }
 }

@@ -64,6 +64,9 @@ pub mod restore;
 pub mod rxaudio;
 pub mod rxlevel;
 pub mod rxsleep;
+/// The RM-08's Bluetooth module (its AT commands, lines and state machine).
+#[cfg(feature = "bt-audio")]
+pub mod rm08bt;
 pub mod same;
 pub mod same_rx;
 pub mod sat;

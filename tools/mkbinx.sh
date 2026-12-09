@@ -23,7 +23,8 @@
 #   just image receive rm08    # the same through just (`just image bringup rm08`, `just image reader rm08`)
 #
 # Every RM-08 build writes the SPI flash only inside ferrite_core::layout::WRITABLE (the RT-950 Pro's layout 3; the
-# reader writes nothing), never sends on the mic's line (UART4) and keeps the Bluetooth module off (~/Code/rm08/HW.md).
+# reader writes nothing), never sends on the mic's line (UART4) and powers the Bluetooth module only with 0 3 9 1 (0 9 2 1) on, never sending it a
+# command that changes its rate, firmware or pairings (hardware-rm08.md rule 6).
 # The receive and bring-up builds also write their SPI parts (target/parts/NAME, ferrite-mkparts for the RM-08) for
 # the combined update file (tools/mkffw.sh, UPD-32).
 #
@@ -36,8 +37,9 @@ set -e
 cd "$(dirname "$0")/.."
 name=ferrite-rm08
 # The RM-08's app builds leave out the vt100 pages (the terminal's full-screen UI; decided Dec 8, 2026, to win back
-# flash: about 11.5 KB). The line terminal, the link, KISS and the screen mirror stay.
-rm08="radio-rm08,sat-predict --no-default-features"
+# flash: about 11.5 KB). The line terminal, the link, KISS and the screen mirror stay, and the line commands are in
+# (decided Dec 9, 2026: the terminal's `bt` and the rest, in every RM-08 build).
+rm08="radio-rm08,sat-predict,line-cmds --no-default-features"
 build="fw --features $rm08"
 elf=target/thumbv7em-none-eabihf/release/ferrite
 # The highest address the packed image may reach (0: any): the reader stays inside the stock app's own bytes.

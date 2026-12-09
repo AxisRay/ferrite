@@ -47,8 +47,9 @@
 //!   power-off ([`usb_off`]) and the bootloader jump.
 //! - No link on the mic: UART4 is the hand mic's line (`board::MIC_RX`); the input task listens and sends only the
 //!   mic's 3-byte reply (`rm08_input`).
-//! - No Bluetooth: the RM-08's module is another one with another command set (~/Code/rm08/FINDINGS.md). It stays
-//!   powered down (PB9 low, PA3 low, USART1 off) whatever 0 9 2 1 says; what the UI queues for it is dropped.
+//! - No Bluetooth link: the RM-08's module is another one with another command set (an audio module, not a data
+//!   bridge); its own task drives it (`tasks::bt08`, board/rm08_bt.rs). What the UI queues for a Bluetooth link is
+//!   dropped here.
 //!
 //! The USB interrupt (IRQ 20, USB_LP / CAN1_RX0, as stock's vector table has it; priority [`PRIO_USB`], below the three
 //! executors) handles the block and moves reports to and from the pipe; this task moves the pipe's bytes to and from

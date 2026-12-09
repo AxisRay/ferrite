@@ -181,7 +181,9 @@ fn ram_is_small() {
     // to 2456; the channel last used in the 8 most recent zones (CHAN-11.1: 6 bytes each), to 2504; the inbox's
     // pages counted once per data version (INBOX-6.2: 8 bytes), to 2512; 0 7 3 5's Auto (the RM-08's drive view:
     // moving or not, and since when, 4 bytes), 8 with padding, to 2520
-    assert!(n <= 2520, "App is {n} bytes");
+    // The RM-08's Bluetooth group (`bt-audio`): the module's state and the ten devices a search found (352 bytes).
+    let most = 2520 + if cfg!(feature = "bt-audio") { 352 } else { 0 };
+    assert!(n <= most, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");

@@ -942,6 +942,13 @@ pub async fn task() {
             LINK_ON.store(ports.binary(&app, Port::Cable, now_ms()), Relaxed);
             BT_LINK_ON.store(ports.binary(&app, Port::Bt, now_ms()), Relaxed);
             dev.bt = ports.bt_connected(&app, now_ms());
+            // The RM-08's module: where it is, and its audio connected (the status bar's Bluetooth connected).
+            #[cfg(feature = "bt-audio")]
+            {
+                let s = super::bt08::status();
+                (dev.bt08, dev.bt) = (s.phase, s.audio);
+                super::bt08::ui_turn(&mut app);
+            }
             dev.link = ferrite_core::msg::LinkLive {
                 cable: ports.link_on(Port::Cable, now_ms()),
                 baud_100: (CABLE_BAUD.load(Relaxed) / 100) as u16,
@@ -980,6 +987,10 @@ pub async fn task() {
                     #[cfg(feature = "bench")]
                     ferrite_core::msg::DebugReq::Mem { .. } => ports.debug_answer(crate::debug::mem(r)),
                     ferrite_core::msg::DebugReq::Gga => ports.debug_answer(crate::debug::gga()),
+                    #[cfg(all(feature = "line-cmds", feature = "bt-audio"))]
+                    ferrite_core::msg::DebugReq::Bt08 { ask, i } => ports.debug_answer(super::bt08::answer(ask, i)),
+                    #[cfg(all(not(feature = "line-cmds"), feature = "bt-audio"))]
+                    ferrite_core::msg::DebugReq::Bt08 { .. } => {}
                     // TERM-36: the GPS task sends it and answers through GPS_ANS (checked again there).
                     #[cfg(feature = "bench")]
                     ferrite_core::msg::DebugReq::Gps { id, arg, quiet } => crate::chan::GPS_SEND.signal((id, arg, quiet)),
