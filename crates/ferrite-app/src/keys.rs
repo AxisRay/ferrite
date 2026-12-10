@@ -56,6 +56,9 @@ pub fn logical(e: KeyEvent) -> Mapped {
     rm08_logical(e)
 }
 
+/// Home must have shown this long before the RM-08's short EXIT is A/B there ([`KeyTracker::home_exit`]).
+pub const HOME_SETTLED_MS: u32 = 1000;
+
 /// The name printed on a key only the RM-08 has (the key test): none on the RT-950, which never sends them.
 #[cfg(not(feature = "radio-rm08"))]
 #[inline(always)]
@@ -120,6 +123,9 @@ struct Held {
 /// Up to four keys held at once (SIDE2 + an arrow, # held while another key goes down, ...).
 pub struct KeyTracker {
     held: [Option<Held>; 4],
+    /// The RM-08: when the screen was last seen not home ([`KeyTracker::home_exit`]).
+    #[cfg(feature = "radio-rm08")]
+    not_home_at: u32,
 }
 
 fn repeats(k: Key) -> bool {
@@ -128,7 +134,45 @@ fn repeats(k: Key) -> bool {
 
 impl KeyTracker {
     pub const fn new() -> Self {
-        KeyTracker { held: [None; 4] }
+        KeyTracker {
+            held: [None; 4],
+            #[cfg(feature = "radio-rm08")]
+            not_home_at: 0,
+        }
+    }
+
+    /// The RM-08's short EXIT on home (decided Dec 10, 2026; UI-RULES 1's RM-08 note): the key printed A/B, which as
+    /// BACK had nothing to do there, is A/B once home has shown for [`HOME_SETTLED_MS`], so BACK pressed again and
+    /// again on the way home never flips the slot. `home`: home is the screen now; with every key and every tick
+    /// ([`KeyTracker::note_home`]).
+    #[cfg(not(feature = "radio-rm08"))]
+    #[inline(always)]
+    pub fn home_exit(&mut self, e: KeyEvent, _home: bool, _now: u32) -> KeyEvent {
+        e
+    }
+
+    #[cfg(feature = "radio-rm08")]
+    pub fn home_exit(&mut self, e: KeyEvent, home: bool, now: u32) -> KeyEvent {
+        if !home {
+            self.not_home_at = now;
+            return e;
+        }
+        if (e.key, e.press) == (Key::Exit, Press::Short) && now.wrapping_sub(self.not_home_at) >= HOME_SETTLED_MS {
+            return KeyEvent { key: Key::Slot, press: Press::Short };
+        }
+        e
+    }
+
+    /// Notes the screen at a tick (home or not), for [`KeyTracker::home_exit`].
+    #[cfg(not(feature = "radio-rm08"))]
+    #[inline(always)]
+    pub fn note_home(&mut self, _home: bool, _now: u32) {}
+
+    #[cfg(feature = "radio-rm08")]
+    pub fn note_home(&mut self, home: bool, now: u32) {
+        if !home {
+            self.not_home_at = now;
+        }
     }
 
     pub fn down(&mut self, key: Key, now: u32) {
@@ -244,6 +288,24 @@ mod tests {
                 assert_eq!(rm08_logical(ev(k, p)), Mapped::Key(ev(k, p)), "{k:?} {p:?} unchanged");
             }
         }
+    }
+
+    /// The RM-08's short EXIT on home (Dec 10, 2026): A/B once home has shown a second, BACK before that (BACK pressed
+    /// on the way home never flips the slot); never off home, and only the short press.
+    #[cfg(feature = "radio-rm08")]
+    #[test]
+    fn rm08_exit_on_a_settled_home_is_a_b() {
+        let ev = |key, press| KeyEvent { key, press };
+        let exit = ev(Key::Exit, Press::Short);
+        let mut t = KeyTracker::new();
+        assert_eq!(t.home_exit(exit, false, 10_000), exit, "off home: BACK");
+        assert_eq!(t.home_exit(exit, true, 10_500), exit, "home 0.5 s: still BACK");
+        t.note_home(true, 10_900);
+        assert_eq!(t.home_exit(exit, true, 11_000), ev(Key::Slot, Press::Short), "home a second: A/B");
+        assert_eq!(t.home_exit(ev(Key::Exit, Press::Long), true, 11_000), ev(Key::Exit, Press::Long), "a hold is not");
+        assert_eq!(t.home_exit(ev(Key::Menu, Press::Short), true, 11_000), ev(Key::Menu, Press::Short));
+        t.note_home(false, 12_000);
+        assert_eq!(t.home_exit(exit, true, 12_400), exit, "back home 0.4 s: BACK");
     }
 
     fn run(t: &mut KeyTracker, from: u32, to: u32) -> Vec<KeyEvent> {

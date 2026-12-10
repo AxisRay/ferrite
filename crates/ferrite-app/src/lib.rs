@@ -1634,6 +1634,8 @@ impl App {
         screens::qmenu::expire(self); // HOME-17: 5 s idle, dark, locked or away from home
         self.acars_scan_tick(live, store); // ACARS-12
         self.reconcile_mode(); // MODE-2: however the screen or a setting changed
+        let home = matches!(self.screen, Screen::Home) && self.qmenu.is_none();
+        self.keys.note_home(home, now); // the RM-08's EXIT on home
     }
 
     fn tick_keys(&mut self, now: u32, store: &impl ChannelStore) {
@@ -1686,6 +1688,9 @@ impl App {
             keys::Mapped::Open(d) => return self.open(d),
             keys::Mapped::Nothing => return,
         };
+        // the RM-08's short EXIT on a settled home is A/B (the key's print)
+        let home = matches!(self.screen, Screen::Home) && self.qmenu.is_none();
+        let e = self.keys.home_exit(e, home, self.now);
         if self.screen.modal() {
             return self.screen.key(self, e, store); // the PIN at power on, power off, a link write
         }
