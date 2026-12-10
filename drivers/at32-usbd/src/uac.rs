@@ -12,8 +12,8 @@
 //!   ADC made. A host takes the varying size as UAC1's asynchronous source allows; no feedback endpoint is needed for
 //!   an IN stream.
 //! - **PC to radio** (LINK-13.2, the remote head's mic): every packet counted ([`OutStats`]); only while a remote
-//!   key-up plays it ([`TxGate`]) are its samples queued, in a [`Ring`] of [`TX_RING`] (32 ms, 1 KB) the DSP task
-//!   empties into DAC1 through [`TxPlay`]: a [`TX_TARGET`] prebuffer (16 ms), a sample dropped or repeated now and
+//!   key-up plays it ([`TxGate`]) are its samples queued, in a [`Ring`] of [`TX_RING`] (16 ms, 512 B) the DSP task
+//!   empties into DAC1 through [`TxPlay`]: a [`TX_TARGET`] prebuffer (8 ms), a sample dropped or repeated now and
 //!   then when the ring's level drifts from it (the endpoint is adaptive: the host's 16 kHz against the radio's
 //!   crystal), 16 to 48 kHz by [`To48k`], the level scaled and clamped. Silence while the ring is short. Nothing
 //!   here keys the transmitter: audio arriving never does (no VOX from USB); keying is the link's `KEY` alone.
@@ -215,14 +215,14 @@ impl OutStats {
 
 // ---- PC to radio: the remote head's mic into the transmitter (LINK-13.2) ----
 
-/// The transmit ring's size: 512 samples, 32 ms at 16 kHz (1 KB of RAM).
-pub const TX_RING: usize = 512;
-/// The level the transmit ring is kept near: 256 samples, 16 ms. Playing starts (and starts again after running
+/// The transmit ring's size: 256 samples, 16 ms at 16 kHz (512 B of RAM: the RM-08's stack is short; issue #521).
+pub const TX_RING: usize = 256;
+/// The level the transmit ring is kept near: 128 samples, 8 ms. Playing starts (and starts again after running
 /// dry) only once this much is queued, so the host's packets, a millisecond apart and sometimes bunched, never
 /// leave the DAC short while the DSP task takes 43 at a time (a 2.7 ms half at 48 kHz).
-pub const TX_TARGET: usize = 256;
-/// How far the level's average may drift from [`TX_TARGET`] before a sample is dropped or repeated: 4 ms.
-const TX_SLACK: usize = 64;
+pub const TX_TARGET: usize = 128;
+/// How far the level's average may drift from [`TX_TARGET`] before a sample is dropped or repeated: 2 ms.
+const TX_SLACK: usize = 32;
 /// At most one sample dropped or repeated in this many inputs (8 ms): 0.8 %, far more than two crystals differ by,
 /// and rare enough not to be heard.
 const TX_EVERY: u16 = 128;

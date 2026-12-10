@@ -178,11 +178,11 @@ alternate 1, EP 0x03, 16 kHz mono s16le) plays into the transmitter, through DAC
 input, only while the link's remote PTT (`KEY` 0x30, PTT ON, LINK-20) from the USB session holds the transmitter
 keyed. Audio never keys anything. What the head should do: open alternate 1 (and start sending) when it sends `KEY`
 PTT ON, or before; samples that arrive before the transmitter is keyed are dropped, and the radio plays silence until
-16 ms (256 samples) have queued after the key-up, so speech starts about 16 ms after the first samples that land.
+8 ms (128 samples) have queued after the key-up, so speech starts about 8 ms after the first samples that land.
 Keep sending through the key-up (`ALIVE` as usual); `OFF` ends it, and samples after are dropped. Level: the
 stream's full scale (32767) becomes a DAC peak of 4000, every sample clamped there (to confirm on the bench by
 deviation): normalise speech to peaks near full scale, with no clipping of its own. An underrun plays silence until
-16 ms have queued again; a host clock off by up to ~0.8 % is taken up by a sample dropped or repeated now and then. With
+8 ms have queued again; a host clock off by up to ~0.8 % is taken up by a sample dropped or repeated now and then. With
 the OUT stream at alternate 0 a remote key-up uses the radio's own mic, as before.
 
 **The speaker off** (LINK-82, `SPEAKER` 0x38, the USB session only): no payload reads it, `01` turns the speaker

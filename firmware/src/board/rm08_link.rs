@@ -20,7 +20,7 @@
 //!   millisecond ([`at32_usbd::uac`]). PC to radio (LINK-13.2, the remote head's mic): every packet counted
 //!   ([`UAC_OUT`]); while a remote key-up from the cable's session (LINK-20) holds the transmitter keyed and the host
 //!   streams ([`head_tx_on`]), the DSP task plays them out of DAC1 into the BK4829's mic input ([`head_start`],
-//!   [`head_next`]: a 16 ms prebuffer, 16 to 48 kHz, the level clamped), and at no other time ([`TX_GATE`]). Nothing
+//!   [`head_next`]: an 8 ms prebuffer, 16 to 48 kHz, the level clamped), and at no other time ([`TX_GATE`]). Nothing
 //!   here keys the transmitter: audio arriving never does (no VOX from USB). The capture holds the clock at the
 //!   build's speed (PWR-26.4) while it runs; the endpoints' two buffers each way ride out the governor's ~0.7 ms with
 //!   interrupts off at other times.
