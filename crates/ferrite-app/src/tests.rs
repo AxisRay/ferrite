@@ -182,7 +182,8 @@ fn ram_is_small() {
     // pages counted once per data version (INBOX-6.2: 8 bytes), to 2512; 0 7 3 5's Auto (the RM-08's drive view:
     // moving or not, and since when, 4 bytes), 8 with padding, to 2520
     // The RM-08's Bluetooth group (`bt-audio`): the module's state and the ten devices a search found (352 bytes).
-    let most = 2520 + if cfg!(feature = "bt-audio") { 352 } else { 0 };
+    // The RM-08's keys: when home was last left, for short EXIT's A/B on a settled home (4 bytes), 8 with padding.
+    let most = 2520 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
     assert!(n <= most, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
