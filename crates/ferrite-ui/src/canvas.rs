@@ -12,8 +12,11 @@ use crate::font4::{Font4, Mask4};
 use crate::gfx::Gfx;
 use crate::panel::Panel;
 
-/// Pixels in one band: 240 x 8.
-pub const BAND_PX: usize = 1920;
+/// Pixels in one band: 240 x 8; on the RM-08 ([`ferrite_core::model::SMALL_STACK`]) 320 x 3, half that: the UI task's deepest draw holds two of these
+/// ([`fresh`]'s recording, then a band of a nested region), and the RM-08's stack (~24 KB of its 96 KB, shared with
+/// the Radio and DSP tasks' interrupts) ran out under the sound card's stream (Dec 9, 2026). More, shorter bands:
+/// the same bytes to the panel, a window command more per 3 rows.
+pub const BAND_PX: usize = if ferrite_core::model::SMALL_STACK { 960 } else { 1920 };
 
 /// One band: what the drawing code sees as the panel. Pixels outside the band are dropped; on the host's pass for
 /// text hints (`fwd`), windows and hints go to the real panel and pixels nowhere.
@@ -579,13 +582,19 @@ fn band_out(lcd: &mut dyn Panel, x: i32, y: i32, w: i32, h: i32, bg: u16, draw: 
     }
 }
 
+/// [`band_rec`]'s band. It is drawn while [`fresh`]'s recording (a whole band's bytes) is still on the stack, the
+/// UI task's deepest point; on the RM-08, whose 96 KB leave the stack ~24 KB under the Radio and DSP tasks'
+/// interrupts, half its band (1 row of 320 at least, more for narrower regions), for more, shorter bands of the nested
+/// regions only (the sound card's stream crashed the radio there, Dec 9, 2026).
+const NESTED_PX: usize = if ferrite_core::model::SMALL_STACK { BAND_PX / 2 } else { BAND_PX };
+
 /// A recorded region onto the panel, in bands of its own.
 #[inline(never)]
 fn band_rec(lcd: &mut dyn Panel, x: i32, y: i32, w: i32, h: i32, bg: u16, rec: &[u8]) {
     if w <= 0 || h <= 0 {
         return;
     }
-    let mut buf = [0u16; BAND_PX];
+    let mut buf = [0u16; NESTED_PX];
     bands(lcd, &mut buf, x, y, w, h, bg, Src::Rec(rec));
 }
 

@@ -169,8 +169,9 @@ fn slot_draws_the_large_card_first_and_once() {
         assert!(old_runs > bands, "before: once per band ({old_runs})");
         assert!(po.fb.px == pn.fb.px, "the same picture");
         // (landscape: a row's recording takes more of the band buffer at 320 px a row, so its bands are a row
-        // shorter: a few more address windows, 11 bytes each, in some 120 KB)
-        let slack = if ferrite_ui::panel::W > ferrite_ui::panel::H { 200 } else { 100 };
+        // shorter: a few more address windows, 11 bytes each, in some 120 KB; the RM-08's half-size bands, three
+        // rows each, make it a few dozen windows more: `model::SMALL_STACK`)
+        let slack = if ferrite_ui::panel::W > ferrite_ui::panel::H { 500 } else { 100 };
         assert!(pn.bytes() <= po.bytes() + slack, "no more bytes: {} vs {}", pn.bytes(), po.bytes());
     }
 }
@@ -206,8 +207,9 @@ fn new_screens_drop_the_clear() {
         let fewer = area.clone().filter(|&i| new.1[i] < old.1[i]).count();
         fresh += (fewer > area.len() / 2) as u32;
         // a screen too big to record (SSTV's picture, 240 x 192 pushed row by row) may spend a few bytes more on its
-        // windows; its writes are checked above
-        assert!(new.2 <= old.2 + 64, "{dest:?}: {} bytes vs {}", new.2, old.2);
+        // windows; its writes are checked above (more with the RM-08's half-size bands, `model::SMALL_STACK`)
+        let slack = if ferrite_core::model::SMALL_STACK { 256 } else { 64 };
+        assert!(new.2 <= old.2 + slack, "{dest:?}: {} bytes vs {}", new.2, old.2);
         saved += old.2.saturating_sub(new.2);
     }
     // the few screens too big to record clear first, as before

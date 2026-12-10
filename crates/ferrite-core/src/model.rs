@@ -108,6 +108,10 @@ pub const DRY_ONLY: bool = MODEL.id == 2;
 /// on is a steady pin (no edges), so the light is full or dark, and 0 7 4 2 (Brightness) is greyed.
 pub const NO_DIMMING: bool = MODEL.id == 2;
 
+/// The main stack is tight (the RM-08: 96 KB of RAM, ~24 KB of stack under the Radio and DSP tasks' interrupts, which
+/// ran out under the USB sound card's stream, Dec 9, 2026): the screen's bands are half size (`ferrite_ui::canvas`).
+pub const SMALL_STACK: bool = MODEL.id == 2;
+
 /// This radio runs on a fixed supply ([`Supply::Fixed13v8`]): volts where the RT-950 shows its battery. A constant,
 /// so a check of it folds away.
 pub const FIXED_SUPPLY: bool = matches!(MODEL.supply, Supply::Fixed13v8 { .. });

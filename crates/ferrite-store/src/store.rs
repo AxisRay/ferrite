@@ -136,8 +136,9 @@ pub enum Job {
     Ssb(SsbWrite),
 }
 
-/// SSTV-4: received rows waiting to be written (a row comes every 75 ms at the most, Robot 36's pairs).
-const PIC_RING: usize = 4;
+/// SSTV-4: received rows waiting to be written (a row comes every 75 ms at the most, Robot 36's pairs). Two on the
+/// RM-08, whose RAM is tight (`model::SMALL_STACK`: 1.3 KB back; a row's write takes a few ms of the 75).
+const PIC_RING: usize = if ferrite_core::model::SMALL_STACK { 2 } else { 4 };
 
 /// The APRS record: the settings (4), the quick messages (each a length, 0xFF for the factory text, and 67
 /// bytes), then the settings added later (path, digipeater, beacon after voice with telemetry as its bit 1

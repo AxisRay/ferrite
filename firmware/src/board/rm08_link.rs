@@ -163,7 +163,7 @@ fn cdc_pump(u: &mut Usb) -> bool {
 
 // ---- The screen mirror (LINK-80) ----
 
-static MIRROR_BUF: [AtomicU8; 2048] = [const { AtomicU8::new(0) }; 2048];
+static MIRROR_BUF: [AtomicU8; 1024] = [const { AtomicU8::new(0) }; 1024];
 /// The screen's stream (`at32_usbd::screen`): the panel fills it, the interrupt sends it.
 pub static MIRROR: Ring<'static> = Ring::new(&MIRROR_BUF);
 /// A host wants the screen (its 's' report), and it is flowing.
