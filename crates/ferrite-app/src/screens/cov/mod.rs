@@ -37,6 +37,7 @@ mod posentry;
 mod probe;
 mod samecodes;
 mod autoreply;
+mod smartbeacon;
 mod save;
 mod quick;
 mod scan;

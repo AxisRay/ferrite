@@ -21,7 +21,7 @@ fn first_run_setup() {
     let mut r = Radio::blank();
     r.expect_screen("Setup").expect_text(&format!("1 of {n}")).expect_text("Welcome to Ferrite");
     r.run(&format!("press OK; expect text \"2 of {n}\"; expect text \"Your callsign\""));
-    r.run(&format!("press OK; expect text \"3 of {n}\"; expect text \"United States\"; expect text \"Other\""));
+    r.run(&format!("press OK; expect text \"3 of {n}\"; expect text \"Latin America\"; expect text \"Philippines\"")); // nine of eleven shown (SETUP-3)
     r.run(&format!("press OK; expect text \"4 of {n}\"")); // Canada: first in the list
     for page in 5..=n {
         r.press(Key::Menu);

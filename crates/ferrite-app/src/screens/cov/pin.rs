@@ -77,9 +77,22 @@ fn power_on_shows_the_owner_card() {
     t.shows("IF FOUND, PLEASE CONTACT");
     t.shows("VA7FER");
     t.shows("Sam Fernandez");
-    // (the RM-08's 16 px column: the longer lines fitted)
+    // (the RM-08's 16 px column: the longer lines fitted, the e-mail on two lines split before its '@')
     t.shows(if ferrite_ui::fonts::LARGE { "+1 604 555 01" } else { "+1 604 555 0142" });
-    t.shows(if ferrite_ui::fonts::LARGE { "va7fer@exampl" } else { "va7fer@example.org" });
+    if ferrite_ui::fonts::LARGE {
+        t.shows("va7fer");
+        t.shows("@example.org");
+    } else {
+        t.shows("va7fer@example.org");
+    }
+    // SETUP-11, ferrite#378: a 40-character e-mail shows whole, on two lines split before the '@'.
+    t.app.set.set_owner_line(2, b"firstname.lastname@mail.example-club.org");
+    show_pin(&mut t, Pin::power_on());
+    if !ferrite_ui::fonts::LARGE {
+        t.shows("firstname.lastname");
+        t.shows("@mail.example-club.org");
+    }
+    t.shows("Sam Fernandez");
     show_pin(&mut t, Pin::unlock());
     t.hides("Sam Fernandez"); // only at power on
     show_pin(&mut t, Pin::off());

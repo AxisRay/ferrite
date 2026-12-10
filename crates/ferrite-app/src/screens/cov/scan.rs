@@ -113,8 +113,8 @@ fn hit_list_hold_9_saves() {
     assert_eq!(t.app.slot(a).freq(), HIT);
 }
 
-/// SCAN-7.1 (ferrite#308): the Target row fits whatever the zone's name and the zones added: a full 16-character
-/// name gives way (fitted), the added zones stay whole; the implicit zone (CHAN-37) is "No zone".
+/// SCAN-7.1 (decision 513): the Target value always fits its row. The zones added show after one "+", as
+/// digits up to four and as a count past that; the zone's name is what gets shortened, never the added part.
 #[test]
 fn scan_target_fits() {
     use crate::screens::scan::target_text;
@@ -122,32 +122,46 @@ fn scan_target_fits() {
     use ferrite_ui::gfx::text4_width;
     use ferrite_ui::widgets as w;
     let room = crate::screens::scan::target_room();
-    let show = |added: u16, name: &[u8], implicit: bool| {
+    let text = |added: u16, name: &str, implicit: bool| {
         let mut b = Buf::<32>::new();
-        target_text(added, name, implicit, &mut b);
-        assert!(text4_width(b.as_bytes(), &BODY) <= room, "{:?} too wide", core::str::from_utf8(b.as_bytes()));
-        String::from_utf8_lossy(b.as_bytes()).into_owned()
+        target_text(added, name.as_bytes(), implicit, &mut b);
+        let s = String::from_utf8_lossy(b.as_bytes()).into_owned();
+        assert!(text4_width(b.as_bytes(), &BODY) <= room, "{s:?} wider than the row's {room} px");
+        s
     };
-    assert_eq!(show(0, b"Repeaters", false), if w::SHORT { "Repeaters" } else { "Zone Repeaters" });
-    if w::SHORT {
-        // the RM-08's left half: the name gives way, the added zones never do
-        for (added, more) in [(0b1111, " +0123"), (0b11_1111_1111, " +10 zones")] {
-            let s = show(added, b"Repeaters", false);
+    // (the RM-08's left half, w::SHORT, leaves "Zone " out; its 16 px half may shorten even a short name)
+    let lead = if w::SHORT { "" } else { "Zone " };
+    let fits = |s: &str| text4_width(s.as_bytes(), &BODY) <= room;
+    let check = |got: String, want: String, tail: &str| {
+        if fits(&want) {
+            assert_eq!(got, want);
+        } else {
+            assert!(got.ends_with(tail) && got != want, "{got:?}: the name shortened, {tail:?} kept");
+        }
+    };
+    let digits = |ds: &[u16]| ds.iter().fold(0u16, |m, d| m | 1 << d);
+    check(text(0, "Simplex", false), std::format!("{lead}Simplex"), "");
+    check(text(digits(&[4]), "Simplex", false), std::format!("{lead}Simplex +4"), " +4");
+    check(text(digits(&[9, 0, 5, 2]), "Simplex", false), std::format!("{lead}Simplex +0259"), " +0259"); // in order
+    check(text(digits(&[0, 1, 2, 3, 4]), "Simplex", false), std::format!("{lead}Simplex +5 zones"), " +5 zones");
+    check(text(0x3FF, "Simplex", false), std::format!("{lead}Simplex +10 zones"), " +10 zones");
+    assert_eq!(text(0, "No zone", true), "No zone");
+    assert_eq!(text(digits(&[1]), "No zone", true), "No zone +1");
+    // a 16-character name of wide letters, against every shape of the added part: whole when it fits, else
+    // the name shortened and the added part kept (at least one case has to give way)
+    let mut shortened = 0;
+    for (added, tail) in [(0, ""), (digits(&[7]), " +7"), (digits(&[1, 3, 5, 8]), " +1358"), (0x3FF, " +10 zones")] {
+        let whole = std::format!("{lead}WWWWWWWWWWWWWWWW{tail}");
+        let s = text(added, "WWWWWWWWWWWWWWWW", false);
+        if fits(&whole) {
+            assert_eq!(s, whole);
+        } else {
             // (the RM-08's 16 px half: "+10 zones" may leave the name no room at all)
-            assert!((ferrite_ui::fonts::LARGE || s.starts_with("Rep")) && s.ends_with(more), "{s}");
-        }
-    } else {
-        assert_eq!(show(0b1111, b"Repeaters", false), "Zone Repeaters +0123");
-        assert_eq!(show(0b11_1111_1111, b"Repeaters", false), "Zone Repeaters +10 zones");
-    }
-    assert_eq!(show(0, b"No zone", true), "No zone");
-    for added in [0u16, 1, 0b1111, 0b1_1111, 0b11_1111_1111] {
-        let s = show(added, b"WWWWWWWWWWWWWWWW", false);
-        assert!(ferrite_ui::fonts::LARGE || s.starts_with(if w::SHORT { "W" } else { "Zone W" }), "{s}"); // (the RM-08's 16 px half: the added zones may take it all)
-        if added != 0 {
-            assert!(s.contains(" +"), "the added zones kept: {s}");
+            assert!((ferrite_ui::fonts::LARGE || s.starts_with(&std::format!("{lead}W"))) && s.ends_with(tail) && s != whole, "{s:?}: the name shortened, {tail:?} kept");
+            shortened += 1;
         }
     }
+    assert!(shortened > 0);
 }
 
 /// SCAN-14.1: SIDE2 on a zone mixing CB and other channels says which side the scan takes; a plain zone says
@@ -203,14 +217,17 @@ fn channel_scan_as_drawn() {
     t.tap(Key::Digit(3));
     assert_eq!(t.toast(), "Zone 3 added / ");
     t.shows(&target(1 << 3));
-    // SCAN-7.1 (ferrite#308): more added, one "+" and their digits up to four, past four how many; whole
-    for d in [5, 7, 2] {
+    // SCAN-7.1: the added zones share one "+", in digit order, while there are four or fewer; a fifth turns
+    // them into a count, and taking it off again gives the digits back
+    for d in [8, 1, 6] {
         t.tap(Key::Digit(d));
     }
-    t.shows(&target(0b1010_1100));
-    t.tap(Key::Digit(1));
-    t.shows(&target(0b1010_1110));
-    for d in [1, 5, 7, 2] {
+    t.shows(&target(0b1_0100_1010));
+    t.tap(Key::Digit(4));
+    t.shows(&target(0b1_0101_1010));
+    t.tap(Key::Digit(4));
+    t.shows(&target(0b1_0100_1010));
+    for d in [8, 1, 6] {
         t.tap(Key::Digit(d));
     }
     t.tap(Key::Digit(3));

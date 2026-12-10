@@ -216,10 +216,14 @@ fn owner_lines(app: &App, lcd: &mut impl Panel) {
         return;
     }
     lcd.fill(10, 186, W - 20, 1, LINE);
-    lcd.text4_aligned(W / 2, 206, Align::Center, b"IF FOUND, PLEASE CONTACT", &BODY, SUB, BG);
+    // SETUP-11 (ferrite#378): an e-mail too long for one line takes two; the block moves up 4 px for it.
+    let email = s.owner_line(2);
+    let (e1, e2) = w::two_lines(email.as_bytes(), &BODY_B, W - 20);
+    let up = if e2.is_empty() { 0 } else { 4 };
+    lcd.text4_aligned(W / 2, 206 - up / 2, Align::Center, b"IF FOUND, PLEASE CONTACT", &BODY, SUB, BG);
     // PIN-2.1: the name first and larger (what a finder reads), then the callsign, phone and e-mail.
-    let mut y = 228;
-    for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), s.owner[2].as_bytes()].into_iter().enumerate() {
+    let mut y = 228 - up;
+    for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), e1, e2].into_iter().enumerate() {
         if line.is_empty() {
             continue;
         }
@@ -250,9 +254,15 @@ fn owner_lines_land(app: &App, lcd: &mut impl Panel) {
     lcd.text4_aligned(X + CW / 2, 50 + 4 * LARGE as i32, Align::Center, b"IF FOUND,", &BODY, SUB, BG);
     lcd.text4_aligned(X + CW / 2, 66 + 7 * LARGE as i32, Align::Center, b"PLEASE CONTACT", &BODY, SUB, BG);
     let mut y = 96 + 4 * LARGE as i32;
-    for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), s.owner[2].as_bytes()].into_iter().enumerate() {
+    // SETUP-11 (ferrite#378): an e-mail too long for the column takes two lines
+    let email = s.owner_line(2);
+    let (e1, e2) = w::two_lines(email.as_bytes(), &BODY_B, CW);
+    for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), e1, e2].into_iter().enumerate() {
         if line.is_empty() {
             continue;
+        }
+        if y + 4 > w::HINT_Y {
+            break; // what would run into the hint bar is left out
         }
         // (the RM-08's 16 px: the name in the bold role too, 13 characters in the column)
         let (f, step) = if k == 0 && !LARGE { (&TITLE, 24) } else { (&BODY_B, 20) };
@@ -458,7 +468,7 @@ impl View for Pin {
         }
         // No "forgot it" hint on the screen (Alex, Oct 15, 2026): the way out (hold MENU at power on, PIN-6) is in the
         // manual only.
-        if self.blocks() && app.dirty(R_HELP, Mix::new().h(&app.set.owner).h(&app.set.callsign).get()) {
+        if self.blocks() && app.dirty(R_HELP, Mix::new().h(&app.set.owner).h(&app.set.email_more).h(&app.set.callsign).get()) {
             if const { W > H } {
                 return owner_lines_land(app, lcd);
             }

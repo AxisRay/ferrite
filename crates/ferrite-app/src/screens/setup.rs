@@ -67,9 +67,18 @@ const PAGES: [(&str, crate::text::Txt, Ask); 8] = [
 ];
 const LAST: u8 = PAGES.len() as u8 - 1;
 
-/// The region page's choices: all eight regions on one screen, none chosen until OK on one (decided Oct 6, 2026;
-/// the mock-up's "Other ..." row is gone). Extend TX is the row after them.
+/// The region page's choices: every region, none chosen until OK on one (decided Oct 6, 2026; the mock-up's
+/// "Other ..." row is gone). Extend TX is the row after them.
 const REGION_ROWS: u8 = REGION_LIST.len() as u8;
+/// How many regions show at once (17 px each from y 94, above Extend TX); the list scrolls past them (SETUP-3,
+/// decision 557: eleven regions no longer fit).
+const REGION_VIS: u8 = 9;
+const _: () = assert!(REGION_VIS <= REGION_ROWS);
+
+/// The first region row shown with `row` focused: the focus kept on the page, the last page on Extend TX.
+fn region_top(row: u8) -> u8 {
+    row.min(REGION_ROWS - 1).saturating_sub(REGION_VIS - 1).min(REGION_ROWS - REGION_VIS)
+}
 /// Battery Save levels and their trade-off (chapter 33's table).
 const SAVE: [(&str, &str, crate::text::Txt); 4] = [
     ("Off", "always on", txt!("Receivers always on: hears everything, shortest battery life.")),
@@ -191,11 +200,11 @@ impl Setup {
                 true
             }
             (false, false) => app.set.callsign.push(c),
-            (true, true) => {
-                app.set.owner[self.row as usize % 3].set_last(c);
+            (true, true) => owner_edit(app, self.row, &|t| {
+                t.set_last(c);
                 true
-            }
-            (true, false) => app.set.owner[self.row as usize % 3].push(c),
+            }),
+            (true, false) => owner_edit(app, self.row, &|t| t.push(c)),
         };
         if ok {
             self.with(app, |s| (s.tap_key, s.tap_n, s.tap_at) = (d + 1, n, now));
@@ -205,7 +214,10 @@ impl Setup {
     fn delete(self, app: &mut App) {
         match self.ask() {
             Ask::Callsign => app.set.callsign.pop(),
-            Ask::Owner => app.set.owner[self.row as usize % 3].pop(),
+            Ask::Owner => _ = owner_edit(app, self.row, &|t| {
+                t.pop();
+                true
+            }),
             _ => {}
         }
         self.with(app, |s| s.tap_key = 0);
@@ -288,7 +300,7 @@ impl View for Setup {
             (Key::Digit(d), Short) if text => self.tap(app, d),
             // KEY-12: * (marked _) is the space on the owner card (a callsign has none, SETUP-12).
             (Key::Star, Short) if ask == Ask::Owner => {
-                let _ = app.set.owner[self.row as usize % 3].push(b' ');
+                let _ = owner_edit(app, self.row, &|t| t.push(b' '));
                 self.with(app, |s| s.tap_key = 0);
             }
             (Key::Hash, Short) if text => {
@@ -333,7 +345,7 @@ impl View for Setup {
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let (page, ask) = (self.page, self.ask());
         let single = self.flags & SINGLE != 0;
-        app.new_page(lcd, Mix::new().h(&page).get());
+        app.new_page(lcd, Mix::new().h(&page).get()); // the region page's cue too: drawn again on a return
         // Top bar: "Setup 2 of 8" and eight dashes, the pages so far in blue.
         if app.dirty(R_LINE, Mix::new().h(&page).h(&single).get()) {
             // (the status bar's rows: the RM-08's is taller, its top rows behind the bezel; the RT-950's 0-19)
@@ -392,16 +404,20 @@ impl View for Setup {
             }
             Ask::Region => {
                 let (region, ext, row) = (app.set.region, app.set.extend_tx, self.row);
-                for i in 0..REGION_ROWS {
+                let top = region_top(row);
+                for k in 0..REGION_VIS {
+                    let i = top + k;
                     let r = crate::settings::region_at(i);
                     let name = REGION_LIST[r as usize - 1];
                     let note = if region == r { "chosen" } else { "" };
                     let focused = row == i;
-                    if app.dirty(R_ROW + i as usize, Mix::new().h(&focused).h(&(region == r)).get()) {
-                        choice(lcd, 94 + 17 * i as i32, 15, name.as_bytes(), note.as_bytes(), focused); // 15: odd, DISP-20; nine fit
+                    if app.dirty(R_ROW + k as usize, Mix::new().h(&r).h(&focused).h(&(region == r)).get()) {
+                        choice(lcd, 94 + 17 * k as i32, 15, name.as_bytes(), note.as_bytes(), focused); // 15: odd, DISP-20; nine fit
                     }
                 }
-                if app.dirty(R_ROW + REGION_ROWS as usize, Mix::new().h(&ext).h(&(row == REGION_ROWS)).get()) {
+                let (vis, n) = (REGION_VIS as u32, REGION_ROWS as u32);
+                app.scroll_cue(lcd, (0, REGION_VIS as usize), 94, 17 * vis as i32 - 2, n > vis, top as u32, vis, n);
+                if app.dirty(R_ROW + REGION_VIS as usize, Mix::new().h(&ext).h(&(row == REGION_ROWS)).get()) {
                     lcd.fill(10, 246, W - 20, 1, LINE);
                     let sel = row == REGION_ROWS;
                     let bg = if sel { FOCUS } else { BG };
@@ -414,11 +430,11 @@ impl View for Setup {
                 }
             }
             Ask::Owner => {
-                for i in 0..3 {
-                    let v = app.set.owner[i];
+                for (i, name) in OWNER.iter().enumerate() {
+                    let v = app.set.owner_line(i);
                     let f = self.row as usize == i;
                     if app.dirty(R_ROW + i, Mix::new().h(&v).h(&f).get()) {
-                        text_box(lcd, 112 + 42 * i as i32, 38, OWNER[i].as_bytes(), v.as_bytes(), f, false);
+                        text_box(lcd, 112 + 42 * i as i32, 38, name.as_bytes(), v.as_bytes(), f, false);
                     }
                 }
                 let mode = self.flags & (LOWER | DIGITS);
@@ -573,7 +589,8 @@ impl Setup {
             Ask::Nothing => {}
             Ask::Callsign => row(b"Callsign", app.set.callsign.as_bytes(), true),
             Ask::Region => {
-                for i in 0..REGION_ROWS {
+                let top = region_top(self.row);
+                for i in top..top + REGION_VIS {
                     let r = crate::settings::region_at(i);
                     row(REGION_LIST[r as usize - 1].as_bytes(), if app.set.region == r { b"chosen" } else { b"" }, self.row == i);
                 }
@@ -581,7 +598,7 @@ impl Setup {
             }
             Ask::Owner => {
                 for (i, name) in OWNER.iter().enumerate() {
-                    row(name.as_bytes(), app.set.owner[i].as_bytes(), self.row as usize == i);
+                    row(name.as_bytes(), app.set.owner_line(i).as_bytes(), self.row as usize == i);
                 }
             }
             Ask::Time => {
@@ -645,13 +662,39 @@ fn choice(lcd: &mut impl Panel, y: i32, h: i32, name: &[u8], note: &[u8], sel: b
 }
 
 /// A text field in a box: label above, the text with a cursor when focused (SetupCall); `big` for the callsign.
+/// Owner card line `row` changed by `f` on its whole text, kept when it still fits the line's length (SETUP-11:
+/// 40 for the e-mail, ferrite#378); false when `f` refused or it would not fit.
+#[inline(never)]
+fn owner_edit(app: &mut App, row: u8, f: &dyn Fn(&mut Text<40>) -> bool) -> bool {
+    let i = row as usize % 3;
+    let mut t = app.set.owner_line(i);
+    let ok = f(&mut t) && t.len() <= crate::settings::OWNER_MAX[i];
+    if ok {
+        app.set.set_owner_line(i, t.as_bytes());
+    }
+    ok
+}
+
+/// A text too wide for `w`: its end, so the cursor and what was typed last show (a 40-character e-mail).
+fn fit_end<'a>(s: &'a [u8], f: &ferrite_ui::font4::Font4, w: i32) -> &'a [u8] {
+    let mut start = 0;
+    while start < s.len() && ferrite_ui::gfx::text4_width(&s[start..], f) > w {
+        start += 1;
+        while start < s.len() && s[start] & 0xC0 == 0x80 {
+            start += 1;
+        }
+    }
+    &s[start..]
+}
+
 fn text_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], text: &[u8], focused: bool, big: bool) {
     let edge = if focused { BLUE } else { LINE };
     ferrite_ui::canvas::banded(lcd, 0, y - 1, W, h + 2, BG, |lcd| {
         lcd.frame_r(10, y, W - 20, h, 2, edge);
         lcd.text4_rows(18, y + 14, label, &BODY, SUB, BG, y + 1, y + 18);
         let (f, base) = if big { (&TITLE, y + 37) } else { (&BODY, y + 30) };
-        let tw = lcd.text4_rows(18, base, w::fit(text, f, W - 44), f, TEXT, BG, y + 18, y + h - 1);
+        let shown = if focused { fit_end(text, f, W - 50) } else { w::fit(text, f, W - 44) }; // room for the cursor
+        let tw = lcd.text4_rows(18, base, shown, f, TEXT, BG, y + 18, y + h - 1);
         if focused {
             let ch = if big { 16 } else { 13 };
             lcd.fill(19 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
@@ -740,9 +783,10 @@ impl View for ExtendTx {
 const LX: i32 = 10;
 const RX: i32 = 150;
 const RW: i32 = W - RX - 8;
-/// The region page's row pitch: every region and Extend TX (4 px lower) end above the hint bar.
+/// The region page's row pitch: the regions shown (REGION_VIS, the list scrolling past them as on the portrait
+/// page) and Extend TX (4 px lower) end above the hint bar.
 const LAND_ROW: i32 = 18; // (19 before the taller bars, Dec 8, 2026)
-const _: () = assert!(W <= H || w::SBAR_H + 5 + LAND_ROW * REGION_ROWS as i32 + 4 + LAND_ROW - 2 <= w::HINT_Y);
+const _: () = assert!(W <= H || w::SBAR_H + 5 + LAND_ROW * REGION_VIS as i32 + 4 + LAND_ROW - 2 <= w::HINT_Y);
 /// The summary: its rows at the left (their values are long: "UTC-5, from GPS"), its heading and note right of them.
 const SUM_TX: i32 = if LARGE { 204 } else { 186 };
 
@@ -769,7 +813,9 @@ impl Setup {
         match ask {
             Ask::Region => {
                 let (region, ext, row) = (app.set.region, app.set.extend_tx, self.row);
-                for i in 0..=REGION_ROWS {
+                let top = region_top(row);
+                for k in 0..=REGION_VIS {
+                    let i = if k < REGION_VIS { top + k } else { REGION_ROWS };
                     let focused = row == i;
                     let (name, chosen) = if i < REGION_ROWS {
                         let r = crate::settings::region_at(i);
@@ -777,10 +823,10 @@ impl Setup {
                     } else {
                         (SUMMARY[2], ext)
                     };
-                    if app.dirty(R_ROW + i as usize, Mix::new().h(&focused).h(&chosen).get()) {
-                        // 17 px rows every 19 (odd for DISP-20), so the nine regions and Extend TX end above the
+                    if app.dirty(R_ROW + k as usize, Mix::new().h(&i).h(&focused).h(&chosen).get()) {
+                        // 16 px rows every 18 (DISP-20), so the nine regions shown and Extend TX end above the
                         // hints; Extend TX after a gap with its On or Off, the chosen region with a dot
-                        let y = TOP + 1 + LAND_ROW * i as i32 + if i == REGION_ROWS { 4 } else { 0 };
+                        let y = TOP + 1 + LAND_ROW * k as i32 + if i == REGION_ROWS { 4 } else { 0 };
                         let note = if i == REGION_ROWS { ON_OFF[ext as usize].as_bytes() } else { &[] };
                         choice_in(lcd, RX, RW, y, LAND_ROW - 2, name.as_bytes(), note, focused);
                         if chosen && i < REGION_ROWS {
@@ -788,6 +834,8 @@ impl Setup {
                         }
                     }
                 }
+                let (vis, n) = (REGION_VIS as u32, REGION_ROWS as u32);
+                app.scroll_cue(lcd, (0, REGION_VIS as usize), TOP + 1, LAND_ROW * vis as i32 - 2, n > vis, top as u32, vis, n);
                 // (the RM-08's 16 px: the page's text fills the column; Extend TX warns when turned on)
                 if !LARGE && app.dirty(R_HELP, 1) {
                     w::wrap(lcd, LX, tw, 140, w::HINT_Y - 2, 154, 15, crate::text::load(txt!("On: transmit outside the amateur bands too. Warns first.")).as_bytes(), &BODY, SUB, BG);

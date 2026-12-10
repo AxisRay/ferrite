@@ -73,30 +73,28 @@ pub fn side2(app: &mut App, store: &impl ChannelStore) {
     app.screen = crate::Screen::Scan(Scan { slot: a, list: false, sel: 0 });
 }
 
-/// SCAN-7.1 (ferrite#308): a channel scan's Target row, whole on its row: "Zone NAME" ("No zone" for the implicit
-/// one, CHAN-37; "Local" for Local, CHAN-34), then the zones added with digits (SCAN-3) after one "+": their digits
-/// for up to four ("+0123"), past four how many ("+7 zones"). The zone's name gives way (fitted to the room left,
-/// as names are elsewhere); the added zones never do.
+/// SCAN-7.1 (decision 513): a channel scan's Target value. "Zone NAME" (the implicit zone, CHAN-37, shows its
+/// own name, "No zone", with no "Zone" before it), then the zones added with digit keys (SCAN-3, bits 0-9 of
+/// `added`) after a single "+": up to four as their digits in order, more as a count. The added part is laid out
+/// first and always kept; the zone's name is fitted into the room that leaves on the row.
 pub(crate) fn target_text(added: u16, name: &[u8], implicit: bool, out: &mut Buf<32>) {
-    let mut more = Buf::<12>::new();
-    match added.count_ones() {
-        0 => {}
-        1..=4 => {
-            more.push(b" +");
-            for d in (0..10).filter(|d| added & 1 << d != 0) {
-                let _ = uwrite!(more, "{}", d);
-            }
-        }
-        n => {
-            let _ = uwrite!(more, " +{} zones", n);
+    let added = added & 0x3FF;
+    let mut extra = Buf::<12>::new();
+    if added.count_ones() > 4 {
+        let _ = uwrite!(extra, " +{} zones", added.count_ones());
+    } else if added != 0 {
+        extra.push(b" +");
+        let mut left = added;
+        while left != 0 {
+            let _ = uwrite!(extra, "{}", left.trailing_zeros());
+            left &= left - 1; // the lowest digit done
         }
     }
     // the RM-08's left half (w::SHORT) leaves "Zone " out: the row's label says Target, and the name needs the room
-    let lead: &[u8] = if implicit || w::SHORT { b"" } else { b"Zone " };
-    let room = target_room() - text4_width(lead, &BODY) - text4_width(more.as_bytes(), &BODY);
-    out.set(lead);
-    out.push(w::fit(name, &BODY, room));
-    out.push(more.as_bytes());
+    out.set(if implicit || w::SHORT { b"" } else { b"Zone " });
+    let taken = text4_width(out.as_bytes(), &BODY) + text4_width(extra.as_bytes(), &BODY);
+    out.push(w::fit(name, &BODY, target_room() - taken));
+    out.push(extra.as_bytes());
 }
 
 /// The Target row's value room: the status row's beside its label; on the short screen the left half's ([`half_kv`]).

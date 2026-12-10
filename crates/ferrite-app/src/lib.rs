@@ -313,6 +313,9 @@ pub struct App {
     /// HOME-17 (safety): PTT A (bit 0) and PTT B (bit 1) went down while the quick menu was up: dead until let go,
     /// whether or not the menu is still up ([`screens::qmenu::ptt_bit`]).
     pub(crate) ptt_block: u8,
+    /// KEY-7.7: PTT B went down while 0 9 1 4 was Off: its release does nothing either, whatever the setting is by
+    /// then.
+    pub(crate) ptt_b_off: bool,
     /// The theme in use before night red, for the quick menu's PTT B (0 7 1; RAM only). Bit 7 ([`DAY_STEP`]):
     /// daylight is PTT B's step after night red, so the next press goes back to the theme (HOME-17).
     pub(crate) day_theme: u8,
@@ -563,6 +566,7 @@ impl App {
             ptt_slot: 0,
             qmenu: None,
             ptt_block: 0,
+            ptt_b_off: false,
             day_theme: 0,
             watch: 1,
             watch_on: 1,
@@ -1373,6 +1377,12 @@ impl App {
 
     pub fn key_down(&mut self, key: Key, now: u32, store: &impl ChannelStore) {
         self.tick_keys(now, store);
+        // KEY-7.7 (ferrite#450): PTT B set Off (0 9 1 4) does nothing: no key-up, no wake, no end to a remote
+        // transmission. The quick menu's own PTT B (night red, HOME-17) still works: it never transmits.
+        if key == Key::Ptt(ferrite_core::keys::PTT_B) && self.set.ptt_b == 1 && self.qmenu.is_none() {
+            self.ptt_b_off = true;
+            return;
+        }
         // XB-20.5: a key (not PTT or SIDE1) stops a running crossband repeater, lit or dark, locked or not, and does
         // nothing else: it wakes the screen and its release and holds are ignored, as a waking key's.
         if screens::xb::key_stops(self, key) {
@@ -1441,20 +1451,29 @@ impl App {
             if matches!(self.screen, Screen::Compose(c) if !c.quick_edit_on()) {
                 return screens::msgs::send(self, store);
             }
-            if self.pager_on() && self.aprs_slot(s) {
+            // HF-23.2 (Discord report, 0.9.11): in HF mode no PTT is a slot's: the screen keys HF mode's frequency
+            // ([`screens::hf::transmit`]), so the APRS slot's compose, the pager's Pages and a slot's scan
+            // (paused, HF-6) are left alone. With C the active APRS slot, PTT A opened compose and left HF mode.
+            let hf = screens::hf::in_hf(self);
+            if !hf && self.pager_on() && self.aprs_slot(s) {
                 return self.open(Dest::Pages); // DEC-21: PTT on the pager slot opens Pages, never transmits
             }
-            if self.aprs_slot(s) {
+            if !hf && self.aprs_slot(s) {
                 return self.open(Dest::Compose);
             }
             self.ptt_slot = s;
-            self.scan_ptt(s, store);
+            if !hf {
+                self.scan_ptt(s, store);
+            }
             self.screen.ptt(self, true);
         }
     }
 
     pub fn key_up(&mut self, key: Key, now: u32, store: &impl ChannelStore) {
         self.tick_keys(now, store);
+        if key == Key::Ptt(ferrite_core::keys::PTT_B) && core::mem::take(&mut self.ptt_b_off) {
+            return; // KEY-7.7: the press did nothing, nor does its release (a transmission on PTT A keeps going)
+        }
         self.lpm_combo_up(key);
         if self.local_ptt_up(key) {
             return; // LINK-20: the press that ended a remote transmission
@@ -2011,11 +2030,12 @@ impl App {
         self.out.push(RadioCmd::ScanTx(self.set.scan_tx));
         self.out.push(RadioCmd::ToneLevel(self.set.tone_level));
         self.out.push(RadioCmd::BeepVol(self.set.beep_vol.clamp(1, 4)));
-        self.out.push(RadioCmd::MicGain(self.set.mic_gain.clamp(1, 9)));
+        self.out.push(RadioCmd::MicGain(self.set.mic_gain.clamp(1, ferrite_core::vox::MIC_MAX)));
         self.out.push(RadioCmd::TxTimeout(self.set.tx_timeout_s() as u16));
         self.send_vox();
         self.send_tx_tones();
         self.send_si_opts();
+        self.out.push(RadioCmd::AudioFilters(self.set.audio_filters())); // SND-15
     }
 
     /// BCR-32, HF-35 (decision 292): the SI4732's receive settings to the Radio task: FM's AGC (0 2 6 2) and
@@ -2024,7 +2044,7 @@ impl App {
         use ferrite_core::msg::SiOpts;
         use ferrite_core::txplan::Region;
         let r = self.set.region();
-        let americas = matches!(r, Some(Region::Us | Region::Canada));
+        let americas = r.is_some_and(Region::americas);
         let mut flags = (self.set.fm_step.min(2)) << 4;
         if !americas {
             flags |= SiOpts::DEEMPH_50 | SiOpts::MW_9K;
@@ -2060,6 +2080,14 @@ impl App {
             self.out.push(RadioCmd::CwCall { chunk, text });
         }
         self.out.push(RadioCmd::DtmfTiming { ms: s.dtmf_ms.clamp(50, 200), delay_10ms: s.dtmf_delay.min(100) });
+        self.send_permit();
+    }
+
+    /// TONE-21: 0 7 5 7's talk permit sequence to the Radio task, a step a command (all 0 ms while it is off).
+    pub(crate) fn send_permit(&mut self) {
+        for (i, (hz, ms)) in self.set.permit().into_iter().enumerate() {
+            self.out.push(RadioCmd::PermitStep { i: i as u8, hz, ms });
+        }
     }
 
     /// Each slot's end tone and tail again (0 8 8 2 or 0 8 4 changed, or a channel's own; a slot's full sync
@@ -2235,10 +2263,15 @@ impl App {
     /// APRS-31: the position a beacon sends: the fixed one (0 6 9) when 0 5 5 4 says so and one is set, else `gps`
     /// (the receiver's fix, which already falls back to the fixed position without one, GPS-3).
     pub fn beacon_fix(&self, gps: Option<data::Fix>) -> Option<data::Fix> {
-        // GPS-3.1 (decision 388): the phone's position is never beaconed: the fixed position, or none
+        // APRS-31: the source Fixed sends the fixed position, fix or not
+        // LINK-72.1 (decision 549): a phone position sent with SEND goes out as it is (Follow the phone)
+        if !(self.set.aprs_fixed && self.set.fixed_on) && gps.is_some_and(|f| f.phone && f.phone_send) {
+            return gps;
+        }
+        // GPS-3.1 (decision 388): another phone position is never beaconed: the fixed position, or none
         if self.set.aprs_fixed && self.set.fixed_on || gps.is_some_and(|f| f.phone) && self.set.fixed_on {
             let s = &self.set;
-            return Some(data::Fix { pos: s.fixed, three_d: false, alt_m: s.fixed_alt as i32, speed_kmh: 0, heading: 0, hdop_x10: 0, used: 0, age_s: gpsdata::FIXED_AGE, utc_s: 0, phone: false });
+            return Some(data::Fix { pos: s.fixed, three_d: false, alt_m: s.fixed_alt as i32, speed_kmh: 0, heading: 0, hdop_x10: 0, used: 0, age_s: gpsdata::FIXED_AGE, utc_s: 0, phone: false, phone_send: false });
         }
         gps.filter(|f| !f.phone)
     }
@@ -2282,7 +2315,7 @@ impl App {
             }
             _ => {
                 let rx = self.slots[a as usize].freq();
-                let shift = crate::slot::band_shift(band_near(rx), self.set.region());
+                let shift = crate::slot::shift_at(rx, self.set.region());
                 let on_ch = self.slots[a as usize].on_channel();
                 let mut v = item.get(self.slots[a as usize].cfg()).0 + d;
                 if item == Item::Mode && on_ch && d.abs() == 1 {

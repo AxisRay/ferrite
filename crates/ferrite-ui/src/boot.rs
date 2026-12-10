@@ -36,12 +36,25 @@ pub struct Check {
 }
 
 /// The owner card's lines (SETUP-11): user data, any bytes. Characters the fonts lack draw as '?', and a line
-/// too long for the screen is cut.
+/// too long for the screen is cut; the e-mail (up to 40 characters, ferrite#378) takes two lines when it needs them.
 #[derive(Clone, Copy, Default)]
 pub struct Owner<'a> {
     pub name: &'a [u8],
     pub phone: &'a [u8],
+    /// The e-mail's first part and the rest (stored apart), shown as one.
     pub email: &'a [u8],
+    pub email_more: &'a [u8],
+}
+
+impl Owner<'_> {
+    /// The e-mail whole, into `buf`.
+    pub fn email<'b>(&self, buf: &'b mut [u8; 48]) -> &'b [u8] {
+        let (a, b) = (&self.email[..self.email.len().min(48)], self.email_more);
+        let b = &b[..b.len().min(48 - a.len())];
+        buf[..a.len()].copy_from_slice(a);
+        buf[a.len()..a.len() + b.len()].copy_from_slice(b);
+        &buf[..a.len() + b.len()]
+    }
 }
 
 pub struct BootInfo<'a> {
@@ -297,11 +310,17 @@ fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
         lcd.text4(12, 66, fit(&up[..k], &NAME_26, COL), &NAME_26, TEXT, BG); // 13 characters fit (decision 220)
     }
     lcd.text4(12, 93, fit(o.name, &BODY_B, COL), &BODY_B, TEXT, BG);
-    if !o.phone.is_empty() || !o.email.is_empty() {
+    let mut buf = [0u8; 48];
+    let email = o.email(&mut buf);
+    if !o.phone.is_empty() || !email.is_empty() {
         lcd.fill(12, 113, COL, 1, LINE);
         lcd.text4(12, 137, b"IF FOUND, PLEASE CONTACT", &BODY, SUB, BG);
+        let (e1, e2) = crate::widgets::two_lines(email, &BODY_B, COL);
         let mut y = 155;
-        for line in [o.phone, o.email].into_iter().filter(|l| !l.is_empty()) {
+        for line in [o.phone, e1, e2].into_iter().filter(|l| !l.is_empty()) {
+            if y > HINT_Y - 40 {
+                break; // the short screen (the RM-08's): a third line would meet the bottom line, so it is left out
+            }
             lcd.text4(12, y, fit(line, &BODY_B, COL), &BODY_B, TEXT, BG);
             y += 17;
         }
@@ -346,7 +365,7 @@ mod tests {
     /// continue" under it, on the logo screen even when the owner card is set.
     #[test]
     fn a_failed_check_shows_in_red_on_the_logo_screen() {
-        let owner = Owner { name: b"Alex", phone: b"", email: b"" };
+        let owner = Owner { name: b"Alex", phone: b"", email: b"", email_more: b"" };
         let bad = [Check { label: "Flash", value: "", state: State::Fail }];
         let b = info(Some(owner), &bad);
         assert!(!shows_card(&b));
@@ -373,13 +392,13 @@ mod tests {
     fn the_owner_card_shows_contact_lines_only_when_set() {
         let mut fb = FrameBuffer::new();
         let ok = [Check { label: "Flash", value: "", state: State::Ok }];
-        let b = info(Some(Owner { name: b"Alex", phone: b"", email: b"" }), &ok);
+        let b = info(Some(Owner { name: b"Alex", phone: b"", email: b"", email_more: b"" }), &ok);
         assert!(shows_card(&b));
         draw(&mut fb, &b);
         assert_eq!(count(&fb, 113, 114, LINE), 0);
         let y1 = 190.min(HINT_Y - 36); // above the bottom line
         assert_eq!(count(&fb, 130, y1, TEXT) + count(&fb, 130, y1, SUB), 0, "no contact block");
-        draw(&mut fb, &info(Some(Owner { name: b"Alex", phone: b"", email: b"a@example.ca" }), &ok));
+        draw(&mut fb, &info(Some(Owner { name: b"Alex", phone: b"", email: b"a@example.ca", email_more: b"" }), &ok));
         assert_eq!(count(&fb, 113, 114, LINE), COL as usize, "the rule over the contact block");
         assert!(count(&fb, 150, 170, TEXT) > 50, "the email on the first contact line");
         let mut up = [0u8; 16];
@@ -502,7 +521,7 @@ mod tests {
     /// BOOT-18.4: the owner card isn't animated: a frame draws nothing on it.
     #[test]
     fn the_owner_card_stays_still() {
-        let b = info(Some(Owner { name: b"Alex", phone: b"", email: b"" }), &[]);
+        let b = info(Some(Owner { name: b"Alex", phone: b"", email: b"", email_more: b"" }), &[]);
         let mut fb = FrameBuffer::new();
         draw(&mut fb, &b);
         let before = fb.writes.clone();

@@ -231,11 +231,14 @@ const BUDGET: &[(&str, u64)] = &[
     ("A13 Location codes", 37000),
     ("A14 DTMF dialer", 10000),
     ("A15 DTMF memories", 37000),
+    // TONE-21: the talk permit editor (a proposed screen; the run's knob turns change a step).
+    ("P1 Talk permit", 45000),
     // The address book on the empty recipient redraws when a message arrives (its Recent group; decision 226).
     ("A16 Compose message", 146000),
     ("A16a Quick messages", 90000),
     // The test's knob turns auto reply on and off: the header, the row and the help line twice (APRS-57).
     ("A16b Auto reply", 105000),
+    ("A16c Smart beacon", 105000),
     ("A17 PIN entry", 10000),
     ("A18 Confirm", 10000),
     ("A19 Extend TX warning", 10000),
@@ -327,7 +330,9 @@ const BUDGET_WIDE: &[(&str, u64)] = &[
     ("C3b APRS traffic", 123000),
     // the RM-08's home under the bezel's taller bars (Dec 8, 2026): 1,371,304 px, over the RT-950's scaled 1,346,666;
     // 1,380,816 with receiving's green tab and frame (Dec 8, 2026: their own region, drawn as receiving starts and ends)
-    ("Home broadcast", 1390000),
+    // 0.9.12's timed scan resume (from the carrier drop): slot C now scans through the run, and its strip is always
+    // on the RM-08's home (1,860,956 px then; 1.39 M before)
+    ("Home broadcast", 1900000),
 ];
 
 /// DISP-25: no live update on any screen shows a pixel that is neither its old value nor its new one, and none

@@ -14,6 +14,7 @@ pub mod acars;
 pub mod acarsrx;
 pub mod acc;
 pub mod airlines;
+pub mod hangmark;
 pub mod audio;
 #[cfg(feature = "cat")]
 pub mod cat;
@@ -77,6 +78,7 @@ pub mod sstv;
 /// The SSTV codec, for the App and the firmware.
 pub use usstv;
 pub mod aprssq;
+pub mod permit;
 pub mod sqcal;
 pub mod sweephold;
 pub mod tonegen;

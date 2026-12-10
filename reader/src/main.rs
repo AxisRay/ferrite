@@ -42,6 +42,11 @@ mod restart {
     /// The RM-08's restart by hand from the stop (the firmware keeps the fault's address for it); nothing kept here.
     #[allow(dead_code)]
     pub fn by_hand() {}
+    /// The clock switch's hang marks (SAFE-8.5, `hal::clock`): the reader keeps none, so these do nothing.
+    pub fn step_mark() -> u8 {
+        0
+    }
+    pub fn mark(_byte: usize, _v: u8) {}
 }
 #[allow(dead_code)]
 #[path = "../../firmware/src/bus.rs"]

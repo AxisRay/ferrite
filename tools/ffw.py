@@ -62,7 +62,9 @@ MODELS = {"rt950": {"name": "RT-950 Pro", "id": 1, "tag": b"RT-950      ", "mcu"
           "rm08": {"name": "RM-08", "id": 2, "tag": b"C8000       ", "mcu": ".binX"}}
 BINX_MAX = 0x080F0000 - 0x08004000  # the RM-08: 960 KB of flash less its 16 KB bootloader (tools/binx.py)
 PUBKEY = os.path.join(ROOT, "minisign.pub")
-BTF_MAX = 0xFD000 + 0x400  # the bootloader's image limit, plus the BTF's own header block
+# A Ferrite image's limit (948 KB, below 0x080F0000: btf.FERRITE_MAX, ferrite#523; the bootloader's own is 0xFD000),
+# plus the BTF's own header block. An update file only ever carries a Ferrite image.
+BTF_MAX = 0xED000 + 0x400
 SECTOR = 0x1000
 
 # UPD-24: never written, whatever a manifest says (layout.rs: CALIBRATION, UPDATE_AREA, LAYOUT_HEADER, MIGRATE_MARK).

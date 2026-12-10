@@ -68,7 +68,11 @@ _radio_dir radio:
 lint:
     cargo clippy -q --all-targets -- -D warnings
     cargo fw-clippy -q -- -D warnings
+    cargo fw-clippy -q --features tx -- -D warnings
+    cargo fw-clippy -q --features tx-bench -- -D warnings
+    cargo fw-clippy -q --features bench -- -D warnings
     cargo fw-reader-clippy -q -- -D warnings
+    cargo fw-restorer-clippy -q -- -D warnings
     cargo fw-reader-clippy -q --features radio-rm08 -- -D warnings
     cargo fw-restorer-clippy -q --features radio-rm08 -- -D warnings
     @echo "lint: ok"

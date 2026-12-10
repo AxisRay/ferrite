@@ -102,3 +102,49 @@ fn dry_tx_reasons_fit() {
         t.shows(if ferrite_ui::panel::W > ferrite_ui::panel::H { &why[..6] } else { why });
     }
 }
+
+/// SND-15.1: 0 8 8 6 and 0 8 8 7, the transmit filters, are greyed in a receive-only build (UI-RULES 2: shown, not
+/// hidden): the reason on the help line, a turn only toasts it and leaves them on; the receive ones still turn.
+#[test]
+fn snd_15_transmit_filters_greyed_without_transmit() {
+    let mut t = T::ready();
+    t.dev.tx_built = false; // the app's copy follows the device's each tick
+    t.app.radio.tx_built = false;
+    // (the rows reached with the keys: the RM-08's menu shows five at a time and follows the focus)
+    let land = ferrite_ui::panel::W > ferrite_ui::panel::H;
+    for row in [5, 6] {
+        t.app.screen = Screen::Group(Group { g: 8, sub: 8, row: 0 });
+        t.draw();
+        for _ in 0..row {
+            t.tap(Key::Down);
+        }
+        t.draw();
+        t.shows("receive only");
+        t.knob(1);
+        assert!(t.toast().ends_with("receive only"), "{}", t.toast());
+        t.tap(Key::Up); // another row picked: the reason as the value
+        t.draw();
+        // (the RM-08's menus: the reason's start beside the name)
+        t.shows(if land { "receiv" } else { "receive only" });
+    }
+    assert!(t.app.set.tx_hpf && t.app.set.preemph, "still on");
+    for row in [7, 8] {
+        t.app.screen = Screen::Group(Group { g: 8, sub: 8, row });
+        t.knob(1);
+    }
+    assert!(!t.app.set.rx_hpf && !t.app.set.deemph, "the receive filters turn");
+}
+
+/// DISP-15.9: 0 7 4 7 is greyed while Dim (0 7 4 6) is off, and turns once it is on.
+#[test]
+fn disp_15_9_dark_after_greyed_without_dim() {
+    let mut t = T::ready();
+    t.app.screen = Screen::Group(Group { g: 7, sub: 4, row: 6 });
+    t.draw();
+    t.shows("Dim is off");
+    t.knob(1);
+    assert_eq!(t.app.set.dim_off, 0, "greyed: Never kept");
+    t.app.set.dim = true;
+    t.knob(1);
+    assert_eq!(t.app.set.dim_off, 1, "1 min");
+}
