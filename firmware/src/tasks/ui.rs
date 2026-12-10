@@ -673,6 +673,9 @@ pub async fn task() {
     let mut lpm_since: Option<u32> = None;
     // PWR-26.3: when the governor last had a reason for the build's speed.
     let mut clock_high_at = 0u32;
+    // LINK-80: a round of the screen mirror's strips is under way (each a whole render for the viewer): the top clock
+    #[cfg(feature = "screen-mirror")]
+    let mut mirror_round = false;
     let mut house_at = 0u32; // PWR-26.15
     // SAT-6: a prediction under way: when it started (ms) and the slices' time so far (us), for its log line.
     let mut predict_at: Option<(u32, u64)> = None;
@@ -1242,6 +1245,10 @@ pub async fn task() {
         let target = ferrite_core::clocktree::clock_target(fixed, lpm_wait, why, clock_high_at, now, audio);
         // PWR-26.8: satellite passes predicted at the top clock
         let top = ferrite_core::clocktree::top_wanted(fixed, lpm_wait, why, audio);
+        // LINK-80: a round of strips at the top clock (each strip a whole render, about 150 ms at 120 MHz: the remote
+        // head, Dec 10, 2026); not while audio runs (no switch then) nor with a fixed clock
+        #[cfg(feature = "screen-mirror")]
+        let top = top || mirror_round && !fixed && !audio && lpm_wait.is_none();
         if let Some(low) = target {
             // The RM-08, a mobile on a fixed supply: never the 24 MHz step, 120 MHz and up (the user, Dec 7, 2026:
             // "48 and up"; a home redraw took 36 ms at 24 MHz, 6 ms at 120, and the first key after idle met it)
@@ -1399,7 +1406,11 @@ pub async fn task() {
             period = period.min(10); // MODE-6: commands waiting for room on the Radio task's channel
         }
         #[cfg(feature = "screen-mirror")]
-        if lcd.1.end() {
+        {
+            mirror_round = lcd.1.end();
+        }
+        #[cfg(feature = "screen-mirror")]
+        if mirror_round {
             // LINK-80: a round of strips under way: the next once the ring empties (the interrupt wakes this task
             // then; this is the fallback)
             period = period.min(50);

@@ -213,13 +213,13 @@ pub fn mirror_put(op: &[u8]) -> bool {
     true
 }
 
-/// What a strip may fill: the ring's room when empty, or on the bulk endpoint four times that (the interrupt drains
-/// the ring while the strip is drawn, far faster than the drawing fills it; a strip that still overflows is sent again
-/// half as tall).
+/// What a strip may fill: the ring's room when empty, or on the bulk endpoint sixteen times that (the interrupt drains
+/// the ring while the strip is drawn, far faster than the drawing fills it: a whole render made about 4 KB in 150 ms;
+/// a strip that still overflows is sent again half as tall).
 pub fn mirror_size() -> u32 {
     let ring = MIRROR.room() as u32 + MIRROR.count() as u32;
     if MIRROR_BULK.load(Relaxed) {
-        ring * 4
+        ring * 16
     } else {
         ring
     }
