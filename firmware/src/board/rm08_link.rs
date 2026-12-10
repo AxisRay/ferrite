@@ -213,6 +213,11 @@ pub fn mirror_put(op: &[u8]) -> bool {
     true
 }
 
+/// The stream goes on the bulk endpoint.
+pub fn mirror_bulk() -> bool {
+    MIRROR_BULK.load(Relaxed)
+}
+
 /// What a strip may fill: the ring's room when empty, or on the bulk endpoint sixteen times that (the interrupt drains
 /// the ring while the strip is drawn, far faster than the drawing fills it: a whole render made about 4 KB in 150 ms;
 /// a strip that still overflows is sent again half as tall).

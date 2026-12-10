@@ -676,6 +676,10 @@ pub async fn task() {
     // LINK-80: a round of the screen mirror's strips is under way (each a whole render for the viewer): the top clock
     #[cfg(feature = "screen-mirror")]
     let mut mirror_round = false;
+    // LINK-80: since when a draw has waited for a bulk round to drain the ring (at most HOLD_MS: never a stalled
+    // panel for a viewer that stopped reading)
+    #[cfg(feature = "screen-mirror")]
+    let mut mirror_hold_at: Option<u32> = None;
     let mut house_at = 0u32; // PWR-26.15
     // SAT-6: a prediction under way: when it started (ms) and the slices' time so far (us), for its log line.
     let mut predict_at: Option<(u32, u64)> = None;
@@ -1309,7 +1313,14 @@ pub async fn task() {
         // a strip for the viewer follows a draw in the same pass, so the panel shows the App's state before the
         // strip's whole redraw (for the viewer alone) marks everything drawn
         #[cfg(feature = "screen-mirror")]
-        let draw = draw || mirror.strip;
+        let draw = {
+            const HOLD_MS: u32 = 100;
+            let hold = draw && mirror.hold && now_ms().wrapping_sub(*mirror_hold_at.get_or_insert(now_ms())) < HOLD_MS;
+            if !hold {
+                mirror_hold_at = None;
+            }
+            draw && !hold || mirror.strip
+        };
         let (c0, b0, i0) = (crate::hal::time::cycles(), crate::bus::LCD_BYTES.load(Relaxed), crate::IRQ_CYCLES.load(Relaxed));
         ferrite_ui::prof::take(); // bench builds: this draw's profile alone
         if draw {

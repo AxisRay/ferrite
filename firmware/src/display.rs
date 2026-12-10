@@ -32,6 +32,9 @@ pub struct MirrorPass {
     pub live: bool,
     /// A strip is due: draw now, then [`Mirror::strip`].
     pub strip: bool,
+    /// A round on the bulk endpoint is draining the ring: this pass's draw waits for it (the interrupt wakes the
+    /// task once it has emptied), so the draw's ops find room.
+    pub hold: bool,
 }
 
 #[cfg(feature = "screen-mirror")]
@@ -47,7 +50,7 @@ impl Mirror {
         if !self.live {
             self.strips.stop();
             self.coder.drop_all();
-            return MirrorPass { live: false, strip: false };
+            return MirrorPass { live: false, strip: false, hold: false };
         }
         if start {
             // the ring was emptied under the coder: the whole screen again, from a SYNC
@@ -64,7 +67,10 @@ impl Mirror {
         let (y0, y1) = self.strips.sent_rows();
         self.coder.rows(y0, y1);
         self.coder.count();
-        MirrorPass { live: true, strip }
+        // on the bulk endpoint a round's strips fill the ring far past its size while it drains: a draw meanwhile
+        // found it full, lost an op and started another round, round after round (the remote head, Dec 10, 2026)
+        let hold = !self.strips.idle() && !strip && link::mirror_bulk();
+        MirrorPass { live: true, strip, hold }
     }
 
     /// After the pass's drawing ([`MirrorPass::strip`]): the next strip of the whole screen, drawn by `draw` (the

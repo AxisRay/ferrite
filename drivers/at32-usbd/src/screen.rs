@@ -296,6 +296,9 @@ pub struct Strips {
     again: bool,
     /// The screen's height.
     rows: i32,
+    /// A strip this tall overflowed in this round: none after it grows that tall again (it would only overflow again:
+    /// on the bulk endpoint the height swung between too tall and half, a pass each; the remote head, Dec 10, 2026).
+    cap: i32,
 }
 
 impl Strips {
@@ -303,12 +306,12 @@ impl Strips {
     const FIRST: i32 = 6;
 
     pub const fn new(rows: i32) -> Self {
-        Self { next: None, h: rows / Self::FIRST, again: false, rows }
+        Self { next: None, h: rows / Self::FIRST, again: false, rows, cap: i32::MAX }
     }
 
     /// A round from the top now (a start, or the stream lost outside a round).
     pub fn start(&mut self) {
-        (self.next, self.again) = (Some(0), false);
+        (self.next, self.again, self.cap) = (Some(0), false, i32::MAX);
     }
 
     /// No round: the viewer has the whole screen (as far as it was sent).
@@ -333,13 +336,21 @@ impl Strips {
     pub fn done(&mut self, ok: bool, bytes: u32, room: u32) {
         let Some(y) = self.next else { return };
         if !ok {
+            self.cap = self.cap.min(self.h);
             self.h = (self.h / 2).max(1);
             return;
         }
         let y = (y + self.h).min(self.rows);
         let scaled = self.h as u32 * (room * 3 / 4) / bytes.max(1);
-        self.h = (scaled.min(self.rows as u32) as i32).max(1);
-        self.next = if y < self.rows { Some(y) } else if self.again { self.again = false; Some(0) } else { None };
+        self.h = (scaled.min(self.rows as u32) as i32).min(self.cap / 4 * 3).max(1);
+        self.next = if y < self.rows {
+            Some(y)
+        } else if self.again {
+            (self.again, self.cap) = (false, i32::MAX);
+            Some(0)
+        } else {
+            None
+        };
     }
 
     /// The panel's drawing lost an op: during a round, another one after it; otherwise a round now.
@@ -692,6 +703,25 @@ mod tests {
 
     /// The UI's side of a round, as the firmware runs it: one strip a pass into the emptied ring (`ring` bytes),
     /// SYNC first, the screen drawn whole for it; the viewer decodes what went.
+    /// A strip that overflowed caps the round: the height after it stays under it, rather than growing back to what
+    /// overflowed (a pass wasted each time); the next round starts without the cap.
+    #[test]
+    fn an_overflow_caps_the_round() {
+        let mut s = Strips::new(320);
+        s.start();
+        s.done(true, 1000, 16_000); // a sixth (53 rows) made 1 KB: scaled to fill 12 KB, the whole screen's height
+        assert_eq!((s.strip(), s.h), (Some((53, 320)), 320));
+        s.done(false, 0, 16_000); // too much: half
+        assert_eq!((s.strip(), s.h), (Some((53, 213)), 160));
+        s.done(true, 4000, 16_000); // fitted: 3x would be 480 rows, but the cap (320 overflowed) holds it to 240
+        assert_eq!((s.strip(), s.h), (Some((213, 320)), 240));
+        s.start();
+        s.h = 53;
+        s.done(true, 1000, 16_000);
+        assert_eq!(s.h, 320, "a new round: no cap");
+    }
+
+    /// The tests' round: strips until none is left.
     fn round(coder: &mut Coder, strips: &mut Strips, dec: &mut Dec, seed: u32, ring: usize) -> usize {
         let mut passes = 0;
         while let Some((y0, y1)) = strips.strip() {
