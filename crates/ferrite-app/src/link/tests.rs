@@ -2436,3 +2436,93 @@ fn the_radios_own_link_facts() {
         assert_eq!(pc.ask(msg::KEY, &[c, key::SHORT]).0, Status::BadArg as u8, "KEY {c}");
     }
 }
+
+// ---- The RM-08's remote head: its mic into the transmitter (LINK-13.2), the speaker mute (LINK-82) ----
+
+/// LINK-13.2: the sound card's OUT stream plays into the transmitter only while the cable's session holds a remote
+/// key-up and the Radio task has the transmitter keyed: not before the key-up is made, not after `KEY` off, never for a
+/// person's PTT nor a Bluetooth session's key-up.
+#[cfg(feature = "usb-head")]
+#[test]
+fn head_audio_only_during_a_remote_key_up() {
+    let mut pc = Pc::tx();
+    assert!(!pc.app.head_audio(true), "nothing keyed by the link");
+    assert_eq!(pc.ptt(Ptt::On(key::ACTIVE)).0, 0);
+    assert!(!pc.app.head_audio(false), "asked, the transmitter not yet keyed");
+    assert!(pc.app.head_audio(true), "the cable's remote key-up, keyed");
+    pc.pass(500, &LiveAll::default());
+    assert_eq!(pc.ptt(Ptt::Alive).0, 0);
+    assert!(pc.app.head_audio(true));
+    assert_eq!(pc.ptt(Ptt::Off).0, 0);
+    assert!(!pc.app.head_audio(true), "KEY off: the transmitter still in its hold, the head's audio already off");
+    // a person's PTT, whatever the transmitter does
+    pc.cmds();
+    pc.app.key_down(Key::Ptt(PTT_B), pc.now, &pc.st);
+    assert!(keyed(&pc.cmds()));
+    assert!(!pc.app.head_audio(true), "a person's PTT: the radio's own mic");
+    pc.app.key_up(Key::Ptt(PTT_B), pc.now + 300, &pc.st);
+    // a lost keepalive ends it too
+    pc.cmds();
+    assert_eq!(pc.ptt(Ptt::On(key::ACTIVE)).0, 0);
+    pc.pass(2500, &LiveAll::default());
+    assert!(!pc.app.remote_keyed() && !pc.app.head_audio(true), "no keepalive: off with the key-up");
+    // Bluetooth's session (no PIN set): its key-up never takes the USB sound card's audio
+    let mut bt = Pc::new(false);
+    bt.app.radio.tx_built = true;
+    bt.app.set_region(Some(ferrite_core::txplan::Region::Us), false);
+    while bt.app.pop_cmd().is_some() {}
+    assert_eq!(bt.ptt(Ptt::On(key::ACTIVE)).0, 0);
+    assert!(bt.app.remote_keyed());
+    assert!(!bt.app.head_audio(true), "Bluetooth's key-up: not the sound card's");
+}
+
+/// LINK-82: `SPEAKER` reads and sets the link's speaker mute; `STATE` carries it; Bluetooth is refused; bad
+/// arguments change nothing; nothing else moves (no key-up, the receive audio's mode as it was).
+#[cfg(feature = "usb-head")]
+#[test]
+fn speaker_mute_by_link() {
+    use ferrite_core::link::state as m;
+    let mut pc = Pc::new(true);
+    assert_eq!(pc.ask(msg::SPEAKER, &[]), (0, std::vec![0]), "on at power-on");
+    let listening = pc.link.listening();
+    assert_eq!(pc.ask(msg::SPEAKER, &[1]), (0, std::vec![1]));
+    assert!(pc.app.speaker_off());
+    assert_eq!(pc.ask(msg::SPEAKER, &[]), (0, std::vec![1]));
+    let (_, a) = pc.ask(msg::STATE, &[]);
+    assert_eq!(a[2] & m::SPEAKER_OFF, m::SPEAKER_OFF, "STATE's radio flags say so");
+    assert_eq!(pc.link.listening(), listening, "the receive audio left as it was");
+    assert!(pc.app.pop_cmd().is_none(), "nothing sent to the Radio task: the speaker's pin alone");
+    for bad in [&[2u8][..], &[1, 0], &[0xFF]] {
+        assert_eq!(pc.ask(msg::SPEAKER, bad).0, Status::BadArg as u8, "{bad:?}");
+    }
+    assert!(pc.app.speaker_off(), "a bad argument changes nothing");
+    assert_eq!(pc.ask(msg::SPEAKER, &[0]), (0, std::vec![0]));
+    assert!(!pc.app.speaker_off());
+    let (_, a) = pc.ask(msg::STATE, &[]);
+    assert_eq!(a[2] & m::SPEAKER_OFF, 0);
+    // Bluetooth's session: refused, nothing changed
+    let mut bt = Pc::new(false);
+    assert_eq!(bt.ask(msg::SPEAKER, &[1]).0, Status::Refused as u8);
+    assert!(!bt.app.speaker_off());
+}
+
+/// LINK-82: never saved, and it ends with the cable's session: a `HELLO` (the session starting over) or no frame for
+/// `ACTIVE_MS` (a head unplugged) turns the speaker on again; frames keep it off.
+#[cfg(feature = "usb-head")]
+#[test]
+fn speaker_mute_ends_with_the_session() {
+    let mut pc = Pc::new(true);
+    assert_eq!(pc.ask(msg::SPEAKER, &[1]).0, 0);
+    for _ in 0..4 {
+        pc.pass(4_000, &LiveAll::default());
+        assert_eq!(pc.ask(msg::SPEAKER, &[]), (0, std::vec![1]), "a frame every 4 s keeps it off");
+    }
+    pc.pass(ACTIVE_MS + 100, &LiveAll::default());
+    assert!(!pc.app.speaker_off(), "the session quiet: on again");
+    assert_eq!(pc.ask(msg::SPEAKER, &[1]).0, 0);
+    assert_eq!(pc.ask(msg::HELLO, &[PROTOCOL]).0, 0);
+    assert!(!pc.app.speaker_off(), "a HELLO: on again");
+    let mut fresh = Pc::new(true);
+    assert!(!fresh.app.speaker_off(), "a new App (power-on): on");
+    assert_eq!(fresh.ask(msg::SPEAKER, &[]), (0, std::vec![0]));
+}

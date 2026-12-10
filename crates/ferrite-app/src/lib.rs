@@ -394,6 +394,10 @@ pub struct App {
     /// handled now (it never transmits: [`App::remote_tx_refused`]).
     pub(crate) rkeys: remote::RemoteKeys,
     pub(crate) remote_in: bool,
+    /// LINK-82: the link's speaker mute (the RM-08's speaker amp held off, its USB sound card's streams untouched):
+    /// set by the cable's session, it ends with that session, and at power-off (never saved).
+    #[cfg(feature = "usb-head")]
+    pub(crate) speaker_off: bool,
     /// TX-52: Console has a link session on the cable (the firmware sets it from the ports each turn): the radio's
     /// own PTT is refused.
     pub cable_link: bool,
@@ -595,6 +599,8 @@ impl App {
             cal_changed: false,
             rkeys: remote::RemoteKeys::default(),
             remote_in: false,
+            #[cfg(feature = "usb-head")]
+            speaker_off: false,
             cable_link: false,
             refusal_beeps: 0,
             timeout_beep: 0,

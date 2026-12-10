@@ -173,6 +173,23 @@ and every way out (`at32::leave`: the bootloader jump, the power-off, the fault 
 and powers the block down, holds D+ low, stops its clock, then clears USBBUFS, and only then jumps. The stock identity
 (the reader, the restorer, the explore image) never sets it and keeps stock's 512-byte map.
 
+**The remote head's mic into the transmitter** (LINK-13.2, Dec 10, 2026): the sound card's OUT stream (interface 3,
+alternate 1, EP 0x03, 16 kHz mono s16le) plays into the transmitter, through DAC1 and PC12 into the BK4829's mic
+input, only while the link's remote PTT (`KEY` 0x30, PTT ON, LINK-20) from the USB session holds the transmitter
+keyed. Audio never keys anything. What the head should do: open alternate 1 (and start sending) when it sends `KEY`
+PTT ON, or before; samples that arrive before the transmitter is keyed are dropped, and the radio plays silence until
+16 ms (256 samples) have queued after the key-up, so speech starts about 16 ms after the first samples that land.
+Keep sending through the key-up (`ALIVE` as usual); `OFF` ends it, and samples after are dropped. Level: the
+stream's full scale (32767) becomes a DAC peak of 4000, every sample clamped there (to confirm on the bench by
+deviation): normalise speech to peaks near full scale, with no clipping of its own. An underrun plays silence until
+16 ms have queued again; a host clock off by up to ~0.8 % is taken up by a sample dropped or repeated now and then. With
+the OUT stream at alternate 0 a remote key-up uses the radio's own mic, as before.
+
+**The speaker off** (LINK-82, `SPEAKER` 0x38, the USB session only): no payload reads it, `01` turns the speaker
+off, `00` on; the answer is the state (1 off). Only the amp's mute (PE1) moves: the sound card's receive stream, the
+decoders and Bluetooth audio go on. `STATE`'s radio flags carry it (bit 4, 16). Never saved; on again at power-on, and
+when the USB session ends (a `HELLO`, or no frame for 10 s).
+
 **CAT** (LINK-81, `ferrite_core::cat`): a Kenwood TS-2000 subset on the serial port: `ID` (019), `PS`, `AI0`, `FA`/`FB`
 (slot A/B frequency, 11 digits Hz; a set takes the slot to its VFO as the keypad would), `FR`/`FT` (0 A, 1 B: the
 active slot; `FT` only as `FR`), `MD` (4 FM, 5 AM; NFM/WFM read as 4, NAM as 5), `IF` (38 bytes), `SM0` (0-30, S9 =

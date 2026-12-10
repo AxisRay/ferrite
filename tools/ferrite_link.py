@@ -106,6 +106,7 @@ SSB_WRITE = 0x64  # LINK-73 (decision 457): the SSB patch into a radio on Ferrit
 STATE, TUNE = 0x34, 0x35  # LINK-67, LINK-68 (decision 373): the radio state record, a slot tuned by command
 BEACON = 0x36  # LINK-69: a beacon now, as the radio's own
 PHONE_POS = 0x37  # LINK-72: the phone's position (GPS-3.1: used locally, never beaconed)
+SPEAKER = 0x38  # LINK-82 (the RM-08): b"" reads, b"\x01" speaker off, b"\x00" on; answer 1 off / 0 on; STATE flag 16
 QUICK, WAYPOINT, DTMF = 8, 9, 10  # LINK-54 - LINK-56: flags + text; name(16) <ii lat, lon, source; len + symbols + name
 WP_ADD = 0xFFFF  # LINK-55: WRITE_MANY's index for a new waypoint
 PRESET_SKIPS = 11  # LINK-58: a range preset's skipped frequencies, <I each (10 Hz), 0-48; b"" clears
