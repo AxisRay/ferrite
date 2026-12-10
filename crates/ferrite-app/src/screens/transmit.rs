@@ -624,7 +624,13 @@ impl View for Transmit {
             // a fixed supply (the RM-08): amber at or below its amber level
             let c = if if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::MODEL.supply.tier(mv as u16) > 0 } else { cx.dev.battery_low } { AMBER } else { SUB };
             if dry {
-                let _ = uwrite!(b, "{}.{} V", mv / 1000, mv % 1000 / 100);
+                if ferrite_core::model::supply_above(mv as u16) {
+                    // the RM-08's PA1 at full scale: above its range, never the marker as a number (it read "65.5 V")
+                    let dv = ferrite_core::model::decivolts(ferrite_core::model::SUPPLY_TOP_MV);
+                    let _ = uwrite!(b, ">{}.{} V", dv / 10, dv % 10);
+                } else {
+                    let _ = uwrite!(b, "{}.{} V", mv / 1000, mv % 1000 / 100);
+                }
                 w::field(lcd, 15, 130 + RX_EXTRA, y + SUP_Y0, y + SUP_Y1, y + SUP_B, DRY_NOTE, const { &w::st(&BODY_B, AMBER, SURFACE, Align::Left) });
                 w::field(lcd, W - 95, 81, y + SUP_Y0, y + SUP_Y1, y + SUP_B, b.as_bytes(), &w::st(&BODY, c, SURFACE, Align::Right));
             } else {

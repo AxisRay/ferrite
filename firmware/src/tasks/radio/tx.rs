@@ -59,7 +59,11 @@ impl Radio {
             adc::init();
             self.tx.adc = true;
         }
-        self.tx.gauge.tx_ok(adc::read(adc::CH_PA1))
+        let raw = adc::read(adc::CH_PA1);
+        if const { ferrite_core::model::FIXED_SUPPLY } {
+            return ferrite_core::model::supply_tx_ok(raw); // the RM-08: its supply's own levels, not a battery's
+        }
+        self.tx.gauge.tx_ok(raw)
     }
 
     /// `Act::ChipTx`: the chip already holds the TX frequency and tone; key it with the microphone and read back

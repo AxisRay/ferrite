@@ -166,6 +166,13 @@ pub const fn supply_mv(adc: u16) -> u16 {
     if mv > u16::MAX as u32 { u16::MAX } else { mv as u16 }
 }
 
+/// A fixed supply's key-up check from the raw PA1 reading (the RM-08): refused only below its red level; PA1 at full
+/// scale ([`SUPPLY_TOP_RAW`]) is above the measurable range, so above every level. (The battery gauge's window, a 2S
+/// pack's cut-off to about 9 V, refused every key-up on the RM-08's 13.8 V as "battery low", Dec 10, 2026.)
+pub const fn supply_tx_ok(adc: u16) -> bool {
+    adc >= SUPPLY_TOP_RAW || MODEL.supply.tier(supply_mv(adc)) < 2
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,6 +192,19 @@ mod tests {
     }
 
     /// A fixed supply: normal above amber, amber at it and down to red, red under it; tenths of a volt round.
+    /// The RM-08's key-up check: its 13.8 V (PA1 at full scale) and anything down to the red level key; below red is
+    /// refused. (The battery window refused 13.8 V, Dec 10, 2026.)
+    #[test]
+    fn supply_keys_up_above_red() {
+        if !FIXED_SUPPLY {
+            return;
+        }
+        assert!(supply_tx_ok(SUPPLY_TOP_RAW) && supply_tx_ok(4095), "13.8 V, above the range");
+        let raw_at = |mv: u32| (mv * 1000 / SUPPLY_UV_PER_COUNT) as u16;
+        assert!(supply_tx_ok(raw_at(12_000)) && supply_tx_ok(raw_at(11_000)), "amber still keys");
+        assert!(!supply_tx_ok(raw_at(10_000)), "below red: refused");
+    }
+
     #[test]
     fn supply_tiers() {
         let s = Supply::Fixed13v8 { amber_mv: 11_500, red_mv: 11_000 };
