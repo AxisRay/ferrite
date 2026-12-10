@@ -3,8 +3,8 @@
 //! endpoints are [`crate::desc`]'s and [`crate::device`]'s, the glue the RM-08's link task's.
 //!
 //! - **Radio to PC** (the receive audio the decoders hear, PA2 through ADC1): the DSP task's 24 kHz decoder samples
-//!   (`ferrite_core::audio::Decim`'s output, already low-passed to about 5 kHz) are taken to 16 kHz by [`To16k`] (2:3, linear:
-//!   an output on each input of an even step and one between the two inputs of an odd step), scaled by the stream's
+//!   (`ferrite_core::audio::Decim`'s output, already low-passed to about 5 kHz) are taken to 16 kHz by [`To16k`] (2:3: each
+//!   third input passed through, a cubic half-band point between the other two), scaled by the stream's
 //!   gain (LINK-13.8's `ferrite_core::rxlevel::Agc`), silent while nothing is heard, and queued in a [`Ring`] the USB
 //!   interrupt empties one isochronous packet a millisecond.
 //! - **Asynchronous** (the radio's sample clock is its crystal's, the host's frame clock its own): each packet carries
@@ -26,23 +26,30 @@ pub const MAX_FRAME: usize = FRAME + 1;
 pub const MAX_PACKET: usize = 2 * MAX_FRAME;
 const _: () = assert!(MAX_PACKET == crate::desc::AUDIO_PACKET);
 
-/// 24 kHz to 16 kHz: of each three inputs, the first is an output and the mean of the second and third another.
+/// 24 kHz to 16 kHz: of each three inputs, the first is an output, and the point halfway between the second and third
+/// another, interpolated from the four inputs around it (a cubic half-band step, taps -1 9 9 -1 over 16; 0.5 dB
+/// down at 5 kHz where a plain mean of the two is 2 dB down and leaves an image). One input of delay.
+/// Never -32768: a receiver may use 0x8000 to mark an empty slot (the remote head does), so the stream never sends it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct To16k {
     phase: u8,
-    held: i16,
+    h: [i16; 4],
 }
 
 impl To16k {
     pub const fn new() -> Self {
-        To16k { phase: 0, held: 0 }
+        To16k { phase: 0, h: [0; 4] }
     }
 
     pub fn push(&mut self, x: i16, mut out: impl FnMut(i16)) {
+        self.h = [self.h[1], self.h[2], self.h[3], x];
+        let [a, b, c, d] = self.h.map(|v| v as i32);
         match self.phase {
-            0 => out(x),
-            1 => self.held = x,
-            _ => out(((self.held as i32 + x as i32) / 2) as i16),
+            // halfway between the inputs two and one back (the last triple's second and third)
+            0 => out(((9 * (b + c) - a - d + 8) >> 4).clamp(-32767, 32767) as i16),
+            // the input one back (this triple's first)
+            1 => out(self.h[2]),
+            _ => {}
         }
         self.phase = (self.phase + 1) % 3;
     }
@@ -197,7 +204,7 @@ impl OutStats {
     pub fn packet(&self, b: &[u8]) {
         self.packets.fetch_add(1, Relaxed);
         self.bytes.fetch_add(b.len() as u32, Relaxed);
-        let p = b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]).unsigned_abs()).max().unwrap_or(0);
+        let p = b.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c).unsigned_abs()).max().unwrap_or(0);
         self.peak.store(p, Relaxed);
     }
 }
@@ -216,22 +223,42 @@ mod tests {
             r.push(x, |y| out.push(y));
         }
         assert_eq!(out.len(), 1600);
-        // compared with the same sine at 16 kHz: within linear interpolation's error
+        // compared with the same sine at 16 kHz (one input late: output k is at input 1.5 (k - 1)): within the
+        // interpolation's error
         let worst = out
             .iter()
             .enumerate()
+            .skip(4)
             .map(|(k, &y)| {
-                let t = 1.5 * k as f64;
+                let t = 1.5 * (k as f64 - 1.0);
                 (y as f64 - 10_000.0 * (2.0 * core::f64::consts::PI * 1000.0 * t / 24_000.0).sin()).abs()
             })
             .fold(0.0, f64::max);
-        assert!(worst < 300.0, "{worst}");
+        assert!(worst < 20.0, "{worst}");
+        // a 5 kHz tone (the decoders' top) keeps its level on the in-between points
+        let mut r = To16k::new();
+        let mut out = Vec::new();
+        for i in 0..2400 {
+            let x = (10_000.0 * (2.0 * core::f64::consts::PI * 5000.0 * i as f64 / 24_000.0).sin()) as i16;
+            r.push(x, |y| out.push(y));
+        }
+        let worst = out
+            .iter()
+            .enumerate()
+            .skip(4)
+            .map(|(k, &y)| {
+                let t = 1.5 * (k as f64 - 1.0);
+                (y as f64 - 10_000.0 * (2.0 * core::f64::consts::PI * 5000.0 * t / 24_000.0).sin()).abs()
+            })
+            .fold(0.0, f64::max);
+        assert!(worst < 700.0, "{worst}"); // the mean was 2,100 off
         let mut dc = To16k::new();
         let mut d = Vec::new();
-        for _ in 0..9 {
+        for _ in 0..12 {
             dc.push(-1234, |y| d.push(y));
         }
-        assert_eq!(d, [-1234; 6]);
+        assert_eq!(d.len(), 8);
+        assert_eq!(d[2..], [-1234; 6]);
     }
 
     #[test]

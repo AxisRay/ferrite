@@ -270,18 +270,69 @@ static UAC_FRESH: AtomicBool = AtomicBool::new(false);
 /// What the PC sent (LINK-13.2's hook: counted, never played or keyed).
 pub static UAC_OUT: uac::OutStats = uac::OutStats::new();
 
+/// The squelch fade's length in 24 kHz samples (5.3 ms): the stream fades in as a squelch opens and out as it shuts,
+/// rather than cutting mid-wave (a click at each).
+const FADE: i32 = 128;
+
 /// The tap's own state: the DSP task's only.
 struct Tap {
     to16: uac::To16k,
     agc: ferrite_core::rxlevel::Agc,
+    /// The chunk held back one step (2 ms), so its gain ramps toward the next chunk's before that one arrives.
+    held: [i16; ferrite_core::rxlevel::CHUNK],
+    held_len: usize,
+    held_gain: u16,
+    held_open: bool,
+    /// The gain the last ramp ended on (Q8).
+    gain: u16,
+    /// The squelch fade, 0 (shut) to [`FADE`] (open).
+    fade: i32,
 }
+
+impl Tap {
+    const fn new() -> Self {
+        Tap {
+            to16: uac::To16k::new(),
+            agc: ferrite_core::rxlevel::Agc::new(),
+            held: [0; ferrite_core::rxlevel::CHUNK],
+            held_len: 0,
+            held_gain: 0,
+            held_open: false,
+            gain: 0,
+            fade: 0,
+        }
+    }
+
+    /// One chunk in; the one held before it out to the ring, its gain ramped from where the last ramp ended to the
+    /// lower of its own and this chunk's (each sample at most its own chunk's gain, so nothing passes PEAK_HI, and
+    /// no step at a chunk's edge), faded as its squelch says.
+    fn chunk(&mut self, c: &[i16], open: bool) {
+        let g = self.agc.measure(c, open);
+        if self.held_len == 0 {
+            self.gain = g;
+        } else {
+            let (from, to) = (self.gain as i32, self.held_gain.min(g) as i32);
+            let n = self.held_len as i32;
+            for (i, &v) in self.held[..self.held_len].iter().enumerate() {
+                let k = from + (to - from) * (i as i32 + 1) / n;
+                self.fade = if self.held_open { (self.fade + 1).min(FADE) } else { (self.fade - 1).max(0) };
+                let y = ((v as i32 * k) >> 8).clamp(-32767, 32767) * self.fade / FADE;
+                self.to16.push(y as i16, |s| UAC_RING.push(s));
+            }
+            self.gain = to as u16;
+        }
+        self.held[..c.len()].copy_from_slice(c);
+        (self.held_len, self.held_gain, self.held_open) = (c.len(), g, open);
+    }
+}
+
 /// Only [`uac_rx`] (the DSP task, one executor) touches it, so no critical section: the level control and the 24 to
 /// 16 kHz step over a whole half (192 samples) ran with interrupts off, and held the USB interrupt past a frame often
 /// enough that about 2 % of the sound card's packets went out twice (the remote head, Dec 9, 2026: pops).
 struct TapCell(core::cell::UnsafeCell<Tap>);
 // SAFETY: one user, the DSP task (`uac_rx`); the interrupt only sets the `UAC_FRESH` flag.
 unsafe impl Sync for TapCell {}
-static TAP: TapCell = TapCell(core::cell::UnsafeCell::new(Tap { to16: uac::To16k::new(), agc: ferrite_core::rxlevel::Agc::new() }));
+static TAP: TapCell = TapCell(core::cell::UnsafeCell::new(Tap::new()));
 
 /// The host streams receive audio (the DSP task captures for it).
 pub fn uac_in_on() -> bool {
@@ -289,27 +340,20 @@ pub fn uac_in_on() -> bool {
 }
 
 /// The DSP task's decoder samples of one capture half (24 kHz), to the IN stream: LINK-13.8's gain (its own, held
-/// while nothing is heard), silence while nothing is, then 16 kHz into the ring.
+/// while nothing is heard, ramped with one chunk of look-ahead), faded in and out with the squelch, then 16 kHz into
+/// the ring.
 pub fn uac_rx(x: &[i16]) {
     if !uac_in_on() {
         return;
     }
     let open = ferrite_core::rxaudio::unpack_source(crate::chan::AUDIO_SRC.load(Relaxed)).1 & ferrite_core::rxaudio::SQ_OPEN != 0;
-    {
-        // SAFETY: the DSP task alone runs this (see `TapCell`), and it never re-enters.
-        let t = unsafe { &mut *TAP.0.get() };
-        if UAC_FRESH.swap(false, Relaxed) {
-            *t = Tap { to16: uac::To16k::new(), agc: ferrite_core::rxlevel::Agc::new() };
-        }
-        let mut y = [0i16; ferrite_core::rxlevel::CHUNK];
-        for c in x.chunks(ferrite_core::rxlevel::CHUNK) {
-            let y = &mut y[..c.len()];
-            y.copy_from_slice(c);
-            t.agc.chunk(y, open);
-            for &v in y.iter() {
-                t.to16.push(if open { v } else { 0 }, |s| UAC_RING.push(s));
-            }
-        }
+    // SAFETY: the DSP task alone runs this (see `TapCell`), and it never re-enters.
+    let t = unsafe { &mut *TAP.0.get() };
+    if UAC_FRESH.swap(false, Relaxed) {
+        *t = Tap::new();
+    }
+    for c in x.chunks(ferrite_core::rxlevel::CHUNK) {
+        t.chunk(c, open);
     }
 }
 
