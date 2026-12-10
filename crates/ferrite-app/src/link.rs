@@ -365,6 +365,11 @@ impl Session {
         if let Some(by) = self.closed.take() {
             app.remote_session_closed(by, now, store);
         }
+        // LINK-82: the cable's session gone quiet (no frame for ACTIVE_MS): the speaker back on
+        #[cfg(feature = "usb-head")]
+        if self.by == crate::remote::BY_CABLE && !self.active(now) {
+            app.set_speaker_off(false);
+        }
         // `KEY` never waits for the store, nor for room for the largest answer: its answers are a few bytes, and on
         // the cable they wait in the send ring while keyed (TX-43), so keepalives must still be handled then.
         if self.have {
@@ -644,6 +649,22 @@ impl Session {
             // LINK-69: a beacon now, as the radio's own; transmits, so a PIN lock's Bluetooth needs AUTH first
             // (LINK-30, as every request)
             msg::PHONE_POS => phone_pos(st, p, &mut o), // LINK-72
+            // LINK-82: the RM-08's speaker off or on, the cable's session only
+            #[cfg(feature = "usb-head")]
+            msg::SPEAKER if self.by != crate::remote::BY_CABLE => Status::Refused,
+            #[cfg(feature = "usb-head")]
+            msg::SPEAKER => match *p {
+                [] => {
+                    o.put(&[app.speaker_off() as u8]);
+                    Status::Ok
+                }
+                [v @ (0 | 1)] => {
+                    app.set_speaker_off(v == 1);
+                    o.put(&[v]);
+                    Status::Ok
+                }
+                _ => Status::BadArg,
+            },
             msg::BEACON if !p.is_empty() => Status::BadArg,
             msg::BEACON => match crate::screens::opts::send_beacon(app, st) {
                 Ok(()) => Status::Ok,

@@ -1508,7 +1508,7 @@ pub async fn task() {
         }
         #[cfg(feature = "bench")]
         let tc = crate::hal::time::cycles();
-        app.tick(now_ms(), &live, store);
+        app.tick(now_ms(), &live, store); #[cfg(feature = "usb-audio")] crate::tasks::link::link_pass(app.head_audio(live.tx.keyed), app.speaker_off()); // LINK-13.2, LINK-82
         #[cfg(feature = "bench")]
         PASS[7].fetch_add(crate::hal::time::cycles().wrapping_sub(tc), Relaxed);
         // SAT-6: satellite passes predicted in time slices of SAT_SLICE_US between keys and redraws (CPU-bound, not

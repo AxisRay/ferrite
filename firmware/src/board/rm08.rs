@@ -12,6 +12,7 @@
 use crate::hal::gpio::{pin, Mode, Pin, GPIOA, GPIOB, GPIOC, GPIOD, GPIOE};
 use crate::hal::{clock, gpio, sys, time, tone};
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use ferrite_core::audioout::rm08_speaker;
 
 // HW.md rule 2: no transmit on the RM-08 until its PA, paths and keying are measured. Its transmit build (`tx`,
 // `tx-bench`) is dry only (`ferrite_core::model::DRY_ONLY`, `ferrite_radio::dry`): the whole flow runs, nothing keys.
@@ -364,11 +365,35 @@ const STOP_RELEASE_READS: u32 = 6_000;
 
 /// The speaker as the Radio task switches it (with PB8 and PE4, `AMP_EN`): stock's arbiter moves the mute (PE1) and the
 /// audio gate (PB3) with PB8 (0x08023A50, 0x08023AE8): on, PE1 low and PB3 high; off, PE1 high and PB3 low.
+/// LINK-82: the link's speaker mute ([`link_mute`]) holds PE1 high whatever this asks; PB3 and Bluetooth's route
+/// still follow it.
 #[inline(always)]
 pub fn speaker(on: bool) {
-    SPK_MUTE.write(!on);
-    AUDIO_GATE.write(on);
+    let p = critical_section::with(|_| {
+        SPK_ON.store(on, Relaxed);
+        let p = rm08_speaker(on, LINK_MUTE.load(Relaxed));
+        SPK_MUTE.write(p.mute);
+        p
+    });
+    AUDIO_GATE.write(p.gate);
     bt_speaker(on);
+}
+
+/// The speaker as [`speaker`] last set it, and the link's speaker mute (LINK-82).
+static SPK_ON: AtomicBool = AtomicBool::new(false);
+static LINK_MUTE: AtomicBool = AtomicBool::new(false);
+
+/// LINK-82: the link's speaker mute (the UI task each pass, `App::speaker_off`): only PE1, the speaker amp's mute.
+/// Not PB3 (AUDIO_GATE): what it gates is only inferred from stock (its arbiter raises it for the receiver's
+/// source), and it may carry the receive audio PA2 captures (the BK4829's EARO), which the USB sound card streams
+/// to the head; not PB8, PE4 nor Bluetooth's PC9, which the Radio task's audio paths own. Not saved: off at
+/// power-on (the App's state, which starts off).
+pub fn link_mute(off: bool) {
+    critical_section::with(|_| {
+        if LINK_MUTE.swap(off, Relaxed) != off {
+            SPK_MUTE.write(rm08_speaker(SPK_ON.load(Relaxed), off).mute);
+        }
+    });
 }
 
 /// A pin the RM-08 doesn't have ([`RELAY`]): what is written is kept and read back, and reaches no pin.

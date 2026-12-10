@@ -91,6 +91,27 @@ impl App {
         self.remote.is_some()
     }
 
+    /// LINK-13.2 (the RM-08's USB sound card): the host's mic plays into the transmitter now: the cable's session
+    /// (USB, where the sound card is) holds a remote key-up and the Radio task has the transmitter keyed (`tx_keyed`,
+    /// `TxLive::keyed`). Only then; never a person's PTT, VOX or Bluetooth's session, and nothing here keys.
+    #[cfg(feature = "usb-head")]
+    pub fn head_audio(&self, tx_keyed: bool) -> bool {
+        tx_keyed && self.remote.is_some_and(|r| r.by == BY_CABLE)
+    }
+
+    /// LINK-82: the link's speaker mute is on (the RM-08's speaker amp held off).
+    #[cfg(feature = "usb-head")]
+    pub fn speaker_off(&self) -> bool {
+        self.speaker_off
+    }
+
+    /// LINK-82: the cable's session turns the speaker off (true) or on again. Kept until turned on, the cable's
+    /// session ends (a `HELLO`, a new connection, or no frame for [`crate::link::ACTIVE_MS`]), or the power goes.
+    #[cfg(feature = "usb-head")]
+    pub fn set_speaker_off(&mut self, off: bool) {
+        self.speaker_off = off;
+    }
+
     /// `KEY` on from `by`: key `slot` (`key::ACTIVE` or 0-2) as its PTT would, with every check. Ok: the slot keyed;
     /// Err: why not, for the PC (the radio shows a refusal as a PTT's: the refused screen, or the toast VOX gets).
     /// One keyer at a time (LINK-28): refused while the other port's session holds the key.
@@ -197,6 +218,11 @@ impl App {
         }
         if self.rkeys.by == by {
             self.remote_keys_release(now, store);
+        }
+        // LINK-82: the speaker comes back with the cable's session (a head unplugged never leaves it silent)
+        #[cfg(feature = "usb-head")]
+        if by == BY_CABLE {
+            self.speaker_off = false;
         }
     }
 

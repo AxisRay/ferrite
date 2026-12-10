@@ -174,6 +174,13 @@ pub mod msg {
     /// when it has no fix of its own (GPS-3.1), for Nearby, distances and the map; never on air. 14 bytes, else
     /// `bad argument`; out of range `invalid`.
     pub const PHONE_POS: u8 = 0x37;
+    /// The speaker (LINK-82, the RM-08 only: `unknown type` on the RT-950 Pro): an optional byte, 1 turns the speaker off (its
+    /// amp held muted, PE1), 0 turns it on again; none reads it. The answer either way: 1 off, 0 on. Only the
+    /// speaker: the USB sound card's receive stream, the decoders, Bluetooth audio and everything else carry on as
+    /// before. The cable's session only (`refused` on Bluetooth). Never saved: on again at power-on, and when the
+    /// cable's session ends (a `HELLO`, a new connection, no frame for 10 s). `STATE`'s radio flags carry it
+    /// ([`super::state::SPEAKER_OFF`]).
+    pub const SPEAKER: u8 = 0x38;
     /// Events this session wants pushed (LINK-46): a [`super::event`] mask (0 ends them), then optionally the UI's
     /// least gap in 100 ms units and flags ([`super::event::RENEW`]). Answer: the mask, the Live View dictionary's
     /// version, the next UI sequence number.
@@ -435,11 +442,13 @@ pub mod state {
     pub const PART_RADIO: u8 = 1;
     pub const PART_SLOT: u8 = 2;
     pub const PART_ALL: u8 = 0x0F;
-    /// The radio's flags: transmitting, Dry TX on (MENU 0 8 8 5), the keys locked, the battery low.
+    /// The radio's flags: transmitting, Dry TX on (MENU 0 8 8 5), the keys locked, the battery low; the speaker off
+    /// by the link (LINK-82, `SPEAKER`: the RM-08's only).
     pub const TX: u8 = 1;
     pub const DRY: u8 = 2;
     pub const LOCKED: u8 = 4;
     pub const BATTERY_LOW: u8 = 8;
+    pub const SPEAKER_OFF: u8 = 16;
     /// A slot's flags.
     pub const ON_CHANNEL: u8 = 1;
     pub const SCANNING: u8 = 2;

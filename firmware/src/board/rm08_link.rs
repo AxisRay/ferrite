@@ -17,9 +17,13 @@
 //!   it (`at32_usbd::desc::CONFIG_AUDIO`) and named "Ferrite" (the product string), 16 kHz mono 16-bit each way. Radio to PC: while the host has the IN
 //!   stream's alternate 1 ([`uac_in_on`]) the DSP task captures and hands each half's decoder samples to [`uac_rx`]
 //!   (LINK-13.8's gain, silence while nothing is heard, 24 to 16 kHz) into a ring the interrupt empties a packet a
-//!   millisecond ([`at32_usbd::uac`]). PC to radio: counted and dropped ([`UAC_OUT`]); nothing here keys the
-//!   transmitter (LINK-13.2 is a later step). The capture holds the clock at the build's speed (PWR-26.4) while it
-//!   runs; the endpoints' two buffers each way ride out the governor's ~0.7 ms with interrupts off at other times.
+//!   millisecond ([`at32_usbd::uac`]). PC to radio (LINK-13.2, the remote head's mic): every packet counted
+//!   ([`UAC_OUT`]); while a remote key-up from the cable's session (LINK-20) holds the transmitter keyed and the host
+//!   streams ([`head_tx_on`]), the DSP task plays them out of DAC1 into the BK4829's mic input ([`head_start`],
+//!   [`head_next`]: a 16 ms prebuffer, 16 to 48 kHz, the level clamped), and at no other time ([`TX_GATE`]). Nothing
+//!   here keys the transmitter: audio arriving never does (no VOX from USB). The capture holds the clock at the
+//!   build's speed (PWR-26.4) while it runs; the endpoints' two buffers each way ride out the governor's ~0.7 ms with
+//!   interrupts off at other times.
 //! - **A USB serial port for CAT control** (LINK-79, LINK-81, decided Dec 8, 2026): a CDC-ACM function joined by an
 //!   interface association (interfaces 4 and 5: `at32_usbd::desc::CONFIG_FULL`), so a PC sees a serial port with no
 //!   driver (Linux /dev/ttyACMn, macOS /dev/cu.usbmodem*, Windows 10+ COMn). Its bytes go to [`CAT_IN`] and come from
@@ -312,8 +316,24 @@ static UAC_PACER: Mutex<RefCell<uac::Pacer>> = Mutex::new(RefCell::new(uac::Pace
 static UAC_IN: AtomicBool = AtomicBool::new(false);
 /// The tap starts over (its gain and phase) at the next half: a stream just started.
 static UAC_FRESH: AtomicBool = AtomicBool::new(false);
-/// What the PC sent (LINK-13.2's hook: counted, never played or keyed).
+/// What the PC sent (LINK-13.2: every packet counted, played or not; never keyed on).
 pub static UAC_OUT: uac::OutStats = uac::OutStats::new();
+/// LINK-13.2: the host streams to the OUT interface (its alternate 1).
+static UAC_OUT_ON: AtomicBool = AtomicBool::new(false);
+/// LINK-13.2: the remote head's mic, from the interrupt to the DSP task's playback (512 samples, 1 KB), and the gate
+/// that lets the interrupt fill it only while that plays.
+static TX_RING: uac::Ring<{ uac::TX_RING }> = uac::Ring::new();
+static TX_GATE: uac::TxGate = uac::TxGate::new();
+/// LINK-13.2: the cable's session holds a remote key-up and the transmitter is keyed (the UI task's, each pass:
+/// `App::head_audio`).
+static HEAD_KEYED: AtomicBool = AtomicBool::new(false);
+/// LINK-13.2: the head's mic level into DAC1: the stream's full scale (32767) to a peak of 4000, every sample
+/// clamped there. As the transmit test's sweep (`ferrite_core::txtest::SWEEP_AMP`: low enough that the voice set-up's
+/// pre-emphasis doesn't drive its limiter at the top tones) and under the AFSK levels that reach 4 kHz deviation in
+/// the voice set-up (5500, `ferrite_core::audio::AFSK_AMP`'s notes); a remote key-up is a voice one, so the chip's
+/// mic gain and MIC AGC follow it. To confirm on the bench (deviation on the SDR).
+const HEAD_GAIN_Q15: i32 = 4000;
+const HEAD_PEAK: i16 = 4000;
 
 /// The squelch fade's length in 24 kHz samples (5.3 ms): the stream fades in as a squelch opens and out as it shuts,
 /// rather than cutting mid-wave (a click at each).
@@ -407,9 +427,54 @@ fn uac_fill(b: &mut [u8; at32_usbd::desc::AUDIO_PACKET]) -> usize {
     critical_section::with(|cs| uac::fill(&UAC_RING, &mut UAC_PACER.borrow_ref_mut(cs), b))
 }
 
-/// EP3 OUT brought a packet (the USB interrupt): counted and dropped.
+/// EP3 OUT brought a packet (the USB interrupt): counted; queued for DAC1 only while a remote key-up plays it
+/// ([`TX_GATE`]), dropped otherwise. Never a key-up: audio arriving keys nothing.
 fn uac_sink(b: &[u8]) {
     UAC_OUT.packet(b);
+    TX_GATE.packet(&TX_RING, b);
+}
+
+/// LINK-13.2: the UI task's look each pass: the cable's session holds a remote key-up and the transmitter is keyed.
+/// A change wakes the link task, which tells the DSP task.
+pub fn head_keyed(on: bool) {
+    if HEAD_KEYED.swap(on, Relaxed) != on {
+        WAKE.signal(());
+    }
+}
+
+/// The UI task's look each pass (its `usb-audio` line after `App::tick`): the head's mic into the transmitter
+/// (LINK-13.2, `App::head_audio`) and the link's speaker mute (LINK-82, `App::speaker_off`, `board::link_mute`).
+pub fn link_pass(head: bool, speaker_off: bool) {
+    head_keyed(head);
+    crate::board::link_mute(speaker_off);
+}
+
+/// LINK-13.2: the head's mic plays into the transmitter now: a remote key-up keyed ([`head_keyed`]) and the host
+/// streaming to the OUT interface. With no stream (alternate 0) a remote key-up uses the radio's own mic, as before
+/// the sound card: nothing is played and PC12 stays low.
+pub fn head_tx_on() -> bool {
+    HEAD_KEYED.load(Relaxed) && UAC_OUT_ON.load(Relaxed)
+}
+
+/// The DSP task's playback of the head's mic (LINK-13.2).
+pub type HeadPlay = uac::TxPlay;
+
+/// LINK-13.2: the DSP task's playback starts: the ring emptied (nothing sent before the key-up is played), the gate
+/// opened, the player fresh (silent until its prebuffer is in).
+pub fn head_start() -> HeadPlay {
+    TX_GATE.start(&TX_RING);
+    uac::TxPlay::new(HEAD_GAIN_Q15, HEAD_PEAK)
+}
+
+/// LINK-13.2: the next 48 kHz sample for DAC1 (silence while the ring is short).
+#[inline]
+pub fn head_next(p: &mut HeadPlay) -> i16 {
+    p.next(&TX_RING)
+}
+
+/// LINK-13.2: the playback ended: the gate shut, so nothing more is queued.
+pub fn head_stop() {
+    TX_GATE.stop();
 }
 
 /// A stream's alternate setting changed (the USB interrupt). The IN stream starting begins empty and unprimed; the
@@ -422,6 +487,9 @@ fn uac_alt(iface: u8, alt: u8) {
             UAC_FRESH.store(true, Relaxed);
         }
         UAC_IN.store(alt == 1, Relaxed);
+        WAKE.signal(());
+    } else if iface == at32_usbd::desc::AUDIO_OUT_IF {
+        UAC_OUT_ON.store(alt == 1, Relaxed); // LINK-13.2: the link task tells the DSP task
         WAKE.signal(());
     }
 }
@@ -492,6 +560,7 @@ pub async fn task() {
     // LINK-78: whether the DSP task was last told of the IN stream on or off (`Audio(0)` makes it look at
     // `board::rx_tap_on` again; on the RM-08 nothing else sends it but 0: `model::LINK_AUDIO`)
     let mut told_in = false;
+    let mut told_head = false;
     // LINK-80: the mirror's reports sent as last seen, and since when bytes have waited with none sent
     let mut mirror_at = (0u32, Instant::now());
     loop {
@@ -504,6 +573,12 @@ pub async fn task() {
         let on = uac_in_on();
         if on != told_in && crate::chan::DSP.try_send(ferrite_core::msg::DspCmd::Audio(0)).is_ok() {
             told_in = on;
+        }
+        // LINK-13.2: the head's mic to play: the DSP task looks at `head_tx_on` at its next command (it stops by
+        // itself, looking each half while it plays)
+        let head = head_tx_on();
+        if head != told_head && crate::chan::DSP.try_send(ferrite_core::msg::DspCmd::Audio(0)).is_ok() {
+            told_head = head;
         }
         let t = critical_section::with(|cs| USB.borrow_ref_mut(cs).as_mut().map(turn)).unwrap_or_default();
         if t.got || t.took {
