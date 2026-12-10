@@ -260,7 +260,7 @@ mod tests {
         }
         let last = spans[spans.len() - 1];
         assert_eq!(last.0 + last.1, audio::END);
-        assert!(audio::END <= 512);
+        const { assert!(audio::END <= 512) };
         assert!(audio::ISO_BUF as usize >= crate::desc::AUDIO_PACKET);
     }
 

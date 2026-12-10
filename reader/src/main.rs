@@ -38,6 +38,7 @@ mod restart {
         false
     }
     /// The stop's power-switch exit (SAFE-8.1) clears the firmware's count; the reader keeps none.
+    #[allow(dead_code)] // (the RM-08's stop has no power-switch exit)
     pub fn settled() {}
     /// The RM-08's restart by hand from the stop (the firmware keeps the fault's address for it); nothing kept here.
     #[allow(dead_code)]

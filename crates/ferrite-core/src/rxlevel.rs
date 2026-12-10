@@ -177,7 +177,7 @@ mod tests {
             let mut y = x;
             a.chunk(&mut y, i % 7 != 0);
             let g = b.measure(&x, i % 7 != 0) as i32;
-            assert_eq!(y[0] as i32, (x[0] as i32 * g >> 8).clamp(-32768, 32767));
+            assert_eq!(y[0] as i32, ((x[0] as i32 * g) >> 8).clamp(-32768, 32767));
             assert_eq!(a.gain(), b.gain());
         }
     }

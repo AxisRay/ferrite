@@ -26,6 +26,11 @@ const ROWS: u8 = 1 + SB_N as u8;
 /// The rows a page shows: all of them, or as many as the RM-08's rows let.
 const VIS: usize = if LARGE { ROWS1_FULL as usize } else { 1 + SB_N };
 
+/// The first row shown with `row` focused and `vis` rows on the page: the focus kept on it, the last page full.
+fn first_row(row: usize, vis: usize) -> usize {
+    (row + 1).saturating_sub(vis).min(1 + SB_N - vis)
+}
+
 const NAMES: [&[u8]; SB_N] = [b"Slow speed", b"Slow rate", b"Fast speed", b"Fast rate", b"Turn angle", b"Turn slope", b"Turn time"];
 
 /// A rate in seconds: "3 min", "90 s".
@@ -102,7 +107,7 @@ impl View for SmartBeacon {
         let v = c.sb_values();
         app.list_head(lcd, b"Smart beacons", if c.smart() { b"" } else { b"not in use" });
         // (the RM-08's 26 px rows: six show, scrolled to keep the focus, and no room for the help)
-        let top = (self.row as usize + 1).saturating_sub(VIS).min(1 + SB_N - VIS);
+        let top = first_row(self.row as usize, VIS);
         let mut b = Buf::<40>::new();
         for k in 0..VIS {
             let i = top + k;

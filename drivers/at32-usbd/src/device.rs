@@ -1067,7 +1067,7 @@ pub(crate) mod tests {
         assert_eq!(h.iso_in(2), None);
         a::ALTS.lock().unwrap().clear();
         h.reset();
-        assert_eq!(h.iso_out(3, &[0; 2]), false);
+        assert!(!h.iso_out(3, &[0; 2]));
         assert_eq!(*a::ALTS.lock().unwrap(), [(2, 0), (3, 0)]);
     }
 
