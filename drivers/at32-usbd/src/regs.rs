@@ -149,9 +149,10 @@ pub const PMA_EX_LEN: u16 = 768;
 /// Packet memory of the whole composite device (LINK-79, in the enlarged buffer): the table for six endpoints at 0
 /// (48 bytes), then 64 bytes each for EP0 and EP1 both ways, the isochronous endpoints' two buffers each (40 bytes,
 /// room for 34) as in [`audio`], the CDC data endpoint EP4 64 bytes each way (bulk 0x84 IN, 0x04 OUT) and its
-/// notification endpoint EP5 16 bytes (interrupt 0x85 IN, declared, never armed); to 0x270 of [`PMA_EX_LEN`].
+/// notification endpoint EP5 16 bytes (interrupt 0x85 IN, declared, never armed), and the screen mirror's bulk
+/// endpoint EP6 64 bytes (0x86 IN, LINK-80); to 0x2B0 of [`PMA_EX_LEN`].
 pub mod full {
-    pub const ENDPOINTS: u16 = 6;
+    pub const ENDPOINTS: u16 = 7;
     pub const EP0_RX: u16 = 0x040;
     pub const EP0_TX: u16 = 0x080;
     pub const EP1_TX: u16 = 0x0C0;
@@ -164,7 +165,8 @@ pub mod full {
     pub const EP4_RX: u16 = 0x220;
     pub const EP5_TX: u16 = 0x260;
     pub const EP5_LEN: u16 = 16;
-    pub const END: u16 = 0x270;
+    pub const EP6_TX: u16 = 0x270;
+    pub const END: u16 = 0x2B0;
 }
 
 /// Where each endpoint's buffers are: stock's layout, the audio one's, or the whole composite's ([`full`]).
@@ -178,9 +180,11 @@ pub struct Layout {
     pub iso: [u16; 4],
     /// EP4 IN, EP4 OUT, EP5 IN (0: no CDC function).
     pub cdc: [u16; 3],
+    /// EP6 IN, the screen mirror's bulk endpoint (0: none).
+    pub mirror: u16,
 }
 
-pub const STOCK_LAYOUT: Layout = Layout { ep0_rx: EP0_RX, ep0_tx: EP0_TX, ep1_tx: EP1_TX, ep1_rx: EP1_RX, iso: [0; 4], cdc: [0; 3] };
+pub const STOCK_LAYOUT: Layout = Layout { ep0_rx: EP0_RX, ep0_tx: EP0_TX, ep1_tx: EP1_TX, ep1_rx: EP1_RX, iso: [0; 4], cdc: [0; 3], mirror: 0 };
 pub const AUDIO_LAYOUT: Layout = Layout {
     ep0_rx: audio::EP0_RX,
     ep0_tx: audio::EP0_TX,
@@ -188,6 +192,7 @@ pub const AUDIO_LAYOUT: Layout = Layout {
     ep1_rx: audio::EP1_RX,
     iso: [audio::EP2_TX0, audio::EP2_TX1, audio::EP3_RX0, audio::EP3_RX1],
     cdc: [0; 3],
+    mirror: 0,
 };
 pub const FULL_LAYOUT: Layout = Layout {
     ep0_rx: full::EP0_RX,
@@ -196,6 +201,7 @@ pub const FULL_LAYOUT: Layout = Layout {
     ep1_rx: full::EP1_RX,
     iso: [full::EP2_TX0, full::EP2_TX1, full::EP3_RX0, full::EP3_RX1],
     cdc: [full::EP4_TX, full::EP4_RX, full::EP5_TX],
+    mirror: full::EP6_TX,
 };
 
 /// Buffer-table entries for endpoint `n`.
@@ -265,6 +271,9 @@ mod tests {
         if l.cdc != [0; 3] {
             v.extend([(l.cdc[0], 64), (l.cdc[1], 64), (l.cdc[2], full::EP5_LEN)]);
         }
+        if l.mirror != 0 {
+            v.push((l.mirror, 64));
+        }
         v.sort();
         v
     }
@@ -289,10 +298,11 @@ mod tests {
         assert_eq!(last.0 + last.1, full::END);
         const _: () = assert!(full::END <= PMA_EX_LEN && full::END > 512, "inside 768, and past 512: why USBBUFS is set");
         const _: () = assert!(full::EP5_LEN >= 10, "room for a SERIAL_STATE notification");
+        const _: () = assert!(BTABLE_ADDR + 8 * full::ENDPOINTS <= full::EP0_RX, "the table's seven entries before EP0's buffers");
         let stock = spans(&STOCK_LAYOUT, 2);
         assert_apart(&stock);
         assert!(stock.iter().all(|(a, n)| a + n <= 512));
-        assert_eq!(STOCK_LAYOUT, Layout { ep0_rx: 0x18, ep0_tx: 0x58, ep1_tx: 0x100, ep1_rx: 0x180, iso: [0; 4], cdc: [0; 3] });
+        assert_eq!(STOCK_LAYOUT, Layout { ep0_rx: 0x18, ep0_tx: 0x58, ep1_tx: 0x100, ep1_rx: 0x180, iso: [0; 4], cdc: [0; 3], mirror: 0 });
         let au = spans(&AUDIO_LAYOUT, 4);
         assert_apart(&au);
         assert!(au.iter().all(|(a, n)| a + n <= 512));

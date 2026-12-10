@@ -130,7 +130,7 @@ impl<const TX: usize, const RX: usize> Pipe<TX, RX> {
                 self.boot = true;
                 self.reply = Some(frame::reply(CPS_TO_BOOTLOADER, ACK, &[]));
             }
-            Ok(Frame { cmd: SCREEN, arg: a @ 0..=2, .. }) if self.connected => self.screen = Some(a as u8),
+            Ok(Frame { cmd: SCREEN, arg: a @ 0..=3, .. }) if self.connected => self.screen = Some(a as u8),
             Ok(Frame { cmd: CONSOLE, arg, data }) => {
                 if arg != self.seq_in {
                     self.gaps += 1;
@@ -168,7 +168,8 @@ impl<const TX: usize, const RX: usize> Pipe<TX, RX> {
         Some(r)
     }
 
-    /// The screen mirror request that came (0 stop, 1 start, 2 keep on), once.
+    /// The screen mirror request that came (0 stop, 1 start, 2 keep on, 3 start or keep on with the stream on the bulk
+    /// endpoint, [`crate::desc::MIRROR_EP`]), once.
     pub fn take_screen(&mut self) -> Option<u8> {
         self.screen.take()
     }

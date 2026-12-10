@@ -6,7 +6,7 @@
 //! notification endpoint, declared and never armed; its packet memory is the enlarged buffer ([`FULL_LAYOUT`]).
 
 use crate::control::{Action, Control, Effects};
-use crate::desc::{AUDIO_IN_IF, AUDIO_OUT_IF, AUDIO_PACKET, CDC_PACKET};
+use crate::desc::{AUDIO_IN_IF, AUDIO_OUT_IF, AUDIO_PACKET, CDC_PACKET, MIRROR_EP, MIRROR_PACKET};
 use crate::desc;
 use crate::frame::REPORT_LEN;
 use crate::regs::*;
@@ -32,6 +32,8 @@ pub struct Seen {
     /// CDC data packets: sent on EP4 IN, received on EP4 OUT.
     pub cdc_in: u32,
     pub cdc_out: u32,
+    /// Screen mirror packets sent on EP6 IN.
+    pub mirror_in: u32,
 }
 
 /// The audio function's ties to the image, called from [`Usbd::poll`] (the USB interrupt): plain functions, so the
@@ -57,6 +59,10 @@ pub struct Usbd<R: Regs> {
     /// The CDC function (LINK-79): a packet from the host not taken yet (EP4 OUT NAKed meanwhile), and EP4 IN busy.
     cdc_out: Option<([u8; CDC_PACKET], u8)>,
     cdc_busy: bool,
+    /// The screen mirror's bulk endpoint (LINK-80): EP6 IN busy, and its last packet was a full 64 (a burst then owes
+    /// the host a short one).
+    mirror_busy: bool,
+    mirror_full: bool,
     pub seen: Seen,
 }
 
@@ -71,7 +77,7 @@ impl<R: Regs> Usbd<R> {
     }
 
     fn with(regs: R, ctl: Control, layout: Layout, audio: Option<AudioHooks>) -> Self {
-        Self { regs, ctl, layout, audio, out: None, in_busy: false, cdc_out: None, cdc_busy: false, seen: Seen::default() }
+        Self { regs, ctl, layout, audio, out: None, in_busy: false, cdc_out: None, cdc_busy: false, mirror_busy: false, mirror_full: false, seen: Seen::default() }
     }
 
     /// The composite device (LINK-78): stock's HID interface as [`Usbd::new`]'s, and a USB Audio Class 1 function,
@@ -125,6 +131,37 @@ impl<R: Regs> Usbd<R> {
         self.ctl.configured() && !self.cdc_busy && self.has_cdc()
     }
 
+    fn has_mirror(&self) -> bool {
+        self.layout.mirror != 0
+    }
+
+    /// EP6 IN (the screen mirror's bulk endpoint, LINK-80) can take a packet now.
+    pub fn mirror_can_send(&self) -> bool {
+        self.ctl.configured() && !self.mirror_busy && self.has_mirror()
+    }
+
+    /// Queues up to [`MIRROR_PACKET`] bytes on EP6 IN (none: a zero-length packet); false while the last hasn't gone
+    /// (or not configured).
+    pub fn mirror_send(&mut self, b: &[u8]) -> bool {
+        if !self.mirror_can_send() {
+            return false;
+        }
+        let n = b.len().min(MIRROR_PACKET);
+        self.pma_put(self.layout.mirror, &b[..n]);
+        self.regs.pma_write(count_tx(6), n as u16);
+        self.set_tx(6, Stat::Valid);
+        self.mirror_busy = true;
+        self.mirror_full = n == MIRROR_PACKET;
+        self.seen.mirror_in += 1;
+        true
+    }
+
+    /// The last EP6 packet was a full one: a burst that ends now owes the host a short (zero-length) packet, so its
+    /// read completes rather than waiting for more.
+    pub fn mirror_owes_short(&self) -> bool {
+        self.mirror_full
+    }
+
     /// The streaming interface's alternate setting (1: the host is streaming on it).
     pub fn audio_alt(&self, iface: u8) -> u8 {
         self.ctl.alt(iface)
@@ -169,6 +206,7 @@ impl<R: Regs> Usbd<R> {
                     2 if self.audio.is_some() => self.ep2(),
                     3 if self.audio.is_some() => self.ep3(),
                     4 if self.has_cdc() => self.ep4(),
+                    6 if self.has_mirror() => self.ep6(),
                     n => {
                         // Not ours: clear both flags so it can't hold the loop.
                         let e = self.regs.read(epr(n));
@@ -252,6 +290,7 @@ impl<R: Regs> Usbd<R> {
         self.ep1_off();
         self.audio_off();
         self.cdc_off();
+        self.mirror_off();
         self.regs.write(DADDR, DADDR_EF);
     }
 
@@ -404,6 +443,42 @@ impl<R: Regs> Usbd<R> {
         }
     }
 
+    /// EP6 bulk IN ready (a configuration set, a halt cleared): NAKed until a packet is queued, DATA0.
+    fn mirror_on(&mut self) {
+        if !self.has_mirror() {
+            return;
+        }
+        self.regs.pma_write(addr_tx(6), self.layout.mirror);
+        self.regs.pma_write(count_tx(6), 0);
+        let e = self.regs.read(epr(6));
+        self.regs.write(epr(6), with_type(e, TYPE_BULK, 6));
+        let e = self.regs.read(epr(6));
+        self.regs.write(epr(6), reset_dtogs(e));
+        (self.mirror_busy, self.mirror_full) = (false, false);
+        self.set_tx(6, Stat::Nak);
+        self.set_rx(6, Stat::Disabled);
+    }
+
+    fn mirror_off(&mut self) {
+        if !self.has_mirror() {
+            return;
+        }
+        self.set_tx(6, Stat::Disabled);
+        self.set_rx(6, Stat::Disabled);
+        (self.mirror_busy, self.mirror_full) = (false, false);
+    }
+
+    /// EP6: a packet went.
+    fn ep6(&mut self) {
+        let e = self.regs.read(epr(6));
+        if e & EP_CTR_TX != 0 {
+            self.regs.write(epr(6), clear_ctr_tx(e));
+            self.mirror_busy = false;
+        } else {
+            self.regs.write(epr(6), clear_ctr_rx(e) & !EP_CTR_TX);
+        }
+    }
+
     fn ep1_on(&mut self) {
         let e = self.regs.read(epr(1));
         self.regs.write(epr(1), with_type(e, TYPE_INTERRUPT, 1));
@@ -508,11 +583,13 @@ impl<R: Regs> Usbd<R> {
                 self.ep1_off();
                 self.audio_off();
                 self.cdc_off();
+                self.mirror_off();
             }
             Some(_) => {
                 self.ep1_on();
                 self.audio_off();
                 self.cdc_on();
+                self.mirror_on();
             }
             None => {}
         }
@@ -524,7 +601,13 @@ impl<R: Regs> Usbd<R> {
                 _ => {}
             }
         }
-        if let Some((ep, halt)) = fx.halt.filter(|&(ep, _)| ep & 0x0F >= 4) {
+        if let Some((MIRROR_EP, halt)) = fx.halt {
+            if halt {
+                self.set_tx(6, Stat::Stall);
+            } else {
+                self.mirror_on();
+            }
+        } else if let Some((ep, halt)) = fx.halt.filter(|&(ep, _)| ep & 0x0F >= 4) {
             let n = ep & 0x0F;
             match (halt, ep & 0x80 != 0) {
                 (true, true) => self.set_tx(n, Stat::Stall),
@@ -1048,6 +1131,48 @@ pub(crate) mod tests {
         h.reset();
         assert!(!h.dev.cdc_can_send());
         assert_eq!(h.dev.cdc_send(b"x"), 0);
+    }
+
+    /// LINK-80: the screen mirror's bulk endpoint EP6 IN: NAKs until a packet is queued, sends it once, one at a
+    /// time, a zero-length packet when asked; its buffer where the map says; a halt stalls it until cleared (DATA0);
+    /// a bus reset turns it off.
+    #[test]
+    fn mirror_bulk_endpoint() {
+        use audio_hooks as a;
+        let _one = a::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut h = Host::new();
+        h.dev = Usbd::new_full(Model::new(), [1, 2, 3], AudioHooks { fill: a::fill, sink: a::sink, alt: a::alt });
+        h.dev.power_on();
+        h.reset();
+        assert!(!h.dev.mirror_can_send(), "not configured");
+        h.control_out([0x00, 9, 1, 0, 0, 0, 0, 0], &[]).unwrap();
+        assert_eq!(h.dev.regs.ep[6] & EP_TYPE, TYPE_BULK);
+        assert_eq!(h.dev.regs.entry(addr_tx(6)), full::EP6_TX);
+        assert_eq!(h.tx(6), Err(Hs::Nak));
+        let p: Vec<u8> = (0..100u8).collect();
+        assert!(h.dev.mirror_send(&p));
+        assert!(!h.dev.mirror_send(b"x"), "busy");
+        assert!(h.dev.mirror_owes_short());
+        assert_eq!(h.tx(6).unwrap(), &p[..64]);
+        assert_eq!(h.tx(6), Err(Hs::Nak), "sent once");
+        assert!(h.dev.mirror_send(&p[64..]));
+        assert!(!h.dev.mirror_owes_short());
+        assert_eq!(h.tx(6).unwrap(), &p[64..]);
+        assert!(h.dev.mirror_send(&[]));
+        assert_eq!(h.tx(6).unwrap(), Vec::<u8>::new(), "a zero-length packet");
+        assert_eq!(h.dev.seen.mirror_in, 3);
+        // halt: stalls; cleared: NAK, DATA0; the CDC endpoint untouched
+        h.control_out([0x02, 3, 0, 0, desc::MIRROR_EP, 0, 0, 0], &[]).unwrap();
+        assert_eq!(h.tx(6), Err(Hs::Stall));
+        assert_eq!(h.tx(4), Err(Hs::Nak));
+        h.control_out([0x02, 1, 0, 0, desc::MIRROR_EP, 0, 0, 0], &[]).unwrap();
+        assert_eq!(h.tx(6), Err(Hs::Nak));
+        assert_eq!(h.dev.regs.ep[6] & EP_DTOG_TX, 0);
+        assert!(h.dev.mirror_send(b"ok"));
+        assert_eq!(h.tx(6).unwrap(), b"ok");
+        h.reset();
+        assert!(!h.dev.mirror_can_send());
+        assert_eq!(h.dev.regs.stat_tx(6), 0, "disabled");
     }
 
     /// LINK-80 beside LINK-78 (the reset of Dec 9, 2026): the screen mirror's reports streaming on EP1 IN, one per

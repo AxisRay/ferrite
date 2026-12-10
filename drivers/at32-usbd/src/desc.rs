@@ -69,8 +69,9 @@ pub static AUDIO_RATE: [u8; 3] = [0x80, 0x3E, 0x00];
 /// The sampling frequency's resolution (GET_RES): 1 Hz.
 pub static AUDIO_RATE_RES: [u8; 3] = [1, 0, 0];
 
-/// The RM-08 firmware's configuration (LINK-78, 214 bytes): stock's HID interface 0 first, byte for byte (its
-/// interface, HID and endpoint descriptors are [`CONFIG`]'s bytes 9-40), then a USB Audio Class 1 function joined by an
+/// The RM-08 firmware's configuration (LINK-78, 214 bytes): stock's HID interface 0 first, byte for byte but for its
+/// endpoints' interval (1 ms, stock's 2; its interface, HID and endpoint descriptors are otherwise [`CONFIG`]'s bytes
+/// 9-40), then a USB Audio Class 1 function joined by an
 /// interface association: audio control (interface 1: the receiver's terminal to a USB stream, a USB stream to the
 /// transmitter's terminal), and two streaming interfaces whose alternate setting 0 has no endpoint (no bandwidth) and 1
 /// one isochronous endpoint of 16 kHz mono 16-bit PCM: 0x82 IN asynchronous, 0x03 OUT adaptive. No feature unit (no
@@ -79,11 +80,12 @@ pub static AUDIO_RATE_RES: [u8; 3] = [1, 0, 0];
 pub static CONFIG_AUDIO: [u8; 214] = AUDIO_BYTES;
 const AUDIO_BYTES: [u8; 214] = [
     0x09, 0x02, 0xD6, 0x00, 0x04, 0x01, 0x00, 0xC0, 0x32, // configuration: 214 bytes, 4 interfaces
-    // interface 0: stock's HID, unchanged
+    // interface 0: stock's HID, polled each millisecond (stock's 2: the console and the screen mirror's reports twice
+    // as fast; a stock CPS sees the same interface)
     0x09, 0x04, 0x00, 0x00, 0x02, 0x03, 0x00, 0x00, 0x00, //
     0x09, 0x21, 0x10, 0x01, 0x00, 0x01, 0x22, 0x7E, 0x00, //
-    0x07, 0x05, 0x81, 0x03, 0x40, 0x00, 0x02, //
-    0x07, 0x05, 0x01, 0x03, 0x40, 0x00, 0x02, //
+    0x07, 0x05, 0x81, 0x03, 0x40, 0x00, 0x01, //
+    0x07, 0x05, 0x01, 0x03, 0x40, 0x00, 0x01, //
     // interface association: interfaces 1-3, audio
     0x08, 0x0B, 0x01, 0x03, 0x01, 0x00, 0x00, 0x00, //
     // interface 1: audio control
@@ -137,13 +139,27 @@ const CDC_BYTES: [u8; 66] = [
     0x07, 0x05, 0x04, 0x02, 0x40, 0x00, 0x00, // EP 0x04: bulk OUT, 64 bytes
 ];
 
-/// The RM-08 firmware's whole configuration (LINK-79, 280 bytes): [`CONFIG_AUDIO`]'s interfaces 0-3 byte for byte (so
-/// stock's HID interface 0 is still stock's), then the CDC-ACM function's interfaces 4 and 5 ([`CDC_BYTES`]): the
-/// CAT port. Its packet memory needs the enlarged buffer ([`crate::regs::full`]).
-pub static CONFIG_FULL: [u8; 280] = full_config();
+/// The screen mirror's own channel (LINK-80): a vendor interface (class 0xFF, no driver needed by the remote head's
+/// host; a PC's viewer keeps to the HID reports) with one bulk IN endpoint, [`MIRROR_EP`], 64 bytes. Asked for with
+/// the 's' request's argument 3 ([`crate::console::Pipe::take_screen`]); the stream then comes here raw, each burst
+/// ended by a short packet.
+pub const MIRROR_IF: u8 = 6;
+pub const MIRROR_EP: u8 = 0x86;
+pub const MIRROR_PACKET: usize = 64;
+const MIRROR_BYTES: [u8; 16] = [
+    0x09, 0x04, 0x06, 0x00, 0x01, 0xFF, 0x00, 0x00, 0x00, // interface 6: vendor, one endpoint
+    0x07, 0x05, 0x86, 0x02, 0x40, 0x00, 0x00, // EP 0x86: bulk IN, 64 bytes
+];
 
-const fn full_config() -> [u8; 280] {
-    let mut c = [0u8; 280];
+/// The RM-08 firmware's whole configuration (LINK-79, 296 bytes): [`CONFIG_AUDIO`]'s interfaces 0-3 byte for byte (so
+/// stock's HID interface 0 is still stock's, polled each millisecond), the CDC-ACM function's interfaces 4 and 5
+/// ([`CDC_BYTES`]): the CAT port, then the screen mirror's interface 6 ([`MIRROR_BYTES`]). Its packet memory needs the
+/// enlarged buffer ([`crate::regs::full`]).
+pub const CONFIG_FULL_LEN: usize = 214 + 66 + 16;
+pub static CONFIG_FULL: [u8; CONFIG_FULL_LEN] = full_config();
+
+const fn full_config() -> [u8; CONFIG_FULL_LEN] {
+    let mut c = [0u8; CONFIG_FULL_LEN];
     let mut i = 0;
     while i < AUDIO_BYTES.len() {
         c[i] = AUDIO_BYTES[i];
@@ -154,9 +170,14 @@ const fn full_config() -> [u8; 280] {
         c[i + j] = CDC_BYTES[j];
         j += 1;
     }
-    c[2] = 280u16 as u8;
-    c[3] = (280u16 >> 8) as u8;
-    c[4] = 6; // interfaces
+    let mut k = 0;
+    while k < MIRROR_BYTES.len() {
+        c[i + j + k] = MIRROR_BYTES[k];
+        k += 1;
+    }
+    c[2] = CONFIG_FULL_LEN as u8;
+    c[3] = (CONFIG_FULL_LEN >> 8) as u8;
+    c[4] = 7; // interfaces
     c
 }
 
@@ -250,7 +271,9 @@ mod tests {
     fn audio_configuration() {
         let c = &CONFIG_AUDIO;
         assert_eq!(u16::from_le_bytes([c[2], c[3]]) as usize, c.len());
-        assert_eq!(&c[9..41], &CONFIG[9..41], "the HID interface is stock's");
+        assert_eq!(&c[9..33], &CONFIG[9..33], "the HID interface is stock's");
+        assert_eq!(&c[34..40], &CONFIG[34..40]);
+        assert_eq!((c[33], c[40], CONFIG[33], CONFIG[40]), (1, 1, 2, 2), "but polled each millisecond");
         assert_eq!(c[HID_OFFSET + 1], 0x21);
         let mut at = 0;
         let (mut ifaces, mut eps, mut ac_len) = (Vec::new(), Vec::new(), None);
@@ -275,7 +298,7 @@ mod tests {
         );
         assert_eq!(
             eps,
-            [(0x81, 3, 64, 2), (0x01, 3, 64, 2), (AUDIO_IN_EP, 0x05, AUDIO_PACKET as u16, 1), (AUDIO_OUT_EP, 0x09, AUDIO_PACKET as u16, 1)]
+            [(0x81, 3, 64, 1), (0x01, 3, 64, 1), (AUDIO_IN_EP, 0x05, AUDIO_PACKET as u16, 1), (AUDIO_OUT_EP, 0x09, AUDIO_PACKET as u16, 1)]
         );
         // the class-specific audio control part: its header's total covers the header and the four terminals
         let (h, total) = ac_len.unwrap();
@@ -301,8 +324,8 @@ mod tests {
         let c = &CONFIG_FULL;
         assert_eq!(u16::from_le_bytes([c[2], c[3]]) as usize, c.len());
         assert_eq!(&c[9..214], &CONFIG_AUDIO[9..], "interfaces 0-3 unchanged");
-        assert_eq!(&c[9..41], &CONFIG[9..41], "the HID interface is stock's");
-        assert_eq!(c[4], 6);
+        assert_eq!(&c[9..33], &CONFIG[9..33], "the HID interface is stock's");
+        assert_eq!(c[4], 7);
         let mut at = 0;
         let (mut ifaces, mut eps, mut iads) = (Vec::new(), Vec::new(), Vec::new());
         while at < c.len() {
@@ -317,8 +340,16 @@ mod tests {
             at += len;
         }
         assert_eq!(at, c.len());
-        assert_eq!(&ifaces[6..], [(4, 0, 1, 2, 2), (5, 0, 2, 0x0A, 0)]);
-        assert_eq!(&eps[4..], [(CDC_INT_EP, 3, 16), (CDC_IN_EP, 2, CDC_PACKET as u16), (CDC_OUT_EP, 2, CDC_PACKET as u16)]);
+        assert_eq!(&ifaces[6..], [(4, 0, 1, 2, 2), (5, 0, 2, 0x0A, 0), (MIRROR_IF, 0, 1, 0xFF, 0)]);
+        assert_eq!(
+            &eps[4..],
+            [
+                (CDC_INT_EP, 3, 16),
+                (CDC_IN_EP, 2, CDC_PACKET as u16),
+                (CDC_OUT_EP, 2, CDC_PACKET as u16),
+                (MIRROR_EP, 2, MIRROR_PACKET as u16)
+            ]
+        );
         assert_eq!(iads, [(1, 3, 1), (4, 2, 2)]);
         // the union names interfaces 4 and 5; call management data interface 5
         assert!(c.windows(5).any(|w| w == [0x05, 0x24, 0x06, CDC_COMM_IF, CDC_DATA_IF]));

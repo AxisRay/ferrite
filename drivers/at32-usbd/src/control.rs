@@ -151,7 +151,8 @@ pub struct Control {
     cdc: bool,
     line: [u8; 7],
     dtr: bool,
-    /// The CDC endpoints halted: bit 0 0x84, bit 1 0x04, bit 2 0x85.
+    /// The CDC endpoints halted: bit 0 0x84, bit 1 0x04, bit 2 0x85; and bit 3 the screen mirror's 0x86 (the same
+    /// composite).
     cdc_halt: u8,
 }
 
@@ -220,13 +221,14 @@ impl Control {
         self.audio && (ep == desc::AUDIO_IN_EP || ep == desc::AUDIO_OUT_EP)
     }
 
-    /// A CDC endpoint's bit in `cdc_halt`.
+    /// A CDC endpoint's bit in `cdc_halt` (or the screen mirror's).
     fn cdc_bit(&self, ep: u8) -> Option<u8> {
         match ep {
             _ if !self.cdc => None,
             desc::CDC_IN_EP => Some(1),
             desc::CDC_OUT_EP => Some(2),
             desc::CDC_INT_EP => Some(4),
+            desc::MIRROR_EP => Some(8),
             _ => None,
         }
     }
@@ -317,7 +319,8 @@ impl Control {
             }
             (false, SET_INTERFACE) if self.config != 0 && s.value == 0 && (s.index == 0
                     || self.audio && s.index == desc::AUDIO_CONTROL_IF as u16
-                    || self.cdc && (s.index == desc::CDC_COMM_IF as u16 || s.index == desc::CDC_DATA_IF as u16)) =>
+                    || self.cdc && (s.index == desc::CDC_COMM_IF as u16 || s.index == desc::CDC_DATA_IF as u16
+                        || s.index == desc::MIRROR_IF as u16)) =>
             {
                 self.status_in()
             }
@@ -675,6 +678,19 @@ mod tests {
         assert_eq!(fx.halt, Some((0x84, false)));
         c.setup(&[0x82, GET_STATUS, 0, 0, 0x84, 0, 2, 0], &mut fx);
         assert_eq!(c.chunk(), &[0, 0]);
+        // LINK-80: the screen mirror's interface 6 (alternate 0 only) and its bulk endpoint's halt
+        assert_eq!(c.setup(&[0x01, SET_INTERFACE, 0, 0, desc::MIRROR_IF, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(c.setup(&[0x01, SET_INTERFACE, 1, 0, desc::MIRROR_IF, 0, 0, 0], &mut fx), Action::Stall);
+        let mut fx = Effects::default();
+        assert_eq!(c.setup(&[0x02, SET_FEATURE, 0, 0, desc::MIRROR_EP, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(fx.halt, Some((desc::MIRROR_EP, true)));
+        c.setup(&[0x82, GET_STATUS, 0, 0, desc::MIRROR_EP, 0, 2, 0], &mut fx);
+        assert_eq!(c.chunk(), &[1, 0]);
+        c.setup(&[0x82, GET_STATUS, 0, 0, 0x84, 0, 2, 0], &mut fx);
+        assert_eq!(c.chunk(), &[0, 0], "its own bit");
+        let mut fx = Effects::default();
+        assert_eq!(c.setup(&[0x02, CLEAR_FEATURE, 0, 0, desc::MIRROR_EP, 0, 0, 0], &mut fx), Action::StatusIn);
+        assert_eq!(fx.halt, Some((desc::MIRROR_EP, false)));
         // a bus reset keeps the function, forgets DTR and the coding
         c.reset();
         assert!(!c.dtr());
@@ -684,6 +700,8 @@ mod tests {
         a.setup(&[0x00, SET_CONFIGURATION, 1, 0, 0, 0, 0, 0], &mut fx);
         assert_eq!(a.setup(&[0xA1, CDC_GET_LINE_CODING, 0, 0, 4, 0, 7, 0], &mut fx), Action::Stall);
         assert_eq!(a.setup(&[0x02, SET_FEATURE, 0, 0, 0x84, 0, 0, 0], &mut fx), Action::Stall);
+        assert_eq!(a.setup(&[0x02, SET_FEATURE, 0, 0, desc::MIRROR_EP, 0, 0, 0], &mut fx), Action::Stall);
+        assert_eq!(a.setup(&[0x01, SET_INTERFACE, 0, 0, desc::MIRROR_IF, 0, 0, 0], &mut fx), Action::Stall);
         assert_eq!(get(&mut a, 2, 0, 0xFFFF), desc::CONFIG_AUDIO);
     }
 
