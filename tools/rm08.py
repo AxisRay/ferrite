@@ -211,6 +211,65 @@ class HidTransport:
         self.dev.close()
 
 
+class WsTransport:
+    """A relay of whole 64-byte reports over a WebSocket (`tools/bridge.py --hid`'s protocol, also the rm08head's
+    ws://HEAD/bridge): binary frames both ways, text frames are JSON notes. Needs the `websocket-client` module."""
+
+    def __init__(self, url):
+        import json as _json
+        import websocket  # noqa: import here: optional
+        self.ws = websocket.create_connection(url, timeout=10)
+        self.closed = None
+        hello = self.ws.recv()
+        m = _json.loads(hello) if isinstance(hello, str) else {}
+        if "error" in m or "bridge" not in m:
+            self.ws.close()
+            raise SystemExit(f"the bridge refused: {m.get('error', hello)!r}")
+        self.name = m.get("name", "")
+        self.path = url
+
+    def write(self, report):
+        assert len(report) == REPORT_LEN and report[0] == REPORT_ID
+        if self.closed:
+            raise SystemExit(f"the bridge closed: {self.closed}")
+        self.ws.send_binary(bytes(report))
+
+    def read(self, timeout_ms):
+        import json as _json
+        import websocket
+        deadline = time.time() + timeout_ms / 1000
+        while True:
+            left = deadline - time.time()
+            if left <= 0 or self.closed:
+                raise Timeout()
+            self.ws.settimeout(left)
+            try:
+                r = self.ws.recv()
+            except websocket.WebSocketTimeoutException:
+                raise Timeout()
+            except websocket.WebSocketConnectionClosedException:
+                self.closed = self.closed or "connection closed"
+                raise Timeout()
+            if isinstance(r, str):
+                try:
+                    m = _json.loads(r)
+                except ValueError:
+                    m = {}
+                if "closed" in m:
+                    self.closed = m["closed"]
+                continue
+            r = bytes(r)
+            if r and r[0] != REPORT_ID and len(r) == REPORT_LEN - 1:
+                r = bytes([REPORT_ID]) + r
+            return r
+
+    def close(self):
+        try:
+            self.ws.close()
+        except Exception:
+            pass
+
+
 def list_devices():
     try:
         import hid
@@ -1359,6 +1418,8 @@ def open_transport(args):
         return FakeReader()
     if args.fake:
         return FakeRM08(args.fake)
+    if args.path and args.path.startswith(("ws://", "wss://")):
+        return WsTransport(args.path)
     return HidTransport(args.path)
 
 
