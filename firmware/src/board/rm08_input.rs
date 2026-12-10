@@ -6,7 +6,8 @@
 //!   word and debounced as stock does, three equal readings in a row (0x080166BC, at its 10 ms scan, L). Press and
 //!   release only: long press and repeat are the UI's (KEY-3, KEY-4), as on the RT-950.
 //! - The power/volume knob's push (PE0, `board::KNOB_SW`) is the power key, not a UI key: held [`POWER_OFF_MS`] (after
-//!   it has been seen released once since power on, as the press that switched the radio on may still be held), it asks
+//!   it has read released [`POWER_OFF_ARM_MS`] in a row, no sooner than [`POWER_OFF_GRACE_MS`] after start, as the
+//!   press that switched the radio on may still be held and bounce), it asks
 //!   for the power-off (`board::ask_power_off`), which the UI task carries out as the RT-950's switch-off; the power
 //!   hold (PC15) is then released once the knob is let go, as stock does. A short press does nothing yet (stock's short
 //!   action 0x0D isn't traced).
@@ -51,6 +52,12 @@ const DARK_MS: u32 = 25;
 /// The power knob held this long asks for the power-off. Stock's long press is its 100th scan of a held key (counter
 /// at 0x20000274, L: about 1 s at a 10 ms scan); the power-off itself is stock's (0x08010DB0).
 const POWER_OFF_MS: u32 = 1000;
+/// The power-off is never asked for this soon after start: the hand that switched the radio on (or restarted it from a
+/// stop) may still be on the knob, and a bounce mid-hold armed it (the bench's starts that went off again just after
+/// the boot screen, Dec 9, 2026).
+const POWER_OFF_GRACE_MS: u32 = 5000;
+/// The knob must read released this long in a row before a hold counts (a bounce is not a release).
+const POWER_OFF_ARM_MS: u32 = 300;
 
 /// The mic's reply (`ferrite_core::mic::reply`): sent after each good frame, as stock does (the user, Dec 7, 2026).
 const MIC_REPLY: bool = true;
@@ -89,6 +96,7 @@ pub async fn task() {
     // The power knob: seen released since power on (the press that switched the radio on doesn't count), and since
     // when it has been held.
     let (mut knob_armed, mut knob_since) = (false, None::<u32>);
+    let mut knob_up_since = None::<u32>;
     let (mut ms, mut keys_at, mut fast_until) = (0u32, 0u32, 0u32);
     let mut ab = (ENC_A.read(), ENC_B.read());
     let mut next = Instant::now();
@@ -124,12 +132,18 @@ pub async fn task() {
                 }
             });
             if keys.down() & 1 << KNOB_BIT == 0 {
-                knob_armed = true;
+                let up = *knob_up_since.get_or_insert(ms);
+                if ms >= POWER_OFF_GRACE_MS && ms.wrapping_sub(up) >= POWER_OFF_ARM_MS {
+                    knob_armed = true;
+                }
                 knob_since = None;
-            } else if knob_armed {
-                let since = *knob_since.get_or_insert(ms);
-                if ms.wrapping_sub(since) >= POWER_OFF_MS {
-                    ask_power_off();
+            } else {
+                knob_up_since = None;
+                if knob_armed {
+                    let since = *knob_since.get_or_insert(ms);
+                    if ms.wrapping_sub(since) >= POWER_OFF_MS {
+                        ask_power_off();
+                    }
                 }
             }
         }
