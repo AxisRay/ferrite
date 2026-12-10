@@ -53,8 +53,8 @@
 //!   bridge); its own task drives it (`tasks::bt08`, board/rm08_bt.rs). What the UI queues for a Bluetooth link is
 //!   dropped here.
 //!
-//! The USB interrupt (IRQ 20, USB_LP / CAN1_RX0, as stock's vector table has it; priority [`PRIO_USB`], below the three
-//! executors) handles the block and moves reports to and from the pipe; this task moves the pipe's bytes to and from
+//! The USB interrupt (IRQ 20, USB_LP / CAN1_RX0, as stock's vector table has it; priority [`PRIO_USB`], above the DSP
+//! and Radio executors) handles the block and moves reports to and from the pipe; this task moves the pipe's bytes to and from
 //! the UI's rings, inside a critical section that the interrupt shares. IRQs 19 (USB_HP: isochronous and double-buffered
 //! endpoints, none here), 42 (USB wake-up, EXINT 18: not enabled) and 72 (the ACC: its interrupts left off) stay
 //! disabled and on the fault path, as every line Ferrite doesn't use.
@@ -71,9 +71,13 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer};
 
-/// The USB interrupt's NVIC priority: below the UARTs (3), the time driver (4) and the executors (5-7), above thread
-/// mode. Its work is short (a report into or out of packet memory).
-pub const PRIO_USB: u8 = 8;
+/// The USB interrupt's NVIC priority: the input executor's level (5), above the DSP (6) and Radio (7) executors, below
+/// the UARTs (3) and the time driver (4). Its work is short (a report or a sound-card packet into or out of packet
+/// memory). It was 8, below every executor: a DSP block (each 8 ms while the sound card streams) held it off for more
+/// than a frame, the isochronous IN endpoint's two buffers ran out and the hardware sent a stale one again: duplicate
+/// packets, the ring drained at well under 16 kHz and every packet went out at 17 samples (Dec 9, 2026, the remote
+/// head: 17,268 of 17,529 packets). Level 5 adds nothing to the nested stack: it can't preempt the input task.
+pub const PRIO_USB: u8 = 5;
 /// D+ held low this long before the block comes on (as stock's start-up pulse), so a host that still had the
 /// bootloader's device, or this image's before a restart, sees it leave.
 const PULSE_MS: u32 = 10;
