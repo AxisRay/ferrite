@@ -91,7 +91,15 @@ impl Mirror {
     /// The pass's drawing is done: what it coded goes now; a round still under way wants a quick next pass.
     pub fn end(&mut self) -> bool {
         crate::tasks::link::mirror_kick();
-        self.live && !self.strips.idle()
+        let more = self.live && !self.strips.idle();
+        if more {
+            // the interrupt wakes this task as soon as the ring has emptied (the next strip then), not the loop's
+            // 50 ms fallback: a round was about 50 ms a strip (the remote head, Dec 10, 2026: 2.3 s a whole screen)
+            if crate::tasks::link::mirror_empty() {
+                crate::chan::TERM_WAKE.signal(()); // already drained (the bulk endpoint): the next strip now
+            }
+        }
+        more
     }
 
     #[inline(always)]

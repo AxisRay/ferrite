@@ -213,9 +213,16 @@ pub fn mirror_put(op: &[u8]) -> bool {
     true
 }
 
-/// The ring's room when empty (what a strip may fill).
+/// What a strip may fill: the ring's room when empty, or on the bulk endpoint four times that (the interrupt drains
+/// the ring while the strip is drawn, far faster than the drawing fills it; a strip that still overflows is sent again
+/// half as tall).
 pub fn mirror_size() -> u32 {
-    MIRROR.room() as u32 + MIRROR.count() as u32
+    let ring = MIRROR.room() as u32 + MIRROR.count() as u32;
+    if MIRROR_BULK.load(Relaxed) {
+        ring * 4
+    } else {
+        ring
+    }
 }
 
 /// True when [`MIRROR`] is empty; otherwise false, and the interrupt wakes the UI task once it is.
