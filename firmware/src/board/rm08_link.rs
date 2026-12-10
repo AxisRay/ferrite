@@ -275,7 +275,13 @@ struct Tap {
     to16: uac::To16k,
     agc: ferrite_core::rxlevel::Agc,
 }
-static TAP: Mutex<RefCell<Tap>> = Mutex::new(RefCell::new(Tap { to16: uac::To16k::new(), agc: ferrite_core::rxlevel::Agc::new() }));
+/// Only [`uac_rx`] (the DSP task, one executor) touches it, so no critical section: the level control and the 24 to
+/// 16 kHz step over a whole half (192 samples) ran with interrupts off, and held the USB interrupt past a frame often
+/// enough that about 2 % of the sound card's packets went out twice (the remote head, Dec 9, 2026: pops).
+struct TapCell(core::cell::UnsafeCell<Tap>);
+// SAFETY: one user, the DSP task (`uac_rx`); the interrupt only sets the `UAC_FRESH` flag.
+unsafe impl Sync for TapCell {}
+static TAP: TapCell = TapCell(core::cell::UnsafeCell::new(Tap { to16: uac::To16k::new(), agc: ferrite_core::rxlevel::Agc::new() }));
 
 /// The host streams receive audio (the DSP task captures for it).
 pub fn uac_in_on() -> bool {
@@ -289,8 +295,9 @@ pub fn uac_rx(x: &[i16]) {
         return;
     }
     let open = ferrite_core::rxaudio::unpack_source(crate::chan::AUDIO_SRC.load(Relaxed)).1 & ferrite_core::rxaudio::SQ_OPEN != 0;
-    critical_section::with(|cs| {
-        let mut t = TAP.borrow_ref_mut(cs);
+    {
+        // SAFETY: the DSP task alone runs this (see `TapCell`), and it never re-enters.
+        let t = unsafe { &mut *TAP.0.get() };
         if UAC_FRESH.swap(false, Relaxed) {
             *t = Tap { to16: uac::To16k::new(), agc: ferrite_core::rxlevel::Agc::new() };
         }
@@ -303,7 +310,7 @@ pub fn uac_rx(x: &[i16]) {
                 t.to16.push(if open { v } else { 0 }, |s| UAC_RING.push(s));
             }
         }
-    });
+    }
 }
 
 /// EP2 IN wants its next packet (the USB interrupt).
