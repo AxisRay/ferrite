@@ -19,7 +19,7 @@ radio-rm08 = ["ferrite-core/radio-rm08", "ferrite-ui/radio-rm08", "dep:at32-usbd
 
 [dependencies]
 ferrite-core.workspace = true
-ferrite-ui.workspace = true
+ferrite-ui = { workspace = true, features = ["name-fonts"] }
 ufmt.workspace = true
 uradio-bus.workspace = true
 st7789.workspace = true

@@ -105,6 +105,8 @@ enum Check {
     Fail,
 }
 
+crate::screens::shared::mix_enum!(Check);
+
 /// XB-2's checks, in order, with their text; the first failure is why # refuses.
 fn checks(app: &App, batt: u8, out: &mut [(Check, Buf<40>); 4]) -> Option<usize> {
     let c = app.set.xb;
@@ -450,7 +452,7 @@ fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
         let slot = if side == 0 { c.side1 } else { c.side2 };
         let foc = s.cell == side;
         let f = app.slot(slot).freq();
-        if app.dirty(2 + side as usize, Mix::new().h(&slot).h(&foc).h(&f).any(app.slot(slot).cfg()).get()) {
+        if app.dirty(2 + side as usize, Mix::new().h(&slot).h(&foc).h(&f).h(app.slot(slot).cfg()).get()) {
             let mut label = Buf::<8>::new();
             let _ = uwrite!(label, "Side {}", side + 1);
             let mut last = Buf::<16>::new();
@@ -480,10 +482,10 @@ fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
     // XB-2's pre-flight checks, then the button.
     let mut out = [(Check::Ok, Buf::new()); 4];
     let fail = checks(app, batt, &mut out);
-    if w::SHORT && app.dirty(10, Mix::new().any(&out).get()) {
+    if w::SHORT && app.dirty(10, Mix::new().h(&out).get()) {
         return short_checks(lcd, &out, fail.is_some());
     }
-    if app.dirty(10, Mix::new().any(&out).get()) {
+    if app.dirty(10, Mix::new().h(&out).get()) {
         // above the button
         ferrite_ui::canvas::banded(lcd, 6, 187, W - 12, 74, BG, |lcd| {
             lcd.fill_r(6, 187, W - 12, 74, 3, SURFACE);

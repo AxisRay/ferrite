@@ -18,6 +18,9 @@ radio-rm08 = ["cat", "bt-audio"]
 cat = []
 # The dual-mode Bluetooth audio module (the RM-08's): `rm08bt`, and its terminal requests. On with radio-rm08.
 bt-audio = []
+# TERM-38.1: the bench tests no tool calls (`fsk`, `synthfsk`): their requests and answers. Off in the
+# tx-bench image (it has to fit in 948 KB, ferrite#523); on in the simulator's bench build and the host tests.
+bench-extra = ["bench"]
 
 [dependencies]
 uafsk.workspace = true

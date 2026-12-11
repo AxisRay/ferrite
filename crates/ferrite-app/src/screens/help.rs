@@ -241,8 +241,10 @@ pub enum Help {
     Leds,
 }
 
+crate::screens::shared::mix_enum!(Help);
+
 pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, h: Help) {
-    if !app.dirty(R_TOP, Mix::new().any(&h).get()) {
+    if !app.dirty(R_TOP, Mix::new().h(&h).get()) {
         return;
     }
     lcd.fill(0, w::SBAR_H + 1, W, w::HINT_Y - w::SBAR_H - 1, BG); // (21 on the RT-950)

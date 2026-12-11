@@ -120,13 +120,15 @@ fn bench_is_a_feature() {
     let line = |name: &str| fw.lines().find(|l| l.starts_with(&format!("{name} = "))).unwrap_or_default().to_string();
     assert!(line("tx-bench").contains("\"bench\"") && line("bringup").contains("\"bench\""), "tx-bench and bringup are bench builds");
     assert!(!line("tx").contains("bench"), "the tx build a user installs has no bench commands");
+    assert!(!line("tx-bench").contains("bench-extra") && !line("bench").contains("bench-extra"), "TERM-38.1: tx-bench leaves bench-extra out");
     let mut on = Vec::new();
     walk(&root(), &mut |p| {
         if p.file_name().is_some_and(|n| n == "Cargo.toml") {
             let m = std::fs::read_to_string(p).unwrap_or_default();
             // Feature lists and dependency lines (`bench = false` on a [[bin]] is cargo's own benchmark switch).
             for l in m.lines().filter(|l| l.contains("bench") && !l.trim_start().starts_with('#') && l.trim() != "bench = false") {
-                let forwarding = l.starts_with("bench = [") || l.starts_with("tx-bench = [") || l.starts_with("bringup = [");
+                // TERM-38.1: `bench-extra` builds on `bench` and is itself only ever asked for by name
+                let forwarding = l.starts_with("bench = [") || l.starts_with("tx-bench = [") || l.starts_with("bringup = [") || l.starts_with("bench-extra = [");
                 if !forwarding || l.trim_start().starts_with("default") {
                     on.push(format!("{}: {l}", p.display()));
                 }
@@ -435,7 +437,9 @@ fn large_cfg_stays_in_its_place() {
     for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src", "drivers", "digimodes"] {
         only(files_using(dir, "feature = \"ui-large\""), &[], "a Large feature (the radio picks the sizes)");
     }
-    const NAMED: [&str; 4] = ["crates/ferrite-ui/src/fonts.rs", "crates/ferrite-ui/src/assets.rs", "crates/ferrite-ui/src/reader.rs", "sim/src/face.rs"];
+    // (names.rs: its test lists the fonts kept off the name-font part by name)
+    const NAMED: [&str; 5] =
+        ["crates/ferrite-ui/src/fonts.rs", "crates/ferrite-ui/src/assets.rs", "crates/ferrite-ui/src/reader.rs", "sim/src/face.rs", "crates/ferrite-ui/src/names.rs"];
     for font in ["UI_12", "UI_14", "UI_15B"] {
         for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src"] {
             only(files_using(dir, font), &NAMED, font);

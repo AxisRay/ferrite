@@ -36,6 +36,8 @@ pub enum Kind {
     Hf,
 }
 
+crate::screens::shared::mix_enum!(Kind);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Save {
     pub kind: Kind,
@@ -197,7 +199,7 @@ impl View for Save {
         let s = self.ready(app, cx.store);
         let f = s.freq_of(app);
         // landscape: the heading, the frequency and the tip in a column at the left, the rows at the right
-        if app.dirty(R_TOP, Mix::new().any(&s.kind).h(&f).get()) {
+        if app.dirty(R_TOP, Mix::new().h(&s.kind).h(&f).get()) {
             ferrite_ui::canvas::banded(lcd, 0, w::SBAR_H + 1, if const { W > H } { LAND_LW } else { W }, if const { W > H } { 101 } else { 93 } - (w::SBAR_H + 1), BG, |lcd| {
                 let head: &[u8] = match s.kind {
                     Kind::Repeater => b"Add a repeater",

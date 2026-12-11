@@ -235,7 +235,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         _ => home,
     };
     let toast = app.toast_shown();
-    let line = app.dirty(R_LINE, Mix::new().any(&hints.as_slice()).h(&toast).get());
+    let line = app.dirty(R_LINE, Mix::new().all(hints.as_slice()).h(&toast).get());
     if line {
         // a toast covers the hint bar's rows only: the band's top rows stay amber above it
         lcd.fill(0, BOTTOM_Y, panel::W, if toast { w::HINT_Y } else { panel::H } - BOTTOM_Y, LP_AMBER);

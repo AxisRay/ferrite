@@ -117,7 +117,7 @@ impl View for Advanced {
         let (row, dev) = (self.row, cx.dev);
         let recent = app.recent;
         let sel = (row >= RECENT).then(|| (row - RECENT) as usize);
-        if app.dirty(R_TOP, Mix::new().any(&recent).h(&sel).get()) {
+        if app.dirty(R_TOP, Mix::new().h(&recent).h(&sel).get()) {
             if const { W > H } {
                 land_recent(lcd, &recent, sel);
             } else {

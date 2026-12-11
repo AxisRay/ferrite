@@ -43,6 +43,8 @@ pub enum Page {
     FinishUpdate,
 }
 
+crate::screens::shared::mix_variants!(Page { About, System, Checks, Help(h), Calibration, AdvSquelch, SsbPatch, SsbConfirm, PowerOff, EmptyBattery, Mailbox, FinishUpdate });
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Info {
     pub page: Page,
@@ -458,7 +460,7 @@ fn land_page(app: &mut App, lcd: &mut impl Panel, page: Page, d: &PageDef, cx: &
     let reserve = if lines == 0 { 0 } else { lines * BODY_STEP + 10 };
     let t = Table { rows: d.rows, go: &[], y: TOP as i16, h: 22, style: w::KV_STATUS };
     let end = app.table_upto(lcd, &t, cx.live, cx.dev, &(), 2, W - 4, 42, BOTTOM - reserve);
-    if !note.as_bytes().is_empty() && app.dirty(R_HELP, Mix::new().any(&page).h(&end).get()) {
+    if !note.as_bytes().is_empty() && app.dirty(R_HELP, Mix::new().h(&page).h(&end).get()) {
         let y = end + 2;
         lcd.fill(0, end, W, y - end, BG);
         super::land::note_in(lcd, 2, W - 4, y, note.as_bytes());
@@ -570,7 +572,7 @@ impl View for Info {
         // CAL-20: OK's action; not while the store couldn't check it (accepting needs the store)
         let t = &cx.dev.selftest;
         app.cal_changed = t.cal == ferrite_core::msg::CalState::CrcMismatch && t.cal_fault != ferrite_core::msg::CalFault::Unchecked;
-        app.new_page(lcd, Mix::new().any(&self.page).get());
+        app.new_page(lcd, Mix::new().h(&self.page).get());
         if let Page::Help(h) = self.page {
             return help::render(app, lcd, h);
         }
@@ -599,7 +601,7 @@ impl View for Info {
             return land_page(app, lcd, self.page, &d, cx);
         }
         app.table(lcd, &Table { rows: d.rows, go: &[], y: 22 + w::TOP_DY as i16, h: 20, style: w::KV_STATUS }, cx.live, cx.dev, &(), None);
-        if !matches!(d.note, Note::None) && app.dirty(R_HELP, Mix::new().any(&self.page).get()) {
+        if !matches!(d.note, Note::None) && app.dirty(R_HELP, Mix::new().h(&self.page).get()) {
             let y = 30 + 20 * d.rows.len() as i32;
             let h = (w::HINT_Y - 8 - y).min(110);
             let note = note_text(self.page, d.note);

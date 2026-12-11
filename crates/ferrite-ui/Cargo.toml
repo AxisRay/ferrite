@@ -18,6 +18,9 @@ clipcheck = ["std"]
 # it on (firmware, reader, restorer, sim, sim-web); a library never does, so a build is for one radio throughout.
 # It also picks the text roles' sizes (`fonts`): the RM-08's text is never under 16 px.
 radio-rm08 = ["ferrite-core/radio-rm08"]
+# The channel-name fonts' pixels built in on the radio (ferrite#463): the reader and restorer images, which run
+# without Ferrite's SPI parts. The firmware reads them from the SPI flash (`names`).
+name-fonts = []
 
 [dependencies]
 ufmt.workspace = true

@@ -275,7 +275,7 @@ fn aprs_key(k: &AprsCard) -> u32 {
         .h(&(k.next_timed, k.unread, k.unread_from, k.fate))
         .h(&(k.fate_warn, k.bottom, k.bottom_warn, k.fix_note))
         .h(&(k.power, k.rows_n, k.holder as u8))
-        .any(&(k.counts, k.rows))
+        .h(&(k.counts, k.rows))
         .get()
 }
 
