@@ -124,14 +124,6 @@ impl App {
             side_help(lcd, y, help.load().as_bytes(), path);
         }
     }
-
-    /// [`App::land_help`] with a text of the screen's own.
-    #[inline(always)]
-    pub(crate) fn land_help_text(&mut self, lcd: &mut impl Panel, y: i32, text: &[u8], path: &[u8]) {
-        if self.dirty(R_HELP, Mix::new().h(&text).h(&path).h(&y).get()) {
-            side_help(lcd, y, text, path);
-        }
-    }
 }
 
 /// A label + value row in a column from x, `wd` wide (the Status page's style, [`w::KV_STATUS`]): the label in SUB

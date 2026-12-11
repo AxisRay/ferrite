@@ -43,13 +43,13 @@ const RECENT_MAX: u16 = crate::chan::RECENT_MAX as u16;
 
 /// The row actions (C10), in order.
 const ACTIONS: [(&str, crate::text::Txt); 8] = [
-    ("Edit", txt!("Its settings, in place on the active slot")),
+    ("Edit", txt!("Its settings, in place on the active slot", rm08 = "Its settings, on the active slot")),
     ("Rename", txt!("Up to 16 characters")),
     ("Move", txt!("To another zone, or none")),
     ("Renumber", txt!("Changes its place in its zone")),
-    ("Copy to slot", txt!("The active slot goes to this channel")),
+    ("Copy to slot", txt!("The active slot goes to this channel", rm08 = "The active slot goes to it")),
     ("Skip", txt!("Left out of every scan")),
-    ("Hide", txt!("Out of the lists; still there by number")),
+    ("Hide", txt!("Out of the lists; still there by number", rm08 = "Out of lists; kept by number")),
     ("Delete", txt!("Asks first")),
 ];
 
@@ -604,47 +604,61 @@ fn actions(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, b: Br
     let mut l = Buf::<32>::new();
     chan_label(c.num, &mut l);
     app.list_head(lcd, c.name(), l.as_bytes());
-    for (i, (name, _)) in ACTIONS.iter().enumerate() {
-        let mut v = Buf::<20>::new();
-        match i {
-            2 => v.set(zone_name(store, c.zone).as_bytes()),
-            5 => v.set(if c.skip() { b"On" } else { b"Off" }),
-            _ => {}
-        }
-        if i == 3 {
-            let mut t = Buf::<32>::new();
-            chan_label(c.num, &mut t);
-            v.set(t.as_bytes());
-        }
-        let (sel, val) = match b.mode {
-            Mode::Actions(a) => (a as usize == i, v),
-            Mode::Move if i == 2 => (true, Buf::from(zone_name(store, b.cur.top).as_bytes())),
-            Mode::Renumber if i == 3 => {
-                let mut t = Buf::<32>::new();
-                chan_label(b.cur.top, &mut t);
-                (true, Buf::from(t.as_bytes()))
-            }
-            _ => (false, v),
-        };
-        if const { W > H } {
-            app.land_row1(lcd, i, LIST_Y + 22 * i as i32, 22, name.as_bytes(), val.as_bytes(), false, sel, false);
-        } else {
-            app.row1(lcd, i, name.as_bytes(), val.as_bytes(), false, sel, false);
-        }
-    }
     let help = match b.mode {
         Mode::Actions(a) => ACTIONS[a as usize].1,
         Mode::Move => txt!("Knob picks the zone; OK moves it", rm08 = "Knob picks the zone; Push moves it"),
         _ => txt!("Knob steps 1, left and right 10; OK sets it", rm08 = "Knob steps 1, BAND 10 up; Push sets it"),
     };
     if const { W > H } {
-        // landscape: the help beside the actions
-        return app.land_help(lcd, LIST_Y, super::groups::Help::Note(Some(help)), b"");
+        // the RM-08: the menus' pattern, four rows under the channel scrolling with the selection, the help on one
+        // line under them (no column beside the list: the user, Dec 10, 2026)
+        use super::land::{nm, val, M_ROWS};
+        let sel = match b.mode {
+            Mode::Actions(a) => a as usize,
+            Mode::Move => 2,
+            _ => 3,
+        };
+        let gone = app.menu_list(lcd, LIST_Y, M_ROWS - 1, ACTIONS.len(), sel, |_, i| {
+            let v = action_value(store, b, &c, i);
+            (None, nm(ACTIONS[i].0.as_bytes()), val(v.as_bytes()), false, false)
+        });
+        return app.menu_help(lcd, LIST_Y, super::groups::Help::Note(Some(help)), b"", gone.as_bytes());
+    }
+    for (i, (name, _)) in ACTIONS.iter().enumerate() {
+        let sel = match b.mode {
+            Mode::Actions(a) => a as usize == i,
+            Mode::Move => i == 2,
+            Mode::Renumber => i == 3,
+            _ => false,
+        };
+        let val = action_value(store, b, &c, i);
+        app.row1(lcd, i, name.as_bytes(), val.as_bytes(), false, sel, false);
     }
     // a short screen: the eight actions leave no room for the box
     if LIST_Y + ACTIONS.len() as i32 * ROW1_H <= w::HINT_Y - 38 {
         app.help_txt(lcd, w::HINT_Y - 38, 34, help, b"");
     }
+}
+
+/// Action `i`'s value: the channel's zone, number or skip; while moving or renumbering, the one being picked.
+fn action_value(store: &impl ChannelStore, b: Browse, c: &Channel, i: usize) -> Buf<20> {
+    let mut v = Buf::<20>::new();
+    let mut t = Buf::<32>::new();
+    match (i, b.mode) {
+        (2, Mode::Move) => v.set(zone_name(store, b.cur.top).as_bytes()),
+        (2, _) => v.set(zone_name(store, c.zone).as_bytes()),
+        (3, Mode::Renumber) => {
+            chan_label(b.cur.top, &mut t);
+            v.set(t.as_bytes());
+        }
+        (3, _) => {
+            chan_label(c.num, &mut t);
+            v.set(t.as_bytes());
+        }
+        (5, _) => v.set(if c.skip() { b"On" } else { b"Off" }),
+        _ => {}
+    }
+    v
 }
 
 /// After the shared confirm deleted a channel: the list again, its cursor on a channel that still exists.

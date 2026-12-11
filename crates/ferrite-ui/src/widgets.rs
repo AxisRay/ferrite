@@ -26,6 +26,8 @@ pub const TOP_DY: i32 = SBAR_H - 20;
 /// The slot letter's box ([`badge`]), a tag's height ([`tag`]) and a chip's ([`chip`]): they hold [`BODY_B`] and
 /// [`BODY`] text, so they grow with it.
 pub const BADGE: i32 = if crate::fonts::LARGE { 17 } else { 13 };
+/// The slot letter's baseline from the top of its box: text beside a badge at y sits on y + BADGE_BASE.
+pub const BADGE_BASE: i32 = if crate::fonts::LARGE { 15 } else { 11 };
 pub const TAG_H: i32 = if crate::fonts::LARGE { 20 } else { 15 };
 pub const CHIP_H: i32 = crate::fonts::BODY_LINE;
 pub const CLOCK_HALF: i32 = if crate::fonts::LARGE { 32 } else { 22 };
@@ -152,8 +154,8 @@ fn badge_now(lcd: &mut impl Panel, x: i32, y: i32, slot: u8, filled: bool, bg: u
     // wipes a box drawn at the old size.
     lcd.fill(x, y, BADGE + 1, BADGE + 1, bg);
     lcd.fill_r(x, y, BADGE, BADGE, 1, back);
-    let (lx, lb) = if crate::fonts::LARGE { (4, 15) } else { (3, 11) };
-    lcd.text4_rows(x + lx, y + lb, &[LETTERS[slot as usize % 3]], &BODY_B, fg, back, y + 1, y + BADGE - 1);
+    let lx = if crate::fonts::LARGE { 4 } else { 3 };
+    lcd.text4_rows(x + lx, y + BADGE_BASE, &[LETTERS[slot as usize % 3]], &BODY_B, fg, back, y + 1, y + BADGE - 1);
     if !filled {
         lcd.frame_r(x, y, BADGE, BADGE, 1, c);
     }

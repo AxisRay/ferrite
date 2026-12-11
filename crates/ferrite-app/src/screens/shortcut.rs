@@ -44,6 +44,38 @@ pub(crate) fn name(app: &App, d: u8) -> &'static str {
     }
 }
 
+/// What shortcut `d` would do now, and whether it is greyed.
+fn value(app: &App, d: usize) -> (Buf<16>, bool) {
+    let mut v = Buf::<16>::new();
+    match d {
+        0 => match app.set.home_ch {
+            Some(n) => {
+                let mut l = Buf::<32>::new();
+                chan_label(n, &mut l);
+                v.set(l.as_bytes());
+            }
+            None => v.set(b"none set"),
+        },
+        2 => app.item_text(Item::Power, true, &mut v),
+        3 => app.item_text(Item::Squelch, true, &mut v),
+        4 => app.item_text(Item::Watch, true, &mut v),
+        5 => app.item_text(Item::Tones, true, &mut v),
+        6 => app.item_text(Item::Step, true, &mut v),
+        7 if app.slot(app.active()).cfg().split => v.set(b"Split"),
+        7 => v.set(match app.slot(app.active()).cfg().offset.signum() {
+            1 => b"+",
+            -1 => b"-",
+            _ => b"Simplex",
+        }),
+        8 => app.item_text(Item::Offset, true, &mut v),
+        // KEY-23; decision 372: the direction in the value, the name short ("Copy VFO/channel" + "to
+        // channel" no longer fit at 14 px)
+        9 => v.set(if app.slot(app.active()).on_channel() { b"channel to VFO" } else { b"VFO to channel" }),
+        _ => {}
+    }
+    (v, d == 6 && app.greyed(Item::Step).is_some()) // VFO-8: step is VFO only
+}
+
 impl View for Shortcut {
     fn name(self) -> &'static str {
         "Shortcut map"
@@ -77,50 +109,26 @@ impl View for Shortcut {
             w::field(lcd, 8, W - 16, 22, 40, 36, b"Hold a digit on home", const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
             lcd.fill(0, 41, W, 1, LINE);
         }
-        for (d, name) in SHORTCUTS.iter().enumerate() {
-            let mut v = Buf::<16>::new();
-            match d {
-                0 => match app.set.home_ch {
-                    Some(n) => {
-                        let mut l = Buf::<32>::new();
-                        chan_label(n, &mut l);
-                        v.set(l.as_bytes());
-                    }
-                    None => v.set(b"none set"),
-                },
-                2 => app.item_text(Item::Power, true, &mut v),
-                3 => app.item_text(Item::Squelch, true, &mut v),
-                4 => app.item_text(Item::Watch, true, &mut v),
-                5 => app.item_text(Item::Tones, true, &mut v),
-                6 => app.item_text(Item::Step, true, &mut v),
-                7 if app.slot(app.active()).cfg().split => v.set(b"Split"),
-                7 => v.set(match app.slot(app.active()).cfg().offset.signum() {
-                    1 => b"+",
-                    -1 => b"-",
-                    _ => b"Simplex",
-                }),
-                8 => app.item_text(Item::Offset, true, &mut v),
-                // KEY-23; decision 372: the direction in the value, the name short ("Copy VFO/channel" + "to
-                // channel" no longer fit at 14 px)
-                9 => v.set(if app.slot(app.active()).on_channel() { b"channel to VFO" } else { b"VFO to channel" }),
-                _ => {}
-            }
-            let grey = d == 6 && app.greyed(Item::Step).is_some(); // VFO-8: step is VFO only
-            let name = if d == 9 { "Copy" } else { name };
-            let r = Row { num: Some(d as u8), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: d == self.sel as usize, grey };
-            if const { W > H } {
-                // landscape: ten 19 px rows fill the list's column; the heading and help go beside them
-                app.land_row(lcd, d, super::land::TOP + 19 * d as i32, 19, &r, true);
-            } else {
-                app.menu_row(lcd, d, 44 + 22 * d as i32, 22, &r); // ten rows: 22 px, the menus' text
-            }
-        }
         let mut path = Buf::<16>::new();
         path.push(b"Hold ");
         path.push(&[b'0' + self.sel % 10]);
         if const { W > H } {
-            app.land_help_text(lcd, super::land::TOP, b"Push runs it now. On home, hold the digit.", path.as_bytes());
+            // the RM-08: the menus' pattern, five rows across the screen scrolling with the selection, the help on
+            // one line under them (no column beside the list: the user, Dec 10, 2026)
+            use super::land::{nm, val, M_ROWS};
+            let gone = app.menu_list(lcd, w::SBAR_H, M_ROWS, SHORTCUTS.len(), self.sel as usize, |app, d| {
+                let (v, grey) = value(app, d);
+                let name = if d == 9 { "Copy" } else { SHORTCUTS[d] };
+                (Some(d as u8), nm(name.as_bytes()), val(v.as_bytes()), false, grey)
+            });
+            app.menu_help_text(lcd, w::SBAR_H, b"Push runs it now", path.as_bytes(), gone.as_bytes());
             return;
+        }
+        for (d, name) in SHORTCUTS.iter().enumerate() {
+            let (v, grey) = value(app, d);
+            let name = if d == 9 { "Copy" } else { name };
+            let r = Row { num: Some(d as u8), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: d == self.sel as usize, grey };
+            app.menu_row(lcd, d, 44 + 22 * d as i32, 22, &r); // ten rows: 22 px, the menus' text
         }
         app.help_box(lcd, 268, 28, b"OK runs it. On home:", path.as_bytes());
     }

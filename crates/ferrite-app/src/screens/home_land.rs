@@ -36,6 +36,11 @@ use ferrite_ui::panel::W;
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 
+/// The header row's baseline (the slot letter's, the zone's and the state's): the row is 25 to 45.
+const HEAD_BASE: i32 = 38 + w::TOP_DY;
+/// Where the header's text starts: clear of the slot letter.
+const HEAD_X: i32 = 30;
+
 /// The strip's height, along the hint bar.
 const STRIP_H: i32 = 24;
 /// The rows: from under the status bar to the strip, 2 px apart.
@@ -420,21 +425,22 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
     // (the reading is right of the meter, as on the portrait page)
     if app.dirty(1, Mix::new().h(&a).h(&h).h(&state).h(&ht).get()) {
         canvas::banded(lcd, 0, 22 + w::TOP_DY, W, 20, BG, |lcd| {
-            w::badge(lcd, 8, 25 + w::TOP_DY, a, true, BG);
+            // the letter and the text on one baseline, the letter centred in the row (they sat 4 px apart: the user, Dec 10)
+            w::badge(lcd, 8, HEAD_BASE - w::BADGE_BASE, a, true, BG);
             let r: &[u8] = if !ht.is_empty() { ht.as_bytes() } else if state == "idle" { b"" } else { state.as_bytes() };
             let rw = text4_width(r, &BODY_B) + 10 + if state == "RX muted" { 40 } else { 0 };
-            let hw = W - 8 - rw - 8 - 26;
-            w::field(lcd, 26, hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, w::fit(h.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            let hw = W - 8 - rw - 8 - HEAD_X;
+            w::field(lcd, HEAD_X, hw, 22 + w::TOP_DY, HEAD_BASE + 4, HEAD_BASE, w::fit(h.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) });
             if !ht.is_empty() {
-                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, ht.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
+                w::field(lcd, HEAD_X + hw, W - 8 - HEAD_X - hw, 22 + w::TOP_DY, HEAD_BASE + 4, HEAD_BASE, ht.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
             } else if matches!(state, "RX" | "TX" | "MON" | "WFM" | "RX muted") {
                 let st = if state == "RX muted" { "RX" } else { state };
-                let tw = w::tag(lcd, W - 8, 24 + w::TOP_DY, st.as_bytes(), if state == "RX muted" { GREEN } else { sc }, BG);
+                let tw = w::tag(lcd, W - 8, HEAD_BASE - (w::TAG_H - 4), st.as_bytes(), if state == "RX muted" { GREEN } else { sc }, BG);
                 if state == "RX muted" {
-                    w::field(lcd, 26 + hw, W - 8 - tw - 4 - 26 - hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, b"Muted", const { &w::st(&BODY, AMBER, BG, Align::Right) });
+                    w::field(lcd, HEAD_X + hw, W - 8 - tw - 4 - HEAD_X - hw, 22 + w::TOP_DY, HEAD_BASE + 4, HEAD_BASE, b"Muted", const { &w::st(&BODY, AMBER, BG, Align::Right) });
                 }
             } else if state != "idle" {
-                w::field(lcd, 26 + hw, W - 8 - 26 - hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, state.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
+                w::field(lcd, HEAD_X + hw, W - 8 - HEAD_X - hw, 22 + w::TOP_DY, HEAD_BASE + 4, HEAD_BASE, state.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
             }
         });
     }
@@ -891,7 +897,7 @@ fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
     // a named channel (not while it scans): the name big, the frequency where the name was
     let mut big = Buf::<16>::new();
     if kind == 0 && app.slots[p].on_channel() && !name.is_empty() && !lv.scanning {
-        big = Buf::from(name.as_bytes());
+        big = Buf::from(name_shown(name.as_bytes(), app.now));
         text = Buf::from(match full {
             Some(f) => w::freq3(f),
             None => Buf::from(digits.as_bytes()),
@@ -907,6 +913,9 @@ fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
     MRow { s, sel: s == a, kind, tx, rx, digits, big, full, mode, power, pc, lead, text, info, ic, pill, pill_c }
 }
 
+/// Daylight's selected row (not a token: daylight draws it as it is).
+const DAY_SEL: u16 = rgb565(0xD3, 0xDC, 0xE7);
+
 /// A row's ground: red while it transmits; the selected row a shade lighter than the screen (SURFACE), with a 6 px
 /// bar in its slot's colour down its whole height and its letter solid, so which slot the keys work on reads at a
 /// glance from the driver's seat (bench feedback, Dec 7, 2026: the 4 px bar alone was too faint).
@@ -917,10 +926,12 @@ fn m_bg(r: &MRow) -> u16 {
     } else if r.sel && r.kind != 3 {
         // night red has no lighter shade: the selected row is solid red, its text black (DISP-18's filled
         // highlight; bench feedback Dec 8, 2026: invert the active one at night)
-        if ferrite_ui::theme::get() == ferrite_ui::theme::NIGHT_RED {
-            TEXT
-        } else {
-            SURFACE
+        match ferrite_ui::theme::get() {
+            ferrite_ui::theme::NIGHT_RED => TEXT,
+            // daylight's SURFACE is barely off white: the selected row a clear grey-blue instead (bench review
+            // Dec 10, 2026: too little contrast)
+            ferrite_ui::theme::DAYLIGHT => DAY_SEL,
+            _ => SURFACE,
         }
     } else {
         BG
@@ -1014,6 +1025,28 @@ fn m_frame(b: &mut impl Gfx, y: i32, r: &MRow) {
     b.fill(RX_R - 2, y, 2, M_ROW, GREEN);
 }
 
+/// The big name's room: from the tab to the mode column.
+const M_NAME_ROOM: i32 = M_DIGITS.2 - 1;
+
+/// The part of a channel's name the big name shows at `now`: all of it where it fits in 26 px; a longer one
+/// scrolls a character at a time to its end and starts again, so it keeps its size (the user, Dec 10, 2026: it used to
+/// drop to 22 px, and 16 characters still didn't always fit).
+fn name_shown(name: &[u8], now: u32) -> &[u8] {
+    const HOLD: u32 = 2000; // ms at its start
+    const STEP: u32 = 400; // ms a character
+    const END: u32 = 1500; // ms at its end
+    let mut k = 0;
+    while k < name.len() && text4_width(&name[k..], &NAME_26) > M_NAME_ROOM {
+        k += 1;
+    }
+    if k == 0 {
+        return name;
+    }
+    let t = now % (HOLD + k as u32 * STEP + END);
+    let off = if t < HOLD { 0 } else { ((t - HOLD) / STEP + 1).min(k as u32) as usize };
+    &name[off..]
+}
+
 /// A channel's big name: its baseline below the row's top (its descenders stay in the frequency's box).
 const M_NAME_BASE: i32 = 53;
 
@@ -1039,15 +1072,9 @@ fn m_freq_col(b: &mut impl Gfx, y: i32, r: &MRow) {
     let f: &'static Font4 = if text4_width(r.digits.as_bytes(), &DIG_58) <= room { &DIG_58 } else { &DIG_46 };
     let base = y + M_BASE.0;
     if !r.big.is_empty() {
-        // the name, from the tab: 26 px, else 22 (all 16, whole: a channel's name is never cut on home)
-        let nb = r.big.as_bytes();
-        let room = M_DIGITS.0 + M_DIGITS.2 - (M_DIGITS.0 + 1);
-        let f: &'static Font4 = if text4_width(nb, &NAME_26) <= room {
-            &NAME_26
-        } else {
-            &NAME_22
-        };
-        let nb = w::fit(nb, f, room);
+        // the name, from the tab, in 26 px: a longer one scrolls ([`name_shown`])
+        let f: &'static Font4 = &NAME_26;
+        let nb = w::fit(r.big.as_bytes(), f, M_NAME_ROOM);
         let base = y + M_NAME_BASE;
         b.text4_rows(M_DIGITS.0 + 1, base, nb, f, fg, bg, y + M_DIGITS.1, y + M_DIGITS.1 + M_DIGITS.3);
     } else if let Some(full) = r.full {

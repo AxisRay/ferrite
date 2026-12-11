@@ -59,7 +59,7 @@ impl App {
         mode_chip(sl.cfg(), &mut m);
         let f = sl.freq();
         if self.dirty(R_TOP, Mix::new().h(&a).h(&head).h(&m).h(&f).get()) {
-            w::badge(lcd, EH.3 - 18, 23 - LARGE as i32 + w::TOP_DY, a, true, BG);
+            w::badge(lcd, EH.3 - 18 - 4 * LARGE as i32, if LARGE { w::SBAR_H } else { 23 }, a, true, BG);
             w::field(lcd, EH.3 - 4, 4, EH.0, EH.1, EH.2, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
             // the frequency right after the head, whose width varies: "VFO · Airband" is 91 px (ferrite#144: a
             // fixed 66 cut it); "1300.000 00" still fits before the mode
@@ -76,7 +76,7 @@ impl App {
 
 /// The editor head's rows (top, bottom, baseline) and the head's left edge; the head's width bounds (the RM-08's
 /// 16 px: "VFO · Airband" is 130 px).
-const EH: (i32, i32, i32, i32) = if LARGE { (20 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, 30) } else { (21, 39, 35, 26) };
+const EH: (i32, i32, i32, i32) = if LARGE { (w::SBAR_H + 1, 40, 38, 30) } else { (21, 39, 35, 26) };
 const HC: (i32, i32) = if LARGE { (90, 130) } else { (66, 94) };
 
 /// A labelled box: small label, then the value in bold, a block cursor after it when typing; blue when
