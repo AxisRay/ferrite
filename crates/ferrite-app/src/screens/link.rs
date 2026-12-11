@@ -7,6 +7,7 @@ use super::shared::*;
 use super::table::{Ctx, Table, Val};
 use super::{Cx, Hints, View};
 use crate::chan::ChannelStore;
+use crate::hints;
 use crate::keys::{KeyEvent, Press};
 use crate::App;
 use ferrite_core::keys::Key;
@@ -172,12 +173,12 @@ impl View for Link {
 
     fn hints(self, _: &App) -> Hints {
         match self.page {
-            LinkPage::Progress => Hints::new(&[("BACK", "Cancel")]),
-            LinkPage::Status => Hints::new(&[("BACK", "Back")]),
+            LinkPage::Progress => hints!("BACK" "Cancel"),
+            LinkPage::Status => hints!("BACK" "Back"),
             #[cfg(feature = "bt-audio")]
-            LinkPage::BtSearch => Hints::new(&[("Push", "Connect"), ("#", "Again"), ("EXIT", "Back")]),
+            LinkPage::BtSearch => hints!("Push" "Connect", "#" "Again", "EXIT" "Back"),
             #[cfg(feature = "bt-audio")]
-            LinkPage::BtDevices(_) => Hints::new(&[("Knob", "Action"), ("Push", "Do it"), ("EXIT", "Back")]),
+            LinkPage::BtDevices(_) => hints!("Knob" "Action", "Push" "Do it", "EXIT" "Back"),
         }
     }
 }

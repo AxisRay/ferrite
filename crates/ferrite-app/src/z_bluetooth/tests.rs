@@ -133,7 +133,7 @@ fn the_group_is_0_3_9() {
     let r = Rig::new();
     let names: Vec<&str> = crate::screens::groups::items(3, 9).iter().map(|e| e.name()).collect();
     assert_eq!(names, ["Bluetooth", "Search devices", "Devices", "Disconnect", "BT volume", "BT mic gain"]);
-    assert_eq!(crate::screens::groups::items(3, 0)[8].name(), "Bluetooth");
+    assert_eq!(crate::screens::groups::items(3, 0).at(8).name(), "Bluetooth");
     assert!(!r.app.settings().bt, "off at first");
 }
 

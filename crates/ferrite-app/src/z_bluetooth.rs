@@ -11,22 +11,27 @@
 //! 0x7F000, inside Ferrite's messages area: Ferrite keeps its own, 4, without names (the name shows while a search
 //! has it).
 
-use crate::screens::groups::Entry;
+use crate::screens::groups::Items;
 use crate::settings::Settings;
 use ferrite_core::rm08bt::{Dev, Req, Status, ADDR_LEN, DAC_GAINS, DEVICES, MIC_GAINS};
 
-/// MENU 0 3 9, the group's row in Tools.
-pub(crate) const ROW: Entry = Entry(concat!("Bluetooth|Off|", txtc!("Headsets and speakers: search, connect, volume.")));
+/// MENU 0 3 9, the group's row in Tools: a whole item for `items!`'s tail.
+macro_rules! row {
+    () => {
+        concat!("Bluetooth|Off|", txtc!("Headsets and speakers: search, connect, volume."), "\0")
+    };
+}
+pub(crate) use row;
 
 /// MENU 0 3 9's rows.
-pub(crate) const ITEMS: [Entry; 6] = [
-    Entry(concat!("Bluetooth|Off|", txtc!("The Bluetooth module on or off (also 0 9 2 1)."))),
-    Entry(concat!("Search devices||", txtc!("Search, then Push on a device to connect."))),
-    Entry(concat!("Devices||", txtc!("Devices connected before: connect or forget."))),
-    Entry(concat!("Disconnect||", txtc!("Drop the connected headset or speaker."))),
-    Entry(concat!("BT volume|4|", txtc!("The headset's level: 1 to 5."))),
-    Entry(concat!("BT mic gain|4|", txtc!("The headset mic's level: 1 to 6."))),
-];
+pub(crate) const ITEMS: Items = Items(concat!(
+    "Bluetooth|Off|", txtc!("The Bluetooth module on or off (also 0 9 2 1)."), "\0",
+    "Search devices||", txtc!("Search, then Push on a device to connect."), "\0",
+    "Devices||", txtc!("Devices connected before: connect or forget."), "\0",
+    "Disconnect||", txtc!("Drop the connected headset or speaker."), "\0",
+    "BT volume|4|", txtc!("The headset's level: 1 to 5."), "\0",
+    "BT mic gain|4|", txtc!("The headset mic's level: 1 to 6."), "\0",
+));
 
 /// Saved devices kept.
 pub const SAVED: usize = 4;

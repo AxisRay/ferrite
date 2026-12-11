@@ -15,6 +15,7 @@ pub mod acarsrx;
 pub mod acc;
 pub mod airlines;
 pub mod hangmark;
+pub mod inplace;
 pub mod audio;
 #[cfg(feature = "cat")]
 pub mod cat;
@@ -28,6 +29,7 @@ pub mod cmdq;
 pub mod screenpwm;
 pub mod sha256;
 pub mod ssb;
+pub mod strtab;
 pub mod stuck;
 pub mod dcs;
 pub mod decoders;

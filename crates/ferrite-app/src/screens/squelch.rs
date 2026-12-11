@@ -7,6 +7,7 @@
 use super::shared::*;
 use super::{Cx, Hints, View};
 use crate::chan::ChannelStore;
+use crate::hints;
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen};
 use ferrite_core::keys::Key;
@@ -138,7 +139,7 @@ impl View for Squelch {
     }
 
     fn hints(self, _: &App) -> Hints {
-        Hints::new(&[("Knob", "Level"), ("SIDE1", "Release: done")])
+        hints!("Knob" "Level", "SIDE1" "Release: done")
     }
 }
 

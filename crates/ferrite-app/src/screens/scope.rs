@@ -14,6 +14,7 @@ use super::parts;
 use super::shared::*;
 use super::{Cx, Hints, View};
 use crate::chan::ChannelStore;
+use crate::hints;
 use crate::keys::{KeyEvent, Press};
 use crate::settings::{SCOPE_BAR_COUNTS, SCOPE_TRIGGERS};
 use crate::slot::{band_name, MODES, STEPS};
@@ -309,7 +310,7 @@ impl View for Scope {
             app.send_slot(app.active); // the transmit's way home stops the scope (MODE-1)
             super::nav::transmit(app);
         } else {
-            app.show_toast(b"Listen first", by_radio!(b"SIDE1 at the marker", rm08 = b"P1 at the marker"), false);
+            app.toast_t(b"Listen first", txt!("SIDE1 at the marker", rm08 = "P1 at the marker"));
         }
     }
 
@@ -343,7 +344,7 @@ impl View for Scope {
                 }
             }
         }
-        if s != self && app.screen == Screen::Scope(self) {
+        if s != self && matches!(app.screen, Screen::Scope(x) if x == self) {
             app.screen = Screen::Scope(s);
         }
     }
@@ -503,7 +504,7 @@ impl View for Scope {
         if app.set.scope_trig != 0 {
             t.push(" \u{b7} ".as_bytes());
             // "Mon" for Monitor: the whole word doesn't fit beside "60 bars" (SCOPE-2).
-            t.push(match app.set.scope_trig % 3 { 1 => "Mon", i => SCOPE_TRIGGERS[i as usize] }.as_bytes());
+            t.push(match app.set.scope_trig % 3 { 1 => "Mon", i => SCOPE_TRIGGERS.at(i as usize) }.as_bytes());
         }
         if app.dirty(13, Mix::new().h(&t).get()) {
             // the RM-08's 16 px: the line fitted on purpose (its end is the trigger)
@@ -516,10 +517,10 @@ impl View for Scope {
 
     fn hints(self, _: &App) -> Hints {
         match self.listen {
-            0 => Hints::new(&[(ARROWS_LR, "Marker"), ("SIDE1", "Listen"), ("OK", "Go")]),
-            1 => Hints::new(&[("PTT", "Talk"), ("SIDE1", "Stop"), ("OK", "Go")]),
-            2 => Hints::new(&[("PTT", "Talk"), ("SIDE2", "Stop"), ("OK", "Go")]),
-            _ => Hints::new(&[("PTT", "Talk"), ("BACK", "Stop"), ("OK", "Go")]),
+            0 => hints!(LR "Marker", "SIDE1" "Listen", "OK" "Go"),
+            1 => hints!("PTT" "Talk", "SIDE1" "Stop", "OK" "Go"),
+            2 => hints!("PTT" "Talk", "SIDE2" "Stop", "OK" "Go"),
+            _ => hints!("PTT" "Talk", "BACK" "Stop", "OK" "Go"),
         }
     }
 }

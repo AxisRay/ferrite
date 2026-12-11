@@ -2,7 +2,7 @@
 //! key card's rows fitting one line each.
 
 use super::T;
-use crate::screens::help::{Help, ACTION_W, ACTION_X, CARD_HOLDS, CARD_HOME, CARD_SIDE, HOLD_KEYS, HOME_KEYS, LEDS, MENU_NOS, SIDE_KEYS};
+use crate::screens::help::{rows_of, Help, ACTION_W, ACTION_X, CARD_HOLDS, CARD_HOME, CARD_SIDE, HOLD_KEYS, HOLD_N, HOME_KEYS, LEDS, MENU_NOS, SIDE_KEYS};
 use crate::screens::info::{Info, Page};
 use crate::screens::nav::Dest;
 use crate::screens::shortcut::SHORTCUTS;
@@ -121,10 +121,10 @@ fn manual_qr_is_scannable() {
 fn key_rows_fit_one_line() {
     let mut fb = FrameBuffer::new();
     // (the RM-08 shows its own cards and the menu numbers, in one column of 16 px text: those fit it whole)
-    let rt950: &[_] = if ferrite_ui::fonts::LARGE { &[] } else { &HOME_KEYS[..] };
-    let rt950_side: &[_] = if ferrite_ui::fonts::LARGE { &[] } else { &SIDE_KEYS[..] };
-    let leds: &[_] = if ferrite_ui::fonts::LARGE { &[] } else { &LEDS[..] };
-    for (key, action) in rt950.iter().chain(rt950_side.iter()).chain(CARD_HOME.iter()).chain(CARD_SIDE.iter()).chain(MENU_NOS.iter()).chain(leds.iter()) {
+    let rt950 = if ferrite_ui::fonts::LARGE { "" } else { HOME_KEYS };
+    let rt950_side = if ferrite_ui::fonts::LARGE { "" } else { SIDE_KEYS };
+    let leds = if ferrite_ui::fonts::LARGE { "" } else { LEDS };
+    for (key, action) in rows_of(rt950).chain(rows_of(rt950_side)).chain(rows_of(CARD_HOME)).chain(rows_of(CARD_SIDE)).chain(rows_of(MENU_NOS)).chain(rows_of(leds)) {
         if key.is_empty() {
             assert!(text4_width(action.as_bytes(), &BODY_B) <= ferrite_ui::panel::W - 16, "heading {action}");
             continue;
@@ -142,10 +142,10 @@ fn land_key_rows_fit_their_columns() {
         return; // (the RM-08's 16 px cards are one column: key_rows_fit_one_line)
     }
     let mut fb = FrameBuffer::new();
-    for card in [&CARD_HOME[..], &CARD_SIDE[..]] {
-        let kcs = land_keys(&mut fb, card.iter().copied());
-        let per = card.len().div_ceil(2);
-        for (i, (key, action)) in card.iter().enumerate() {
+    for card in [CARD_HOME, CARD_SIDE] {
+        let kcs = land_keys(&mut fb, rows_of(card));
+        let per = rows_of(card).count().div_ceil(2);
+        for (i, (key, action)) in rows_of(card).enumerate() {
             let room = if key.is_empty() {
                 COL_W - 8
             } else {
@@ -172,11 +172,13 @@ fn help_digits_are_the_shortcut_table() {
         assert!(text4_width(s.as_bytes(), &BODY) <= ACTION_W, "{s} fits");
     }
     assert_eq!(SHORTCUTS.len(), 10);
-    assert_eq!(HOLD_KEYS.map(|r| r.0), ["ABC", "V/M", "MENU", "BACK", "*", "#"], "the key holds (decision 376)");
+    assert_eq!(rows_of(HOLD_KEYS).map(|r| r.0).collect::<std::vec::Vec<_>>(), ["ABC", "V/M", "MENU", "BACK", "*", "#"], "the key holds (decision 376)");
+    assert_eq!(rows_of(HOLD_KEYS).count(), HOLD_N);
+    assert_eq!(rows_of(CARD_HOLDS).count(), HOLD_N);
     // the RM-08's: its mic's A/B, V/M and EXIT, the knob's push (its front panel keeps the holds printed on it)
-    let holds = if ferrite_core::model::MODEL.id == 2 { ["A/B", "V/M", "Push", "mic EXIT", "*", "#"] } else { HOLD_KEYS.map(|r| r.0) };
-    assert_eq!(CARD_HOLDS.map(|r| r.0), holds, "this radio's key holds");
-    for (_, a) in HOLD_KEYS.iter().chain(CARD_HOLDS.iter()) {
+    let holds: std::vec::Vec<_> = if ferrite_core::model::MODEL.id == 2 { std::vec!["A/B", "V/M", "Push", "mic EXIT", "*", "#"] } else { rows_of(HOLD_KEYS).map(|r| r.0).collect() };
+    assert_eq!(rows_of(CARD_HOLDS).map(|r| r.0).collect::<std::vec::Vec<_>>(), holds, "this radio's key holds");
+    for (_, a) in rows_of(HOLD_KEYS).chain(rows_of(CARD_HOLDS)) {
         assert!(text4_width(a.as_bytes(), &BODY) <= ACTION_W, "{a} fits");
     }
     assert_eq!(crate::screens::short_title("Holds"), "Holds");

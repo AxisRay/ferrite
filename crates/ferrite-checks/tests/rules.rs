@@ -437,9 +437,15 @@ fn large_cfg_stays_in_its_place() {
     for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src", "drivers", "digimodes"] {
         only(files_using(dir, "feature = \"ui-large\""), &[], "a Large feature (the radio picks the sizes)");
     }
-    // (names.rs: its test lists the fonts kept off the name-font part by name)
-    const NAMED: [&str; 5] =
-        ["crates/ferrite-ui/src/fonts.rs", "crates/ferrite-ui/src/assets.rs", "crates/ferrite-ui/src/reader.rs", "sim/src/face.rs", "crates/ferrite-ui/src/names.rs"];
+    // (names.rs, font4.rs: their tests name the fonts, the ones kept off the name-font part and the code tables)
+    const NAMED: [&str; 6] = [
+        "crates/ferrite-ui/src/fonts.rs",
+        "crates/ferrite-ui/src/assets.rs",
+        "crates/ferrite-ui/src/reader.rs",
+        "sim/src/face.rs",
+        "crates/ferrite-ui/src/names.rs",
+        "crates/ferrite-ui/src/font4.rs",
+    ];
     for font in ["UI_12", "UI_14", "UI_15B"] {
         for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src"] {
             only(files_using(dir, font), &NAMED, font);
