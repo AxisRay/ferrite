@@ -93,6 +93,20 @@ macro_rules! cable_log {
     };
 }
 
+/// MENU 0 7 3 5: the RM-08's drive view's row, with `drive-view` only.
+#[cfg(feature = "drive-view")]
+macro_rules! drive_row {
+    () => {
+        crate::z_drive::row!()
+    };
+}
+#[cfg(not(feature = "drive-view"))]
+macro_rules! drive_row {
+    () => {
+        ""
+    };
+}
+
 /// MENU 0 3 9: the RM-08's Bluetooth group's row in Tools, with its module (`bt-audio`) only.
 #[cfg(feature = "bt-audio")]
 macro_rules! bt_row {
@@ -209,7 +223,7 @@ const G6: Items = items!(
 const G7: Items = items!(
     "Theme|Dark|", txtc!("Dark, daylight, night red, cyberpunk or colour."),
     "Layout|Watch|", txtc!("What home shows."),
-    "Display|Bars|", txtc!("S-meter, power-on message, boot screen, airband 8.33 kHz names, drive view."),
+    "Display|Bars|", txtc!("S-meter, power-on message, boot screen, airband 8.33 kHz names.", rm08 = "S-meter, power-on message, boot screen, airband 8.33 kHz names, drive view."),
     "Backlight|15 s|", txtc!("Timeout, brightness, wake, dim."),
     "Sounds|Beep on|", txtc!("Key beep, volume, alert tones."),
     "LEDs|RX, TX, heartbeat|", txtc!("And a flash while the screen is dark."),
@@ -321,7 +335,7 @@ pub(crate) const SUBS: [((u8, u8), Items); 23 + cfg!(feature = "bt-audio") as us
         "Boot screen|Logo|", txtc!("Logo, or the owner card."),
         // VFO-18.3: at the group's end, so the numbers above keep theirs
         "Airband 8.33|ICAO name|", txtc!("At 8.33 kHz on the airband: ICAO channel names (118.010) or the frequency (118.008 33)."),
-        "Drive view|Auto|", txtc!("Big home for driving: Auto shows it while moving."),
+        ; drive_row!()
     )),
     ((7, 4), items!(
         "Timeout|1 min|", txtc!("Backlight off after this."),
@@ -481,7 +495,6 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
     match p {
         [4, 5, ..] if !app.set.wx_region() => Some("US/CA only"), // WX-3
         [5, 6, 1] if app.set.kiss_on() => app.kiss_holds_aprs(), // KISS-10 (0 5 3 stays open: it turns KISS off)
-        [7, 3, 5] if W < H => Some("RM-08 only"), // the drive view: the RM-08's landscape screen only
         [7, 7, 1] if crate::NO_BSAVE => Some(crate::NO_BSAVE_WHY), // Battery Save: the RM-08 has none (13.8 V)
         [8, 8, 5] if !app.radio.tx_built => Some("not in this build"), // TX-48
         [8, 8, 5] if ferrite_core::model::DRY_ONLY => Some(DRY_ONLY_WHY), // TX-48: the RM-08 transmits dry only
@@ -571,6 +584,9 @@ enum At {
     /// ([`crate::z_bluetooth`]).
     #[cfg(feature = "bt-audio")]
     Bt(u8),
+    /// The RM-08's drive view (0 7 3 5), in a spare byte ([`Settings::drive`]).
+    #[cfg(feature = "drive-view")]
+    Drive,
 }
 
 impl Setting {
@@ -591,6 +607,8 @@ impl Setting {
             At::Bt(0) => crate::z_bluetooth::vol(s),
             #[cfg(feature = "bt-audio")]
             At::Bt(_) => crate::z_bluetooth::mic(s),
+            #[cfg(feature = "drive-view")]
+            At::Drive => s.drive(),
         }
     }
 
@@ -608,6 +626,8 @@ impl Setting {
             At::Bt(0) => crate::z_bluetooth::set_vol(s, v),
             #[cfg(feature = "bt-audio")]
             At::Bt(_) => crate::z_bluetooth::set_mic(s, v),
+            #[cfg(feature = "drive-view")]
+            At::Drive => s.set_drive(v),
         }
     }
 }
@@ -666,7 +686,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 111 + cfg!(feature = "bench") as usize + 3 * cfg!(feature = "bt-audio") as usize] = [
+static SETTINGS: [Setting; 110 + cfg!(feature = "bench") as usize + 3 * cfg!(feature = "bt-audio") as usize + cfg!(feature = "drive-view") as usize] = [
     field!([1, 1, 0], special),
     field!([1, 2, 0], special),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -734,7 +754,8 @@ static SETTINGS: [Setting; 111 + cfg!(feature = "bench") as usize + 3 * cfg!(fea
     field!([7, 3, 2], pon: u8, pick!(POWER_ON), Nothing),
     field!([7, 3, 3], boot_card: bool, Kind::Flip(&BOOT_SCREENS), Nothing),
     field!([7, 3, 4], air_freq: bool, Kind::Flip(&AIR_833), Nothing), // VFO-18.3
-    field!([7, 3, 5], drive: u8, Kind::Pick(&DRIVE_VIEWS), Nothing), // the RM-08's drive view (greyed on a portrait screen)
+    #[cfg(feature = "drive-view")]
+    Setting { path: [7, 3, 5], kind: Kind::Pick(&DRIVE_VIEWS), at: At::Drive, tell: Tell::Nothing }, // the RM-08's drive view
     field!([7, 4, 1], backlight: u8, Kind::Round(BACKLIGHT_TIMES.len() as u8, backlight_text), Nothing),
     field!([7, 4, 2], special),
     field!([7, 4, 3], tx_light: bool, Kind::Flip(&ON_OFF), Nothing),

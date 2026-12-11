@@ -24,7 +24,7 @@ fn card_px(t: &T, c: u16) -> usize {
 fn drive_view_comes_and_goes() {
     let land = W > H;
     let mut t = T::new();
-    assert_eq!(t.app.set.drive, crate::drive::AUTO, "Auto by default");
+    assert_eq!(t.app.set.drive(), crate::drive::AUTO, "Auto by default");
     speed(&mut t, 0);
     t.wait(2000);
     assert!(!t.app.drive_view(), "parked: home's own layout");
@@ -63,10 +63,10 @@ fn drive_view_comes_and_goes() {
     t.wait(31_000);
     assert!(!t.app.drive_view(), "a minute stopped: home's own layout again");
     // Always and Never
-    t.app.set.drive = crate::drive::ALWAYS;
+    t.app.set.set_drive(crate::drive::ALWAYS);
     t.wait(100);
     assert_eq!(t.app.drive_view(), land, "Always: parked too");
-    t.app.set.drive = crate::drive::NEVER;
+    t.app.set.set_drive(crate::drive::NEVER);
     speed(&mut t, 80);
     t.wait(10_000);
     assert!(!t.app.drive_view(), "Never: not even moving");
@@ -77,7 +77,7 @@ fn drive_view_comes_and_goes() {
 #[test]
 fn drive_view_draws_home() {
     let mut t = T::new();
-    t.app.set.drive = crate::drive::ALWAYS;
+    t.app.set.set_drive(crate::drive::ALWAYS);
     t.wait(200);
     let texts = t.texts();
     if W > H {
@@ -103,26 +103,24 @@ fn drive_view_draws_home() {
     }
 }
 
-/// HOME-20.3, rule 2: the RT-950 shows 0 7 3 5 greyed, saying why, and won't change it; the RM-08's steps Auto, Always, Never.
+/// HOME-20.3: the RM-08's 0 7 3 5 steps Auto, Always, Never; the RT-950 (no `drive-view`) has no such item.
 #[test]
 fn drive_view_item() {
     let mut t = T::new();
+    if !cfg!(feature = "drive-view") {
+        assert_eq!(crate::screens::groups::items(7, 3).len(), 4, "0 7 3 4 is the last");
+        return;
+    }
     t.open(Dest::Sub(7, 3));
-    t.tap(Key::Up); // the list wraps (rule 3): the last item, past 0 7 3 4's airband display
+    t.tap(Key::Up); // the list wraps (rule 3): the last item
     t.shows("Drive view");
     t.knob(1);
-    if W > H {
-        assert_eq!(t.app.set.drive, crate::drive::ALWAYS);
-        t.knob(1);
-        assert_eq!(t.app.set.drive, crate::drive::NEVER);
-        t.knob(1);
-        assert_eq!(t.app.set.drive, crate::drive::AUTO, "round and round");
-        assert!(crate::screens::groups::greyed(&t.app, &[7, 3, 5]).is_none());
-    } else {
-        assert_eq!(t.app.set.drive, crate::drive::AUTO, "greyed: unchanged");
-        assert_eq!(crate::screens::groups::greyed(&t.app, &[7, 3, 5]), Some("RM-08 only"));
-        t.shows("RM-08 only");
-    }
+    assert_eq!(t.app.set.drive(), crate::drive::ALWAYS);
+    t.knob(1);
+    assert_eq!(t.app.set.drive(), crate::drive::NEVER);
+    t.knob(1);
+    assert_eq!(t.app.set.drive(), crate::drive::AUTO, "round and round");
+    assert!(crate::screens::groups::greyed(&t.app, &[7, 3, 5]).is_none());
 }
 
 /// A passenger's way out: front MENU and EXIT held together on home hide the drive view (the hint bar says how) until

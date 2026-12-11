@@ -609,15 +609,15 @@ fn actions(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, b: Br
     let mut l = Buf::<32>::new();
     chan_label(c.num, &mut l);
     app.list_head(lcd, c.name(), l.as_bytes());
-    let help = match b.mode {
-        Mode::Actions(a) => ACTIONS[a as usize].1,
-        Mode::Move => txt!("Knob picks the zone; OK moves it", rm08 = "Knob picks the zone; Push moves it"),
-        _ => txt!("Knob steps 1, left and right 10; OK sets it", rm08 = "Knob steps 1, BAND 10 up; Push sets it"),
-    };
     if const { W > H } {
         // the RM-08: the menus' pattern, four rows under the channel scrolling with the selection, the help on one
         // line under them (no column beside the list: the user, Dec 10, 2026)
         use super::land::{nm, val, M_ROWS};
+        let help = match b.mode {
+            Mode::Actions(a) => ACTIONS[a as usize].1,
+            Mode::Move => txt!("Knob picks the zone; OK moves it", rm08 = "Knob picks the zone; Push moves it"),
+            _ => txt!("Knob steps 1, left and right 10; OK sets it", rm08 = "Knob steps 1, BAND 10 up; Push sets it"),
+        };
         let sel = match b.mode {
             Mode::Actions(a) => a as usize,
             Mode::Move => 2,
@@ -630,19 +630,35 @@ fn actions(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, b: Br
         return app.menu_help(lcd, LIST_Y, super::groups::Help::Note(Some(help)), b"", gone.as_bytes());
     }
     for (i, (name, _)) in ACTIONS.iter().enumerate() {
-        let sel = match b.mode {
-            Mode::Actions(a) => a as usize == i,
-            Mode::Move => i == 2,
-            Mode::Renumber => i == 3,
-            _ => false,
+        let mut v = Buf::<20>::new();
+        match i {
+            2 => v.set(zone_name(store, c.zone).as_bytes()),
+            5 => v.set(if c.skip() { b"On" } else { b"Off" }),
+            _ => {}
+        }
+        if i == 3 {
+            let mut t = Buf::<32>::new();
+            chan_label(c.num, &mut t);
+            v.set(t.as_bytes());
+        }
+        let (sel, val) = match b.mode {
+            Mode::Actions(a) => (a as usize == i, v),
+            Mode::Move if i == 2 => (true, Buf::from(zone_name(store, b.cur.top).as_bytes())),
+            Mode::Renumber if i == 3 => {
+                let mut t = Buf::<32>::new();
+                chan_label(b.cur.top, &mut t);
+                (true, Buf::from(t.as_bytes()))
+            }
+            _ => (false, v),
         };
-        let val = action_value(store, b, &c, i);
         app.row1(lcd, i, name.as_bytes(), val.as_bytes(), false, sel, false);
     }
-    // a short screen: the eight actions leave no room for the box
-    if LIST_Y + ACTIONS.len() as i32 * ROW1_H <= w::HINT_Y - 38 {
-        app.help_txt(lcd, w::HINT_Y - 38, 34, help, b"");
-    }
+    let help = match b.mode {
+        Mode::Actions(a) => ACTIONS[a as usize].1,
+        Mode::Move => txt!("Knob picks the zone; OK moves it", rm08 = "Knob picks the zone; Push moves it"),
+        _ => txt!("Knob steps 1, left and right 10; OK sets it", rm08 = "Knob steps 1, BAND 10 up; Push sets it"),
+    };
+    app.help_txt(lcd, 300 - 38, 34, help, b"");
 }
 
 /// Action `i`'s value: the channel's zone, number or skip; while moving or renumbering, the one being picked.

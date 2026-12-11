@@ -191,7 +191,7 @@ macro_rules! settings_fields {
             pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit,
             msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el,
             decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool,
-            theme_color, air_freq, drive, email_more, permit_on, permit_hz, permit_ms, ptt_b, dim, dim_off,
+            theme_color, air_freq, email_more, permit_on, permit_hz, permit_ms, ptt_b, dim, dim_off,
             tx_hpf, preemph, rx_hpf, deemph,
         } }
     };
@@ -637,7 +637,7 @@ mod tests {
         assert_eq!(c.hf, Settings::DEFAULT.hf);
     }
 
-    /// The byte that held 0 9 9 3's Terminal colour (TERM-18, gone with the VT100 pages) stays where it was: an
+    /// The byte that held 0 9 9 3's Terminal colour (gone with the VT100 pages, decision 570) stays where it was: an
     /// older record with it on loads into the spare, changes nothing else, and saves back as read, the same length.
     #[test]
     fn old_terminal_colour_is_ignored() {
@@ -697,9 +697,9 @@ mod tests {
     /// (APRS-56), a byte each; then 0 9 5's squelch again at the end (SQL-18.3, SQL-18.7: the old byte is ignored);
     /// then 0 5 3's Tracker and 0 5 8's KISS port (APRS-29.2, KISS-6.1), 0.9.6's mark (VOX-15.1), 0 4 2 5's speed
     /// (DEC-23), the ACARS frequency (ACARS-3) and the tool to reopen (BOOT-19); then 0 7 1 2's colour (DISP-18.2); then 0 7 3 4's airband
-    /// display (VFO-18.3); then 0 7 3 5's drive view (the RM-08's); then the e-mail's characters 21 to 40 (SETUP-11, ferrite#378); then 0 7 5 7's talk
+    /// display (VFO-18.3); then the e-mail's characters 21 to 40 (SETUP-11, ferrite#378); then 0 7 5 7's talk
     /// permit (TONE-21); then PTT B, Dim and the audio filters (KEY-7.7, DISP-15.8, SND-15), last.
-    const AFTER_SPARE: usize = 29 + EMAIL_MORE + PERMIT_BYTES + KEYS_DIM_AF_BYTES;
+    const AFTER_SPARE: usize = 28 + EMAIL_MORE + PERMIT_BYTES + KEYS_DIM_AF_BYTES;
 
     /// The bytes of the e-mail's rest at the record's end (SETUP-11, ferrite#378).
     const EMAIL_MORE: usize = 20;
@@ -759,7 +759,7 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         assert_eq!((b.tracker, b.kiss_via, b.aprs_select()), (true, 1, 1));
         let mut old = Settings::DEFAULT;
-        old.load(&mut SliceSource(&v.0[..v.0.len() - 9 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // 0.9.5's: no Tracker, KISS port, 0.9.6 mark, 0 4 2 5, ACARS frequency, tool, colour, airband display or drive view
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 8 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // 0.9.5's: no Tracker, KISS port, 0.9.6 mark, 0 4 2 5, ACARS frequency, tool, colour, airband display, e-mail's rest or talk permit
         assert_eq!((old.tracker, old.kiss_via, old.aprs_select()), (false, 2, 0));
     }
 
@@ -827,7 +827,7 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         assert!(b.air_freq, "saved and loaded");
         let mut old = Settings::DEFAULT;
-        old.load(&mut SliceSource(&v.0[..v.0.len() - 2 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // before 0 7 3 4's byte (and 0 7 3 5's after it)
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 1 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // before 0 7 3 4's byte
         assert!(!old.air_freq, "an older record shows the channel names");
         assert_eq!(old.theme_color, 2, "the settings before it load as saved");
     }
@@ -842,11 +842,11 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         assert_eq!((b.theme, b.theme_color), (ferrite_ui::theme::COLOR, 5), "saved and loaded");
         let mut old = Settings { theme_color: 3, ..Settings::DEFAULT };
-        old.load(&mut SliceSource(&v.0[..v.0.len() - 3 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // before 0 7 1 2's byte (and 0 7 3 4's and 0 7 3 5's after it)
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 2 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // before 0 7 1 2's byte
         assert_eq!(old.theme_color, 3, "an older record leaves the colour as it was (Phosphor, the default, at power-on)");
         assert_eq!(old.theme, ferrite_ui::theme::COLOR, "the settings before it load as saved");
         let mut fresh = Settings::DEFAULT;
-        fresh.load(&mut SliceSource(&v.0[..v.0.len() - 3 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES]));
+        fresh.load(&mut SliceSource(&v.0[..v.0.len() - 2 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES]));
         assert_eq!(fresh.theme_color, 0, "from the defaults: Phosphor");
         let mut b = Settings { theme_color: crate::settings::COLORS.len() as u8, ..Settings::DEFAULT };
         b.sanitize();
@@ -864,7 +864,7 @@ mod tests {
             a.save(&mut v);
             let mut b = Settings::DEFAULT;
             b.mic_v2 = false; // as the store's loader sets it
-            b.load(&mut SliceSource(&v.0[..v.0.len() - 7 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // before `mic_v2`, 0 4 2 5's speed, the ACARS frequency, the resumed tool, the colour, the airband display and the drive view
+            b.load(&mut SliceSource(&v.0[..v.0.len() - 6 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // before `mic_v2`, 0 4 2 5's speed, the ACARS frequency, the resumed tool, the colour, the airband display, the e-mail's rest and the talk permit or talk permit
             b.mic_upgrade();
             assert_eq!((b.mic_gain, b.mic_v2), (want, true), "old record at {stored}");
         }
@@ -877,31 +877,6 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         b.mic_upgrade();
         assert_eq!(b.mic_gain, 5, "a 0.9.6 record's 5 is a choice");
-    }
-
-    /// 0 7 3 5: the drive view is saved after the airband display (where the RM-08's records before 0.9.12 ended, so
-    /// theirs keep it); a record from before it reads Auto, the default.
-    #[test]
-    fn record_without_drive_view_reads_auto() {
-        let mut a = Settings::DEFAULT;
-        a.drive = 2;
-        a.resume_tool = 3;
-        let mut v = Vec2(std::vec::Vec::new());
-        a.save(&mut v);
-        let mut b = Settings::DEFAULT;
-        b.load(&mut SliceSource(&v.0));
-        assert_eq!((b.drive, b.resume_tool), (2, 3), "saved and read back");
-        let mut c = Settings::DEFAULT;
-        let tail = EMAIL_MORE + PERMIT_BYTES + KEYS_DIM_AF_BYTES;
-        c.load(&mut SliceSource(&v.0[..v.0.len() - tail]));
-        assert_eq!((c.drive, c.resume_tool), (2, 3), "the RM-08's record before 0.9.12: its drive view kept");
-        let mut c = Settings::DEFAULT;
-        c.load(&mut SliceSource(&v.0[..v.0.len() - 1 - tail]));
-        assert_eq!((c.drive, c.resume_tool), (0, 3), "an older record: Auto, the rest as saved");
-        assert_eq!(Settings::DEFAULT.drive, 0, "Auto by default");
-        let mut d = Settings { drive: 7, ..Settings::DEFAULT };
-        d.sanitize();
-        assert_eq!(d.drive, 0, "a damaged record's drive view reads Auto");
     }
 
     /// VOX-15: a record from before 0 8 3 existed (it ends at the spare) loads with Mic gain at its default, 8.

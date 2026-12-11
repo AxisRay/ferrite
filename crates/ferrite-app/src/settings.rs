@@ -125,8 +125,23 @@ pub const POWER_ON: ferrite_core::strtab::List = ferrite_core::strtab::List("Off
 pub const BOOT_SCREENS: [&str; 2] = ["Logo", "Owner card"];
 /// 0 7 3 4 (VFO-18.3): how the airband's 8.33 kHz channels show: by ICAO channel name, or by frequency.
 pub const AIR_833: [&str; 2] = ["ICAO name", "Frequency"];
-/// Drive view (0 7 3 5, the RM-08's): home's drive layout while moving (Auto), always, or never.
+/// Drive view (0 7 3 5, the RM-08's, `drive-view`): home's drive layout while moving (Auto), always, or never. Kept
+/// in [`Settings::spare_tokens`]' last byte ([`DRIVE_BYTE`]; zero, Auto, on the RT-950 and in older records).
 pub const DRIVE_VIEWS: ferrite_core::strtab::List = ferrite_core::strtab::List("Auto\0Always\0Never\0");
+/// [`DRIVE_VIEWS`]' byte in [`Settings::spare_tokens`] (the Bluetooth group's take the first 27, `z_bluetooth`).
+pub const DRIVE_BYTE: usize = 29;
+
+impl Settings {
+    /// 0 7 3 5's choice ([`DRIVE_VIEWS`]); a damaged byte reads Auto.
+    pub fn drive(&self) -> u8 {
+        let v = self.spare_tokens[DRIVE_BYTE];
+        if (v as usize) < DRIVE_VIEWS.len() { v } else { 0 }
+    }
+
+    pub fn set_drive(&mut self, v: u8) {
+        self.spare_tokens[DRIVE_BYTE] = v;
+    }
+}
 /// The cable port (0 9 2 3, TERM-2): auto picks from the first bytes; the others force one.
 pub const CABLE_PORTS: ferrite_core::strtab::List = ferrite_core::strtab::List("Auto\0Link\0Terminal\0"); // KISS on the cable is 0 5 8 alone (decision 386)
 /// 0 5 8's values (KISS-6): which port is the KISS TNC.
@@ -267,8 +282,8 @@ pub struct Settings {
     pub scope_line: u8,
     pub scope_wf: bool,
     pub scope_mode: u8,
-    /// Unused, kept so the record's length stays: it held 0 9 9 3's Terminal colour (TERM-18) until the VT100
-    /// pages went (Dec 10, 2026). Never read; whatever an older record left there has no effect.
+    /// Unused, kept so the record's length stays: it held 0 9 9 3's Terminal colour until the VT100 pages went
+    /// (Dec 10, 2026, decision 570). Never read; whatever an older record left there has no effect.
     pub spare_colour: u8,
     /// 0 5 3: APRS mode, slot C as the APRS slot (APRS-15 – APRS-22; the takeover itself comes in milestone 5).
     pub aprs_mode: bool,
@@ -407,9 +422,6 @@ pub struct Settings {
     /// instead of the ICAO channel name (118.010, VFO-18.2). Stored at the record's end: an older record reads
     /// false, the names.
     pub air_freq: bool,
-    /// 0 7 3 5 Drive view (the RM-08's, a landscape screen): 0 Auto (while the GPS says the car moves), 1 Always,
-    /// 2 Never ([`DRIVE_VIEWS`]). Stored at the record's end, after the airband display: an older record reads Auto.
-    pub drive: u8,
     /// SETUP-11 (ferrite#378): the e-mail's characters 21 to 40, used only while `owner[2]` is full. Stored at the
     /// record's end, so an older record's card loads unchanged (this reads empty).
     pub email_more: Text<20>,
@@ -701,7 +713,6 @@ impl Settings {
         resume_tool: 0,
         theme_color: 0,
         air_freq: false,
-        drive: 0,
         email_more: Text::EMPTY,
         permit_on: false,
         permit_hz: [1200, 0, 1800, 0, 0, 0],
@@ -770,9 +781,6 @@ impl Settings {
         }
         if self.sat_min_el as usize >= SAT_MIN_EL.len() {
             self.sat_min_el = SAT_MIN_EL_START; // SAT-22
-        }
-        if self.drive as usize >= DRIVE_VIEWS.len() {
-            self.drive = Self::DEFAULT.drive;
         }
         // TONE-21: a damaged record's steps inside the editor's ranges (0 or 300-3000 Hz, 0-500 ms)
         for i in 0..ferrite_core::permit::SLOTS {

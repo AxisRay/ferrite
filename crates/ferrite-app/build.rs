@@ -6,6 +6,9 @@
 //!
 //! A text that names the RT-950's keys gives the RM-08's own wording beside it, `txt!("...", rm08 = "...")`: the same
 //! number, the RM-08's pack (`text_en_rm08.bin`) holding that wording. Every use of a text gives the same one.
+//!
+//! The RM-08's own items (its Bluetooth group, the drive view) keep their texts in `src/z_*` files: read last, so
+//! their texts are numbered after everyone else's, and the RT-950's pack leaves them out, as if they weren't there.
 
 use std::fmt::Write as _;
 
@@ -86,7 +89,14 @@ fn texts() {
     let mut lits: Vec<Lit> = Vec::new();
     // each `txt!`/`txtc!` text's RM-08 wording, when it has its own
     let mut alts: Vec<(String, Option<Vec<u8>>)> = Vec::new();
+    // the shared texts: those before the first `z_` file's (the RT-950's pack)
+    let mut shared: Option<usize> = None;
     for f in &files {
+        let rm08_only = f.components().any(|c| c.as_os_str().to_str().is_some_and(|n| n.starts_with("z_")));
+        if rm08_only && shared.is_none() {
+            shared = Some(lits.len());
+        }
+        assert!(rm08_only || shared.is_none(), "{}: read after a z_ file (only z_ files may sort last)", f.display());
         let src = std::fs::read_to_string(f).unwrap();
         let b = src.as_bytes();
         let mut i = 0;
@@ -161,7 +171,7 @@ fn texts() {
         }
     }
     assert!(lits.len() < 31 << 6, "too many texts for txtc!'s two characters");
-    let rt950: Vec<&[u8]> = lits.iter().map(|l| l.value.as_slice()).collect();
+    let rt950: Vec<&[u8]> = lits[..shared.unwrap_or(lits.len())].iter().map(|l| l.value.as_slice()).collect();
     let rm08: Vec<&[u8]> = lits
         .iter()
         .map(|l| alts.iter().find(|(raw, _)| *raw == l.raw).and_then(|(_, a)| a.as_deref()).unwrap_or(&l.value))

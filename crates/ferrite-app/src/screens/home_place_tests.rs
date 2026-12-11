@@ -223,7 +223,7 @@ fn drawn_on_the_drive_view() {
         return; // the RT-950 has no drive view (0 7 3 5 greyed)
     }
     let mut t = T::new(0);
-    t.app.set.drive = crate::drive::ALWAYS;
+    t.app.set.set_drive(crate::drive::ALWAYS);
     t.lcd.texts.clear();
     t.app.redraw_all();
     t.draw();

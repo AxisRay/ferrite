@@ -106,20 +106,25 @@ impl View for SmartBeacon {
         let c = *app.aprs_cfg();
         let v = c.sb_values();
         app.list_head(lcd, b"Smart beacons", if c.smart() { b"" } else { b"not in use" });
-        // (the RM-08's 26 px rows: six show, scrolled to keep the focus, and no room for the help)
-        let top = first_row(self.row as usize, VIS);
         let mut b = Buf::<40>::new();
-        for k in 0..VIS {
-            let i = top + k;
-            if i == 0 {
-                app.row1(lcd, k, b"Preset", SB_NAMES[c.sb_preset as usize % SB_NAMES.len()].as_bytes(), c.sb_preset != 0, self.row == 0, false);
-            } else {
-                value_text(&v, i - 1, app.set.units, &mut b);
-                app.row1(lcd, k, NAMES[i - 1], b.as_bytes(), false, self.row as usize == i, false);
-            }
-        }
         if LARGE {
+            // (the RM-08's 26 px rows: six show, scrolled to keep the focus, and no room for the help)
+            let top = first_row(self.row as usize, VIS);
+            for k in 0..VIS {
+                let i = top + k;
+                if i == 0 {
+                    app.row1(lcd, k, b"Preset", SB_NAMES[c.sb_preset as usize % SB_NAMES.len()].as_bytes(), c.sb_preset != 0, self.row == 0, false);
+                } else {
+                    value_text(&v, i - 1, app.set.units, &mut b);
+                    app.row1(lcd, k, NAMES[i - 1], b.as_bytes(), false, self.row as usize == i, false);
+                }
+            }
             return;
+        }
+        app.row1(lcd, 0, b"Preset", SB_NAMES[c.sb_preset as usize % SB_NAMES.len()].as_bytes(), c.sb_preset != 0, self.row == 0, false);
+        for (i, name) in NAMES.iter().enumerate() {
+            value_text(&v, i, app.set.units, &mut b);
+            app.row1(lcd, 1 + i, name, b.as_bytes(), false, self.row as usize == 1 + i, false);
         }
         let help = if c.smart() {
             txt!("Slow rate under the slow speed, fast rate from the fast speed; a turn beacons sooner.")

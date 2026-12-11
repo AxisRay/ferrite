@@ -20,12 +20,15 @@ pub const ALWAYS: u8 = 1;
 pub const NEVER: u8 = 2;
 
 /// [`Drive::bits`]: the speed says otherwise than [`Drive::moving`].
+#[cfg(feature = "drive-view")]
 const OTHER: u8 = 1;
 /// [`Drive::bits`]: hidden by the passenger's MENU + EXIT until the car stops.
+#[cfg(feature = "drive-view")]
 const HIDDEN: u8 = 2;
 
 /// Auto's state: whether the car moves, whether the speed says otherwise and since when (app time in 0.1 s,
 /// wrapping), and whether a passenger hid the view: 4 bytes in all, for the App's RAM budget.
+#[cfg(feature = "drive-view")]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Drive {
     pub moving: bool,
@@ -33,6 +36,7 @@ pub struct Drive {
     since: u16,
 }
 
+#[cfg(feature = "drive-view")]
 impl Drive {
     /// Parked, as at power-on.
     pub const DEFAULT: Drive = Drive { moving: false, bits: 0, since: 0 };
@@ -81,12 +85,33 @@ impl Drive {
     }
 }
 
+/// Without the drive view (`drive-view` off: the RT-950): nothing kept, never wanted.
+#[cfg(not(feature = "drive-view"))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Drive;
+
+#[cfg(not(feature = "drive-view"))]
+impl Drive {
+    pub const DEFAULT: Drive = Drive;
+    pub fn step(&mut self, _now: u32, _speed_kmh: Option<u16>) {}
+    pub fn wanted(self, _setting: u8) -> bool {
+        false
+    }
+    pub fn shown(self, _setting: u8) -> bool {
+        false
+    }
+    pub fn hidden(self) -> bool {
+        false
+    }
+    pub fn toggle_hidden(&mut self) {}
+}
+
 impl crate::App {
     /// Home is drawn as the drive view now: a landscape screen (a constant: false on the RT-950), not Low Power
     /// Mode's home, and 0 7 3 5 says so (Auto: while moving).
     #[inline(always)]
     pub(crate) fn drive_view(&self) -> bool {
-        (const { ferrite_ui::panel::W > ferrite_ui::panel::H }) && self.home_layout() != crate::lpm::HOME_LOW_POWER && self.drive.shown(self.set.drive)
+        (const { ferrite_ui::panel::W > ferrite_ui::panel::H }) && self.home_layout() != crate::lpm::HOME_LOW_POWER && self.drive.shown(self.set.drive())
     }
 
     /// A key went down: front MENU with front EXIT already held (or the other way round) on home while 0 7 3 5 wants
@@ -106,7 +131,7 @@ impl crate::App {
         if !self.keys.is_held(other)
             || !matches!(self.screen, crate::screens::Screen::Home)
             || self.home_layout() == crate::lpm::HOME_LOW_POWER
-            || !self.drive.wanted(self.set.drive)
+            || !self.drive.wanted(self.set.drive())
         {
             return false;
         }
@@ -123,7 +148,7 @@ impl crate::App {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "drive-view"))]
 mod tests {
     use super::*;
 

@@ -462,7 +462,7 @@ fn main() {
     // A's carriers (the fake's is up 6-9 s of every 10); then A active while it receives, its card green all over.
     if W > H {
         app.go_home(); // (home: the hold above is the RM-08's A/B, not home)
-        app.settings_mut().drive = 1;
+        app.settings_mut().set_drive(1);
         while app.active() != 1 {
             press(&mut app, Key::Slot, 100, &mut t);
         }
@@ -476,7 +476,7 @@ fn main() {
         while app.active() != 1 {
             press(&mut app, Key::Slot, 100, &mut t);
         }
-        app.settings_mut().drive = 0;
+        app.settings_mut().set_drive(0);
         run(&mut app, &mut fb, t + 300, &mut t);
     }
     app.key_down(Key::Ptt(1), t, &store);
