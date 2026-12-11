@@ -839,7 +839,8 @@ class UsbPort:
 
 def usb_port(path=None):
     """ferrite_link's `usb:` port: the one RM-08 (or `path`), its session opened."""
-    radio = Radio(HidTransport(path))
+    # (a ws:// path: the remote head's bridge to the radio's USB, as `--path` takes it)
+    radio = Radio(WsTransport(path) if path and path.startswith(("ws://", "wss://")) else HidTransport(path))
     kind, f = identify(radio)
     if kind != "ferrite":
         raise SystemExit(f"not Ferrite on the RM-08's USB ({kind}); the link needs our image")
