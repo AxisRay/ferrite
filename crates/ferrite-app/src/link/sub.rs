@@ -428,7 +428,7 @@ pub(super) fn station(o: &mut Out, s: &Station) {
     let flags = s.pos.is_some() as u8 | (s.course.is_some() as u8) << 1 | (s.alt_m.is_some() as u8) << 2;
     o.put(&[flags]);
     o.text(s.call.as_bytes());
-    o.put(&[s.sym as u8]);
+    o.put(&[s.sym.kind() as u8]); // LINK-44: the kind, as before
     o.put(&s.ago_s.to_le_bytes());
     o.put(&s.times.to_le_bytes());
     if let Some(p) = s.pos {
