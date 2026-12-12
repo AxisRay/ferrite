@@ -27,10 +27,11 @@ use ufmt::uwrite;
 pub struct Home;
 
 // The drawing, one file per UI (UI-LAYERS.md). Its contract: `render(app, band, cx)` draws the page (after
-// [`render`]'s page change), `uncover(app, lcd, rect)` redraws what a closing popup covered, and for tests
-// `slot_rect(s, active)` says where slot `s` is drawn.
+// [`render`]'s page change), `uncover(app, lcd, rect)` redraws what a closing popup covered, `hint_strip(app, lcd,
+// cx)` may draw in the hint bar's place (true: no hints), and for tests `slot_rect(s, active)` says where slot `s`
+// is drawn.
 super::layout!("home");
-pub(crate) use layout::uncover;
+pub(crate) use layout::{hint_strip, uncover};
 #[cfg(test)]
 pub(crate) use layout::slot_rect;
 

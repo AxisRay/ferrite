@@ -91,12 +91,6 @@ pub(crate) const fn same(a: &str, b: &str) -> bool {
     true
 }
 
-// The RM-08's home rows and drive view (home/rm08.rs draws with them): built on every UI, which the shared tests
-// still reach; linked only in the RM-08's.
-#[cfg_attr(not(ui = "rm08"), allow(dead_code))]
-pub(crate) mod home_drive;
-#[cfg_attr(not(ui = "rm08"), allow(dead_code))]
-pub(crate) mod home_land;
 mod land;
 pub mod info;
 pub mod keytest;
@@ -572,9 +566,8 @@ impl App {
         }
         ferrite_ui::prof::add(ferrite_ui::prof::SCREEN, t0);
         let t0 = ferrite_ui::prof::now();
-        if const { W > ferrite_ui::panel::H } && home_land::strip_here(self) {
-            home_land::c_strip(self, lcd, &cx); // the RM-08's home: C in the hint bar's place (a constant: not in the RT-950's build)
-        } else {
+        // home's layout may draw in the hint bar's place (the RM-08: C's strip); else the hints
+        if !home::hint_strip(self, lcd, &cx) {
             self.render_hint(lcd);
         }
         qmenu::draw(self, lcd);

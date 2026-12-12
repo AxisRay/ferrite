@@ -4,14 +4,14 @@
 //! the right its state (the S reading and RX, TX) or, while idle, its power and tone; the whole card green while it
 //! receives and red while it transmits. The other of the two rows' slots is one row under it (its name or
 //! frequency, its line and state, green while it receives), and the third the strip along the bottom, as home's
-//! landscape layout draws it ([`super::home_land`]). Only a drawing of home: the keys are home's.
+//! landscape layout draws it ([`crate::screens::land`]). Only a drawing of home: the keys are home's.
 //!
 //! Each part is drawn whole, in bands, when anything on it changed; the card's state at the right alone when only
-//! it did (the S reading). Nothing smaller than TITLE. [`super::home`]'s render hands over here only on a
+//! it did (the S reading). Nothing smaller than TITLE. [`crate::screens::home`]'s render hands over here only on a
 //! landscape screen, a constant, so the RT-950's build never has this code.
 
-use super::shared::*;
-use super::Cx;
+use crate::screens::shared::*;
+use crate::screens::Cx;
 use crate::chan::ChannelStore;
 use crate::slot::card_tone;
 use crate::App;
@@ -40,7 +40,7 @@ const DL: (i32, i32, i32) = if LARGE { (30, 51, 48) } else { (31, 50, 46) };
 /// The slot in the row while `a` is active: the one neither active nor along the bottom.
 #[inline(always)]
 pub(crate) fn row_slot(a: u8) -> u8 {
-    let st = super::home_land::strip_slot(a);
+    let st = super::land::strip_slot(a);
     (0..SLOTS as u8).find(|&s| s != a && s != st).unwrap_or(0)
 }
 
@@ -84,7 +84,7 @@ fn part(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, card: bool) -> Part {
     let live = cx.live;
     let lv = live.slots[s as usize];
     let (state, sc) = app.state(s, live);
-    let kind = super::home::card_kind(app, s);
+    let kind = crate::screens::home::card_kind(app, s);
     let (fill, filled) = match state {
         "TX" => (RED, true),
         "RX" | "RX muted" if kind != 3 => (GREEN, true),
@@ -114,11 +114,11 @@ fn part(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, card: bool) -> Part {
             right.push(b"TX");
             if card {
                 right.push(b"  ");
-                right.push(super::transmit::power_name(app, s).as_bytes());
+                right.push(crate::screens::transmit::power_name(app, s).as_bytes());
             }
         }
         "idle" if card && kind == 0 => {
-            right.push(super::transmit::power_name(app, s).as_bytes());
+            right.push(crate::screens::transmit::power_name(app, s).as_bytes());
             let mut tone = Buf::<16>::new();
             card_tone(app.slots[s as usize].cfg(), &mut tone);
             if !tone.is_empty() {
@@ -130,7 +130,7 @@ fn part(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, card: bool) -> Part {
         "idle" => {}
         _ => right.set(state.as_bytes()),
     }
-    let place = if card && !name.is_empty() { super::home::place(app, s, live, cx.store) } else { Buf::new() };
+    let place = if card && !name.is_empty() { crate::screens::home::place(app, s, live, cx.store) } else { Buf::new() };
     Part { fill, filled, name, f, line, right, rc, place }
 }
 
@@ -178,7 +178,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
         }
     }
     // C (or B while C is active) along the bottom, as home's landscape layout draws it
-    super::home_land::strip_row(app, lcd, cx);
+    super::land::strip_row(app, lcd, cx);
 }
 
 /// The big card: the letter and the slot's line, the name very large with the frequency under it (and the channel's

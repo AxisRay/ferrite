@@ -1,6 +1,6 @@
 //! Home on a landscape screen (the RM-08's 320 x 240, a mobile; the parked mock-up in ~/Code/rm08/mock): two slots as
 //! equal rows, each with its frequency (or channel name) large, and the third as one line along the bottom. The keys
-//! are home's own ([`super::home`]); only the drawing differs. [`super::home`]'s render hands over here when the
+//! are home's own ([`crate::screens::home`]); only the drawing differs. [`crate::screens::home`]'s render hands over here when the
 //! screen is wider than tall, a constant, so the RT-950's build never has this code.
 //!
 //! The rows are A and B, C the strip; while C is active it takes B's row and B the strip, so the active slot always
@@ -18,8 +18,8 @@
 //! counts, the newest stations or the unread messages, our last beacon's fate and the beacon row) and, as the strip,
 //! the small card's (its line, its fact or the beacon's countdown). An off slot's row is powered down (HOME-15.2).
 
-use super::shared::*;
-use super::Cx;
+use crate::screens::shared::*;
+use crate::screens::Cx;
 use crate::aprs::Holder;
 use crate::aprs_card::AprsCard;
 use crate::chan::ChannelStore;
@@ -87,7 +87,7 @@ pub(crate) fn uncover(app: &mut App, (y, h): (i32, i32)) -> bool {
     if !matches!(app.home_layout(), 0 | 2) {
         return false; // single + scope, Low Power Mode's page
     }
-    m_uncover(app, (y, h)) // the mobile face (the drive view's is home_drive's own, asked first)
+    m_uncover(app, (y, h)) // the mobile face (the drive view's is drive.rs's own, asked first)
 }
 
 /// A row's header: the head text (the holder's word first on the APRS slot), the state, the reading on its tag (S
@@ -119,7 +119,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
     mobile(app, lcd, cx);
 }
 
-/// The strip along the bottom (the drive view's, [`super::home_drive`]): C, or B while C is active. Drawn whole
+/// The strip along the bottom (the drive view's, [`crate::screens::drive`]): C, or B while C is active. Drawn whole
 /// when anything on it changed; the same slot with the same badge again, only its texts' line.
 #[inline(always)] // only in the landscape render: nothing of it in a portrait build
 pub(super) fn strip_row(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
@@ -136,7 +136,7 @@ pub(super) fn strip_row(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Chan
     let live = cx.live;
     let lv = live.slots[p];
     let (state, sc) = app.state(s, live);
-    let kind = super::home::card_kind(app, s);
+    let kind = crate::screens::home::card_kind(app, s);
     let active = s == a;
     let cfg = *app.slots[p].cfg();
     // The header's text (HOME-4, HOME-5): a split's TX frequency in the band's place; the clarifier (VFO-22) or who
@@ -182,8 +182,8 @@ pub(super) fn strip_row(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Chan
     mode_chip(&cfg, &mut mode);
     card_tone(&cfg, &mut tone);
     shift_chip(&cfg, &mut shift);
-    let mut power = Buf::<16>::from(super::transmit::power_name(app, s).as_bytes());
-    let mut pc = if super::transmit::tx_block(app, s).is_some() { AMBER } else { TEXT };
+    let mut power = Buf::<16>::from(crate::screens::transmit::power_name(app, s).as_bytes());
+    let mut pc = if crate::screens::transmit::tx_block(app, s).is_some() { AMBER } else { TEXT };
     let mut info = two(tone.as_bytes(), shift.as_bytes(), W - 12 - INFO_X);
     if lv.scanning {
         power.clear();
@@ -201,7 +201,7 @@ pub(super) fn strip_row(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Chan
         }
     }
     // the broadcast's report (BCR-26) and the APRS slot's texts (APRS-17), when the slot shows them
-    let bc = (kind == 2).then(|| super::home::bcast_shown(app, live, s));
+    let bc = (kind == 2).then(|| crate::screens::home::bcast_shown(app, live, s));
     let fm = fm_text(app, s);
     let ak = if kind == 1 { app.aprs_card_as(cx.store.data(), false) } else { None };
     let border = if state == "TX" {
@@ -283,7 +283,7 @@ fn aprs_key(k: &AprsCard) -> u32 {
 #[inline(always)] // only in the landscape render: nothing of it in a portrait build
 fn fm_text(app: &App, s: u8) -> Buf<8> {
     let mut fb = Buf::<8>::new();
-    super::fm::fm_mhz((app.tuned_freq(s) / 1000) as u16, &mut fb);
+    crate::screens::fm::fm_mhz((app.tuned_freq(s) / 1000) as u16, &mut fb);
     fb
 }
 
@@ -444,15 +444,15 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
             }
         });
     }
-    let bcast = super::home::card_kind(app, a) == 2;
+    let bcast = crate::screens::home::card_kind(app, a) == 2;
     let cfg = app.tuned_cfg(a);
     let (mut mode, mut pw) = (Buf::<16>::new(), Buf::<16>::new());
     mode_chip(&cfg, &mut mode);
-    pw.set(super::transmit::power_name(app, a).as_bytes());
-    let pc = if super::transmit::tx_block(app, a).is_some() { AMBER } else { TEXT };
+    pw.set(crate::screens::transmit::power_name(app, a).as_bytes());
+    let pc = if crate::screens::transmit::tx_block(app, a).is_some() { AMBER } else { TEXT };
     let name = app.card_name(a, live, cx.store);
     // HOME-19: the channel's distance and direction right of the small frequency (only under a name)
-    let pl = if name.is_empty() { Buf::new() } else { super::home::place(app, a, live, cx.store) };
+    let pl = if name.is_empty() { Buf::new() } else { crate::screens::home::place(app, a, live, cx.store) };
     let (ps, rt, rssi, snr, stereo) = match live.mode {
         ModeLive::Fm { ps, rt, rssi, snr, stereo, .. } if bcast && app.bcast_slot() == Some(a) && app.radio.fm_on => (ps, rt, rssi, snr, stereo),
         _ => ([b' '; 8], [0; 64], 0, 0, false),
@@ -469,7 +469,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
                 let font = if text4_width(nb, &NAME_26) <= mw { &NAME_26 } else { &NAME_22 };
                 w::field(lcd, 8, mw, 46, 76, 72, w::fit(nb, font, mw), &w::st(font, TEXT, BG, Align::Left));
                 w::freq(lcd, 8, 8 + 110, 93, fl, &DIG_17, &DIG_17, SUB, SUB, BG);
-                super::home::place_field(lcd, RIGHT_X - 4, 79, 95, 93, pl.as_bytes(), BG);
+                crate::screens::home::place_field(lcd, RIGHT_X - 4, 79, 95, 93, pl.as_bytes(), BG);
             }
             if bcast {
                 if stereo {
@@ -491,7 +491,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         if app.dirty(3, Mix::new().h(&text).h(&2u8).get()) {
             canvas::banded(lcd, 8, CELLS, W - 16, MY - 6 - CELLS, BG, |lcd| {
                 let t: &[u8] = if text.is_empty() { b"No RDS" } else { text };
-                let t = super::land::wrap_prefix(t, &BODY, W - 16, (MY - 6 - CELLS) / BODY_STEP);
+                let t = crate::screens::land::wrap_prefix(t, &BODY, W - 16, (MY - 6 - CELLS) / BODY_STEP);
                 w::wrap(lcd, 8, W - 16, CELLS, MY - 6, CELLS + BODY_ASC, BODY_STEP, t, &BODY, if text.is_empty() { DIM } else { TEXT }, BG);
             });
         }
@@ -592,18 +592,18 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
             } else {
                 b""
             };
-            super::scope::strip_off(app, lcd, 10, STRIP.0, STRIP.1, note);
+            crate::screens::scope::strip_off(app, lcd, 10, STRIP.0, STRIP.1, note);
         } else if app.strip_paused {
-            super::scope::strip_off(app, lcd, 10, STRIP.0, STRIP.1, b"Scope paused");
+            crate::screens::scope::strip_off(app, lcd, 10, STRIP.0, STRIP.1, b"Scope paused");
         } else {
-            super::scope::strip(app, lcd, 10, STRIP.0, STRIP.1, centre, super::layouts::STRIP_STEP, &bars[..super::scope::STRIP_BARS]);
+            crate::screens::scope::strip(app, lcd, 10, STRIP.0, STRIP.1, centre, crate::screens::layouts::STRIP_STEP, &bars[..crate::screens::scope::STRIP_BARS]);
         }
     }
     // The other two slots on one line, a half each: the letter, the frequency and what it is on, the state.
     for (i, o) in (0..SLOTS as u8).filter(|&o| o != a).enumerate() {
         let (st, c) = app.state(o, live);
         let holder = app.aprs_slot(o).then(|| app.aprs_holder()).flatten();
-        let (st, c) = if holder.is_some() && app.radio.mode == super::activity::Mode::Strip { ("paused", AMBER) } else { (st, c) };
+        let (st, c) = if holder.is_some() && app.radio.mode == crate::screens::activity::Mode::Strip { ("paused", AMBER) } else { (st, c) };
         let st = if st.len() > 9 { "relay" } else { st };
         // the frequency and what it is on: the APRS slot's holder (APRS-15.3), a channel's name, else the band
         let sl = app.slot(o);
@@ -763,7 +763,7 @@ fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
     let p = s as usize;
     let lv = live.slots[p];
     let (state, sc) = app.state(s, live);
-    let kind = super::home::card_kind(app, s);
+    let kind = crate::screens::home::card_kind(app, s);
     let cfg = *app.slots[p].cfg();
     let tx = state == "TX";
     // the second line's lead: the header's first word (the channel number, VFO, SCAN), then the name, else the
@@ -790,10 +790,10 @@ fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
     } else {
         shift_chip(&cfg, &mut shift);
     }
-    let mut power = Buf::<16>::from(super::transmit::power_name(app, s).as_bytes());
+    let mut power = Buf::<16>::from(crate::screens::transmit::power_name(app, s).as_bytes());
     let pc = if tx {
         WHITE
-    } else if super::transmit::tx_block(app, s).is_some() {
+    } else if crate::screens::transmit::tx_block(app, s).is_some() {
         AMBER
     } else {
         TEXT
@@ -856,7 +856,7 @@ fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
         if app.slots[p].clar != 0 {
             slot::clar_text(app.slots[p].clar, &mut clr);
         }
-        let pl = if name.is_empty() { Buf::new() } else { super::home::place(app, s, live, cx.store) };
+        let pl = if name.is_empty() { Buf::new() } else { crate::screens::home::place(app, s, live, cx.store) };
         info = m_join(&[tone.as_bytes(), shift.as_bytes(), clr.as_bytes(), pl.as_bytes()], &UI_18B, info_w);
     }
     if spilled {
@@ -869,7 +869,7 @@ fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
         digits = Buf::from(fm_text(app, s).as_bytes());
         full = None;
         mode.set(b"MHz");
-        let bc = super::home::bcast_shown(app, live, s);
+        let bc = crate::screens::home::bcast_shown(app, live, s);
         power = if bc.0 { Buf::from(b"STEREO") } else { Buf::new() };
         // a channel's name (BCR-26.9), else the RDS text (or where the broadcast plays, BCR-22), else "No RDS";
         // the programme type at the right (BCR-26.8), or the RDS text beside a name
@@ -1146,7 +1146,7 @@ fn m_line(b: &mut impl Gfx, y: i32, r: &MRow) {
 /// at the right, on a dotted baseline.
 #[inline(always)]
 fn m_act(lcd: &mut canvas::Band, y: i32, s: u8, bits: u32, bg: u16) {
-    let n = super::activity::ACT_BUCKETS as i32;
+    let n = crate::screens::activity::ACT_BUCKETS as i32;
     // 9 px tall, from under the digits to over the second line (bench feedback Dec 8, 2026: more height)
     let (x0, by, bh) = (40, y + M_BASE.0 + 3, 9);
     // on night red's solid selected row, black bars
@@ -1262,7 +1262,7 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
     const S: u8 = 2;
     let live = cx.live;
     let (state, sc) = app.state(S, live);
-    let kind = super::home::card_kind(app, S);
+    let kind = crate::screens::home::card_kind(app, S);
     let active = app.active == S;
     let (mut left, mut lc) = (Buf::<48>::new(), TEXT);
     let mut more = Buf::<48>::new();
@@ -1284,7 +1284,7 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
                 if k.holder == Holder::Pager {
                     let _ = ufmt::uwrite!(left, "{} new page{}", k.unread, if k.unread == 1 { "" } else { "s" });
                 } else {
-                    let _ = ufmt::uwrite!(left, "{} new from {}", k.unread, super::lists::Txt(k.unread_from.as_bytes()));
+                    let _ = ufmt::uwrite!(left, "{} new from {}", k.unread, crate::screens::lists::Txt(k.unread_from.as_bytes()));
                 }
                 lc = BG;
             } else if k.rows_n > 0 && !matches!(k.holder, Holder::Kiss | Holder::Pager | Holder::Beacon) {
@@ -1409,7 +1409,7 @@ mod tests {
         }
         for mhz in [0u16, 6400, 8750, 8810, 9995, 10800, 10790, u16::MAX] {
             let mut t = Buf::<8>::new();
-            super::super::fm::fm_mhz(mhz, &mut t);
+            crate::screens::fm::fm_mhz(mhz, &mut t);
             assert!(ok(t.as_bytes()), "{mhz}: {t:?}");
         }
         assert!(!DIG_58.has(' ') && !DIG_58.has('-'), "cut to the set");

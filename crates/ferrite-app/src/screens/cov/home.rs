@@ -7,7 +7,7 @@ use ferrite_core::freq::mhz;
 use ferrite_core::msg::ModeLive;
 
 const FM1005: ferrite_core::freq::Freq10 = mhz(100) + 50_000;
-/// The RM-08's mobile face (`screens::home_land`): its rows show what the cards do, laid out their own way.
+/// The RM-08's mobile face (home/rm08/land.rs): its rows show what the cards do, laid out their own way.
 const LAND: bool = ferrite_ui::panel::W > ferrite_ui::panel::H;
 
 fn live_fm(t: &mut T, rt: &[u8], ps: &[u8; 8], rssi: u8) {
@@ -156,7 +156,7 @@ fn side2_up_is_a_big_step() {
 #[test]
 fn aprs_card_large_rows() {
     if LAND {
-        return; // the RM-08: C is never a row (its strip: home_land's tests)
+        return; // the RM-08: C is never a row (its strip: home/rm08_tests.rs)
     }
     let mut t = T::ready();
     t.app.set.bt = true;
@@ -308,14 +308,7 @@ fn peak_held(layout: u8) -> (T, i32, i32) {
     t.wait(100);
     t.live.slots[a as usize].rssi = -100;
     t.wait(100);
-    let (x, y) = if ferrite_ui::panel::W > ferrite_ui::panel::H {
-        // the single layout's under its settings (the RM-08's mobile face has no bars: its reading is on the pill)
-        crate::screens::home_land::SINGLE_METER
-    } else if layout == 0 {
-        (10, crate::screens::home::slot_rect(a, a).0 + 109)
-    } else {
-        (8, 170)
-    };
+    let (x, y) = super::ui::home::meter_at(layout, a); // as this UI draws it
     (t, x, y)
 }
 

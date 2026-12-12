@@ -98,7 +98,7 @@ fn ink(fb: &FrameBuffer, x: i32, y: i32, w: i32, h: i32, c: u16) -> usize {
     (x..x + w).flat_map(|px| (y..y + h).map(move |py| (px, py))).filter(|&(px, py)| between(fb.at(px, py))).count()
 }
 
-/// Landscape (the RM-08): C's rows and strip are home_land's, not the portrait cards (the boxes below differ).
+/// Landscape (the RM-08): C's rows and strip are the RM-08 layout's (home/rm08/land.rs), not the portrait cards (the boxes below differ).
 const LAND: bool = ferrite_ui::panel::W > ferrite_ui::panel::H;
 const W: i32 = ferrite_ui::panel::W;
 

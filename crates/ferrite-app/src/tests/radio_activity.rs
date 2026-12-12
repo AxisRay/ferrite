@@ -2841,13 +2841,7 @@ fn dtmf_heard_keeps_the_rx_border() {
         let mut fb = FrameBuffer::new();
         t.app.drawn.screen = None;
         t.render(&mut fb);
-        if ferrite_core::model::MODEL.id == 2 {
-            // the RM-08's landscape rows: A's receiving frame, its right edge just inside the bezel
-            let y = crate::screens::home_land::M_TOP + crate::screens::home_land::M_ROW / 2;
-            return fb.px[(y * ferrite_ui::panel::W + ferrite_ui::panel::W - 6) as usize];
-        }
-        let (y, h) = crate::screens::home::slot_rect(0, 2);
-        fb.px[((y + h / 2) * 240 + 6) as usize]
+        super::ui::home::a_border_px(&fb) // A's border (or frame), as this UI draws it
     };
     let green = ferrite_ui::gfx::GREEN;
     assert_eq!(border(&mut t), green, "receiving: green");

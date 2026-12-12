@@ -773,22 +773,8 @@ fn screens_draw() {
     t.live.slots[0] = SlotLive { freq: t.freq(), squelch_open: true, carrier: true, rssi: -85, ..Default::default() };
     t.wait(100);
     t.render(&mut fb);
-    // Home: a blue-bordered big card, a green meter (receiving), a hint bar. (Landscape: A's row, its meter along
-    // the bottom.)
-    let land = ferrite_ui::panel::W > ferrite_ui::panel::H;
-    if land {
-        // the RM-08's mobile face: A's row receiving, its tab green (not its blue) with a green frame round the row,
-        // its RX pill green, C's strip in the hint bar's place
-        use crate::screens::home_land::{m_row, M_PILL};
-        assert_eq!(fb.at(1, 80), GREEN);
-        assert_eq!(fb.at(ferrite_ui::panel::W - 6, 80), GREEN, "the frame's right edge");
-        assert_eq!(fb.at(160, m_row(0)), GREEN, "the frame's top");
-        let y = m_row(0) + M_PILL.1;
-        assert!(count_px(&fb, y, y + M_PILL.2, |c| c == GREEN) > 300, "the RX pill green");
-    } else {
-        assert_eq!(fb.at(6, 80), BLUE);
-        assert!(count_px(&fb, 134, 142, |c| c == GREEN) > 100, "meter lit green");
-    }
+    // Home: slot A receiving, as this UI draws it (its own test file says how); a hint bar.
+    ui::home::receiving_drawn(&fb);
     assert!(count_px(&fb, ferrite_ui::widgets::HINT_Y + 1, ferrite_ui::panel::H, |c| c != BG) > 50, "hint bar text");
     for (k, hold) in [(Key::Slot, 800), (Key::Exit, 100), (Key::Menu, 100), (Key::Digit(0), 100), (Key::Exit, 100)] {
         t.press(k, hold);
@@ -802,57 +788,6 @@ fn screens_draw() {
     t.render(&mut fb);
     assert!(matches!(t.app.screen(), Screen::Status(_)));
     assert!(count_px(&fb, 20, 38, |c| c == BLUE) > 2000, "first row selected");
-}
-
-/// HOME-7: a meter change redraws the meter, not the frequency; a still screen draws nothing.
-#[test]
-fn redraws_only_what_changed() {
-    struct Count(FrameBuffer, Vec<(i32, i32, i32, i32)>, u64);
-    impl Panel for Count {
-        fn window(&mut self, a: i32, b: i32, c: i32, d: i32) {
-            self.1.push((a, b, c, d));
-            self.0.window(a, b, c, d)
-        }
-        fn push(&mut self, c: u16, n: u32) {
-            self.2 += n as u64;
-            self.0.push(c, n)
-        }
-        fn push_buf(&mut self, p: &[u16]) {
-            self.2 += p.len() as u64;
-            self.0.push_buf(p)
-        }
-    }
-    let mut t = T::new();
-    let mut lcd = Count(FrameBuffer::new(), Vec::new(), 0);
-    let dev = Device { clock_min: Some(600), ..Default::default() };
-    t.live.slots[0] = SlotLive { freq: t.freq(), squelch_open: true, carrier: true, rssi: -100, ..Default::default() };
-    t.app.render(&mut lcd, &t.live, &dev, &store());
-    lcd.1.clear();
-    lcd.2 = 0;
-    t.app.render(&mut lcd, &t.live, &dev, &store());
-    assert_eq!(lcd.2, 0, "nothing changed, nothing drawn");
-    t.live.slots[0].rssi = -90;
-    t.app.render(&mut lcd, &t.live, &dev, &store());
-    if ferrite_ui::panel::W > ferrite_ui::panel::H {
-        // the RM-08's mobile face: the reading is on A's RX pill, its own box; a new frequency redraws A's row
-        use crate::screens::home_land::{m_row, M_PILL, M_ROW};
-        let y = m_row(0);
-        assert!(lcd.2 > 0 && lcd.2 <= ((ferrite_ui::panel::W - 8 - M_PILL.0) * M_PILL.2) as u64, "the pill only: {} px", lcd.2);
-        assert!(lcd.1.iter().all(|r| r.1 >= y + M_PILL.1 && r.3 < y + M_PILL.1 + M_PILL.2 && r.0 >= M_PILL.0), "the pill: {:?}", lcd.1);
-        lcd.1.clear();
-        lcd.2 = 0;
-        t.tap(Key::Up);
-        t.app.render(&mut lcd, &t.live, &dev, &store());
-        assert!(lcd.1.iter().all(|r| r.1 >= y && r.3 <= y + M_ROW), "A's row only: {:?}", lcd.1);
-        return;
-    }
-    assert!(lcd.2 > 0 && lcd.2 < 1500, "meter only: {} px", lcd.2);
-    assert!(lcd.1.iter().all(|r| r.1 >= 110), "nothing above the meter row: {:?}", lcd.1);
-    lcd.1.clear();
-    lcd.2 = 0;
-    t.tap(Key::Up);
-    t.app.render(&mut lcd, &t.live, &dev, &store());
-    assert!(lcd.1.iter().all(|r| r.1 >= 50 && r.3 <= 115), "frequency only: {:?}", lcd.1);
 }
 
 /// DISP-24, DISP-25: on the Status page a changing value (the GPS countdown, the battery, the clock's source, the

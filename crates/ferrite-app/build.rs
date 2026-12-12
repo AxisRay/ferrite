@@ -43,19 +43,22 @@ fn layouts() {
     std::fs::create_dir_all(&out).unwrap();
     let mut dirs: Vec<_> = std::fs::read_dir(&src).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("rt950.rs").exists()).collect();
     dirs.sort();
-    // the UI's own tests (`<screen>/<ui>_tests.rs`, no fallback: a UI's tests check its own geometry), as children of
-    // crate::tests (its harness), read by `layout_tests!()` there
-    let mut tests = String::new();
-    for dir in &dirs {
-        let t = dir.join(format!("{ui}_tests.rs"));
-        if t.exists() {
-            let name = dir.file_name().unwrap().to_str().unwrap();
-            let _ = writeln!(tests, "#[path = {:?}]\nmod {name}_{ui};", t.display().to_string());
+    // the UI's own tests, never a fallback's (a UI's tests check its own geometry): `<screen>/<ui>_tests.rs` as a child
+    // of crate::tests (its harness, `T`) and `<screen>/<ui>_cov.rs` of screens::cov (the cov harness), each module named
+    // after its screen, so a shared test asks `ui::home::...` of whichever UI this is
+    for (kind, harness) in [("tests", "crate::tests"), ("cov", "screens::cov")] {
+        let mut text = String::new();
+        for dir in &dirs {
+            let t = dir.join(format!("{ui}_{kind}.rs"));
+            if t.exists() {
+                let name = dir.file_name().unwrap().to_str().unwrap();
+                let _ = writeln!(text, "/// {name}'s tests of the {ui} UI's drawing ({harness})\n#[path = {:?}]\npub(crate) mod {name};", t.display().to_string());
+            }
         }
-    }
-    let path = out.join("tests.rs");
-    if std::fs::read_to_string(&path).ok().as_deref() != Some(tests.as_str()) {
-        std::fs::write(&path, tests).unwrap();
+        let path = out.join(format!("{kind}.rs"));
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            std::fs::write(&path, text).unwrap();
+        }
     }
     for dir in dirs {
         println!("cargo:rerun-if-changed={}", dir.display());

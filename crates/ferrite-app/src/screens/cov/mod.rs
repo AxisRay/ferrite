@@ -17,6 +17,12 @@ mod chedit;
 mod coming;
 mod confirm;
 mod drive;
+/// The UI's own cov tests of its layouts (`screens/<screen>/<ui>_cov.rs`, build.rs): only this build's UI's.
+mod ui {
+    #[allow(unused_imports)] // (a UI with no cov tests of its own yet)
+    use super::*;
+    include!(concat!(env!("OUT_DIR"), "/layouts/cov.rs"));
+}
 mod edit;
 mod entry;
 mod fm;

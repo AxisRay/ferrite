@@ -113,6 +113,12 @@ pub(crate) fn slot_rect(s: u8, active: u8) -> (i32, i32) {
     card(s, active)
 }
 
+/// Nothing in the hint bar's place: the hints are drawn there.
+#[inline(always)]
+pub(crate) fn hint_strip(_app: &mut App, _lcd: &mut impl Panel, _cx: &Cx<impl ChannelStore>) -> bool {
+    false
+}
+
 /// Card position (y, height) of slot `s` when `active` is the large one (HOME-11).
 pub(crate) fn card(s: u8, active: u8) -> (i32, i32) {
     let h = |i: u8| if i == active { CARD_BIG } else { CARD_SMALL };

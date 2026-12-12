@@ -47,7 +47,9 @@ screens/<screen>/mod.rs          the state, keys, hints and helpers: the same fo
 screens/<screen>/rt950.rs        the RT-950 Pro's drawing (required: every UI's last fallback)
 screens/<screen>/rm08.rs         the RM-08's drawing (optional)
 screens/<screen>/rt950xl.rs      Ferrite XL's drawing (optional)
-screens/<screen>/<ui>_tests.rs   a UI's own tests of its drawing (optional; never a fallback's)
+screens/<screen>/<ui>/...        a layout's own submodules (`#[path = "<ui>/x.rs"] mod x;` in `<ui>.rs`)
+screens/<screen>/<ui>_tests.rs   a UI's own tests of its drawing, on crate::tests's harness (optional)
+screens/<screen>/<ui>_cov.rs     the same on screens::cov's harness (optional)
 ```
 
 - **A layout file** starts with `use crate::screens::<screen>::*;`, so it sees everything in `mod.rs` without
@@ -57,15 +59,21 @@ screens/<screen>/<ui>_tests.rs   a UI's own tests of its drawing (optional; neve
 - **`mod.rs`** never names a radio or UI, never tests `LARGE` or `W > H`, and never writes a literal screen size.
   Helpers other screens call stay in `mod.rs` and must not depend on the layout. A per-UI number such a helper needs
   goes in `ferrite_ui::fonts`'s `pick` (as `TAG_EXTRA` did for `home::head_right_w`).
-- **Tests.** A shared test asks only for the current UI's geometry, through the screen's contract (home's
-  `slot_rect`), never for another layout's items. A test of one UI's drawing goes in `<ui>_tests.rs`: it is built
-  only in that UI (as a child of `crate::tests`, so it has the harness), never a fallback's.
+- **Tests.** A UI's test files are built only in that UI, never as a fallback, as `ui::<screen>` under their
+  harness. A test of one UI's drawing goes there whole. A shared test whose setup is the same everywhere but whose
+  pixel checks differ calls a probe every UI's test file provides (`ui::home::receiving_drawn(&fb)`,
+  `ui::home::hint_area(layout)`), or asks the screen's contract (home's `slot_rect`). Never another layout's items,
+  and never `W > H`: what a build has is asked of its features (`cfg!(feature = "drive-view")`).
 - **Rules.** `ferrite-checks`' `ui_cfg_stays_in_its_places` keeps `feature = "ui-` in `fonts.rs` and `cfg(ui = ...)`
   in `screens/mod.rs`; `split_screens_share_no_screen_size` keeps 240, 320, `LARGE` and `W > H` out of every split
   screen's `mod.rs`; a screen's `rt950.rs` may name the 12 px fonts.
 
 Home's contract (`screens/home/mod.rs`): `render(app, band, cx)` (after `mod.rs` has cleared a new page),
-`uncover(app, lcd, rect)`, and for tests `slot_rect(s, active)`.
+`uncover(app, lcd, rect)`, `hint_strip(app, lcd, cx)` (the frame asks it before drawing the hints: the RM-08 draws
+C's strip there), and for tests `slot_rect(s, active)`. The RM-08's layout has its rows and drive view as
+submodules (`home/rm08/land.rs`, `home/rm08/drive.rs`); no other UI builds them. Home's probes for shared tests:
+`receiving_drawn`, `hint_area`, `off_slot_drawn`, `muted_rx_drawn`, `a_border_px` (`<ui>_tests.rs`) and `meter_at`
+(`<ui>_cov.rs`).
 
 ## Adding a UI or a screen size
 
