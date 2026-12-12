@@ -21,17 +21,22 @@ use std::path::{Path, PathBuf};
 const W: usize = ferrite_ui::panel::W as usize;
 const H: usize = ferrite_ui::panel::H as usize;
 
-/// `sim/golden/` for the RT-950 Pro; `sim/golden/<radio>/` for the others (`ferrite_core::model`).
+/// `sim/golden/` for the RT-950 Pro; `sim/golden/<radio>/` for the others (`ferrite_core::model`), and
+/// `sim/golden/rt950xl/` for Ferrite XL (the RT-950 Pro in 16 px text, `ui-rt950xl`).
 fn golden_dir() -> PathBuf {
-    let m = ferrite_core::model::MODEL;
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("golden");
-    if m.slug == "rt950" { base } else { base.join(m.slug) }
+    match ui_slug() { "rt950" => base, s => base.join(s) }
 }
 
 fn diff_dir() -> PathBuf {
-    let m = ferrite_core::model::MODEL;
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/golden-diff");
-    if m.slug == "rt950" { base } else { base.join(m.slug) }
+    match ui_slug() { "rt950" => base, s => base.join(s) }
+}
+
+/// The radio's slug, or "rt950xl" for the RT-950 Pro built in 16 px text.
+fn ui_slug() -> &'static str {
+    let m = ferrite_core::model::MODEL;
+    if m.slug == "rt950" && ferrite_ui::fonts::LARGE { "rt950xl" } else { m.slug }
 }
 
 fn bless() -> bool {

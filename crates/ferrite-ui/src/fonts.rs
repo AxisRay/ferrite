@@ -11,7 +11,15 @@
 //! dropped), the way the short screen reads `widgets::SHORT`. A Large path is its own function or a constant table:
 //! inline branches in shared code changed the RT-950's code generation.
 
-#[cfg(not(feature = "radio-rm08"))]
+#[cfg(any(
+    all(feature = "ui-rm08", feature = "ui-rt950xl"),
+    all(feature = "ui-rt950", any(feature = "ui-rm08", feature = "ui-rt950xl"))
+))]
+compile_error!("one UI per image: ui-rt950, ui-rm08 or ui-rt950xl");
+#[cfg(all(feature = "radio-rm08", not(feature = "ui-rm08")))]
+compile_error!("the RM-08's landscape screen takes ui-rm08");
+
+#[cfg(not(any(feature = "ui-rm08", feature = "ui-rt950xl")))]
 mod pick {
     pub use crate::assets::{UI_12 as BODY, UI_12B as BODY_B, UI_14 as MENU, UI_15B as TITLE};
     pub const LARGE: bool = false;
@@ -30,7 +38,7 @@ mod pick {
     pub const MENU_MID: i32 = 6;
 }
 
-#[cfg(feature = "radio-rm08")]
+#[cfg(any(feature = "ui-rm08", feature = "ui-rt950xl"))]
 mod pick {
     pub use crate::assets::{UI_16 as BODY, UI_16B as BODY_B, UI_18B as MENU, UI_20B as TITLE};
     pub const LARGE: bool = true;

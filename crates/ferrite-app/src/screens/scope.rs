@@ -54,7 +54,7 @@ const BOX_W: i32 = W - 12;
 pub(crate) const WF_Y: i32 = BASE_WF + 22;
 pub(crate) const WF_ROW: i32 = if w::SHORT { 2 } else { 3 };
 pub(crate) const WF_ROWS: i32 = (BOX_Y - 2 - WF_Y) / WF_ROW;
-const _: () = assert!(w::SHORT || (BASE == 162 && BASE_WF == 122 && WF_Y == 144 && WF_ROWS == 26 && BOX_Y == 224 && INFO_Y == 272));
+const _: () = assert!(w::SHORT || ferrite_ui::fonts::LARGE || (BASE == 162 && BASE_WF == 122 && WF_Y == 144 && WF_ROWS == 26 && BOX_Y == 224 && INFO_Y == 272));
 /// Region 8: which layout is on the screen (the waterfall on or off).
 const R_LAYOUT: usize = 8;
 /// A trigger listen that hears nothing within this gives up and sweeps again (SCOPE-10).

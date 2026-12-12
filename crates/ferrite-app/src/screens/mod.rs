@@ -66,7 +66,10 @@ pub mod groups;
 pub mod help;
 pub mod hf;
 pub mod home;
+// The RM-08's home (its `layout`, home/rm08.rs): built on every UI for the shared tests, linked only in its own.
+#[cfg_attr(not(feature = "ui-rm08"), allow(dead_code))]
 pub(crate) mod home_drive;
+#[cfg_attr(not(feature = "ui-rm08"), allow(dead_code))]
 pub(crate) mod home_land;
 mod land;
 pub mod info;

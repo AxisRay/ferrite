@@ -448,8 +448,33 @@ fn large_cfg_stays_in_its_place() {
     ];
     for font in ["UI_12", "UI_14", "UI_15B"] {
         for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src"] {
-            only(files_using(dir, font), &NAMED, font);
+            // a screen's RT-950 layout (`screens/<screen>/rt950.rs`) is the 12 px UI's own: it may name them
+            let found = files_using(dir, font).into_iter().filter(|f| !is_layout(f, "rt950.rs")).collect();
+            only(found, &NAMED, font);
         }
+    }
+}
+
+/// A screen's layout file for one UI: `crates/ferrite-app/src/screens/<screen>/<file>`.
+fn is_layout(f: &str, file: &str) -> bool {
+    f.strip_prefix("crates/ferrite-app/src/screens/").and_then(|r| r.split_once('/')).is_some_and(|(_, rest)| rest == file)
+}
+
+/// The UI an image is built with (`ui-rt950`, the default; `ui-rm08`; `ui-rt950xl`, Ferrite XL) is picked in its
+/// places: the fonts and bars (`ferrite_ui::fonts`), each screen's `mod layout` line in its `mod.rs`, and the RM-08's
+/// own screen modules' dead-code allowance in `screens/mod.rs`. Every other line is the same on all three: what
+/// differs is in the layout files, which never ask either.
+#[test]
+fn ui_cfg_stays_in_its_places() {
+    const PLACES: [&str; 2] = ["crates/ferrite-ui/src/fonts.rs", "crates/ferrite-app/src/screens/mod.rs"];
+    for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src", "drivers", "digimodes"] {
+        let found = files_using(dir, "feature = \"ui-").into_iter().filter(|f| !is_layout(f, "mod.rs")).collect();
+        only(found, &PLACES, "the UI feature");
+    }
+    // and in a screen's mod.rs only to pick its layout file
+    let home = code(&root().join("crates/ferrite-app/src/screens/home/mod.rs"));
+    for line in home.lines().filter(|l| l.contains("feature = \"ui-")) {
+        assert!(line.trim_start().starts_with("#[cfg_attr(") && line.contains("path = "), "home/mod.rs: {line}");
     }
 }
 
