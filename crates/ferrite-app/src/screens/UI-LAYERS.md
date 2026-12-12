@@ -110,6 +110,6 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | Commit | Bytes (tx and receive images) | Functions | Separation bought |
 |---|---|---|---|
-| UI-layer contract (home) | +48 | `Home::render` +116, `home::render` (the layout's) −68 | home's page change (HOME-3.1) back in `mod.rs` once, not copied into every UI's `render` |
+| 811a4852 | +48 | `Home::render` +116, `home::render` (the layout's) −68 | home's page change (HOME-3.1) back in `mod.rs` once, not copied into every UI's `render` |
 
 Running total: **+48 B**.
