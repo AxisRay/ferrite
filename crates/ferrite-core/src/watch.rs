@@ -77,6 +77,12 @@ pub const REACQUIRE_MS: u32 = 60;
 /// long, no looks at the other slots, for the digipeat or ack that follows.
 pub const AFTER_TX_MS: u32 = 1_000;
 
+/// APRS-21.5 (bench, Dec 12, 2026): after the APRS slot's squelch closes, it keeps its chip and the receive path
+/// this long (the APRS capture's own tail, `msg::SQ_TAIL_MS`), so a packet right behind (a digipeater's copy, a
+/// busy channel) isn't cut. The hop went to the other slot's turn at once, and a packet starting in that turn lost
+/// its first 150 ms: 1 of 12 packets 100 ms apart decoded, 12 of 12 with the other slot off.
+pub const PRIO_TAIL_MS: u32 = 300;
+
 /// What the engine is told each tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cfg {
@@ -248,6 +254,13 @@ impl Watch {
                 // A priority slot has no hold after it closes (APRS-21.1: the packet ended).
                 self.closed_at[s as usize] = now;
                 self.recent |= 1 << s;
+            } else if self.open(s) && !sq[n] {
+                // APRS-21.5: but a short tail, for the packet right behind: APRS-21.4's window, ending PRIO_TAIL_MS
+                // from now (our own frame's longer window, if one runs, is left as it is; no RAM of its own)
+                let from = now.wrapping_sub(AFTER_TX_MS - PRIO_TAIL_MS);
+                if self.after_tx.is_none_or(|t| (from.wrapping_sub(t) as i32) > 0) {
+                    self.after_tx = Some(from);
+                }
             }
             self.open = self.open & !(1 << s) | (sq[n] as u8) << s;
         }
@@ -279,6 +292,7 @@ impl Watch {
         out.dropped = watched & !set;
         self.open &= set;
         let prio = c.prio & set;
+        // APRS-21.4's window after our own frame, and APRS-21.5's shorter one after the priority slot closed
         let after = !keyed && self.after_tx.is_some_and(|t| now.wrapping_sub(t) < AFTER_TX_MS);
         if !after && !keyed {
             self.after_tx = None;
@@ -1273,7 +1287,7 @@ mod sim {
 
     /// APRS-21.1 (decision 181): C with priority (APRS mode or KISS), its squelch's open delay 0, catches a 1.2 s
     /// frame within its 300 ms of flags wherever it starts during A's turn (and with B watched on chip 1 too), keeps
-    /// chip 0 and the receive path to the frame's end, and A has chip 0 back soon after.
+    /// chip 0 and the receive path to the frame's end and its tail (APRS-21.5), and A has chip 0 back soon after.
     #[test]
     fn aprs_priority_catches_and_holds_a_frame() {
         for (set, within) in [(0b101, 200), (0b111, 260)] {
@@ -1285,7 +1299,7 @@ mod sim {
                 assert!(t - start <= within, "set {set:03b}: frame at {start} caught after {} ms", t - start);
                 assert!(t + held >= end, "set {set:03b}: frame at {start} held only to {}", t + held);
                 let back = st.iter().find(|x| x.t >= end && x.chip[0] == Some(0) && x.path == Some(0)).map(|x| x.t);
-                assert!(back.is_some_and(|b| b <= end + 200), "set {set:03b}: A back at {back:?}, frame ended {end}");
+                assert!(back.is_some_and(|b| b <= end + PRIO_TAIL_MS + 200), "set {set:03b}: A back at {back:?}, frame ended {end}");
             }
             // Without a carrier every slot still has its turns: A about half the time or more.
             let st = run(&c, &[], settle(0b100), 3_000);
@@ -1293,6 +1307,24 @@ mod sim {
             assert!(a * 2 >= st.len() * 45 / 50, "set {set:03b}: A listened {a} of {} ticks", st.len());
             if set & 2 != 0 {
                 assert!(st.iter().any(|x| x.path == Some(1)), "B still has its turns");
+            }
+        }
+    }
+
+    /// APRS-21.5 (bench, Dec 12, 2026): a frame right behind another (100 ms of no carrier between: a digipeater's
+    /// copy, a busy channel) is caught early in its flags as the first was, wherever the first started, with A
+    /// beside it on the shared chip. Without the tail the hop gave A its turn when the first closed, and the second
+    /// lost its first 150 ms (black: 1 of 12 packets decoded).
+    #[test]
+    fn aprs_frame_right_behind_another_is_caught() {
+        for set in [0b101, 0b111] {
+            let c = aprs(set, 0b100);
+            for start in (1_000..1_600).step_by(10) {
+                let (end1, start2) = (start + 400, start + 500);
+                let carriers = [Carrier { freq: APRS, start, end: end1 }, Carrier { freq: APRS, start: start2, end: start2 + 400 }];
+                let st = run(&c, &carriers, settle(0b100), start2 + 1_000);
+                let (t, _) = caught(&st, 2, start2).unwrap_or_else(|| panic!("set {set:03b}: second frame at {start2} missed"));
+                assert!(t - start2 <= 40, "set {set:03b}: second frame at {start2} caught after {} ms", t - start2);
             }
         }
     }
