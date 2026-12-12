@@ -169,7 +169,10 @@ pub struct Watch {
     closed_at: [u32; SLOTS],
     /// Closed within [`HOLD_MS`], a bit per slot.
     recent: u8,
-    pause_until: Option<u32>,
+    /// When the pause ends (ms); 0: no pause (a plain u32: room for `pause_keep` in the same 56 bytes).
+    pause_until: u32,
+    /// WATCH-16.3: the slots the pause keeps listening besides the active one (the one that transmitted).
+    pause_keep: u8,
     /// Each chip listened to at the last turn, and since when (its [`REACQUIRE_MS`]).
     listening: [bool; 2],
     got: [u32; 2],
@@ -187,7 +190,7 @@ fn after(now: u32, t: u32) -> bool {
 
 impl Watch {
     pub const fn new() -> Self {
-        Watch { on: [None; 2], since: [0; 2], open: 0, closed_at: [0; SLOTS], recent: 0, pause_until: None, listening: [false; 2], got: [0; 2], last: [0; 2], after_tx: None, rising: [false; 2] }
+        Watch { on: [None; 2], since: [0; 2], open: 0, closed_at: [0; SLOTS], recent: 0, pause_until: 0, pause_keep: 0, listening: [false; 2], got: [0; 2], last: [0; 2], after_tx: None, rising: [false; 2] }
     }
 
     /// Pause for `secs` (WATCH-6, WATCH-16); 0 resumes now.
@@ -196,8 +199,11 @@ impl Watch {
         self.after_tx = Some(now);
     }
 
-    pub fn pause(&mut self, now: u32, secs: u16) {
-        self.pause_until = (secs > 0).then(|| now.wrapping_add(secs as u32 * 1000));
+    /// WATCH-16, WATCH-6: watch paused `secs` from `now` (0 resumes it); `keep`: the slots it keeps listening
+    /// besides the active one (WATCH-16.3: the slot that transmitted, for PTT B), where they are watched.
+    pub fn pause(&mut self, now: u32, secs: u16, keep: u8) {
+        self.pause_until = if secs > 0 { now.wrapping_add(secs as u32 * 1000).max(1) } else { 0 };
+        self.pause_keep = keep;
     }
 
     /// Squelch open on a slot, as last heard.
@@ -266,15 +272,15 @@ impl Watch {
         if (0..SLOTS).any(|s| set & 1 << s != 0 && relay(s) != base) {
             (set, out.cancelled) = (1 << active & !c.off, true);
         }
-        if self.pause_until.is_some_and(|t| after(now, t)) {
-            self.pause_until = None;
+        if self.pause_until != 0 && after(now, self.pause_until) {
+            self.pause_until = 0;
         }
         if keyed {
             (set, out.paused) = (1 << active & !c.off, true);
-        } else if self.pause_until.is_some() {
+        } else if self.pause_until != 0 {
             // WATCH-16.1: the pause after a transmission (or #) keeps the APRS slot listening, so APRS isn't deaf
             // for its 30 s
-            (set, out.paused) = ((1 << active | c.aprs & set) & !c.off, true);
+            (set, out.paused) = ((1 << active | (c.aprs | self.pause_keep) & set) & !c.off, true);
         }
         out.dropped = watched & !set;
         self.open &= set;
@@ -732,7 +738,7 @@ mod tests {
         for fc in [mhz(144) + 39_000, mhz(445)] {
             let mut w = Watch::new();
             let c = Cfg { set: 0b111, freq: [mhz(146) + 52_000, mhz(147), fc], aprs: 0b100, prio: 0b100, first: true, ..cfg() };
-            w.pause(0, 30);
+            w.pause(0, 30, 0);
             let (mut on_b, mut on_c) = (0, 0);
             for t in (0..10_000).step_by(10) {
                 let o = w.tick(t, &c, [false; 2], false);
@@ -743,6 +749,29 @@ mod tests {
             assert!(on_c > 300 && on_b == 0, "C {on_c} ticks, B {on_b}");
             assert!(!w.tick(10_000, &c, [false; 2], true).chip.contains(&Some(2)), "keyed: the active slot alone");
         }
+    }
+
+    /// WATCH-16.3 (ferrite#555, a Discord report): after PTT B (B transmitted, A active) the pause keeps B
+    /// listening with A, for the reply on B; C stays paused. Before, it kept the active slot alone, so the slot
+    /// just used was the one paused.
+    #[test]
+    fn pause_after_ptt_b_keeps_b() {
+        let mut w = Watch::new();
+        let c = Cfg { set: 0b111, ..cfg() }; // A 2 m and C airband share chip 0; B 70 cm on chip 1
+        w.pause(0, 30, 0b010);
+        let (mut on_b, mut on_c) = (0, 0);
+        for t in (0..5_000).step_by(10) {
+            let o = w.tick(t, &c, [false; 2], false);
+            assert!(o.paused);
+            on_b += o.chip.contains(&Some(1)) as u32;
+            on_c += o.chip.contains(&Some(2)) as u32;
+        }
+        assert!(on_b > 400 && on_c == 0, "B {on_b} ticks, C {on_c}");
+        // an unwatched slot that transmitted isn't added
+        let mut w = Watch::new();
+        w.pause(0, 30, 0b010);
+        let c = Cfg { set: 0b001, ..cfg() };
+        assert!(!(0..1_000).step_by(10).any(|t| w.tick(t, &c, [false; 2], false).chip.contains(&Some(1))), "B not watched");
     }
 
     /// WATCH-2, WATCH-17: slots sharing a chip take turns on it, 150 ms on the active slot and 70 ms on each
@@ -829,12 +858,12 @@ mod tests {
         let o = w.tick(0, &c, [false; 2], true);
         assert!(o.paused);
         assert_eq!(o.chip, [Some(0), None]);
-        w.pause(0, 30);
+        w.pause(0, 30, 0);
         assert!(w.tick(29_999, &c, [false; 2], false).paused);
         let o = w.tick(30_000, &c, [false; 2], false);
         assert!(!o.paused && o.chip[1] == Some(1));
-        w.pause(31_000, 60);
-        w.pause(32_000, 0);
+        w.pause(31_000, 60, 0);
+        w.pause(32_000, 0, 0);
         assert!(!w.tick(32_000, &c, [false; 2], false).paused, "a key resumes");
     }
 

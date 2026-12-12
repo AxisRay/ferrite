@@ -194,7 +194,8 @@ impl Radio {
                     (0..SLOTS as u8).filter(|s| changed & 1 << s != 0).for_each(|s| self.retune(s));
                 }
             }
-            RadioCmd::PauseWatch(secs) => self.watcher.pause(now, secs),
+            // WATCH-16.3: the slot that transmitted (PTT B keys B) keeps listening with the active one
+            RadioCmd::PauseWatch(secs) => self.watcher.pause(now, secs, 1 << (self.live.tx.slot as usize % SLOTS)),
             RadioCmd::Scan { slot, on } => self.scan(slot, on),
             RadioCmd::ScanRangeSet { slot, what, f } => self.scan_range_set(slot, what, f),
             RadioCmd::ScanSkip { slot } => {

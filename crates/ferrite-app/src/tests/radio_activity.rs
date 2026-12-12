@@ -1467,6 +1467,28 @@ fn burst_and_dtmf_while_keyed() {
 
 /// WATCH-16: unkeying pauses watch for 30 s of quiet (nicFW's MultiWatch does the same); a key press ends the
 /// pause; a longer # pause isn't shortened.
+/// WATCH-16.3 (ferrite#555): after PTT B (A active), a reply on B keeps watch paused, as one on the active slot
+/// does: the pause counts quiet on the slot that transmitted too. Before, only A's squelch renewed it, and the
+/// reply on B went unheard once the 30 s ran out mid-call.
+#[test]
+fn pause_after_ptt_b_waits_for_quiet_on_b() {
+    let mut t = ready();
+    let s = store();
+    t.app.key_down(Key::Ptt(1), t.t, &s);
+    t.t += 50;
+    t.app.tick(t.t, &t.live, &s);
+    t.cmds();
+    t.app.key_up(Key::Ptt(1), t.t, &s);
+    t.t += 50;
+    t.app.tick(t.t, &t.live, &s);
+    assert!(t.cmds().contains(&RadioCmd::PauseWatch(crate::TX_PAUSE_S)), "paused after PTT B");
+    // 26 s on, B receives the reply: the pause is renewed
+    t.t += 26_000;
+    t.live.slots[1].squelch_open = true;
+    t.app.tick(t.t, &t.live, &s);
+    assert!(t.cmds().contains(&RadioCmd::PauseWatch(crate::TX_PAUSE_S)), "a reply on B renews the pause");
+}
+
 #[test]
 fn watch_waits_after_transmit() {
     let mut t = ready();

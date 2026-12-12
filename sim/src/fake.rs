@@ -371,7 +371,7 @@ impl FakeRadio {
             RadioCmd::SlotParam { slot, param: ferrite_core::msg::Param::Power, value } => self.power[slot as usize % 4] = value.clamp(0, 2) as u8,
             RadioCmd::PauseWatch(secs) => {
                 let now = self.ms();
-                self.watcher.pause(now, secs);
+                self.watcher.pause(now, secs, 1 << (self.live.tx.slot as usize % 3)); // WATCH-16.3
             }
             RadioCmd::Transmit { slot, on: true } => self.key(slot, Kind::Voice),
             RadioCmd::Transmit { on: false, .. } | RadioCmd::TxCut { .. } => self.unkey(),
