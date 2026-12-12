@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::persist::{Persist, Sink};
-use crate::screens::home::card;
+use crate::screens::home::slot_rect as card;
 use ferrite_core::keys::PTT_B;
 use ferrite_ui::gfx::{AMBER, DIM, SUB, SURFACE};
 use std::string::String;

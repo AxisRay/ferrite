@@ -312,7 +312,7 @@ fn peak_held(layout: u8) -> (T, i32, i32) {
         // the single layout's under its settings (the RM-08's mobile face has no bars: its reading is on the pill)
         crate::screens::home_land::SINGLE_METER
     } else if layout == 0 {
-        (10, crate::screens::home::card(a, a).0 + 109)
+        (10, crate::screens::home::slot_rect(a, a).0 + 109)
     } else {
         (8, 170)
     };

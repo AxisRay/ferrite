@@ -102,14 +102,9 @@ fn ink(fb: &FrameBuffer, x: i32, y: i32, w: i32, h: i32, c: u16) -> usize {
 const LAND: bool = ferrite_ui::panel::W > ferrite_ui::panel::H;
 const W: i32 = ferrite_ui::panel::W;
 
-/// C's place (y, height): its card, or on a landscape screen its row (active) or the strip.
+/// C's place (y, height), as this UI draws it: its card, or the RM-08's strip.
 fn c_place(active: u8) -> (i32, i32) {
-    if LAND {
-        let _ = active;
-        (ferrite_ui::widgets::HINT_Y, ferrite_ui::panel::H - ferrite_ui::widgets::HINT_Y) // the RM-08: C's strip, always
-    } else {
-        crate::screens::home::card(APRS_SLOT, active)
-    }
+    crate::screens::home::slot_rect(APRS_SLOT, active)
 }
 
 /// Pixels of `c` in the box.

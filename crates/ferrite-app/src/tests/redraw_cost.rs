@@ -156,7 +156,7 @@ fn slot_draws_the_large_card_first_and_once() {
         let runs = frame(&mut new, &mut pn);
         let a = new.app.active();
         // (landscape: the active slot's row)
-        let (y, h) = if ferrite_ui::panel::W > ferrite_ui::panel::H { (crate::screens::home_land::m_row(a), crate::screens::home_land::M_ROW) } else { crate::screens::home::card(a, a) };
+        let (y, h) = crate::screens::home::slot_rect(a, a);
         assert!((y..y + h).contains(&pn.order[0]), "the large card first: rows {:?}", &pn.order[..4]);
         assert!(runs <= 4, "each card's drawing once (and the hint bar's): {runs}");
         assert!(pn.most(21, w::HINT_Y) <= 1, "a pixel written twice");

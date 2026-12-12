@@ -2,6 +2,7 @@
 //! the fixed position) and a channel position, hidden without either, in the units of 0 6 4, and found once, not
 //! a frame.
 
+use crate::data::Data;
 use super::*;
 use crate::chan::{Channel, Name};
 use crate::data::Pos;

@@ -15,6 +15,62 @@ use std::fmt::Write as _;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     texts();
+    layouts();
+}
+
+// ---- the UI layers (src/screens/UI-LAYERS.md) ----
+
+/// Each UI and the UIs its screens fall back to, in order, where a screen has no layout file of its own: the one place
+/// that says so. `rt950` is every screen's base and has no fallback; Ferrite XL takes the RM-08's 16 px layouts
+/// before the RT-950's 12 px ones (their text would not fit). A new UI is a line here, a `pick` in ferrite_ui::fonts
+/// and its features.
+const FALLBACK: &[(&str, &[&str])] = &[("rt950", &[]), ("rm08", &["rt950"]), ("rt950xl", &["rm08", "rt950"])];
+
+/// For every screen directory with layouts (`src/screens/<screen>/rt950.rs`), `$OUT_DIR/layouts/<screen>.rs`: the
+/// `mod layout;` line that builds the chosen UI's file, or its fallback's ([`FALLBACK`]). A screen's `mod.rs` reads it
+/// with `layout!("<screen>")`.
+fn layouts() {
+    // the UI is ferrite-ui's (its `ui-*` feature; its build.rs says which): ferrite-app has no switch of its own
+    let ui_owned = std::env::var("DEP_FERRITE_UI_UI").expect("ferrite-ui's build script names the UI");
+    let ui: &str = FALLBACK.iter().map(|f| f.0).find(|u| *u == ui_owned).unwrap_or_else(|| panic!("UI {ui_owned} has no FALLBACK line"));
+    // `cfg(ui = "...")` for the few lines that must know (screens/mod.rs; the rule test keeps it there)
+    let all: Vec<String> = FALLBACK.iter().map(|f| format!("{:?}", f.0)).collect();
+    println!("cargo::rustc-check-cfg=cfg(ui, values({}))", all.join(", "));
+    println!("cargo::rustc-cfg=ui={ui:?}");
+    let chain: Vec<&str> = core::iter::once(ui).chain(FALLBACK.iter().find(|f| f.0 == ui).unwrap().1.iter().copied()).collect();
+    let src = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/screens");
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("layouts");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut dirs: Vec<_> = std::fs::read_dir(&src).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("rt950.rs").exists()).collect();
+    dirs.sort();
+    // the UI's own tests (`<screen>/<ui>_tests.rs`, no fallback: a UI's tests check its own geometry), as children of
+    // crate::tests (its harness), read by `layout_tests!()` there
+    let mut tests = String::new();
+    for dir in &dirs {
+        let t = dir.join(format!("{ui}_tests.rs"));
+        if t.exists() {
+            let name = dir.file_name().unwrap().to_str().unwrap();
+            let _ = writeln!(tests, "#[path = {:?}]\nmod {name}_{ui};", t.display().to_string());
+        }
+    }
+    let path = out.join("tests.rs");
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(tests.as_str()) {
+        std::fs::write(&path, tests).unwrap();
+    }
+    for dir in dirs {
+        println!("cargo:rerun-if-changed={}", dir.display());
+        let name = dir.file_name().unwrap().to_str().unwrap();
+        let file = chain.iter().map(|u| dir.join(format!("{u}.rs"))).find(|f| f.exists()).unwrap();
+        let text = format!(
+            "// {name}: the {ui} UI's layout ({}), written by build.rs (FALLBACK)\n#[path = {:?}]\npub(crate) mod layout;\n/// This build's UI, as ferrite_ui::fonts picked it: the two agree (ferrite-app's and ferrite-ui's features).\nconst _: () = assert!(crate::screens::same(ferrite_ui::fonts::UI, {ui:?}));\n",
+            file.file_name().unwrap().to_str().unwrap(),
+            file.display().to_string()
+        );
+        let path = out.join(format!("{name}.rs"));
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            std::fs::write(&path, text).unwrap();
+        }
+    }
 }
 
 // ---- the text pack ----

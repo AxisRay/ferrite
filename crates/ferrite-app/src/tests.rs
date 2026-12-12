@@ -975,55 +975,6 @@ fn toasts_replace_the_hint_bar_for_3_s() {
     assert_ne!(fb.at(120, top), BLUE, "hint bar back");
 }
 
-/// HOME-11: the slots stay stacked A, B, C; SLOT only moves which one is large, in its own place. HOME-12: they
-/// fill the content area, 5 px clear above the hint bar as below the status bar.
-#[test]
-fn slots_stay_in_order() {
-    use crate::screens::home::card;
-    for active in 0..3u8 {
-        let (ya, _) = card(0, active);
-        let (yb, _) = card(1, active);
-        let (yc, hc) = card(2, active);
-        assert!(ya < yb && yb < yc, "A above B above C");
-        assert_eq!(ya, ferrite_ui::widgets::SBAR_H + 5);
-        // (the portrait cards: the RM-08's home is rows, home_land)
-        assert!(ferrite_ui::panel::W > ferrite_ui::panel::H || yc + hc <= ferrite_ui::widgets::HINT_Y - 4, "fits above the hint bar");
-        assert_eq!(card(active, active).1, 124);
-    }
-    assert_eq!(card(1, 1), (98 + ferrite_ui::widgets::TOP_DY, 124));
-    // (the portrait cards: the RM-08's home is rows, home_land)
-    assert!(ferrite_ui::panel::W > ferrite_ui::panel::H || card(2, 2).0 + card(2, 2).1 == 295, "5 px clear above the hint bar, as below the status bar");
-}
-
-/// HOME-11: after SLOT moves the large card, nothing of the old large card is left in the new gaps.
-#[test]
-fn slot_change_leaves_no_trace() {
-    let mut t = T::new();
-    let mut fb = FrameBuffer::new();
-    t.render(&mut fb);
-    t.render(&mut fb);
-    // A is large (25..149). After SLOT, B is large: A shrinks to 25..92 and the gap 92..98 must be background.
-    t.tap(Key::Slot);
-    t.render(&mut fb);
-    if ferrite_ui::panel::W > ferrite_ui::panel::H {
-        // landscape: the rows keep their places; the line between A's and B's rows is a line, nothing else
-        let y = crate::screens::home_land::m_row(1) - 1;
-        for x in 10..ferrite_ui::panel::W - 10 {
-            assert_eq!(fb.at(x, y), ferrite_ui::gfx::LINE, "stale pixel at {x},{y} between A and B");
-        }
-        return;
-    }
-    let card = |s, a| crate::screens::home::card(s, a);
-    let (ya, ha) = card(0, 1);
-    let (yb, _) = card(1, 1);
-    let gap = ya + ha + 1..yb - 1;
-    for y in gap {
-        for x in 10..ferrite_ui::panel::W - 10 {
-            assert_eq!(fb.at(x, y), BG, "stale pixel at {x},{y} between A and B");
-        }
-    }
-}
-
 /// Every character in every string literal of the UI's sources is in the text fonts: a font is cut to its
 /// character set (tools/mkassets.py), and a missing character would silently draw as '?'.
 #[test]
@@ -1188,6 +1139,13 @@ fn string_literals(src: &str) -> Vec<std::string::String> {
 fn literal_scanner() {
     let v = string_literals("let a = \"A\\u{b7}B\"; // \"not this\"\nlet c = '\"'; let d = b\"x\\x18\";");
     assert_eq!(v, ["A\u{b7}B", "x\x18"]);
+}
+
+/// The UI's own tests of its layouts (`screens/<screen>/<ui>_tests.rs`, build.rs): only this build's UI's.
+mod ui {
+    #[allow(unused_imports)] // (a UI with no tests of its own yet)
+    use super::*;
+    include!(concat!(env!("OUT_DIR"), "/layouts/tests.rs"));
 }
 
 /// Group B: transmit, scan, scope, tone search, counter, FM, HF, weather, alert, crossband, layouts.
@@ -1462,88 +1420,6 @@ fn arrows_are_the_knob() {
     a.tap(Key::Right);
     b.knob(1);
     assert_ne!(a.app.slot(0).freq(), b.app.slot(0).freq(), "home: ◀▶ step the band, the knob the frequency");
-}
-
-/// HOME-4: the big card's chips sit in fixed slots. Turning the tone off empties its slot and leaves every pixel of
-/// the mode, shift and power slots as it was; a shorter shift leaves nothing behind.
-#[test]
-fn chip_slots_never_move() {
-    use ferrite_ui::gfx::SURFACE;
-    use ferrite_ui::widgets::{SLOT_MODE, SLOT_POWER, SLOT_SHIFT, SLOT_TONE};
-    let mut t = T::new();
-    let base = crate::slot::SlotCfg { tx_tone: 1000, offset: -60_000, ..DEFAULT_CFG };
-    t.app.set_vfo(0, 14_652_000);
-    t.app.set_vfo_cfg(0, base);
-    let mut fb = FrameBuffer::new();
-    t.render(&mut fb);
-    if ferrite_ui::panel::W > ferrite_ui::panel::H {
-        return chip_places_never_move_landscape(&mut t, &mut fb, base);
-    }
-    let (y, _) = crate::screens::home::card(0, 0);
-    let cy = y + crate::screens::home::CHIP_Y;
-    let grab = |fb: &FrameBuffer, (x, w): (i32, i32)| (x..x + w).flat_map(|x| (cy..cy + 17).map(move |y| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<Vec<_>>();
-    let (mode, shift, power) = (grab(&fb, SLOT_MODE), grab(&fb, SLOT_SHIFT), grab(&fb, SLOT_POWER));
-    assert!(grab(&fb, SLOT_TONE).iter().any(|&c| c != SURFACE), "a tone shows");
-    // Tone off: its slot is blank, the others untouched.
-    t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, ..base });
-    t.render(&mut fb);
-    assert!(grab(&fb, SLOT_TONE).iter().all(|&c| c == SURFACE), "the tone slot is empty");
-    assert_eq!(grab(&fb, SLOT_MODE), mode);
-    assert_eq!(grab(&fb, SLOT_SHIFT), shift);
-    assert_eq!(grab(&fb, SLOT_POWER), power, "power never moves");
-    // Simplex: the shift slot empties too; power still where it was.
-    t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, offset: 0, ..base });
-    t.render(&mut fb);
-    assert!(grab(&fb, SLOT_SHIFT).iter().all(|&c| c == SURFACE));
-    assert_eq!(grab(&fb, SLOT_POWER), power);
-    // The widest text each slot shows fits it.
-    use ferrite_ui::fonts::BODY;
-    use ferrite_ui::gfx::text4_width;
-    for (s, (_, w)) in [("NFM", SLOT_MODE), ("T 254.1", SLOT_TONE), ("R-12.5M", SLOT_SHIFT), ("R SPLIT", SLOT_SHIFT), ("No TX", SLOT_POWER)] {
-        assert!(text4_width(s.as_bytes(), &BODY) <= w - 4, "{s} fits its slot");
-    }
-    assert!(SLOT_POWER.0 + SLOT_POWER.1 == 226 && SLOT_SHIFT.0 + SLOT_SHIFT.1 < SLOT_POWER.0);
-}
-
-/// HOME-4 on a landscape screen (the RM-08's mobile face): a row has mode over power at fixed places at its right,
-/// and the tone and shift as one text at the second line's right, the shift last. Turning the tone off blanks the
-/// tone and leaves the shift, mode and power as they were; simplex blanks the shift too.
-fn chip_places_never_move_landscape(t: &mut T, fb: &mut FrameBuffer, base: crate::slot::SlotCfg) {
-    use crate::screens::home_land::{m_row, M_BASE, M_DIG_R, M_RIGHT};
-    use ferrite_ui::assets::UI_18B;
-    use ferrite_ui::gfx::{text4_width, BG};
-    let y = m_row(0);
-    let grab = |fb: &FrameBuffer, x: i32, wd: i32, y0: i32, y1: i32| (x..x + wd).flat_map(|x| (y0..y1).map(move |y| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<Vec<_>>();
-    let mut shift = ferrite_ui::text::Buf::<16>::new();
-    crate::slot::shift_chip(&base, &mut shift);
-    let sw = text4_width(shift.as_bytes(), &UI_18B);
-    let (iy0, iy1) = (y + M_BASE.3 - 15, y + M_BASE.3 + 4);
-    let col = |b: i32| (M_DIG_R + 4, M_RIGHT - M_DIG_R - 4, y + b - 15, y + b + 4);
-    let (mx, mw, my0, my1) = col(M_BASE.1);
-    let (px, pw, py0, py1) = col(M_BASE.2);
-    let mode = grab(fb, mx, mw, my0, my1);
-    let power = grab(fb, px, pw, py0, py1);
-    let shift_px = grab(fb, M_RIGHT - sw, sw, iy0, iy1);
-    let tone_x = M_RIGHT - sw - 2 - 7 * 11;
-    let tone_area = |fb: &FrameBuffer| grab(fb, tone_x, 7 * 11, iy0, iy1);
-    // the row's ground: the selected row's is lighter than the screen's (the RM-08's selection)
-    let ground = fb.at(tone_x - 6, iy0 + 2);
-    let _ = BG;
-    assert!(tone_area(fb).iter().any(|&c| c != ground), "a tone shows");
-    assert!(shift_px.iter().any(|&c| c != ground), "the shift shows");
-    t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, ..base });
-    t.render(fb);
-    assert!(tone_area(fb).iter().all(|&c| c == ground), "the tone's place is empty");
-    assert_eq!(grab(fb, M_RIGHT - sw, sw, iy0, iy1), shift_px, "the shift stays at the right");
-    assert_eq!(grab(fb, mx, mw, my0, my1), mode);
-    assert_eq!(grab(fb, px, pw, py0, py1), power, "power never moves");
-    t.app.set_vfo_cfg(0, crate::slot::SlotCfg { tx_tone: 0, offset: 0, ..base });
-    t.render(fb);
-    assert!(grab(fb, M_RIGHT - sw, sw, iy0, iy1).iter().all(|&c| c == ground), "nothing left of the shift");
-    assert_eq!(grab(fb, px, pw, py0, py1), power);
-    for s in ["NFM", "No TX", "STEREO"] {
-        assert!(text4_width(s.as_bytes(), &ferrite_ui::assets::UI_16B) <= M_RIGHT - M_DIG_R - 2, "{s} fits");
-    }
 }
 
 /// An expected readback text with its `hints "KEY" "label" ...` keys as this radio's screen prints them

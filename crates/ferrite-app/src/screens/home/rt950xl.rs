@@ -3,6 +3,19 @@
 //! The RM-08 builds these same cards under its landscape rows (`rm08.rs`), for their geometry.
 
 use crate::screens::home::*;
+use crate::data::Data;
+use ferrite_ui::assets::*;
+use crate::screens::Cx;
+use crate::chan::ChannelStore;
+use crate::slot::{self, card_tone, mode_chip, shift_chip, shift_text};
+use crate::App;
+use ferrite_core::freq::Freq10;
+use ferrite_core::msg::{LiveAll, SLOTS};
+use ferrite_ui::canvas;
+use ferrite_ui::panel::Panel;
+use ferrite_ui::text::Buf;
+use ferrite_ui::widgets as w;
+use ufmt::uwrite;
 use ferrite_ui::panel::W;
 
 /// Watch layout: the slots always stacked A, B, C; the active one is the large card, in its own place.
@@ -91,10 +104,14 @@ const G: Geo = if LARGE {
 };
 /// The header row's height.
 const HL: i32 = BODY_LINE;
-/// How much wider than the normal build's a state tag ("MON") is in Ferrite Large.
-pub(crate) const TAG_X: i32 = if LARGE { 16 } else { 0 };
 /// The S reading's width at the right of the big card's meter ("+60").
 const S_W: i32 = if LARGE { 32 } else { 21 };
+
+/// Where slot `s` is drawn when `active` is the active one (y, height): its card. (The contract's tests' item.)
+#[cfg(test)]
+pub(crate) fn slot_rect(s: u8, active: u8) -> (i32, i32) {
+    card(s, active)
+}
 
 /// Card position (y, height) of slot `s` when `active` is the large one (HOME-11).
 pub(crate) fn card(s: u8, active: u8) -> (i32, i32) {
@@ -393,20 +410,6 @@ fn bottom_row(lcd: &mut impl Panel, y0: i32, t: &[u8], c: u16, fix_note: bool, p
 
 /// [`Home`]'s drawing, on the panel or in a band.
 pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
-    // HOME-3.1: the layout changed while home is up (from the terminal or Console: the menu's way goes through a
-    // screen change, which clears): the whole area cleared and every region forgotten, as a new page. The cards
-    // stayed behind under the strip's one card before. On a fresh screen (regions all forgotten) nothing more.
-    // Low Power Mode's home keeps its own page state in R_PAGE (lowpower.rs); leaving it clears once from here.
-    let key = Mix::new().h(&app.home_layout()).get() | 1;
-    let was = app.drawn.hash[R_PAGE];
-    if was != key && app.home_layout() != crate::lpm::HOME_LOW_POWER {
-        if was != 0 {
-            lcd.fill(0, w::SBAR_H, W, w::HINT_Y - w::SBAR_H, BG);
-            app.drawn.hash[R_HINT + 1..R_PAGE].fill(0);
-            app.drawn.meter = [None; SLOTS];
-        }
-        app.drawn.hash[R_PAGE] = key;
-    }
     // HOME-3: the other two layouts draw differently; the keys are the same.
     match app.home_layout() {
         crate::lpm::HOME_LOW_POWER => return crate::screens::lowpower::render(app, lcd, cx), // PWR-24.7
@@ -653,11 +656,11 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
                     // HOME-15.3: the RX tag at the right, "Muted" left of it
                     w::tag(lcd, W - 14, y + G.head_big.0, b"RX", GREEN, SURFACE);
                     let mw = text4_width(MUTED, &BODY);
-                    w::field(lcd, W - 46 - TAG_X - mw, mw, y + G.head_big.0, y + (G.head_big.0 + HL), y + G.head_big.1, MUTED, const { &w::st(&BODY, AMBER, SURFACE, Align::Right) });
-                    W - 46 - TAG_X - mw - 8
+                    w::field(lcd, W - 46 - TAG_EXTRA - mw, mw, y + G.head_big.0, y + (G.head_big.0 + HL), y + G.head_big.1, MUTED, const { &w::st(&BODY, AMBER, SURFACE, Align::Right) });
+                    W - 46 - TAG_EXTRA - mw - 8
                 } else if tagged {
                     w::tag(lcd, W - 14, y + G.head_big.0, state.as_bytes(), sc, SURFACE);
-                    W - 46 - TAG_X
+                    W - 46 - TAG_EXTRA
                 } else if state != "idle" {
                     w::field(lcd, sx, W - 14 - sx, y + G.head_big.0, y + (G.head_big.0 + HL), y + G.head_big.1, state.as_bytes(), &w::st(&BODY, sc, SURFACE, Align::Right));
                     W - 14 - text4_width(state.as_bytes(), &BODY) - 8

@@ -2844,7 +2844,7 @@ fn dtmf_heard_keeps_the_rx_border() {
             let y = crate::screens::home_land::M_TOP + crate::screens::home_land::M_ROW / 2;
             return fb.px[(y * ferrite_ui::panel::W + ferrite_ui::panel::W - 6) as usize];
         }
-        let (y, h) = crate::screens::home::card(0, 2);
+        let (y, h) = crate::screens::home::slot_rect(0, 2);
         fb.px[((y + h / 2) * 240 + 6) as usize]
     };
     let green = ferrite_ui::gfx::GREEN;

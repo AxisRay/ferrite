@@ -3,35 +3,18 @@
 //! every UI (`mod.rs`).
 
 use crate::screens::home::*;
-use ferrite_ui::panel::W;
 
-/// Ferrite XL's portrait cards, built here for their geometry alone ([`card`], [`CHIP_Y`], [`TAG_X`]: the shared
-/// helpers and the tests ask for them); the landscape screen never draws them, so none of their drawing is linked.
-#[allow(dead_code)]
-#[path = "rt950xl.rs"]
-mod large;
-pub(crate) use large::TAG_X;
+/// Where slot `s` is drawn when `active` is the active one (y, height): A's or B's row, or C's strip under the hint
+/// bar (C is the data receiver here, never a row). (The contract's tests' item.)
 #[cfg(test)]
-pub(crate) use large::{card, CHIP_Y};
+pub(crate) fn slot_rect(s: u8, active: u8) -> (i32, i32) {
+    let _ = active;
+    use crate::screens::home_land::{m_row, M_ROW};
+    if s == 2 { (w::HINT_Y, ferrite_ui::panel::H - w::HINT_Y) } else { (m_row(s), M_ROW) }
+}
 
 /// [`Home`]'s drawing, on the panel or in a band.
 pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
-    // HOME-3.1: the layout changed while home is up (from the terminal or Console: the menu's way goes through a
-    // screen change, which clears): the whole area cleared and every region forgotten, as a new page. The cards
-    // stayed behind under the strip's one card before. On a fresh screen (regions all forgotten) nothing more.
-    // Low Power Mode's home keeps its own page state in R_PAGE (lowpower.rs); leaving it clears once from here.
-    let key = Mix::new().h(&app.home_layout()).get() | 1;
-    // 0 7 3 5: the drive view coming or going is a new page too
-    let key = if app.drive_view() { key ^ 2 } else { key };
-    let was = app.drawn.hash[R_PAGE];
-    if was != key && app.home_layout() != crate::lpm::HOME_LOW_POWER {
-        if was != 0 {
-            lcd.fill(0, w::SBAR_H, W, w::HINT_Y - w::SBAR_H, BG);
-            app.drawn.hash[R_HINT + 1..R_PAGE].fill(0);
-            app.drawn.meter = [None; SLOTS];
-        }
-        app.drawn.hash[R_PAGE] = key;
-    }
     if app.home_layout() == crate::lpm::HOME_LOW_POWER {
         return crate::screens::lowpower::render(app, lcd, cx); // PWR-24.7
     }

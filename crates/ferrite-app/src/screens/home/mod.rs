@@ -8,14 +8,12 @@ use super::{Cx, HintList, Hints, View};
 use crate::chan::{ChannelStore, ZoneId};
 use crate::hints;
 use crate::local::LOCAL;
-use crate::data::Data;
 use crate::keys::{KeyEvent, Press};
-use crate::slot::{self, band_near, card_tone, mode_chip, shift_chip, shift_text, BANDS, STEPS};
+use crate::slot::{band_near, BANDS, STEPS};
 use crate::{App, Screen};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{LiveAll, ModeLive, RadioCmd, SLOTS};
-use ferrite_ui::assets::*;
 use ferrite_ui::fonts::*;
 use ferrite_ui::canvas;
 use ferrite_ui::gfx::*;
@@ -28,17 +26,13 @@ use ufmt::uwrite;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Home;
 
-/// The drawing (the cards, and on a landscape screen its own rows): one layout per UI, picked when the image is built
-/// (the `ui-*` features; ferrite_ui::fonts). Only one is compiled in; the keys, the state and the helpers here are
-/// the same for all of them, and never ask which radio or UI this is.
-#[cfg_attr(feature = "ui-rm08", path = "rm08.rs")]
-#[cfg_attr(feature = "ui-rt950xl", path = "rt950xl.rs")]
-#[cfg_attr(not(any(feature = "ui-rm08", feature = "ui-rt950xl")), path = "rt950.rs")]
-mod layout;
+// The drawing, one file per UI (UI-LAYERS.md). Its contract: `render(app, band, cx)` draws the page (after
+// [`render`]'s page change), `uncover(app, lcd, rect)` redraws what a closing popup covered, and for tests
+// `slot_rect(s, active)` says where slot `s` is drawn.
+super::layout!("home");
 pub(crate) use layout::uncover;
 #[cfg(test)]
-pub(crate) use layout::{card, CHIP_Y};
-use layout::TAG_X;
+pub(crate) use layout::slot_rect;
 
 /// What a card shows: a slot's own (0), the APRS card (1, APRS-17), the broadcast card (2, BCR-26) or an off
 /// slot's (3, HOME-15.2). A change redraws the card whole.
@@ -78,6 +72,27 @@ struct MeterSource {
     slot: u8,
     freq: Freq10,
     on: MeterOn,
+}
+
+/// [`Home`]'s drawing, on the panel or in a band: a new page cleared, then the UI's layout.
+fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
+    // HOME-3.1: the layout changed while home is up (from the terminal or Console: the menu's way goes through a
+    // screen change, which clears): the whole area cleared and every region forgotten, as a new page. The cards
+    // stayed behind under the strip's one card before. On a fresh screen (regions all forgotten) nothing more.
+    // Low Power Mode's home keeps its own page state in R_PAGE (lowpower.rs); leaving it clears once from here.
+    let key = Mix::new().h(&app.home_layout()).get() | 1;
+    // 0 7 3 5: the drive view coming or going is a new page too (never on a UI without it: a constant false)
+    let key = if app.drive_view() { key ^ 2 } else { key };
+    let was = app.drawn.hash[R_PAGE];
+    if was != key && app.home_layout() != crate::lpm::HOME_LOW_POWER {
+        if was != 0 {
+            lcd.fill(0, w::SBAR_H, ferrite_ui::panel::W, w::HINT_Y - w::SBAR_H, BG);
+            app.drawn.hash[R_HINT + 1..R_PAGE].fill(0);
+            app.drawn.meter = [None; SLOTS];
+        }
+        app.drawn.hash[R_PAGE] = key;
+    }
+    layout::render(app, lcd, cx);
 }
 
 /// The S-meter's held peak: the active slot's bars on home, watch and single layouts (not the activity layout, the
@@ -441,7 +456,7 @@ impl View for Home {
     /// Home is drawn on the panel and, under a closing quick menu, in a canvas's bands (qmenu::repaint): through a
     /// [`canvas::direct`] band both ways, so its drawing (the cards, the other two layouts) is compiled once.
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
-        layout::render(app, &mut canvas::direct(lcd), cx);
+        render(app, &mut canvas::direct(lcd), cx);
     }
 
     fn hints(self, _: &App) -> Hints {
@@ -725,8 +740,8 @@ pub(crate) fn head_right_w(big: bool, state: &str, clr: &Buf<16>) -> i32 {
         return if state == "idle" { w } else { beside(w) };
     }
     match state {
-        "RX muted" => beside(32 + TAG_X + muted - 8), // HOME-15.3: the RX tag and "Muted" left of it
-        "RX" | "TX" | "MON" | "WFM" => (text4_width(state.as_bytes(), &BODY_B) + 10).max(if cw > 0 { 32 + TAG_X + cw } else { 0 }),
+        "RX muted" => beside(32 + TAG_EXTRA + muted - 8), // HOME-15.3: the RX tag and "Muted" left of it
+        "RX" | "TX" | "MON" | "WFM" => (text4_width(state.as_bytes(), &BODY_B) + 10).max(if cw > 0 { 32 + TAG_EXTRA + cw } else { 0 }),
         "idle" => cw,
         _ => beside(text4_width(state.as_bytes(), &BODY)),
     }

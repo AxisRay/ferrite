@@ -30,7 +30,7 @@ doctor:
 test *args:
     #!/usr/bin/env bash
     set -uo pipefail
-    radio=rt950; case "${1:-}" in rt950|rm08|rt950xl) radio=$1; shift ;; esac
+    radio=rt950; if [ -n "${1:-}" ] && {{just_executable()}} _radio_features "$1" >/dev/null 2>&1; then radio=$1; shift; fi
     feat=$({{just_executable()}} _radio_features $radio); export CARGO_TARGET_DIR=$({{just_executable()}} _radio_dir $radio)
     mkdir -p target/just; log=target/just/test-$radio.log; : > $log; bad=0
     echo "radio: $radio"
@@ -54,10 +54,11 @@ test *args:
     [ $bad -eq 0 ] || echo "failed: $log"
     exit $bad
 
-# The cargo features that pick a radio (ferrite_core::model): none for the RT-950 Pro, the default
+# The cargo features that pick a radio and its UI (ferrite_core::model, ferrite_ui::fonts; screens/UI-LAYERS.md): none
+# for the RT-950 Pro, the default. A new UI is one arm here; `just test <ui>` and `just golden <ui>` then take it.
 [private]
 _radio_features radio:
-    @case "{{radio}}" in rt950) ;; rm08) echo "--features ferrite-core/radio-rm08,ferrite-ui/radio-rm08,ferrite-app/radio-rm08,ferrite-sim/radio-rm08" ;; rt950xl) echo "--features ferrite-ui/ui-rt950xl,ferrite-app/ui-rt950xl,ferrite-sim/ui-rt950xl" ;; *) echo "unknown radio {{radio}}: rt950, rm08 or rt950xl (Ferrite XL: the RT-950 Pro in 16 px text)" >&2; exit 1 ;; esac
+    @case "{{radio}}" in rt950) ;; rm08) echo "--features ferrite-core/radio-rm08,ferrite-ui/radio-rm08,ferrite-app/radio-rm08,ferrite-sim/radio-rm08" ;; rt950xl) echo "--features ferrite-ui/ui-rt950xl,ferrite-sim/ui-rt950xl" ;; *) echo "unknown radio {{radio}}: rt950, rm08 or rt950xl (Ferrite XL: the RT-950 Pro in 16 px text)" >&2; exit 1 ;; esac
 
 # Each radio's own target dir, so switching radios never rebuilds the other: target/ for the RT-950 Pro
 [private]

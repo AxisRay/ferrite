@@ -19,10 +19,16 @@ compile_error!("one UI per image: ui-rt950, ui-rm08 or ui-rt950xl");
 #[cfg(all(feature = "radio-rm08", not(feature = "ui-rm08")))]
 compile_error!("the RM-08's landscape screen takes ui-rm08");
 
+// One `pick` per UI (screens/UI-LAYERS.md): its name, its text roles and the bars' metrics that follow from them.
+// A new UI is a new block here, its feature in Cargo.toml and its line in ferrite-app's build.rs (FALLBACK).
+
+/// `ui-rt950`, the default: the RT-950 Pro's 12 px UI.
 #[cfg(not(any(feature = "ui-rm08", feature = "ui-rt950xl")))]
 mod pick {
+    pub const UI: &str = "rt950";
     pub use crate::assets::{UI_12 as BODY, UI_12B as BODY_B, UI_14 as MENU, UI_15B as TITLE};
     pub const LARGE: bool = false;
+    pub const TAG_EXTRA: i32 = 0;
     pub const SBAR_H: i32 = 20;
     pub const SBAR_BASE: i32 = 14;
     pub const HINT_H: i32 = 20;
@@ -38,10 +44,38 @@ mod pick {
     pub const MENU_MID: i32 = 6;
 }
 
-#[cfg(any(feature = "ui-rm08", feature = "ui-rt950xl"))]
+/// `ui-rm08`: the RM-08's landscape UI, never under 16 px.
+#[cfg(feature = "ui-rm08")]
 mod pick {
+    pub const UI: &str = "rm08";
     pub use crate::assets::{UI_16 as BODY, UI_16B as BODY_B, UI_18B as MENU, UI_20B as TITLE};
     pub const LARGE: bool = true;
+    pub const TAG_EXTRA: i32 = 16;
+    // The panel's outer 5 px are behind the bezel (the user, Dec 8, 2026): the bars are taller so their text's ink
+    // stays clear of it, capitals from row 6 of the status bar and descenders to 6 rows above the bottom.
+    pub const SBAR_H: i32 = 23;
+    pub const SBAR_BASE: i32 = 17;
+    pub const HINT_H: i32 = 24;
+    pub const HINT_BASE: i32 = 14;
+    pub const BODY_LINE: i32 = 22;
+    pub const BODY_ASC: i32 = 17;
+    pub const BODY_ADV: i32 = 10;
+    pub const BODY_STEP: i32 = 19;
+    pub const MENU_ASC: i32 = 19;
+    pub const BODY_MID: i32 = 6;
+    pub const INK_UP: i32 = 14;
+    pub const INK_DOWN: i32 = 4;
+    pub const MENU_MID: i32 = 7;
+}
+
+/// `ui-rt950xl`, Ferrite XL: the RT-950 Pro's portrait screen in the RM-08's 16 px roles, for old eyes. (The bars
+/// keep the RM-08's heights for now.)
+#[cfg(feature = "ui-rt950xl")]
+mod pick {
+    pub const UI: &str = "rt950xl";
+    pub use crate::assets::{UI_16 as BODY, UI_16B as BODY_B, UI_18B as MENU, UI_20B as TITLE};
+    pub const LARGE: bool = true;
+    pub const TAG_EXTRA: i32 = 16;
     // The panel's outer 5 px are behind the bezel (the user, Dec 8, 2026): the bars are taller so their text's ink
     // stays clear of it, capitals from row 6 of the status bar and descenders to 6 rows above the bottom.
     pub const SBAR_H: i32 = 23;
@@ -63,6 +97,10 @@ mod pick {
 /// MENU: the menus' rows (MENU 0). TITLE: headings (setup pages, alerts, popups).
 pub use pick::{BODY, BODY_B, MENU, TITLE};
 
+/// The UI this image is built with: "rt950", "rm08" or "rt950xl" (its goldens' directory, `just test <ui>`).
+pub const UI: &str = pick::UI;
+/// How much more room a header's state tag takes than in the 12 px UI (`screens::home::head_right_w`).
+pub const TAG_EXTRA: i32 = pick::TAG_EXTRA;
 /// The bigger text (the RM-08's): screens lay out for 16 px body text, with fewer details where it doesn't fit.
 pub const LARGE: bool = pick::LARGE;
 /// The status bar's height, its rule in the last row (rows 0-19 on both radios).

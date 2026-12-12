@@ -21,8 +21,7 @@ use std::path::{Path, PathBuf};
 const W: usize = ferrite_ui::panel::W as usize;
 const H: usize = ferrite_ui::panel::H as usize;
 
-/// `sim/golden/` for the RT-950 Pro; `sim/golden/<radio>/` for the others (`ferrite_core::model`), and
-/// `sim/golden/rt950xl/` for Ferrite XL (the RT-950 Pro in 16 px text, `ui-rt950xl`).
+/// `sim/golden/` for the RT-950 Pro's UI; `sim/golden/<ui>/` for every other UI (screens/UI-LAYERS.md).
 fn golden_dir() -> PathBuf {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("golden");
     match ui_slug() { "rt950" => base, s => base.join(s) }
@@ -33,10 +32,9 @@ fn diff_dir() -> PathBuf {
     match ui_slug() { "rt950" => base, s => base.join(s) }
 }
 
-/// The radio's slug, or "rt950xl" for the RT-950 Pro built in 16 px text.
+/// This build's UI (ferrite_ui::fonts::UI: "rt950", "rm08", "rt950xl"): each has its own goldens.
 fn ui_slug() -> &'static str {
-    let m = ferrite_core::model::MODEL;
-    if m.slug == "rt950" && ferrite_ui::fonts::LARGE { "rt950xl" } else { m.slug }
+    ferrite_ui::fonts::UI
 }
 
 fn bless() -> bool {

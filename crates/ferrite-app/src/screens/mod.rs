@@ -66,10 +66,36 @@ pub mod groups;
 pub mod help;
 pub mod hf;
 pub mod home;
-// The RM-08's home (its `layout`, home/rm08.rs): built on every UI for the shared tests, linked only in its own.
-#[cfg_attr(not(feature = "ui-rm08"), allow(dead_code))]
+/// A screen's drawing for this build's UI: `layout!("home");` in `screens/home/mod.rs` builds its `layout` module from
+/// the UI's own file or its fallback's (build.rs, FALLBACK; UI-LAYERS.md).
+macro_rules! layout {
+    ($screen:literal) => {
+        include!(concat!(env!("OUT_DIR"), "/layouts/", $screen, ".rs"));
+    };
+}
+pub(crate) use layout;
+
+/// Two strings the same, in a constant (the layouts' check that ferrite-app and ferrite-ui build the same UI).
+pub(crate) const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+// The RM-08's home rows and drive view (home/rm08.rs draws with them): built on every UI, which the shared tests
+// still reach; linked only in the RM-08's.
+#[cfg_attr(not(ui = "rm08"), allow(dead_code))]
 pub(crate) mod home_drive;
-#[cfg_attr(not(feature = "ui-rm08"), allow(dead_code))]
+#[cfg_attr(not(ui = "rm08"), allow(dead_code))]
 pub(crate) mod home_land;
 mod land;
 pub mod info;
