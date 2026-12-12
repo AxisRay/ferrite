@@ -62,6 +62,9 @@ if [ "$elf" = ferrite ]; then
     # DEC-7.2 (ferrite#583): no wait in the Radio task longer than the chip decoders' FIFO allows, unless named.
     check=$(python3 tools/stallcheck.py 2>&1) || { echo "$check"; exit 1; }
     echo "$check" | tail -1
+    # APRS-56.7 (ferrite#566): registers changed at more than one priority go through modify_shared.
+    check=$(python3 tools/regcheck.py 2>&1) || { echo "$check"; exit 1; }
+    echo "$check" | tail -1
 fi
 bin=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin
 if [ "$elf" != ferrite ]; then
