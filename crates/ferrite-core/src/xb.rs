@@ -141,6 +141,13 @@ impl Repeater {
         }
     }
 
+    /// The side has opened and is still within its detect time (ready, not held, not locked): the receive hop
+    /// waits on it, so a signal that starts late in a hop slice is there to qualify rather than dropped by the
+    /// move (ferrite#565). At most [`DETECT_MS`]: by then it is a pass, or it closed.
+    pub fn pending(&self, side: u8) -> bool {
+        self.st == St::Ready && !self.held && !self.lock[side as usize] && self.open[side as usize].is_some()
+    }
+
     /// The side being repeated now (its receiver must stay selected), if passing.
     pub fn from(&self) -> Option<u8> {
         match self.st {
@@ -194,7 +201,14 @@ impl Repeater {
                         self.timed_out = None;
                     }
                 }
-                None => {}
+                // Not listened to this tick (the receive hop is on the other side): what it last showed is stale.
+                // Kept, a 10 ms blip just before the hop would count as open for 30 ms once the hop was away and
+                // key a pass on nothing (ferrite#565). Its lock stays until it is heard closed.
+                None => {
+                    if self.from() != Some(i as u8) {
+                        self.open[i] = None;
+                    }
+                }
             }
         }
         if self.held {
@@ -349,6 +363,33 @@ mod tests {
             }
             *t += 10;
         }
+    }
+
+    /// XB-4.1 (ferrite#565): a 10 ms blip on A just before the hop moved to B is not a pass; A's stale open is
+    /// dropped once A isn't listened to. A real signal on A, heard again when the hop returns, still keys.
+    #[test]
+    fn a_blip_before_the_hop_moved_away_is_not_a_pass() {
+        let mut r = Repeater::new(XbCfg { hang_ds: 0, ..XbCfg::DEFAULT }, 0);
+        assert_eq!(r.tick(0, [Some(true), None]), None, "the blip on A");
+        assert!(r.pending(0));
+        for t in (10..200).step_by(10) {
+            assert_eq!(r.tick(t, [None, Some(false)]), None, "listening to B at {t} ms: nothing from A's blip");
+        }
+        assert!(!r.pending(0));
+        let (mut t, mut out) = (200, Vec::new());
+        run(&mut r, &mut t, 300, [Some(true), None], &mut out);
+        assert_eq!(out.first(), Some(&(200 + DETECT_MS, Cmd::Key { from: 0 })), "a real signal on A keys");
+    }
+
+    /// XB-4.1 (ferrite#565): pending covers only the detect time; a locked side (self-hold) or a pass is not pending.
+    #[test]
+    fn pending_only_while_qualifying() {
+        let mut r = Repeater::new(XbCfg { hang_ds: 0, ..XbCfg::DEFAULT }, 0);
+        assert!(!r.pending(0) && !r.pending(1));
+        r.tick(0, [Some(true), Some(false)]);
+        assert!(r.pending(0) && !r.pending(1));
+        assert_eq!(r.tick(DETECT_MS, [Some(true), Some(false)]), Some(Cmd::Key { from: 0 }));
+        assert!(!r.pending(0), "a pass, no longer pending");
     }
 
     #[test]
