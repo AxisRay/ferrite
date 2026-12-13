@@ -79,3 +79,14 @@ pub(crate) mod table {
     /// Rows a scrolled table keeps below the selected one (the landscape list one more).
     pub(crate) const SCROLL_AHEAD: usize = 1;
 }
+
+/// screens/layouts.rs
+pub(crate) mod layouts {
+    #[allow(unused_imports)]
+    use crate::screens::layouts::*;
+    #[allow(unused_imports)]
+    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// The S reading's width at the right of the single layout's meter scale ("+60" in Ferrite Large's text).
+    pub(crate) const S_SW: i32 = 32;
+}

@@ -844,6 +844,8 @@ fn fonts_cover_group_b() {
         include_str!("../ui/rt950/xb.rs"),
         include_str!("../ui/rm08/xb.rs"),
         include_str!("../screens/squelch.rs"),
+        include_str!("../ui/rt950/squelch.rs"),
+        include_str!("../ui/rm08/squelch.rs"),
         include_str!("../screens/shortcut.rs"),
         include_str!("../ui/rt950/shortcut.rs"),
         include_str!("../ui/rm08/shortcut.rs"),

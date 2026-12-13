@@ -26,7 +26,7 @@ crates/ferrite-app/build.rs      FALLBACK; which file builds each screen's `layo
 sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 ```
 
-Split so far: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut; by numbers alone (`geometry.rs`): permit, forms, qmenu, table. The other screens are still one file in `screens/`, their RM-08
+Split so far: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts. The other screens are still one file in `screens/`, their RM-08
 drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. `screens/land.rs` (the landscape screen's list
 helpers) is the RM-08's too, still in `screens/` while unsplit screens use it; it moves to `ui/rm08/` with the last
 of them.
@@ -162,7 +162,9 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, qmenu, table | −96 | `Screen::render` −96 (one of these screens' upstream drawing, used as it is, inlines smaller than the rm08 branch's generalised version did) | the drawing split itself; the RT-950's code moves toward upstream's |
 
+| info, keytest, squelch, advanced, log, aprs, layouts | +8 | `Log::render` +8 | the RT-950's log drawing is upstream's (`detail`, `long_page`, `note` together); with only `detail` moved it was +76 B, the helpers' inlining following them |
+
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.
 
-Running total: **−48 B**; the text pack renumbered by the splits marked above.
+Running total: **−40 B**; the text pack renumbered by the splits marked above.

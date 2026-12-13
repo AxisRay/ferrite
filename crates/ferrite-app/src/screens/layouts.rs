@@ -20,6 +20,7 @@ use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
+use crate::screens::geometry::layouts::*;
 
 /// The strip's step: 4 kHz, so 56 bars cover about ±112 kHz.
 pub const STRIP_STEP: u16 = 400;
@@ -394,9 +395,6 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
         }
     }
 }
-
-/// The S reading's width at the right of the single layout's meter scale ("+60" in Ferrite Large's text).
-const S_SW: i32 = if LARGE { 32 } else { 26 };
 
 /// HOME-19: the place on the activity layout's value line, empty where it wouldn't fit between the tone and the power
 /// (8 px clear after the tone, 12 before the power).
