@@ -21,10 +21,10 @@ fn main() {
 // ---- the UI layers (src/ui/UI-LAYERS.md) ----
 
 /// Each UI and the UIs its screens fall back to, in order, where a screen has no layout file of its own: the one place
-/// that says so. `rt950` is every screen's base and has no fallback; Ferrite XL takes the RM-08's 16 px layouts
-/// before the RT-950's 12 px ones (their text would not fit). A new UI is a line here, a `pick` in ferrite_ui::fonts
-/// and its features.
-const FALLBACK: &[(&str, &[&str])] = &[("rt950", &[]), ("rm08", &["rt950"]), ("rt950xl", &["rm08", "rt950"])];
+/// that says so. `rt950` is every screen's base and has no fallback. Ferrite XL is the RT-950 Pro's portrait screen, so
+/// it starts from the RT-950's layouts (Alex, Dec 13, 2026), never the RM-08's landscape ones; where its 16 px text
+/// doesn't fit them it gets a file of its own. A new UI is a line here, a `pick` in ferrite_ui::fonts and its features.
+const FALLBACK: &[(&str, &[&str])] = &[("rt950", &[]), ("rm08", &["rt950"]), ("rt950xl", &["rt950"])];
 
 /// For every split screen (`src/ui/rt950/<screen>.rs`), `$OUT_DIR/layouts/<screen>.rs`: the `mod layout;` line that
 /// builds the chosen UI's file (`src/ui/<ui>/<screen>.rs`), or its fallback's ([`FALLBACK`]). A screen's `mod.rs` reads it

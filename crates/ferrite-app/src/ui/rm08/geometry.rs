@@ -1,7 +1,6 @@
 //! The RM-08's UI (`ui-rm08`), and Ferrite XL's until it has its own's numbers for the screens whose drawing differs from the other UIs' only in them (ui/UI-LAYERS.md):
 //! one module per screen, each the same names in every UI's file. Shared code reads them as
 //! `crate::screens::geometry::<screen>::NAME`.
-#![allow(dead_code)] // (a UI's file holds every screen's numbers; a build reads its own UI's)
 
 
 /// screens/permit.rs

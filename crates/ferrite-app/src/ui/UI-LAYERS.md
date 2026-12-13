@@ -19,7 +19,7 @@ crates/ferrite-app/src/
   ui/rm08/<screen>_tests.rs, <screen>_cov.rs
   ui/rm08/z_*.rs                 the RM-08's own modules: z_bluetooth.rs (MENU 0 3 9), z_drive.rs (0 7 3 5's row),
                                  z_link_bt.rs (the Bluetooth device pages)
-  ui/rm08/land.rs                the landscape list helpers its drawing shares
+  ui/rm08/land.rs                the landscape list helpers its drawing shares (built for the RM-08 only)
   ui/<ui>/geometry.rs            each UI's numbers for screens that differ only in numbers (a module per screen)
   ui/rt950xl/<screen>.rs         Ferrite XL's drawing of <screen>
   ui/rt950xl/<screen>_tests.rs, <screen>_cov.rs
@@ -30,8 +30,8 @@ sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 
 Every screen is split: no shared screen file asks `LARGE`, `w::SHORT` or `W > H` any more (only `zones_tests.rs`, a
 test file, still branches on the screen's shape). Split by drawing: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs, edit, browse, scope, msgs, sstv, quick, chedit, hf, lowpower, tones, probe, scan, gps, acars; partly (layout functions and numbers) lists, zones; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts, status, shared (its message box). The other screens are still one file in `screens/`, their RM-08
-drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. The landscape screen's list helpers are `ui/rm08/land.rs` (still the module
-`screens::land`, built on every UI because Ferrite XL falls back to the RM-08 drawing that uses them), and the RM-08's
+drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. The landscape screen's list helpers are `ui/rm08/land.rs` (the module `screens::land`,
+built for the RM-08 only, `cfg(ui = "rm08")`), and the RM-08's
 Bluetooth device pages `ui/rm08/z_link_bt.rs` (link's `bt` module).
 
 | UI | Feature | Screen | Text | Goldens | Tests |
@@ -66,12 +66,13 @@ Bluetooth device pages `ui/rm08/z_link_bt.rs` (link's `bt` module).
 for a screen.
 
 ```rust
-const FALLBACK: &[(&str, &[&str])] = &[("rt950", &[]), ("rm08", &["rt950"]), ("rt950xl", &["rm08", "rt950"])];
+const FALLBACK: &[(&str, &[&str])] = &[("rt950", &[]), ("rm08", &["rt950"]), ("rt950xl", &["rt950"])];
 ```
 
-Ferrite XL tries the RM-08's file before the RT-950's because the RM-08's drawing is written for the 16 px roles;
-the RT-950's 12 px numbers would cut XL's text off. Where the RM-08's drawing only works landscape (home's), XL has
-its own file.
+Ferrite XL falls back to the RT-950's files only (Alex, Dec 13, 2026): it is the RT-950 Pro's portrait screen, and
+the RM-08's files are landscape layouts. Where XL's 16 px text doesn't fit an RT-950 layout it cuts off (the clip
+check says where) until XL has its own file for that screen; home is the first. The RM-08's landscape-only code
+(`ui/rm08/land.rs`, the drive view, the Bluetooth pages) builds on the RM-08 alone.
 
 ## The per-screen contract
 
@@ -95,7 +96,7 @@ its own file.
   nothing. A text kept in shared code stays where it was; one moved into a UI's file moves to after its screen's
   shared texts (a renumbering: record it as an RT-950 delta, or leave the text in shared code).
 - **Rules** (ferrite-checks): `ui_cfg_stays_in_its_places` (`feature = "ui-` only in `fonts.rs`, `cfg(ui = ...)`
-  only in `screens/mod.rs`); `split_screens_share_no_screen_size` (no 240, 320, `LARGE`, `SHORT` or `W > H` in a split
+  only in `screens/mod.rs`, where it builds `land.rs` for the RM-08 only); `split_screens_share_no_screen_size` (no 240, 320, `LARGE`, `SHORT` or `W > H` in a split
   screen's shared code); `ui_folders_are_the_uis` (`src/ui/` holds the three UIs' folders and this file); the RT-950's
   folder may name the 12 px fonts.
 
@@ -182,3 +183,12 @@ A split that moves a screen's texts into its UI files renumbers the pack once (t
 order); that costs no bytes, and each such split is listed here.
 
 Running total: **−84 B**; the text pack renumbered by the splits marked above.
+
+## Ferrite XL today
+
+XL builds and runs its own home; every other screen is the RT-950's layout in 16 px text. The simulator's clip check
+(every golden screen) finds text cut off on: Home (its broadcast and other layouts), ACARS message, Value editor, Key
+test, Settings group, Quick, Writing, Transmit, Tone picker, Talk permit, Status and the DTMF dialer. Its app tests:
+1,196 of 1,321 pass; the 125 that fail check widths, clips and geometry the RT-950's numbers don't give 16 px text
+(most of the `cov` screens, help, transmit, scan, zones, the quick page). XL's own tests (`ui/rt950xl/home_tests.rs`)
+keep their two ignores with reasons. No XL goldens yet.

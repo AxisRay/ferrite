@@ -95,9 +95,8 @@ pub(crate) const fn same(a: &str, b: &str) -> bool {
     true
 }
 
-// The landscape screen's list helpers: the RM-08's (ui/rm08/land.rs), reached only by its drawing; built on every UI
-// (Ferrite XL falls back to that drawing), unused on the RT-950's.
-#[cfg_attr(not(ui = "rm08"), allow(dead_code))]
+// The landscape screen's list helpers: the RM-08's (ui/rm08/land.rs), reached only by its drawing, built only for it.
+#[cfg(ui = "rm08")]
 #[path = "../ui/rm08/land.rs"]
 mod land;
 pub mod info;

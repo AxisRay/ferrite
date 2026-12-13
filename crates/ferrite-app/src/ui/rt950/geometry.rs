@@ -1,7 +1,6 @@
 //! The RT-950 Pro's UI (`ui-rt950`)'s numbers for the screens whose drawing differs from the other UIs' only in them (ui/UI-LAYERS.md):
 //! one module per screen, each the same names in every UI's file. Shared code reads them as
 //! `crate::screens::geometry::<screen>::NAME`.
-#![allow(dead_code)] // (a UI's file holds every screen's numbers; a build reads its own UI's)
 
 
 /// screens/permit.rs
@@ -119,6 +118,7 @@ pub(crate) mod lists {
 
 /// screens/zones.rs
 pub(crate) mod zones {
+    #[cfg_attr(not(test), allow(dead_code))] // (the zones tests read it; the RT-950 drawing has its own numbers)
     pub(crate) const PV_R: i32 = W - 8;
     /// The preview's footer line, down to the hint bar.
     const PV_FOOT_H: i32 = 20;
@@ -135,6 +135,7 @@ pub(crate) mod zones {
     /// (The RM-08's 16 px: 206, "Repeaters" whole beside its chips; the preview narrower.)
     pub(crate) const ZW: i32 = W;
     /// The preview's column: x from PV_X, its text from PV_X + 8 to PV_R.
+    #[cfg_attr(not(test), allow(dead_code))] // (the zones tests read it; the RT-950 drawing has its own numbers)
     pub(crate) const PV_X: i32 = 0;
     /// The preview panel: from under the list (y 188) to the hint bar.
     pub(crate) const PV_Y: i32 = LIST_Y + ZROWS as i32 * ZROW_H;
@@ -142,9 +143,6 @@ pub(crate) mod zones {
     pub(crate) const PV_ROWS: usize = 4;
     /// A previewed channel's row: one line, or two on a landscape screen (the name, then the place and frequency).
     pub(crate) const PV_ROW_H: i32 = 18;
-    /// The zone editor's rows on a landscape screen: 22 px, 21 under the RM-08's taller list header (its eight rows
-    /// above the hint bar).
-    pub(crate) const ZE_H: i32 = 22;
 }
 
 /// screens/status.rs
