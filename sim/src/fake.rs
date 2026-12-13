@@ -835,7 +835,7 @@ pub fn device_at(secs: u64) -> Device {
         cpu_pct: Some(6),
         cpu_speeds: [None; 3],
         audio: [0; 6],
-        decode: [0; 18],
+        decode: [0; 19],
         restart: [0; 2],
         hung_at: None,
         hung_band: 0,

@@ -53,7 +53,7 @@ static RATE: [AtomicU32; UART_COUNT] = [const { AtomicU32::new(0) }; UART_COUNT]
 pub fn init(id: usize, baud: u32) {
     let u = &HW[id];
     irq::disable(u.irq);
-    modify(u.en_reg, 0, u.en_bit);
+    super::modify_shared(u.en_reg, 0, u.en_bit);
     // SAFE-8.5 (#559): a port that is on finishes its byte first: the reference manual (USART chapter) says not
     // to disable it before TDC, or the transfer goes wrong (and TDC could stay 0). Bounded; the restart goes ahead
     // whatever.
@@ -189,7 +189,7 @@ pub fn deinit(id: usize) {
     u.rx.config(Mode::Analog);
     RX[id].clear();
     LOST[id].store(false, Relaxed);
-    modify(u.en_reg, u.en_bit, 0);
+    super::modify_shared(u.en_reg, u.en_bit, 0);
 }
 
 pub fn write(id: usize, data: &[u8]) {
