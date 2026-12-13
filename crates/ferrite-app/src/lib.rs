@@ -1727,6 +1727,12 @@ impl App {
 
     // ---- actions ----
 
+    /// PIN-11 (ferrite#604): the power-on PIN is up, or under a screen that opened over it by itself (an alert):
+    /// the radio is still locked, so no slot is heard and nothing is sent.
+    pub fn pin_locked(&self) -> bool {
+        core::iter::once(&Some(self.screen)).chain(self.back.iter()).flatten().any(|s| matches!(s, Screen::Pin(p) if p.blocks()))
+    }
+
     /// Home, forgetting where BACK would return (HOME-2).
     pub fn go_home(&mut self) {
         // PIN-1.1: nothing leaves the power-on PIN but the right PIN (Low Power Mode coming on at the first tick, a
