@@ -485,9 +485,11 @@ fn split_screens_share_no_screen_size() {
         let src = code(&p);
         for (i, line) in src.lines().enumerate() {
             let words: Vec<&str> = line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').collect();
-            for bad in ["240", "320", "LARGE", "SHORT"] {
+            for bad in ["240", "320", "LARGE"] {
                 assert!(!words.contains(&bad), "{}:{}: {bad} in shared code: {line}", p.display(), i + 1);
             }
+            // the short screen (the RM-08's): `w::SHORT`, `widgets::SHORT` (a screen's own SHORT is its own)
+            assert!(!line.contains("w::SHORT") && !line.contains("widgets::SHORT"), "{}:{}: SHORT in shared code: {line}", p.display(), i + 1);
             assert!(!line.contains("W > ") && !line.contains("H > W"), "{}:{}: a layout question in shared code: {line}", p.display(), i + 1);
         }
     }

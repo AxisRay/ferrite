@@ -23,9 +23,8 @@ use ferrite_core::keys::Key;
 use ferrite_core::msg::{CalState, Device, RadioCmd};
 use ferrite_core::strtab::List;
 use ferrite_core::VERSION;
-use ferrite_ui::panel::{Panel, H, W};
+use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
-use ferrite_ui::widgets::{self as w, Row};
 use ufmt::uwrite;
 
 /// One item: name, value shown until it is wired (a list shows a summary) and help line, in one string as
@@ -425,6 +424,10 @@ pub struct Group {
     pub sub: u8,
     pub row: u8,
 }
+
+// The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `draw(group, app, lcd, cx)` (a group's rows, its
+// help and path, after the page is new).
+super::layout!("groups");
 
 impl Group {
     pub fn items(self) -> Items {
@@ -1771,28 +1774,7 @@ impl Group {
 
     fn draw(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         app.new_page(lcd, Mix::new().h(&self.g).h(&self.sub).get());
-        if const { W > H } {
-            return self.draw_land(app, lcd, cx);
-        }
-        for i in 0..self.items().len() {
-            let (name, v, dot, grey) = self.row(app, cx.dev, cx.store, i as u8);
-            let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot, selected: i as u8 == self.row, grey };
-            app.menu_row(lcd, i, 23 + 25 * i as i32, 25, &r);
-        }
-        let (path, help) = self.help(app);
-        app.help_note(lcd, 252, 44, help, path.as_bytes());
-    }
-
-    /// A landscape screen (the RM-08's menus): six rows, scrolling, the help and MENU number beside them.
-    #[inline(always)]
-    fn draw_land(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
-        use super::land::{nm, val};
-        let gone = app.menu_list(lcd, w::SBAR_H, super::land::M_ROWS, self.items().len(), self.row as usize, |app, i| {
-            let (name, v, dot, grey) = self.row(app, cx.dev, cx.store, i as u8);
-            (Some(i as u8 + 1), nm(name.as_bytes()), val(v.as_bytes()), dot, grey)
-        });
-        let (path, help) = self.help(app);
-        app.menu_help(lcd, w::SBAR_H, help, path.as_bytes(), gone.as_bytes());
+        layout::draw(self, app, lcd, cx);
     }
 
     /// OK (or its digit) on the highlighted row: its screen, its list, or (OK only) a toggle.

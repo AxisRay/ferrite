@@ -943,6 +943,8 @@ fn fonts_have_every_character_the_ui_draws() {
         ("data.rs", include_str!("data.rs")),
         ("sample.rs", include_str!("sample.rs")),
         ("screens/groups.rs", include_str!("screens/groups.rs")),
+        ("ui/rt950/groups.rs", include_str!("ui/rt950/groups.rs")),
+        ("ui/rm08/groups.rs", include_str!("ui/rm08/groups.rs")),
         ("screens/setup.rs", include_str!("screens/setup.rs")),
         ("ui/rt950/setup.rs", include_str!("ui/rt950/setup.rs")),
         ("ui/rm08/setup.rs", include_str!("ui/rm08/setup.rs")),
