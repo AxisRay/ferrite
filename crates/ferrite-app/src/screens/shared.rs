@@ -571,6 +571,7 @@ impl App {
             bt_on: self.bt_on(), // SBAR-8 (never in Low Power Mode, PWR-24)
             bt: dev.bt,
             battery: ferrite_core::battery::bars(dev.battery_pct), // SBAR-9: stock's bars, at the thresholds
+            battery_pct: dev.battery_pct, // SBAR-9.2: the number over the icon
             battery_low: dev.battery_low,
             battery_tier: ferrite_core::battery::tier(dev.battery_pct, dev.battery_low || dev.battery_cutoff),
             battery_cutoff: dev.battery_cutoff,
