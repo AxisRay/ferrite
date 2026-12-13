@@ -1107,7 +1107,6 @@ impl StatusBar {
 
     fn draw_right(&self, lcd: &mut impl Panel) {
         const BATT_X: i32 = 202;
-        const BATT_VARIANT: u8 = 1;
         lcd.fill(142, 0, 98, SBAR_H - 1, BG);
         // Battery at the right edge (SBAR-9): body 17 x 10 and a nub.
         // SBAR-9.1: green above 80 %, amber to 31 %, red at 30 % and below; the outline red with it.
