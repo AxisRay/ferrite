@@ -25,8 +25,10 @@ crates/ferrite-app/build.rs      FALLBACK; which file builds each screen's `layo
 sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 ```
 
-Split so far: home, xb (crossband). The other screens are still one file in `screens/`, their RM-08 drawing inline
-(`LARGE`, `W > H`), until they are split.
+Split so far: home, xb (crossband), sat, setup. The other screens are still one file in `screens/`, their RM-08
+drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. `screens/land.rs` (the landscape screen's list
+helpers) is the RM-08's too, still in `screens/` while unsplit screens use it; it moves to `ui/rm08/` with the last
+of them.
 
 | UI | Feature | Screen | Text | Goldens | Tests |
 |---|---|---|---|---|---|
@@ -82,7 +84,7 @@ its own file.
   nothing. A text kept in shared code stays where it was; one moved into a UI's file moves to after its screen's
   shared texts (a renumbering: record it as an RT-950 delta, or leave the text in shared code).
 - **Rules** (ferrite-checks): `ui_cfg_stays_in_its_places` (`feature = "ui-` only in `fonts.rs`, `cfg(ui = ...)`
-  only in `screens/mod.rs`); `split_screens_share_no_screen_size` (no 240, 320, `LARGE` or `W > H` in a split
+  only in `screens/mod.rs`); `split_screens_share_no_screen_size` (no 240, 320, `LARGE`, `SHORT` or `W > H` in a split
   screen's shared code); `ui_folders_are_the_uis` (`src/ui/` holds the three UIs' folders and this file); the RT-950's
   folder may name the 12 px fonts.
 
@@ -92,6 +94,12 @@ Home (`screens/home/mod.rs`): `render(app, band, cx)` after the shared page chan
 (`home_tests.rs`), `meter_at` (`home_cov.rs`).
 
 Crossband (`screens/xb.rs`): `render_start(s, app, lcd, batt)`, `render_running(app, lcd, live)`.
+
+Satellites (`screens/sat.rs`): `list`, `pass_page`, `point`, `opts_page`, `picker`, and `ROWS` (the list's rows on a
+page, which the readback's top row needs).
+
+Setup (`screens/setup.rs`): `render(setup, app, lcd, cx)` (a page; `View::render`'s body, moved) and
+`render_extend_tx(app, lcd)`.
 
 ## Splitting a screen
 

@@ -471,7 +471,7 @@ fn ui_cfg_stays_in_its_places() {
 
 /// A split screen's shared code (`screens/<screen>.rs`, or `screens/<screen>/mod.rs`) works on every screen size: it
 /// takes the size from `ferrite_ui::panel` (W, H), never writes 240 or 320, and never asks which layout it is
-/// (`LARGE`, `W > H`). Only a UI's drawing (`ui/<ui>/`) may (ui/UI-LAYERS.md).
+/// (`LARGE`, `SHORT`, `W > H`). Only a UI's drawing (`ui/<ui>/`) may (ui/UI-LAYERS.md).
 #[test]
 fn split_screens_share_no_screen_size() {
     let app = root().join("crates/ferrite-app/src");
@@ -485,7 +485,7 @@ fn split_screens_share_no_screen_size() {
         let src = code(&p);
         for (i, line) in src.lines().enumerate() {
             let words: Vec<&str> = line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').collect();
-            for bad in ["240", "320", "LARGE"] {
+            for bad in ["240", "320", "LARGE", "SHORT"] {
                 assert!(!words.contains(&bad), "{}:{}: {bad} in shared code: {line}", p.display(), i + 1);
             }
             assert!(!line.contains("W > ") && !line.contains("H > W"), "{}:{}: a layout question in shared code: {line}", p.display(), i + 1);

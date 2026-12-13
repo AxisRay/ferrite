@@ -91,6 +91,9 @@ pub(crate) const fn same(a: &str, b: &str) -> bool {
     true
 }
 
+// The landscape screen's list helpers: the RM-08's, still reached by screens not split yet (and by its split
+// drawing); unused elsewhere as they go. To ui/rm08/ once the last of them is split.
+#[cfg_attr(not(ui = "rm08"), allow(dead_code))]
 mod land;
 pub mod info;
 pub mod keytest;
