@@ -837,6 +837,8 @@ fn fonts_cover_group_b() {
         include_str!("../ui/rm08/transmit.rs"),
         include_str!("../screens/scan.rs"),
         include_str!("../screens/scope.rs"),
+        include_str!("../ui/rt950/scope.rs"),
+        include_str!("../ui/rm08/scope.rs"),
         include_str!("../screens/probe.rs"),
         include_str!("../screens/fm.rs"),
         include_str!("../screens/hf.rs"),
