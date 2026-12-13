@@ -145,3 +145,31 @@ pub(crate) mod zones {
     /// above the hint bar).
     pub(crate) const ZE_H: i32 = 21;
 }
+
+/// screens/status.rs
+pub(crate) mod status {
+    #[allow(unused_imports)]
+    use crate::screens::status::*;
+    #[allow(unused_imports)]
+    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// The status page's row height (the 16 px rows a little closer, so all of them fit).
+    pub(crate) const ROW_H: i16 = 17;
+
+    /// The supply's warning levels without their words (the 16 px row: "11.7 / 10.6 V").
+    pub(crate) const SHORT_LEVELS: bool = true;
+}
+
+/// screens/shared.rs
+pub(crate) mod shared {
+    #[allow(unused_imports)]
+    use crate::screens::shared::*;
+    #[allow(unused_imports)]
+    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// A message box's text: its first baseline and the step between lines.
+    pub(crate) const MSG_LINE: (i32, i32) = (141, 19);
+
+    /// A message box's 16 px text: one line centred when it fits, else cut to the whole lines above the hints.
+    pub(crate) const MSG_FIT: bool = true;
+}

@@ -95,9 +95,10 @@ pub(crate) const fn same(a: &str, b: &str) -> bool {
     true
 }
 
-// The landscape screen's list helpers: the RM-08's, still reached by screens not split yet (and by its split
-// drawing); unused elsewhere as they go. To ui/rm08/ once the last of them is split.
+// The landscape screen's list helpers: the RM-08's (ui/rm08/land.rs), reached only by its drawing; built on every UI
+// (Ferrite XL falls back to that drawing), unused on the RT-950's.
 #[cfg_attr(not(ui = "rm08"), allow(dead_code))]
+#[path = "../ui/rm08/land.rs"]
 mod land;
 pub mod info;
 pub mod keytest;

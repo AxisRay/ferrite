@@ -950,6 +950,8 @@ fn fonts_have_every_character_the_ui_draws() {
         ("ui/rt950/msgs.rs", include_str!("ui/rt950/msgs.rs")),
         ("ui/rm08/msgs.rs", include_str!("ui/rm08/msgs.rs")),
         ("screens/gps.rs", include_str!("screens/gps.rs")),
+        ("ui/rt950/gps.rs", include_str!("ui/rt950/gps.rs")),
+        ("ui/rm08/gps.rs", include_str!("ui/rm08/gps.rs")),
         ("screens/browse.rs", include_str!("screens/browse.rs")),
         ("ui/rt950/browse.rs", include_str!("ui/rt950/browse.rs")),
         ("ui/rm08/browse.rs", include_str!("ui/rm08/browse.rs")),

@@ -323,35 +323,6 @@ pub(crate) fn menu_side(lcd: &mut impl Panel, _y: i32, text: &[u8], path: &[u8],
     menu_foot(lcd, text, path, value)
 }
 
-/// The start of `text` that [`w::wrap`] puts in `lines` lines of `wd` px: the rest left out on purpose, after the
-/// last whole line (a long help note in a narrow column; the manual has all of it).
-pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &Font4, wd: i32, lines: i32) -> &'a [u8] {
-    let mut rest = text;
-    for _ in 0..lines.max(0) {
-        if rest.is_empty() {
-            return text;
-        }
-        let mut cut = rest.len();
-        if text4_width(rest, f) > wd {
-            cut = 0;
-            for (i, &c) in rest.iter().enumerate() {
-                if c == b' ' && text4_width(&rest[..i], f) <= wd {
-                    cut = i;
-                }
-            }
-            if cut == 0 {
-                cut = w::fit(rest, f, wd).len();
-            }
-        }
-        rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
-    }
-    let end = text.len() - rest.len();
-    let mut out = &text[..end];
-    while let [head @ .., b' '] = out {
-        out = head;
-    }
-    out
-}
 
 /// The help line under the menu's rows: a divider along its top (the user, Dec 8, 2026), then on a SURFACE strip the
 /// selected row's help (its value instead, in blue, where the row had no room for it) ending at its last whole word,

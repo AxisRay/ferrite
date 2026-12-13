@@ -17,6 +17,7 @@ use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
+use crate::screens::geometry::status::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Status {
@@ -262,7 +263,7 @@ const GO: [Go; 20] = [
     Go::Open(Dest::Mailbox),
 ];
 
-pub(crate) const PAGE: Table<()> = Table { rows: &ROWS, go: &GO, y: 20 + w::TOP_DY as i16, h: if ferrite_ui::fonts::LARGE { 17 } else { 18 }, style: w::KV_STATUS }; // (the RM-08: 17 px rows keep eleven in sight under its taller bars)
+pub(crate) const PAGE: Table<()> = Table { rows: &ROWS, go: &GO, y: 20 + w::TOP_DY as i16, h: ROW_H, style: w::KV_STATUS }; // (the RM-08: 17 px rows keep eleven in sight under its taller bars)
 
 impl View for Status {
     fn name(self) -> &'static str {
@@ -339,7 +340,7 @@ pub(crate) fn above_text<const N: usize>(b: &mut Buf<N>) {
 fn supply_levels(b: &mut Buf<40>) -> u16 {
     if let ferrite_core::model::Supply::Fixed13v8 { amber_mv, red_mv } = ferrite_core::model::MODEL.supply {
         let (a, r) = (ferrite_core::model::decivolts(amber_mv), ferrite_core::model::decivolts(red_mv));
-        if ferrite_ui::fonts::LARGE {
+        if SHORT_LEVELS {
             // (the RM-08's 16 px row: the amber and red levels alone, "11.7 / 10.6 V")
             let _ = uwrite!(b, "{}.{} / {}.{} V", a / 10, a % 10, r / 10, r % 10);
         } else {

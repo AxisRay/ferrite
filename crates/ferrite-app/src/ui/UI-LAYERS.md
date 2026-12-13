@@ -17,7 +17,9 @@ crates/ferrite-app/src/
   ui/rm08/<screen>.rs            the RM-08's drawing of <screen>
   ui/rm08/<screen>/*.rs          its submodules (home/land.rs: the landscape rows; home/drive.rs: the drive view)
   ui/rm08/<screen>_tests.rs, <screen>_cov.rs
-  ui/rm08/z_*.rs                 the RM-08's own modules: z_bluetooth.rs (MENU 0 3 9), z_drive.rs (0 7 3 5's row)
+  ui/rm08/z_*.rs                 the RM-08's own modules: z_bluetooth.rs (MENU 0 3 9), z_drive.rs (0 7 3 5's row),
+                                 z_link_bt.rs (the Bluetooth device pages)
+  ui/rm08/land.rs                the landscape list helpers its drawing shares
   ui/<ui>/geometry.rs            each UI's numbers for screens that differ only in numbers (a module per screen)
   ui/rt950xl/<screen>.rs         Ferrite XL's drawing of <screen>
   ui/rt950xl/<screen>_tests.rs, <screen>_cov.rs
@@ -26,10 +28,11 @@ crates/ferrite-app/build.rs      FALLBACK; which file builds each screen's `layo
 sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 ```
 
-Split so far: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs, edit, browse, scope, msgs, sstv, quick, chedit, hf, lowpower, tones, probe; partly (layout functions and numbers) lists, zones; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts. The other screens are still one file in `screens/`, their RM-08
-drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. `screens/land.rs` (the landscape screen's list
-helpers) is the RM-08's too, still in `screens/` while unsplit screens use it; it moves to `ui/rm08/` with the last
-of them.
+Every screen is split: no shared screen file asks `LARGE`, `w::SHORT` or `W > H` any more (only `zones_tests.rs`, a
+test file, still branches on the screen's shape). Split by drawing: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs, edit, browse, scope, msgs, sstv, quick, chedit, hf, lowpower, tones, probe, scan, gps, acars; partly (layout functions and numbers) lists, zones; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts, status, shared (its message box). The other screens are still one file in `screens/`, their RM-08
+drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. The landscape screen's list helpers are `ui/rm08/land.rs` (still the module
+`screens::land`, built on every UI because Ferrite XL falls back to the RM-08 drawing that uses them), and the RM-08's
+Bluetooth device pages `ui/rm08/z_link_bt.rs` (link's `bt` module).
 
 | UI | Feature | Screen | Text | Goldens | Tests |
 |---|---|---|---|---|---|
@@ -173,7 +176,9 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | hf, lowpower, tones, probe | 0 (tx image +8 B alignment) | none: renames | the drawing split itself |
 
+| scan, gps, acars, status, shared | −8 | `Acars::render` −8 (upstream's drawing) | the drawing split itself |
+
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.
 
-Running total: **−76 B**; the text pack renumbered by the splits marked above.
+Running total: **−84 B**; the text pack renumbered by the splits marked above.

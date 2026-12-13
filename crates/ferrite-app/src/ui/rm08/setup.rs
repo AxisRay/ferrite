@@ -194,7 +194,7 @@ fn setup_text_large(lcd: &mut impl Panel, text: &[u8], ask: Ask) {
         _ => 80,
     };
     let lines = (bottom - 50) / BODY_STEP;
-    let t = crate::screens::land::wrap_prefix(text, &BODY, W - 20, lines);
+    let t = crate::screens::shared::wrap_prefix(text, &BODY, W - 20, lines);
     w::wrap(lcd, 10, W - 20, 50, bottom, 50 + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
 }
 
@@ -304,7 +304,7 @@ impl Setup {
             let text = crate::text::load(text); // UPD-22: read when the page is drawn
             if !text.is_empty() {
                 // (16 px lines; what the column doesn't hold ends at its last whole line)
-                let t = crate::screens::land::wrap_prefix(text.as_bytes(), &BODY, tw, (w::HINT_Y - 2 - (TOP + 28)) / BODY_STEP);
+                let t = crate::screens::shared::wrap_prefix(text.as_bytes(), &BODY, tw, (w::HINT_Y - 2 - (TOP + 28)) / BODY_STEP);
                 w::wrap(lcd, tx, tw, TOP + 28, w::HINT_Y - 2, TOP + 28 + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
             }
         }
@@ -372,7 +372,7 @@ impl Setup {
                 if app.dirty(R_HELP, Mix::new().h(&no_call).get()) {
                     ferrite_ui::canvas::banded(lcd, SUM_TX, TOP + 28, tw, w::HINT_Y - TOP - 28, BG, |lcd| {
                         let note = summary_note(app);
-                        let t = crate::screens::land::wrap_prefix(note.as_bytes(), &BODY, tw, (w::HINT_Y - 2 - (TOP + 28)) / BODY_STEP);
+                        let t = crate::screens::shared::wrap_prefix(note.as_bytes(), &BODY, tw, (w::HINT_Y - 2 - (TOP + 28)) / BODY_STEP);
                         w::wrap(lcd, SUM_TX, tw, TOP + 28, w::HINT_Y - 2, TOP + 28 + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
                     });
                 }
