@@ -28,8 +28,6 @@ ALLOWED = {
     ("tune.rs", "tune_chip"): "PWR-21's settle after waking a chip, a few ms (Settle::wake_ms)",
     ("tx.rs", "tail_elim"): "keyed: the tail tone at the unkey (the decoders don't receive while keyed)",
     ("tx.rs", "play_keyed"): "keyed: tones while transmitting (the decoders don't receive while keyed)",
-    ("mod.rs", "broadcast"): "ferrite#583: the SI4732's power-up (500 ms crystal) when the broadcast comes on; known, to fix",
-    ("hf.rs", "si_ssb"): "HF mode (HF-19): the BK4829s' decoders don't run",
 }
 
 WAIT = re.compile(r"Timer::(after_millis|after_micros|after_secs|after|at)\s*\(|\bdelay_(ms|us)\s*\(")
