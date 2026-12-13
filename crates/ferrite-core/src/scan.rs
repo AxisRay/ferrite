@@ -83,13 +83,29 @@ pub struct Range<'a> {
     pub skipped: &'a [Freq10],
 }
 
+/// The 8.33 kHz step in 10 Hz units as a range stores it: walked as 25 kHz / 3 (VFO-18.1), not a flat 8.330 kHz.
+pub const STEP_833: Freq10 = 833;
+
+impl Range<'_> {
+    /// Position `i`'s offset from `lo`: `i` steps, the 8.33 kHz step on its grid (0, 833, 1667, 2500 in each 25 kHz:
+    /// ferrite#616, a flat 8.330 kHz drifted 3.3 Hz a step, 7.6 kHz across the airband).
+    fn offset(&self, i: u32) -> u32 {
+        if self.step == STEP_833 { (i * 2_500 + 1) / 3 } else { i * self.step.max(1) }
+    }
+
+    /// The last position at or below `d` above `lo`.
+    fn index(&self, d: u32) -> u32 {
+        if self.step == STEP_833 { (d * 3 + 1) / 2_500 } else { d / self.step.max(1) }
+    }
+}
+
 impl List for Range<'_> {
     fn len(&self) -> u16 {
-        ((self.hi.saturating_sub(self.lo)) / self.step.max(1) + 1).min(u16::MAX as u32) as u16
+        (self.index(self.hi.saturating_sub(self.lo)) + 1).min(u16::MAX as u32) as u16
     }
 
     fn at(&self, i: u16) -> Option<Freq10> {
-        let f = self.lo + i as u32 * self.step;
+        let f = self.lo + self.offset(i as u32);
         (f <= self.hi && !self.skipped.contains(&f)).then_some(f)
     }
 }
@@ -120,7 +136,7 @@ pub fn band_range(f: Freq10) -> Range<'static> {
 
 /// Where `f` is in `r` (its nearest step at or below).
 pub fn range_pos(r: &Range<'_>, f: Freq10) -> u16 {
-    (f.saturating_sub(r.lo) / r.step.max(1)).min(r.len().saturating_sub(1) as u32) as u16
+    r.index(f.saturating_sub(r.lo)).min(r.len().saturating_sub(1) as u32) as u16
 }
 
 /// SCAN-5's resume rule.
@@ -1048,6 +1064,22 @@ mod tests {
 
     /// SCAN-20.1 (decision 166): a step listens 70 ms and a carrier counts from 35 ms after its retune, the chip's
     /// squelch settled; SQL-17: `listening` (the open delay at 0) on a step and a priority look, not on a hit.
+    /// SCAN-4, VFO-18.1 (ferrite#616): a range at the 8.33 kHz step walks the airband's grid (25 kHz / 3), not a
+    /// flat 8.330 kHz: every third step a whole 25 kHz, the top of 118–137 MHz exactly on 137.000, and a frequency
+    /// finds its own position.
+    #[test]
+    fn a_range_at_833_walks_the_grid() {
+        let r = Range { lo: mhz(118), hi: mhz(137), step: STEP_833, skipped: &[] };
+        assert_eq!([r.at(1), r.at(2), r.at(3)], [Some(mhz(118) + 833), Some(mhz(118) + 1_667), Some(mhz(118) + 2_500)]);
+        assert_eq!(r.len(), 19 * 1_000 / 25 * 3 + 1, "every 8.33 kHz channel, both ends");
+        assert_eq!(r.at(r.len() - 1), Some(mhz(137)), "no drift by the top");
+        for i in [0u16, 1, 2, 3, 1_000, 2_280] {
+            assert_eq!(range_pos(&r, r.at(i).unwrap()), i);
+        }
+        let flat = Range { lo: mhz(146), hi: mhz(147), step: 1_250, skipped: &[] };
+        assert_eq!((flat.at(3), flat.len()), (Some(mhz(146) + 3_750), 81), "other steps as before");
+    }
+
     #[test]
     fn step_listens_70_ms_and_open_delay_follows() {
         let mut s = Scan { resume: Resume::Drop, prio_ms: 1_000, ..Scan::new() };
