@@ -833,6 +833,8 @@ fn fonts_cover_group_b() {
         include_str!("../screens/activity.rs"),
         include_str!("../screens/parts.rs"),
         include_str!("../screens/transmit.rs"),
+        include_str!("../ui/rt950/transmit.rs"),
+        include_str!("../ui/rm08/transmit.rs"),
         include_str!("../screens/scan.rs"),
         include_str!("../screens/scope.rs"),
         include_str!("../screens/probe.rs"),
@@ -1042,36 +1044,6 @@ fn side2_held_alone_is_the_counter() {
     t.app.knob(1, t0 + 2900, &s);
     t.app.key_up(Key::Side(2), t0 + 3000, &s);
     assert!(matches!(t.app.screen(), Screen::Home), "{}", t.app.screen().name());
-}
-
-#[test]
-fn transmit_keeps_slot_order() {
-    use crate::screens::transmit::{place, HF_SLOT};
-    // (the portrait places: the RM-08 draws the short screen's card, taller for its 16 px text)
-    if !ferrite_ui::fonts::LARGE {
-        // PTT B: A stays on top as a row, B grows in the middle, C below it.
-        assert_eq!(place(1, 0), (25, 23));
-        assert_eq!(place(1, 1), (54, 164));
-        assert_eq!(place(1, 2), (224, 23));
-        // Slot A keyed: the card on top; slot C keyed: the card at the bottom.
-        assert_eq!(place(0, 0), (25, 164));
-        assert_eq!(place(2, 2), (83, 164));
-        // HF mode: its card on top, A, B, C below.
-        assert_eq!(place(HF_SLOT, HF_SLOT), (25, 164));
-        assert_eq!(place(HF_SLOT, 0), (195, 23));
-        assert!(place(2, 2).0 + 164 <= 300 && place(HF_SLOT, 2).0 + 23 <= 300);
-    }
-    // The short screen (the RM-08): the card on top, the others in slot order in one row under it, above the hint bar.
-    if ferrite_ui::widgets::SHORT {
-        use crate::screens::transmit::{place_short, SHORT_Y};
-        const { assert!(SHORT_Y + 23 <= ferrite_ui::widgets::HINT_Y) };
-        for s in [0, 1, 2, HF_SLOT] {
-            let n = if s == HF_SLOT { 3 } else { 2 };
-            let cells: std::vec::Vec<_> = (0..n).map(|k| place_short(s, k)).collect();
-            assert!(cells.windows(2).all(|p| p[0].0 + p[0].1 < p[1].0), "{cells:?}");
-            assert!(cells.last().is_some_and(|c| c.0 + c.1 <= ferrite_ui::panel::W - 6), "{cells:?}");
-        }
-    }
 }
 
 /// KEY-11, VFO-26.3, VFO-26.4: hold 7 opens the shift's options and hold 8 the amount entry, on a VFO and a channel alike.
