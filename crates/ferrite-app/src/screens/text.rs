@@ -5,18 +5,15 @@
 //! Callsigns are capitals and digits only, and * switches letters and digits (the SetupCall mock-up). ◀▶ move
 //! the cursor (TEXT-12): typing, spaces and BACK work at it.
 
-use super::forms::{field_box, keypad, para};
 use super::shared::*;
 use super::{Cx, HintList, Hints, View};
 use crate::chan::{ChannelStore, ZoneId};
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
-use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, H, W};
+use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
-use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
 /// Whose text it is: where OK writes it. Every caller names its own target ([`super::nav::Dest::Text`]).
@@ -258,6 +255,9 @@ pub(crate) fn delete(b: &mut Buf<16>) {
     *b = Buf::from(&b.as_bytes()[..n]);
 }
 
+// The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `render`.
+super::layout!("text");
+
 impl View for Text {
     fn name(self) -> &'static str {
         "Text entry"
@@ -327,58 +327,7 @@ impl View for Text {
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, _: &Cx<impl ChannelStore>) {
-        let t = app.text;
-        if app.dirty(R_TOP, Mix::new().h(&self.to).h(&t).h(&self.mode).h(&self.tail).get()) {
-            w::field(lcd, 8, W - 16, 24, 41, 37, self.to.label().as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
-            field_box(lcd, 8, 44, W - 16, 30, b"", t.as_bytes(), true, self.tail == 0);
-            if self.tail > 0 {
-                // TEXT-12: the cursor inside the text, where field_box draws it (8 px in, baseline 64)
-                let k = t.len() - (self.tail as usize).min(t.len());
-                let x = 16 + text4_width(&t.as_bytes()[..k], &BODY_B);
-                lcd.fill(x, 64 - 12, 2, 15, TEXT);
-            }
-            let mut c = Buf::<16>::new();
-            let _ = uwrite!(c, "{}/{}", t.len(), self.to.max());
-            w::field(lcd, 8, 100, 78, 95, 91, c.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
-            ferrite_ui::canvas::banded(lcd, W - 132, 78, 132, 17, BG, |lcd| {
-                w::tag(lcd, W - 8, 78, MODES[self.mode as usize % 4].as_bytes(), BLUE, BG);
-            });
-        }
-        if app.dirty(R_HELP, Mix::new().h(&self.mode).h(&self.to).get()) {
-            let m = self.keys();
-            let (star, hash_): (&[u8], &[u8]) = if self.to.kind() == Kind::Digits {
-                (b"", b"")
-            } else if self.to.callsign() {
-                // KEY-12: * (marked _) the space or a path's comma, # (marked ^) the letters' mode.
-                (
-                    match self.to.kind() {
-                        Kind::Path => b"comma",
-                        Kind::Pattern => b"any",
-                        _ => b"",
-                    },
-                    if self.mode == 0 { b"digits" } else { b"letters" },
-                )
-            } else {
-                (b"space", MODES[self.next_mode() as usize].as_bytes())
-            };
-            keypad(lcd, if const { W > H } { 100 } else { 104 }, |d| legend(m, d), star, hash_);
-            let tip = if self.to == TextFor::Clock {
-                txt!("Year, month, day, hour, minute: 202610081430. Local time.")
-            } else if self.to == TextFor::Capcode {
-                txt!("The capcode's digits. Empty keeps every capcode.")
-            } else if self.to == TextFor::ReplyTo {
-                txt!("* alone: everyone. VE7*: every call starting VE7. Else one callsign-SSID.")
-            } else if self.to == TextFor::AprsPath {
-                txt!("Like WIDE1-1,WIDE2-1: up to 2 entries, * between.")
-            } else if self.to.callsign() {
-                txt!("Tap a key again for its next letter. Capitals only.")
-            } else {
-                txt!("Tap a key again for its next letter; # changes case, * is a space.")
-            };
-            // under the pad: its three rows on a landscape screen, four on the RT-950
-            const TIP_Y: i32 = if const { W > H } { 178 } else { 206 };
-            para(lcd, 8, TIP_Y, W - 16, ((w::HINT_Y - TIP_Y) / 17).clamp(0, 2), 17, crate::text::load(tip).as_bytes(), &BODY, SUB, BG);
-        }
+        layout::render(self, app, lcd);
     }
 
     fn hints(self, _: &App) -> Hints {

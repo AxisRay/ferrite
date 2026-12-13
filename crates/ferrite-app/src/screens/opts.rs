@@ -14,9 +14,8 @@ use crate::hints;
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
-use ferrite_ui::panel::{Panel, H, W};
+use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
-use ferrite_ui::widgets::Row;
 
 /// Whose options.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -237,6 +236,10 @@ pub struct Options {
     pub confirm: bool,
 }
 
+// The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `render`.
+super::layout!("opts");
+pub(crate) use layout::options_page;
+
 impl View for Options {
     fn name(self) -> &'static str {
         "Options"
@@ -365,50 +368,7 @@ impl View for Options {
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
-        let all = rows(self.of);
-        app.page(lcd, (self.of, self.confirm));
-        let retries = retries_text(app.aprs_cfg().retries); // APRS-13.6: the row shows its value
-        // APRS-59.10: the APRS list's Traffic row counts the packets dropped as malformed, its help says the last
-        // one's reason
-        let bad = malformed(self.of, cx.store.data());
-        let right = |a: &Act| -> &[u8] {
-            match a {
-                Act::Open(Dest::AprsTraffic) if bad.0 > 0 => bad.1.as_bytes(),
-                Act::Open(_) => b">",
-                Act::Retries => retries.as_bytes(),
-                _ => b"",
-            }
-        };
-        options_page(app, lcd, all.iter().map(|(l, a, _)| (l.as_bytes(), right(a))), self.row);
-        let (label, _, help) = all[self.row as usize % all.len()];
-        if self.confirm {
-            let mut q = Buf::<32>::new();
-            q.push(label.as_bytes());
-            q.push(b"?");
-            app.confirm_box_t(lcd, q.as_bytes(), help);
-        } else {
-            let mut p = Buf::<24>::new();
-            p.set(title(self.of));
-            p.push(b" MENU");
-            // under the rows and "0 Full menu": six or seven rows push it down
-            let y = opts_help_y(all.len());
-            if const { W > H } {
-                // landscape: the help beside the rows
-                match all[self.row as usize % all.len()].1 {
-                    Act::Open(Dest::AprsTraffic) if bad.0 > 0 => app.menu_help_text(lcd, ferrite_ui::widgets::SBAR_H, bad.2.as_bytes(), p.as_bytes(), b""),
-                    _ => app.menu_help(lcd, ferrite_ui::widgets::SBAR_H, super::groups::Help::Note(Some(help)), p.as_bytes(), b""),
-                }
-                return;
-            }
-            match all[self.row as usize % all.len()].1 {
-                Act::Open(Dest::AprsTraffic) if bad.0 > 0 => {
-                    if app.dirty(crate::screens::shared::R_HELP, crate::screens::shared::Mix::new().h(&3u8).h(&bad.2).h(&p).get()) {
-                        ferrite_ui::widgets::help_box(lcd, y, 46, bad.2.as_bytes(), p.as_bytes());
-                    }
-                }
-                _ => app.help_txt(lcd, y, 46, help, p.as_bytes()),
-            }
-        }
+        layout::render(self, app, lcd, cx);
     }
 
     fn hints(self, _: &App) -> Hints {
@@ -451,34 +411,6 @@ pub(crate) const OPTS_ROW_H: i32 = 25;
 /// The help box's place under `rows` rows and "0 Full menu".
 pub(crate) fn opts_help_y(rows: usize) -> i32 {
     OPTS_HELP_Y.max(23 + OPTS_ROW_H * (rows as i32 + 1) + 6)
-}
-
-/// An options page's rows, the one style (MENU-25): numbered 1-n with their values, the selected one
-/// highlighted, then "0 Full menu".
-pub(crate) fn options_page<'a>(app: &mut App, lcd: &mut impl Panel, rows: impl Iterator<Item = (&'a [u8], &'a [u8])>, sel: u8) {
-    if const { W > H } {
-        // the RM-08's menus: six rows, scrolling, "0 Full menu" the last
-        let mut all: [(&[u8], &[u8]); 10] = [(b"", b""); 10];
-        let mut n = 0;
-        for r in rows.take(9) {
-            all[n] = r;
-            n += 1;
-        }
-        all[n] = (b"Full menu", b">");
-        let last = n;
-        app.menu_list(lcd, ferrite_ui::widgets::SBAR_H, super::land::M_ROWS, n + 1, sel as usize, |_, i| {
-            (Some(if i == last { 0 } else { i as u8 + 1 }), super::land::nm(all[i].0), super::land::val(all[i].1), false, false)
-        });
-        return;
-    }
-    let mut n = 0;
-    for (i, (name, value)) in rows.enumerate() {
-        let r = Row { num: Some(i as u8 + 1), name, value, dot: false, selected: i as u8 == sel, grey: false };
-        app.menu_row(lcd, i, 23 + OPTS_ROW_H * i as i32, OPTS_ROW_H, &r);
-        n = i + 1;
-    }
-    let r = Row { num: Some(0), name: b"Full menu", value: b">", dot: false, selected: false, grey: false };
-    app.menu_row(lcd, n, 23 + OPTS_ROW_H * n as i32, OPTS_ROW_H, &r);
 }
 
 /// Beacon now (APRS-17.7, APRS-17.8): from the APRS list, hold V/M on the APRS card and V/M in compose. Refused while the link

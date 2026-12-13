@@ -56,3 +56,26 @@ pub(crate) mod forms {
     /// The keypad's keys in drawing order, row by row.
     pub(crate) const KEY_ORDER: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 11];
 }
+
+/// screens/qmenu.rs
+pub(crate) mod qmenu {
+    #[allow(unused_imports)]
+    use crate::screens::qmenu::*;
+    #[allow(unused_imports)]
+    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    pub(crate) const NAME_X: i32 = BOX.0 + 56;
+    /// The state's width: "auto" (GPS-1) the widest.
+    pub(crate) const VAL_W: i32 = 30;
+}
+
+/// screens/table.rs
+pub(crate) mod table {
+    #[allow(unused_imports)]
+    use crate::screens::table::*;
+    #[allow(unused_imports)]
+    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// Rows a scrolled table keeps below the selected one (the landscape list one more).
+    pub(crate) const SCROLL_AHEAD: usize = 0;
+}

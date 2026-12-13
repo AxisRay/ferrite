@@ -3,7 +3,6 @@
 //! and turn time. ▲▼ pick a row; the knob (and ◀▶, KEY-19) or OK changes it. Picking a preset sets the values;
 //! changing any value makes it Custom (from the preset's values). The speeds show in 0 6 4's units.
 
-use super::lists::ROWS1_FULL;
 use super::{Cx, Hints, View};
 use crate::aprs::{SB_ANGLE, SB_FAST_10S, SB_FAST_KMH, SB_N, SB_NAMES, SB_SLOPE_5, SB_SLOW_KMH, SB_SLOW_MIN, SB_TURN_S};
 use crate::chan::ChannelStore;
@@ -11,7 +10,6 @@ use crate::hints;
 use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
-use ferrite_ui::fonts::LARGE;
 use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
 use ufmt::uwrite;
@@ -22,14 +20,7 @@ pub struct SmartBeacon {
 }
 
 const ROWS: u8 = 1 + SB_N as u8;
-/// The value rows' names, in [`crate::aprs::SB_LIMITS`]' order.
-/// The rows a page shows: all of them, or as many as the RM-08's rows let.
-const VIS: usize = if LARGE { ROWS1_FULL as usize } else { 1 + SB_N };
 
-/// The first row shown with `row` focused and `vis` rows on the page: the focus kept on it, the last page full.
-fn first_row(row: usize, vis: usize) -> usize {
-    (row + 1).saturating_sub(vis).min(1 + SB_N - vis)
-}
 
 const NAMES: [&[u8]; SB_N] = [b"Slow speed", b"Slow rate", b"Fast speed", b"Fast rate", b"Turn angle", b"Turn slope", b"Turn time"];
 
@@ -71,6 +62,9 @@ impl SmartBeacon {
     }
 }
 
+// The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `render`.
+super::layout!("smartbeacon");
+
 impl View for SmartBeacon {
     fn name(self) -> &'static str {
         "Smart beacon"
@@ -102,36 +96,7 @@ impl View for SmartBeacon {
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, _: &Cx<impl ChannelStore>) {
-        app.page(lcd, 0u8);
-        let c = *app.aprs_cfg();
-        let v = c.sb_values();
-        app.list_head(lcd, b"Smart beacons", if c.smart() { b"" } else { b"not in use" });
-        let mut b = Buf::<40>::new();
-        if LARGE {
-            // (the RM-08's 26 px rows: six show, scrolled to keep the focus, and no room for the help)
-            let top = first_row(self.row as usize, VIS);
-            for k in 0..VIS {
-                let i = top + k;
-                if i == 0 {
-                    app.row1(lcd, k, b"Preset", SB_NAMES[c.sb_preset as usize % SB_NAMES.len()].as_bytes(), c.sb_preset != 0, self.row == 0, false);
-                } else {
-                    value_text(&v, i - 1, app.set.units, &mut b);
-                    app.row1(lcd, k, NAMES[i - 1], b.as_bytes(), false, self.row as usize == i, false);
-                }
-            }
-            return;
-        }
-        app.row1(lcd, 0, b"Preset", SB_NAMES[c.sb_preset as usize % SB_NAMES.len()].as_bytes(), c.sb_preset != 0, self.row == 0, false);
-        for (i, name) in NAMES.iter().enumerate() {
-            value_text(&v, i, app.set.units, &mut b);
-            app.row1(lcd, 1 + i, name, b.as_bytes(), false, self.row as usize == 1 + i, false);
-        }
-        let help = if c.smart() {
-            txt!("Slow rate under the slow speed, fast rate from the fast speed; a turn beacons sooner.")
-        } else {
-            txt!("Used when the beacon mode is Smart.")
-        };
-        app.help_txt(lcd, ferrite_ui::widgets::HINT_Y - 52, 48, help, b"MENU 0 5 6 6");
+        layout::render(self, app, lcd);
     }
 
     fn hints(self, _: &App) -> Hints {

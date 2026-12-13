@@ -26,7 +26,7 @@ crates/ferrite-app/build.rs      FALLBACK; which file builds each screen's `layo
 sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 ```
 
-Split so far: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin; by numbers alone (`geometry.rs`): permit, forms. The other screens are still one file in `screens/`, their RM-08
+Split so far: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut; by numbers alone (`geometry.rs`): permit, forms, qmenu, table. The other screens are still one file in `screens/`, their RM-08
 drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. `screens/land.rs` (the landscape screen's list
 helpers) is the RM-08's too, still in `screens/` while unsplit screens use it; it moves to `ui/rm08/` with the last
 of them.
@@ -160,7 +160,9 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 | 811a4852 | +48 | `Home::render` +116, `home::render` (the layout's) −68 | home's page change (HOME-3.1) back in shared code once, not copied into every UI's `render` |
 | save, alert, pin, permit, forms | 0 (images the same size) | none: every function's instructions the same; the text numbers in them change | the text pack renumbered (203 bytes of `text-en.bin` reordered, its size the same): save's drawing texts are now read after its shared code |
 
+| smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, qmenu, table | −96 | `Screen::render` −96 (one of these screens' upstream drawing, used as it is, inlines smaller than the rm08 branch's generalised version did) | the drawing split itself; the RT-950's code moves toward upstream's |
+
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.
 
-Running total: **+48 B**; the text pack renumbered by the splits marked above.
+Running total: **−48 B**; the text pack renumbered by the splits marked above.

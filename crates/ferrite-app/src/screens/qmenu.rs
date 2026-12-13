@@ -26,6 +26,7 @@ use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
+use crate::screens::geometry::qmenu::*;
 
 /// The box (x, y, w, h): five rows in the middle of the content area, 32 px from each side (32, 102, 176, 116 on
 /// the RT-950's 240 x 320).
@@ -34,10 +35,7 @@ const ROW_H: i32 = 20;
 const ROWS: usize = 5;
 /// Where each row's columns start: the key (bold), the feature; the state is right-aligned to the box's edge.
 const KEY_X: i32 = BOX.0 + 10;
-const NAME_X: i32 = BOX.0 + if LARGE { 64 } else { 56 };
 const VAL_R: i32 = BOX.0 + BOX.2 - 10;
-/// The state's width: "auto" (GPS-1) the widest.
-const VAL_W: i32 = if LARGE { 40 } else { 30 };
 /// The box closes after this long with no key or knob input.
 pub const IDLE_MS: u32 = 5000;
 

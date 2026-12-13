@@ -692,15 +692,23 @@ fn group_a_strings_are_in_the_fonts() {
     let sources = [
         include_str!("../screens/forms.rs"),
         include_str!("../screens/entry.rs"),
+        include_str!("../ui/rt950/entry.rs"),
+        include_str!("../ui/rm08/entry.rs"),
         include_str!("../screens/chedit.rs"),
         include_str!("../screens/value.rs"),
         include_str!("../screens/tones.rs"),
         include_str!("../screens/text.rs"),
+        include_str!("../ui/rt950/text.rs"),
+        include_str!("../ui/rm08/text.rs"),
         include_str!("../screens/save.rs"),
         include_str!("../ui/rt950/save.rs"),
         include_str!("../ui/rm08/save.rs"),
         include_str!("../screens/confirm.rs"),
+        include_str!("../ui/rt950/confirm.rs"),
+        include_str!("../ui/rm08/confirm.rs"),
         include_str!("../screens/shortcut.rs"),
+        include_str!("../ui/rt950/shortcut.rs"),
+        include_str!("../ui/rm08/shortcut.rs"),
     ];
     let mut n = 0;
     for src in sources {

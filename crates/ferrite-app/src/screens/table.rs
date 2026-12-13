@@ -16,6 +16,7 @@ use ferrite_ui::gfx::{Gfx, BG};
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, KvStyle};
+use crate::screens::geometry::table::*;
 
 /// What a row's value is written from: the App, the Radio task's snapshot, the radio-wide state, and the
 /// page's own thing `x` (a GPS fix, a station; `()` for the radio's own pages).
@@ -79,7 +80,7 @@ impl App {
         let fit = if t.h == 0 { n } else { ((TABLE_END - t.y as i32) / t.h as i32).max(1) as usize };
         let top = match sel {
             // a landscape screen shows fewer rows: the one after the selection stays in view too
-            Some(s) if n > fit => (s as usize + 1 + if const { W > ferrite_ui::panel::H } { 1 } else { 0 }).saturating_sub(fit).min(n - fit),
+            Some(s) if n > fit => (s as usize + 1 + SCROLL_AHEAD).saturating_sub(fit).min(n - fit),
             _ => 0,
         };
         let shown = if sel.is_some() { fit.min(n) } else { n };
