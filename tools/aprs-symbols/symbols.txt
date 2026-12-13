@@ -27,10 +27,12 @@
 #   A '-' before a shape erases instead of drawing (-circle, -text, ...).
 #
 # Overlay symbols ("overlay" on the sym line; the alternate table's [with
-# overlay] codes) get the box 16,16-48,48 (pixels 4..11 both ways) erased after
-# drawing, so the radio can draw the overlay character there. Their shapes use
-# a 4-unit margin and frame that box. The two triangles (\c, \n) move it down to
-# 20,28-44,52 (pixels 5..10 across, 7..12 down): a triangle can't frame the centre.
+# overlay] codes) get the box 16,12-48,48 (pixels 4..11 across, 3..11 down)
+# erased after drawing, so the radio can draw the overlay character there (its
+# 12 px bold font, about 7x9, centred, baseline 12 px down). Each is still a
+# picture of its meaning, drawn round that box with a 1-4 unit margin. The
+# triangles (\!, \c, \n) move it down to 20,28-44,52 (pixels 5..10 across,
+# 7..12 down): a triangle can't frame the centre.
 
 # ---------------------------------------------------------------- shared shapes
 
@@ -258,7 +260,9 @@ sym / ? File server
   -circle 32,45 4
 
 sym / @ Hurricane future prediction
-  use hurricane 14,14 s=0.56
+  circle 32,32 8
+  arc 32,18 13 175 300 w=7
+  arc 32,46 13 355 120 w=7
 
 sym / A Aid station
   rect 9,18 55,53 r=5
@@ -274,9 +278,11 @@ sym / B BBS or PBBS
   line 47,46 51,56 w=5
 
 sym / C Canoe
-  poly 4,25 12,33 52,33 60,25 55,46 9,46
-  line 42,6 30,30 w=4
-  poly 27,26 34,29 30,40 23,37
+  poly 1,30 9,36 55,36 63,30 55,48 9,48
+  circle 30,15 5
+  line 30,22 30,34 w=6
+  line 48,6 22,54 w=4
+  poly 19,48 26,50 22,61 16,59
 
 sym / E Eyeball
   arc 32,50 30 217 323 w=5
@@ -635,40 +641,55 @@ sym / ~ reserved
 # ---------------------------------------------------------------- alternate table
 
 sym \ ! overlay Emergency
-  ngon 32,32 30 8 a=22.5
-  -ngono 32,32 24 8 a=22.5 w=3
+  poly 32,1 63,58 1,58
+  line 6,6 12,13 w=4
+  line 58,6 52,13 w=4
+  line 2,22 9,24 w=4
+  line 62,22 55,24 w=4
+  -polyo 32,9 55,53 9,53 w=3
+  clearbox 20,28 44,52
 
 sym \ " reserved
 
 sym \ # overlay Digi (with overlay)
-  star 32,32 31,19 8 a=-90
+  star 32,35 37,19 5
 
 sym \ $ overlay Bank or ATM
-  poly 32,1 63,16 1,16
-  rect 7,16 13,52
-  rect 18,16 57,52
-  -rect 13,16 18,52
-  rect 51,16 57,52
-  rect 2,52 62,60
+  poly 32,0 63,11 1,11
+  rect 3,13 12,48
+  rect 52,13 61,48
+  rect 1,10 14,14
+  rect 50,10 63,14
+  rect 3,50 61,55
+  rect 0,57 64,62
 
 sym \ % overlay Power plant
-  rect 6,16 58,58
-  rect 11,3 21,16
-  rect 27,7 37,16
+  line 5,60 12,44 14,28 12,14 9,5 w=5
+  line 59,60 52,44 50,28 52,14 55,5 w=5
+  line 9,5 55,5 w=5
+  line 1,61 63,61 w=4
 
 sym \ & overlay Gateway (I=igate, R=RX, T=1-hop TX, 2=2-hop TX)
-  rect 12,9 52,55
-  poly 12,20 2,32 12,44
-  poly 52,20 62,32 52,44
+  line 8,62 8,14 w=7
+  poly 0,17 8,2 16,17
+  line 56,2 56,50 w=7
+  poly 48,47 56,62 64,47
+  line 32,9 32,1 w=4
+  line 25,3 39,3 w=4
+  line 22,56 42,56 w=5
 
 sym \ ' overlay Crash, incident site
-  star 32,32 32,21 12
+  star 32,31 33,19 9 a=-70
 
 sym \ ( overlay Cloudy
-  circle 18,30 14
-  circle 34,22 19
-  circle 48,32 13
-  rect 5,30 59,54 r=10
+  circle 15,36 14
+  circle 33,24 21
+  circle 50,36 13
+  rect 1,36 63,60 r=12
+  -circle 15,36 8
+  -circle 33,24 15
+  -circle 50,36 7
+  -rect 7,36 57,54 r=7
 
 sym \ ) Firenet MEO, MODIS earth observation
   use flame 11,22 s=0.66
@@ -692,8 +713,9 @@ sym \ , Girl Scouts
   rect 29,40 35,56
 
 sym \ - overlay House (H=HF, O=op present)
-  poly 32,2 62,28 55,28 55,59 9,59 9,28 2,28
-  rect 44,5 52,20
+  line 2,25 32,1 62,25 w=6
+  line 9,20 9,60 55,60 55,20 w=6
+  rect 44,3 51,13
 
 sym \ . Ambiguous (question mark)
   text 32,33 54 ?
@@ -704,8 +726,7 @@ sym \ / Waypoint destination
   circle 22,50 7
 
 sym \ 0 overlay Circle (IRLP, EchoLink, WIRES)
-  circle 32,32 29
-  -circle 32,32 23
+  circleo 32,31 28 w=5
 
 sym \ 1
 sym \ 2
@@ -716,11 +737,10 @@ sym \ 6
 sym \ 7
 
 sym \ 8 overlay 802.11 or other network node
-  rect 10,10 54,54
-  line 32,10 32,3 w=4
-  line 32,54 32,61 w=4
-  line 10,32 3,32 w=4
-  line 54,32 61,32 w=4
+  arc 32,58 46 222 318 w=5
+  arc 32,58 33 196 236 w=5
+  arc 32,58 33 304 344 w=5
+  circle 32,56 6
 
 sym \ 9 Gas station
   rect 12,10 38,56 r=3
@@ -742,8 +762,9 @@ sym \ ; overlay Park, picnic area
   line 4,52 60,52 w=6
 
 sym \ < overlay Advisory (one WX flag)
-  rect 4,2 10,62
-  rect 10,6 60,52
+  rect 2,2 8,62
+  rect 8,5 62,52
+  -poly 63,14 52,28 63,42
 
 sym \ = overlay APRStt (DTMF users)
   rect 4,4 16,16 r=2
@@ -756,11 +777,14 @@ sym \ = overlay APRStt (DTMF users)
   rect 48,48 60,60 r=2
 
 sym \ > overlay Cars and vehicles
-  poly 2,52 2,30 12,27 18,8 46,8 54,27 62,30 62,52
-  -circle 16,56 9
-  circle 16,56 6
-  -circle 48,56 9
-  circle 48,56 6
+  rect 1,30 16,50 r=3
+  rect 48,30 63,50 r=3
+  line 13,31 21,6 43,6 51,31 w=5
+  line 1,50 63,50 w=4
+  -circle 16,55 9
+  circle 16,55 6
+  -circle 48,55 9
+  circle 48,55 6
 
 sym \ ? Information kiosk
   rect 8,8 56,56 r=6
@@ -771,7 +795,9 @@ sym \ @ Hurricane, tropical storm
   use hurricane -8,-8 s=1.25
 
 sym \ A overlay Box (DTMF, RFID, XO)
-  rect 6,6 58,58
+  poly 3,13 14,2 62,2 51,13
+  poly 51,13 62,2 62,49 51,60
+  recto 5,15 50,59 w=5
 
 sym \ B Blowing snow (legacy; now \E with overlay B)
   use snowflake 18,9 s=0.7
@@ -787,13 +813,15 @@ sym \ C Coast Guard
   -line 43,43 51,51 w=4
 
 sym \ D overlay Depots
-  rect 8,6 56,52
-  line 2,58 62,58 w=4
-  line 8,54 8,62 w=3
-  line 20,54 20,62 w=3
-  line 32,54 32,62 w=3
-  line 44,54 44,62 w=3
-  line 56,54 56,62 w=3
+  poly 0,13 32,1 64,13 64,16 0,16
+  rect 4,16 12,50
+  rect 52,16 60,50
+  line 1,56 63,56 w=4
+  line 8,52 8,62 w=3
+  line 20,52 20,62 w=3
+  line 32,52 32,62 w=3
+  line 44,52 44,62 w=3
+  line 56,52 56,62 w=3
 
 sym \ E Smoke
   line 16,54 12,45 18,36 13,27 17,18 w=4
@@ -813,10 +841,13 @@ sym \ G Snow shower (legacy)
   use snowflake 33,37 s=0.32
 
 sym \ H overlay Haze (and overlay hazards)
-  line 4,5 60,5 w=4
-  line 12,12 52,12 w=4
-  line 12,52 52,52 w=4
-  line 4,59 60,59 w=4
+  line 32,1 32,9 w=5
+  line 3,30 12,30 w=5
+  line 52,30 61,30 w=5
+  line 9,7 14,12 w=5
+  line 55,7 50,12 w=5
+  line 4,54 60,54 w=4
+  line 12,61 52,61 w=4
 
 sym \ I Rain shower
   use cloud
@@ -846,7 +877,8 @@ sym \ L Lighthouse
   line 14,57 50,57 w=4
 
 sym \ M overlay MARS (A=Army, N=Navy, F=Air Force)
-  poly 4,4 60,4 60,36 32,62 4,36
+  polyo 4,4 60,4 60,34 32,61 4,34 w=6
+  line 20,54 32,49 44,54 w=4
 
 sym \ N Navigation buoy
   poly 22,44 26,22 38,22 42,44
@@ -899,11 +931,11 @@ sym \ V VORTAC nav aid
   poly 24.5,43.3 18.5,32.9 11.6,36.9 17.6,47.3
 
 sym \ W overlay NWS site (with overlay)
-  rect 8,14 56,58
-  line 32,14 32,5 w=4
-  line 15,4 49,4 w=4
-  pie 15,4 7 0 180
-  pie 49,4 7 0 180
+  recto 9,14 55,59 w=6
+  line 32,11 32,4 w=4
+  line 14,4 50,4 w=4
+  pie 14,4 7 0 180
+  pie 50,4 7 0 180
 
 sym \ X Pharmacy
   line 19,45 45,19 w=22
@@ -911,8 +943,9 @@ sym \ X Pharmacy
   -line 24,24 40,40 w=3
 
 sym \ Y overlay Radios and devices
-  rect 10,12 54,60 r=4
-  rect 42,1 48,12
+  recto 11,12 53,60 w=6 r=4
+  rect 42,0 48,10
+  line 20,54 44,54 w=3
 
 sym \ Z
 sym \ [ overlay Wall cloud (and humans with overlay)
@@ -934,18 +967,22 @@ sym \ \ overlay GPS (overlayable)
 sym \ ]
 
 sym \ ^ overlay Aircraft (other, with overlay)
-  rect 12,12 52,54
-  poly 14,14 32,0 50,14
-  poly 12,20 0,40 0,48 12,42
-  poly 52,20 64,40 64,48 52,42
-  poly 20,54 44,54 52,63 12,63
+  line 13,50 13,14 22,4 32,1 42,4 51,14 51,50 w=5
+  poly 11,20 0,38 0,46 11,40
+  poly 53,20 64,38 64,46 53,40
+  poly 16,49 48,49 56,62 8,62
 
 sym \ _ overlay WX station with digi
-  star 32,32 31,20 4
-  circle 10,10 4
-  circle 54,10 4
-  circle 10,54 4
-  circle 54,54 4
+  circle 13,38 12
+  circle 30,26 18
+  circle 50,38 12
+  rect 1,38 62,60 r=10
+  -circle 13,38 6
+  -circle 30,26 12
+  -circle 50,38 6
+  -rect 7,38 56,54 r=5
+  -circle 52,11 12
+  star 52,11 11,5 5
 
 sym \ ` Rain
   use drop -12,-12 s=0.8
@@ -953,7 +990,10 @@ sym \ ` Rain
   use drop 1,10 s=0.8
 
 sym \ a overlay ARRL, ARES, Winlink, D-STAR and others
-  ngon 32,32 31 6 a=0
+  star 32,30 32,28 16 a=-90
+  -circle 32,30 24
+  rect 14,56 22,64
+  rect 42,56 50,64
 
 sym \ b Blowing dust or sand (legacy)
   line 6,22 40,22 w=4
@@ -999,8 +1039,8 @@ sym \ h overlay Store, hamfest
   rect 8,14 56,58
 
 sym \ i overlay Box, point of interest
-  circle 32,30 27
-  poly 12,46 52,46 32,63
+  arc 32,30 27 140 400 w=5
+  line 11,47 32,63 53,47 w=5
 
 sym \ j Work zone (excavator)
   rect 6,46 38,56 r=5
@@ -1010,14 +1050,15 @@ sym \ j Work zone (excavator)
   poly 50,32 60,32 56,42
 
 sym \ k overlay Special vehicle (SUV, ATV, 4x4)
-  rect 2,9 62,52 r=3
-  line 8,3 56,3 w=3
-  line 14,3 14,9 w=3
-  line 50,3 50,9 w=3
-  -circle 16,56 9
-  circle 16,56 6
-  -circle 48,56 9
-  circle 48,56 6
+  line 3,50 3,10 50,10 57,26 61,28 61,50 w=5
+  line 1,50 63,50 w=4
+  line 6,3 52,3 w=3
+  line 12,3 12,8 w=3
+  line 46,3 46,8 w=3
+  -circle 16,55 9
+  circle 16,55 7
+  -circle 48,55 9
+  circle 48,55 7
 
 sym \ l Area symbols
   recto 8,8 36,36 w=4
@@ -1057,7 +1098,9 @@ sym \ r Restrooms
   line 32,8 32,56 w=2
 
 sym \ s overlay Ship, boat (top view)
-  poly 32,0 56,20 56,62 8,62 8,20
+  polyo 32,0 46,9 56,25 58,44 52,61 12,61 6,44 8,25 18,9 w=5
+  poly 32,0 47,9 51,13 13,13 17,9
+  line 22,55 42,55 w=3
 
 sym \ t Tornado
   line 8,10 56,10 w=6
@@ -1068,30 +1111,32 @@ sym \ t Tornado
   line 35,56 37,58 w=4
 
 sym \ u overlay Truck (with overlay)
-  rect 2,6 49,52
-  rect 51,22 62,52
-  -rect 54,26 60,34
+  line 50,5 4,5 4,50 w=5
+  rect 51,20 63,50 r=2
+  -rect 54,24 60,32
+  line 1,50 63,50 w=4
   -circle 12,56 8
   circle 12,56 5
-  -circle 38,56 8
-  circle 38,56 5
+  -circle 36,56 8
+  circle 36,56 5
   -circle 54,56 8
   circle 54,56 5
 
 sym \ v overlay Van (with overlay)
-  poly 2,6 44,6 62,26 62,52 2,52
-  -circle 16,56 9
-  circle 16,56 6
-  -circle 48,56 9
-  circle 48,56 6
+  line 3,50 3,6 42,6 61,28 61,50 w=5
+  poly 49,14 61,28 61,48 50,48
+  line 1,50 63,50 w=4
+  -circle 16,55 9
+  circle 16,55 6
+  -circle 48,55 9
+  circle 48,55 6
 
 sym \ w overlay Flooding (avalanches, slides)
-  line 6,4 6,44 w=5
-  line 6,12 13,12 w=3
-  line 6,22 13,22 w=3
-  line 6,32 13,32 w=3
-  line 2,51 10,46 18,51 26,46 34,51 42,46 50,51 58,46 62,49 w=5
-  line 2,60 10,55 18,60 26,55 34,60 42,55 50,60 58,55 62,58 w=5
+  line 3,15 32,1 61,15 w=5
+  line 9,12 9,42 w=4
+  line 55,12 55,42 w=4
+  line 1,51 9,46 17,51 25,46 33,51 41,46 49,51 57,46 63,49 w=5
+  line 1,60 9,55 17,60 25,55 33,60 41,55 49,60 57,55 63,58 w=5
 
 sym \ x Wreck or obstruction
   line 26,24 38,40 w=5
@@ -1111,11 +1156,11 @@ sym \ y Skywarn
   -circle 44,42 5
 
 sym \ z overlay Shelter
-  pie 32,32 29 180 360
-  rect 3,32 61,58
-  -circle 32,32 23
-  -rect 9,32 55,58
-  line 0,60 64,60 w=4
+  arc 32,31 28 180 360 w=5
+  line 4,31 4,60 w=5
+  line 60,31 60,60 w=5
+  line 0,61 64,61 w=4
+  line 32,0 32,3 w=4
 
 sym \ { Fog (legacy)
   line 8,16 56,16 w=5

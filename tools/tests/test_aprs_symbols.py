@@ -26,6 +26,7 @@ UNASSIGNED = {
 
 # The alternate-table codes the spec marks as taking an overlay character.
 OVERLAY = set("!#$%&'(-08;<=>ADHMRWY[\\^_achiknsuvwz")
+TRIANGLES = set("!cn")
 
 
 @unittest.skipIf(render is None, "Pillow not installed (use the repo's .venv)")
@@ -77,8 +78,12 @@ class AprsSymbols(unittest.TestCase):
         marked = {c for (t, c), s in self.syms.items() if t == "\\" and s.overlay}
         self.assertEqual(marked, OVERLAY)
         for c in sorted(OVERLAY):
-            x0, y0, x1, y1 = (int(v) // 4 for v in self.syms[("\\", c)].clear)
-            self.assertGreaterEqual((x1 - x0, y1 - y0), (6, 6), "\\" + c)
+            box = self.syms[("\\", c)].clear
+            if c in TRIANGLES:  # a triangle can't frame the centre: its spot sits lower
+                self.assertEqual(box, (20, 28, 44, 52), "\\" + c)
+            else:  # the radio's 12 px bold overlay glyph, about 7x9, centred, baseline 12 px down
+                self.assertEqual(box, (16, 12, 48, 48), "\\" + c)
+            x0, y0, x1, y1 = (int(v) // 4 for v in box)
             rows = render.unpack(self.icon("\\", c))
             lit = [(x, y) for y in range(y0, y1) for x in range(x0, x1) if rows[y][x]]
             self.assertEqual(lit, [], "\\" + c)
