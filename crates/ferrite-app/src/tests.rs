@@ -980,6 +980,8 @@ fn fonts_have_every_character_the_ui_draws() {
         ("screens/link.rs", include_str!("screens/link.rs")),
         ("screens/fm.rs", include_str!("screens/fm.rs")),
         ("screens/hf.rs", include_str!("screens/hf.rs")),
+        ("ui/rt950/hf.rs", include_str!("ui/rt950/hf.rs")),
+        ("ui/rm08/hf.rs", include_str!("ui/rm08/hf.rs")),
         ("screens/alert.rs", include_str!("screens/alert.rs")),
         ("ui/rt950/alert.rs", include_str!("ui/rt950/alert.rs")),
         ("ui/rm08/alert.rs", include_str!("ui/rm08/alert.rs")),
