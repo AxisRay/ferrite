@@ -25,7 +25,7 @@ crates/ferrite-app/build.rs      FALLBACK; which file builds each screen's `layo
 sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 ```
 
-Split so far: home, xb (crossband), sat, setup. The other screens are still one file in `screens/`, their RM-08
+Split so far: home, xb (crossband), sat, setup, transmit, groups, help. The other screens are still one file in `screens/`, their RM-08
 drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. `screens/land.rs` (the landscape screen's list
 helpers) is the RM-08's too, still in `screens/` while unsplit screens use it; it moves to `ui/rm08/` with the last
 of them.
@@ -100,6 +100,15 @@ page, which the readback's top row needs).
 
 Setup (`screens/setup.rs`): `render(setup, app, lcd, cx)` (a page; `View::render`'s body, moved) and
 `render_extend_tx(app, lcd)`.
+
+Transmit (`screens/transmit.rs`): `render_transmit`, `render_refused`, `render_emergency` (the three screens'
+render bodies), `NOT_SENT_HEADS` (how many heads `not_sent` tries: one more, "Not sent" alone, in 16 px).
+
+Groups (`screens/groups.rs`): `draw(group, app, lcd, cx)` (a group's rows and help, after the shared page change).
+
+Help (`screens/help.rs`): `rows(lcd, head, rows, h)`, `manual(lcd)`, and for tests `QR_AT`, `ACTION_X`,
+`ACTION_W`. The key cards (`CARD_HOME`, `CARD_SIDE`, `CARD_HOLDS`) stay in shared code, picked by radio
+(`by_radio!`), not by UI: Ferrite XL draws with the RM-08's layout but is an RT-950 with the RT-950's keys.
 
 ## Splitting a screen
 
