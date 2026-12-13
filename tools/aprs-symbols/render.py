@@ -37,7 +37,7 @@ SIZE = 16          # output pixels
 CODES = [chr(c) for c in range(0x21, 0x7F)]
 TABLES = ["/", "\\"]
 DEFAULT_W = 6.0
-DEFAULT_CLEAR = (16, 16, 48, 48)   # overlay clear box: pixels 4..11 both ways
+DEFAULT_CLEAR = (16, 12, 48, 48)   # overlay clear box: pixels 4..11 across, 3..11 down (8x9)
 
 HEADER = b"APSY" + struct.pack("<BBBBHH", 1, SIZE, 4, 2, len(CODES), SIZE * SIZE // 2) + bytes(4)
 
