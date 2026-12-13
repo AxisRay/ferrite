@@ -18,6 +18,7 @@ crates/ferrite-app/src/
   ui/rm08/<screen>/*.rs          its submodules (home/land.rs: the landscape rows; home/drive.rs: the drive view)
   ui/rm08/<screen>_tests.rs, <screen>_cov.rs
   ui/rm08/z_*.rs                 the RM-08's own modules: z_bluetooth.rs (MENU 0 3 9), z_drive.rs (0 7 3 5's row)
+  ui/<ui>/geometry.rs            each UI's numbers for screens that differ only in numbers (a module per screen)
   ui/rt950xl/<screen>.rs         Ferrite XL's drawing of <screen>
   ui/rt950xl/<screen>_tests.rs, <screen>_cov.rs
 crates/ferrite-ui/src/fonts.rs   each UI's name, text roles, bar heights and per-UI metrics (one `pick` block each)
@@ -25,7 +26,7 @@ crates/ferrite-app/build.rs      FALLBACK; which file builds each screen's `layo
 sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 ```
 
-Split so far: home, xb (crossband), sat, setup, transmit, groups, help. The other screens are still one file in `screens/`, their RM-08
+Split so far: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin; by numbers alone (`geometry.rs`): permit, forms. The other screens are still one file in `screens/`, their RM-08
 drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. `screens/land.rs` (the landscape screen's list
 helpers) is the RM-08's too, still in `screens/` while unsplit screens use it; it moves to `ui/rm08/` with the last
 of them.
@@ -47,6 +48,10 @@ of them.
 - **The text roles and bars.** `ferrite_ui::fonts` has one `mod pick` per UI: its name (`fonts::UI`), its fonts for
   the roles (`BODY`, `BODY_B`, `MENU`, `TITLE`), the bars' heights and the few per-UI metrics shared code needs
   (`TAG_EXTRA`). Where a screen's RM-08 difference is only a constant or a width, it goes here, not in a per-UI file.
+- **A screen's numbers.** Where a screen's drawing differs per UI only in numbers, they go in `ui/<ui>/geometry.rs`, a
+  module per screen with the same names in every UI's file (`geometry::permit::ROW_Y`), picked like the layouts
+  (FALLBACK), and the drawing stays in the shared code. Fewer files than a layout, and nothing in the shared code
+  asks which UI it is.
 - **The screen size.** `ferrite_ui::panel::{W, H}`, from `ferrite_core::model::MODEL`. Shared code never writes 240
   or 320; a UI's drawing may.
 - **Each screen's drawing.** For every `ui/rt950/<screen>.rs`, `build.rs` writes the `mod layout;` line that builds
@@ -153,5 +158,9 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 | Commit | Bytes (tx and receive images) | Functions | Separation bought |
 |---|---|---|---|
 | 811a4852 | +48 | `Home::render` +116, `home::render` (the layout's) −68 | home's page change (HOME-3.1) back in shared code once, not copied into every UI's `render` |
+| save, alert, pin, permit, forms | 0 (images the same size) | none: every function's instructions the same; the text numbers in them change | the text pack renumbered (203 bytes of `text-en.bin` reordered, its size the same): save's drawing texts are now read after its shared code |
 
-Running total: **+48 B**.
+A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
+order); that costs no bytes, and each such split is listed here.
+
+Running total: **+48 B**; the text pack renumbered by the splits marked above.

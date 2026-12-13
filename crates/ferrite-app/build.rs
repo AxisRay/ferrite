@@ -51,9 +51,19 @@ fn layouts() {
         .filter_map(|e| e.ok())
         .filter_map(|e| e.file_name().to_str().map(str::to_owned))
         .filter_map(|n| n.strip_suffix(".rs").map(str::to_owned))
-        .filter(|n| !n.ends_with("_tests") && !n.ends_with("_cov"))
+        .filter(|n| !n.ends_with("_tests") && !n.ends_with("_cov") && n != "geometry")
         .collect();
     screens.sort();
+    // each UI's numbers for screens whose drawing differs only in them (`ui/<ui>/geometry.rs`, a module per screen):
+    // the UI's own file or its fallback's, as `screens::geometry`
+    {
+        let file = chain.iter().map(|u| src.join(u).join("geometry.rs")).find(|f| f.exists()).unwrap();
+        let text = format!("// the {ui} UI's numbers, written by build.rs (FALLBACK)\n#[path = {:?}]\npub(crate) mod geometry;\n", file.display().to_string());
+        let path = out.join("geometry.rs");
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            std::fs::write(&path, text).unwrap();
+        }
+    }
     // the UI's own tests, never a fallback's (a UI's tests check its own geometry): `ui/<ui>/<screen>_tests.rs` as a
     // child of crate::tests (its harness, `T`) and `ui/<ui>/<screen>_cov.rs` of screens::cov (the cov harness), each
     // module named after its screen, so a shared test asks `ui::home::...` of whichever UI this is

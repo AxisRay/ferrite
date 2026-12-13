@@ -11,9 +11,10 @@ use crate::App;
 use ferrite_ui::fonts::*;
 use ferrite_ui::font4::Font4;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::{Panel, H, W};
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
+use crate::screens::geometry::forms::*;
 
 /// Text wrapped on words into `lines` lines of `lh` pixels from y (the box x..x+w, y..y+lines*lh, cleared to
 /// bg). Returns the lines used.
@@ -59,11 +60,11 @@ impl App {
         mode_chip(sl.cfg(), &mut m);
         let f = sl.freq();
         if self.dirty(R_TOP, Mix::new().h(&a).h(&head).h(&m).h(&f).get()) {
-            w::badge(lcd, EH.3 - 18 - 4 * LARGE as i32, if LARGE { w::SBAR_H } else { 23 }, a, true, BG);
+            w::badge(lcd, EH.3 - 18 - BADGE_DX, BADGE_Y, a, true, BG);
             w::field(lcd, EH.3 - 4, 4, EH.0, EH.1, EH.2, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
             // the frequency right after the head, whose width varies: "VFO · Airband" is 91 px (ferrite#144: a
             // fixed 66 cut it); "1300.000 00" still fits before the mode
-            let fx = EH.3 + text4_width(head.as_bytes(), &BODY).clamp(HC.0, HC.1) + LARGE as i32 * 8;
+            let fx = EH.3 + text4_width(head.as_bytes(), &BODY).clamp(HC.0, HC.1) + HEAD_PAD;
             w::field(lcd, EH.3, fx - EH.3, EH.0, EH.1, EH.2, head.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
             let mut fb = [0u8; 16];
             let n = ferrite_core::freq::format(f, &mut fb);
@@ -73,11 +74,6 @@ impl App {
         }
     }
 }
-
-/// The editor head's rows (top, bottom, baseline) and the head's left edge; the head's width bounds (the RM-08's
-/// 16 px: "VFO · Airband" is 130 px).
-const EH: (i32, i32, i32, i32) = if LARGE { (w::SBAR_H + 1, 40, 38, 30) } else { (21, 39, 35, 26) };
-const HC: (i32, i32) = if LARGE { (90, 130) } else { (66, 94) };
 
 /// A labelled box: small label, then the value in bold, a block cursor after it when typing; blue when
 /// focused (the name and zone boxes of the channel editor, the callsign field). From 36 px tall the label
@@ -97,7 +93,7 @@ pub(crate) fn field_box(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, h: i32, l
             (x + 14 + lcd.text4_rows(x + 8, y + h / 2 + BODY_MID, label, &BODY, lc, bg, y + 2, y + h - 2), y + h / 2 + BODY_MID)
         };
         let v = w::fit(value, &BODY_B, x + w_ - vx - if cursor { 14 } else { 4 });
-        let vw = lcd.text4_rows(vx, vb, v, &BODY_B, TEXT, bg, vb - 15 - LARGE as i32, vb + 4);
+        let vw = lcd.text4_rows(vx, vb, v, &BODY_B, TEXT, bg, vb - 15 - VALUE_UP, vb + 4);
         if cursor {
             lcd.fill(vx + vw + 1, vb - 12, 7, 15, TEXT);
         }
@@ -136,8 +132,8 @@ pub(crate) fn picker(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, rows: i32, r
 /// `legend(k)` gives key k's characters (0-9); * and # get their labels.
 pub(crate) fn keypad(lcd: &mut impl Panel, y: i32, legend: impl Fn(u8) -> &'static [u8], star: &[u8], hash_: &[u8]) {
     // landscape: four across, * 0 # down the right, so the pad is three rows
-    const COLS: i32 = if const { W > H } { 4 } else { 3 };
-    const ORDER: [u8; 12] = if const { W > H } { [1, 2, 3, 10, 4, 5, 6, 0, 7, 8, 9, 11] } else { [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 11] };
+    const COLS: i32 = KEY_COLS;
+    const ORDER: [u8; 12] = KEY_ORDER;
     // three keys across the width, 8 px margins, 4 px apart: 72 px keys on the 240 px screen
     const PITCH: i32 = (W - 12) / COLS;
     const KW: i32 = PITCH - 4;

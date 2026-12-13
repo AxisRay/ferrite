@@ -23,6 +23,7 @@ use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
+use crate::screens::geometry::permit::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Permit {
@@ -32,20 +33,7 @@ pub struct Permit {
     pub col: u8,
 }
 
-/// The first row's top and each row's height. (The RM-08's short screen: the lines closer, 21 px rows, and the
-/// total on the last line above the hints; "Never sent on air." has no room there.)
-const ROW_Y: i32 = if w::SHORT { 68 } else { 78 };
-const ROW_H: i32 = if w::SHORT { 21 } else { 26 };
-/// The text lines: the state (y, bottom, baseline), the column heads, the total, the note under it.
-const STATE_Y: (i32, i32, i32) = if w::SHORT { (25, 45, 41) } else { (30, 48, 43) };
-const HEAD_Y: (i32, i32, i32) = if w::SHORT { (46, 66, 62) } else { (54, 72, 67) };
-const TOTAL_Y: (i32, i32, i32) = if w::SHORT { (w::HINT_Y - 21, w::HINT_Y - 1, w::HINT_Y - 5) } else { (240, 258, 253) };
-const NOTE: bool = !w::SHORT;
 const _: () = assert!(ROW_Y + 6 * ROW_H <= TOTAL_Y.0);
-/// A row's text baseline below its top.
-const ROW_BASE: i32 = if w::SHORT { 17 } else { 16 };
-/// A row's field height (the RM-08's 16 px text needs all but a row of its 21).
-const ROW_FH: i32 = if w::SHORT { ROW_H - 1 } else { ROW_H - 4 };
 
 /// A pitch one knob click on: Silence (0) below 300 Hz, 10 Hz steps, 3000 Hz the top.
 pub(crate) fn step_hz(hz: u16, d: i32) -> u16 {

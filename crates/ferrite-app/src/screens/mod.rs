@@ -75,6 +75,10 @@ macro_rules! layout {
 }
 pub(crate) use layout;
 
+// Each UI's numbers for the screens whose drawing differs only in them: `geometry::<screen>::NAME`
+// (ui/<ui>/geometry.rs, picked by build.rs; ui/UI-LAYERS.md).
+include!(concat!(env!("OUT_DIR"), "/layouts/geometry.rs"));
+
 /// Two strings the same, in a constant (the layouts' check that ferrite-app and ferrite-ui build the same UI).
 pub(crate) const fn same(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
