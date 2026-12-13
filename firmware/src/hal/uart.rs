@@ -53,7 +53,7 @@ static RATE: [AtomicU32; UART_COUNT] = [const { AtomicU32::new(0) }; UART_COUNT]
 pub fn init(id: usize, baud: u32) {
     let u = &HW[id];
     irq::disable(u.irq);
-    modify(u.en_reg, 0, u.en_bit);
+    super::modify_shared(u.en_reg, 0, u.en_bit);
     // SAFE-8.5 (#559): a port that is on finishes its byte first: the reference manual (USART chapter) says not
     // to disable it before TDC, or the transfer goes wrong (and TDC could stay 0). Bounded; the restart goes ahead
     // whatever.
@@ -189,7 +189,7 @@ pub fn deinit(id: usize) {
     u.rx.config(Mode::Analog);
     RX[id].clear();
     LOST[id].store(false, Relaxed);
-    modify(u.en_reg, u.en_bit, 0);
+    super::modify_shared(u.en_reg, u.en_bit, 0);
 }
 
 pub fn write(id: usize, data: &[u8]) {
@@ -396,10 +396,11 @@ pub fn listen(id: usize, baud: u32) {
     let u = &HW[id];
     irq::disable(u.irq);
     TX_HOLD[id].fetch_or(HOLD_NEVER, Relaxed);
-    modify(u.en_reg, 0, u.en_bit);
+    // (the clock enable and reset registers are shared with other tasks' ports: APRS-56.7)
+    super::modify_shared(u.en_reg, 0, u.en_bit);
     let rst = u.en_reg - 0x0C; // APB1EN 0x1C -> APB1RST 0x10, APB2EN 0x18 -> APB2RST 0x0C: the same bit
-    modify(rst, 0, u.en_bit);
-    modify(rst, u.en_bit, 0);
+    super::modify_shared(rst, 0, u.en_bit);
+    super::modify_shared(rst, u.en_bit, 0);
     RX[id].reset();
     LOST[id].store(false, Relaxed);
     u.rx.config(Mode::InPu);

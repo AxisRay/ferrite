@@ -1077,6 +1077,10 @@ pub struct Device {
     pub stack_free: u32,
     /// SELF-9.2: the statics' bytes (fixed at build time), 0 unknown (the simulators).
     pub ram_statics: u32,
+    /// DEC-7.2: the longest gap between the chip decoders' turns (SAME, the pager, DTMF) in the last 10 s, ms, while
+    /// one of them has a chip (0: none in that window). Over about 90 ms (the pager at 1200 baud), the BK4829's 8-word
+    /// FIFO overflowed and words were lost: the UI tests check it while sounds play.
+    pub decoder_gap_ms: u32,
     /// SELF-9.1: the share of the last 10 s the MCU was awake, %; None until the first 10 s.
     pub cpu_pct: Option<u8>,
     /// SELF-9.3: over the same 10 s, the share awake at 24 MHz and at the build's speed (None when it spent under
@@ -1092,8 +1096,9 @@ pub struct Device {
     /// squelch opening to the capture running, ms (PWR-26.9.1); then the AFSK captures started and the times the
     /// demodulator heard 1200-baud data, the capture halves lost, the longest wait for and work on a half, and the
     /// longest run of the Radio and input executors above it while capturing, us, and their runs over 1.5 ms; the last
-    /// capture's squelch lag, tick period and first data, ms (APRS-56.4): the readback's `decode` line.
-    pub decode: [u32; 18],
+    /// capture's squelch lag, tick period and first data, ms (APRS-56.4); last, in every build, the captures found
+    /// dead and started again (APRS-56.7): the readback's `decode` line.
+    pub decode: [u32; 19],
     /// SAFE-8.2 (decision 364): what this start follows: 0 an ordinary start, 1 a hang (the watchdog), else the
     /// fault's address (the high bit set when unknown); and the restarts in a row. The readback's `restart` line.
     pub restart: [u32; 2],

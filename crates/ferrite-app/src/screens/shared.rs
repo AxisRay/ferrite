@@ -572,6 +572,7 @@ impl App {
             bt: dev.bt,
             // SBAR-9: stock's bars, at the thresholds; a fixed supply's volts in tenths (the RM-08)
             battery: if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::decivolts(dev.battery_mv) } else { ferrite_core::battery::bars(dev.battery_pct) },
+            battery_pct: dev.battery_pct, // SBAR-9.2: the number over the icon
             battery_low: dev.battery_low,
             battery_tier: if const { ferrite_core::model::FIXED_SUPPLY } {
                 ferrite_core::model::MODEL.supply.tier(dev.battery_mv)

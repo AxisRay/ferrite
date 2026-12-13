@@ -54,6 +54,9 @@ mod pick {
 /// The text fonts by role. BODY: labels, lists, values, the bars. BODY_B: emphasis (keys in hints, the clock, tags).
 /// MENU: the menus' rows (MENU 0). TITLE: headings (setup pages, alerts, popups).
 pub use pick::{BODY, BODY_B, MENU, TITLE};
+/// A letter or number inside an icon (an APRS symbol's overlay, the battery's percentage, SBAR-9.2): sized by the
+/// icon, so 12 px bold on every radio.
+pub use crate::assets::UI_12B as ICON_LABEL;
 
 /// The bigger text (the RM-08's): screens lay out for 16 px body text, with fewer details where it doesn't fit.
 pub const LARGE: bool = pick::LARGE;

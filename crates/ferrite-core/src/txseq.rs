@@ -674,8 +674,10 @@ mod tests {
         let mut rep = Repeater::new(XbCfg { hang_ds: 0, flags: 0, ..XbCfg::DEFAULT }, 0);
         assert_eq!(rep.tick(0, [Some(true), None]), None, "side A opens");
         path.rx(Rx::Bk(Sel::rx(f[1])), Cause::Auto, 10, &mut Steps::default()).unwrap(); // the hop to B
-        assert_eq!(rep.tick(10, [None, Some(false)]), None);
-        assert_eq!(rep.tick(DETECT_MS + 10, [None, Some(false)]), Some(Cmd::Key { from: 0 }), "A's open, remembered");
+        // A is still heard open (ferrite#565: a side not listened to has its open dropped, so the hop waits on a
+        // pending side; here the path has moved anyway, the case this test is for).
+        assert_eq!(rep.tick(10, [Some(true), Some(false)]), None);
+        assert_eq!(rep.tick(DETECT_MS + 10, [Some(true), Some(false)]), Some(Cmd::Key { from: 0 }), "A, still open");
         assert_eq!(path.rx_now(), Rx::Bk(Sel::UhfRx), "listening to B, whose chip transmits");
         let r = Req { tx: f[1], rx: f[0], person: false, power: 0, ..req(f[1]) };
         let mut s = Steps::default();

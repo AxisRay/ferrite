@@ -60,7 +60,7 @@ impl Radio {
             RadioCmd::Broadcast(b) => {
                 self.seek_cancel(); // a station, AM or off ends a seek
                 // Errors: the UI shows no station. The cable log (TERM-28) says what the SI4732 did.
-                let r = broadcast(&mut self.si, b, self.si_opts).await;
+                let r = self.broadcast(b).await;
                 // BCR-2, BCR-5: FM's live report (frequency, signal, stereo, RDS) from here on; the tick polls it.
                 self.fm = match (b, &r) {
                     (BroadcastCmd::Off, _) | (BroadcastCmd::Am(_), _) | (_, Err(_)) => None,
@@ -103,7 +103,7 @@ impl Radio {
                     self.tune_chip(n, None).await;
                 }
                 self.seek_cancel();
-                let _ = broadcast(&mut self.si, BroadcastCmd::Off, self.si_opts).await;
+                let _ = self.broadcast(BroadcastCmd::Off).await;
                 let mut s = Steps::default();
                 self.path.safe(now_ms() as u32, &mut s);
                 self.run(&s).await;
@@ -197,7 +197,8 @@ impl Radio {
                     (0..SLOTS as u8).filter(|s| changed & 1 << s != 0).for_each(|s| self.retune(s));
                 }
             }
-            RadioCmd::PauseWatch(secs) => self.watcher.pause(now, secs),
+            // WATCH-16.3: the slot that transmitted (PTT B keys B) keeps listening with the active one
+            RadioCmd::PauseWatch(secs) => self.watcher.pause(now, secs, 1 << (self.live.tx.slot as usize % SLOTS)),
             RadioCmd::Scan { slot, on } => self.scan(slot, on),
             RadioCmd::ScanRangeSet { slot, what, f } => self.scan_range_set(slot, what, f),
             RadioCmd::ScanSkip { slot } => {

@@ -1486,6 +1486,28 @@ fn burst_and_dtmf_while_keyed() {
 
 /// WATCH-16: unkeying pauses watch for 30 s of quiet (nicFW's MultiWatch does the same); a key press ends the
 /// pause; a longer # pause isn't shortened.
+/// WATCH-16.3 (ferrite#555): after PTT B (A active), a reply on B keeps watch paused, as one on the active slot
+/// does: the pause counts quiet on the slot that transmitted too. Before, only A's squelch renewed it, and the
+/// reply on B went unheard once the 30 s ran out mid-call.
+#[test]
+fn pause_after_ptt_b_waits_for_quiet_on_b() {
+    let mut t = ready();
+    let s = store();
+    t.app.key_down(Key::Ptt(1), t.t, &s);
+    t.t += 50;
+    t.app.tick(t.t, &t.live, &s);
+    t.cmds();
+    t.app.key_up(Key::Ptt(1), t.t, &s);
+    t.t += 50;
+    t.app.tick(t.t, &t.live, &s);
+    assert!(t.cmds().contains(&RadioCmd::PauseWatch(crate::TX_PAUSE_S)), "paused after PTT B");
+    // 26 s on, B receives the reply: the pause is renewed
+    t.t += 26_000;
+    t.live.slots[1].squelch_open = true;
+    t.app.tick(t.t, &t.live, &s);
+    assert!(t.cmds().contains(&RadioCmd::PauseWatch(crate::TX_PAUSE_S)), "a reply on B renews the pause");
+}
+
 #[test]
 fn watch_waits_after_transmit() {
     let mut t = ready();
@@ -2639,7 +2661,8 @@ fn bluetooth_icon_on_and_connected() {
         let mut fb = FrameBuffer::new();
         t.app.status_bar(&t.live, dev).draw(&mut fb, None);
         let bg = ferrite_ui::theme::map(BG);
-        // left of the battery (W - 28): 194..210 on the RT-950; left of the RM-08's supply volts (W - 8 - their width)
+        // SBAR-9.2: left of the 26 px battery (it starts at 202): 184..200 on the RT-950; left of the RM-08's supply
+        // volts (W - 8 - their width)
         const W: i32 = ferrite_ui::panel::W;
         let right = if ferrite_core::model::FIXED_SUPPLY {
             let mut v = ferrite_ui::text::Buf::<8>::new();
@@ -2649,7 +2672,7 @@ fn bluetooth_icon_on_and_connected() {
             let f = if W > ferrite_ui::panel::H { &ferrite_ui::assets::UI_16B } else { &ferrite_ui::fonts::BODY_B };
             W - 8 - ferrite_ui::gfx::text4_width(v.as_bytes(), f) - 2
         } else {
-            W - 30
+            W - 40
         };
         (right - 16..right)
             .flat_map(|x| (2..18).map(move |y| (x, y)))
@@ -2854,6 +2877,40 @@ fn dtmf_heard_keeps_the_rx_border() {
     t.live.slots[0].dtmf = d;
     t.wait(100);
     assert!(line_of(&t, "card A").contains("hint=\"DTMF 4\""), "{}", line_of(&t, "card A"));
+    assert_eq!(border(&mut t), green, "DTMF shown while receiving: still green");
+    t.live.slots[0].squelch_open = false;
+    t.wait(100);
+    assert_ne!(border(&mut t), green, "the carrier gone: not green");
+}
+
+/// DEC-6.1.1 (ferrite#552): the watch + activity layout's three cards (MENU 0 7 2) the same: a card not active,
+/// receiving with DTMF digits shown, keeps the green border while the squelch is open.
+#[test]
+fn dtmf_heard_keeps_the_rx_border_in_the_activity_layout() {
+    use ferrite_ui::fb::FrameBuffer;
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        return; // the RT-950's portrait cards (the RM-08's landscape home has its own geometry)
+    }
+    let mut t = T::new();
+    t.app.set.layout = 2;
+    t.app.set_watch(2);
+    t.app.active = 2; // A not active: its border shows the state
+    t.live.slots[0].squelch_open = true;
+    t.wait(100);
+    let border = |t: &mut T| {
+        let mut fb = FrameBuffer::new();
+        t.app.drawn.screen = None;
+        t.render(&mut fb);
+        let (y, h) = (25, 76); // card A of the three (layouts::activity)
+        fb.px[((y + h / 2) * 240 + 6) as usize]
+    };
+    let green = ferrite_ui::gfx::GREEN;
+    assert_eq!(border(&mut t), green, "receiving: green");
+    let mut d = ferrite_core::dtmfrx::Heard::NONE;
+    d.push(3);
+    t.live.slots[0].dtmf = d;
+    t.wait(100);
+    assert_eq!(t.app.state(0, &t.live).0, "DTMF");
     assert_eq!(border(&mut t), green, "DTMF shown while receiving: still green");
     t.live.slots[0].squelch_open = false;
     t.wait(100);
