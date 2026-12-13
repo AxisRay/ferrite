@@ -476,9 +476,14 @@ fn ui_cfg_stays_in_its_places() {
 fn split_screens_share_no_screen_size() {
     let app = root().join("crates/ferrite-app/src");
     let mut found = 0;
-    for e in std::fs::read_dir(app.join("ui/rt950")).unwrap() {
-        let name = e.unwrap().file_name().into_string().unwrap();
-        let Some(screen) = name.strip_suffix(".rs").filter(|n| !n.ends_with("_tests") && !n.ends_with("_cov")) else { continue };
+    // the split screens (ui/rt950/<screen>.rs) and those split by numbers alone (a module of ui/rt950/geometry.rs)
+    let mut names: Vec<String> = std::fs::read_dir(app.join("ui/rt950")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    let geo = std::fs::read_to_string(app.join("ui/rt950/geometry.rs")).unwrap();
+    names.extend(geo.lines().filter_map(|l| l.strip_prefix("pub(crate) mod ")).map(|l| format!("{}.rs", l.trim_end_matches(" {"))));
+    names.sort();
+    names.dedup();
+    for name in names {
+        let Some(screen) = name.strip_suffix(".rs").filter(|n| !n.ends_with("_tests") && !n.ends_with("_cov") && *n != "geometry") else { continue };
         let p = [app.join(format!("screens/{screen}.rs")), app.join(format!("screens/{screen}/mod.rs"))].into_iter().find(|p| p.exists());
         let p = p.unwrap_or_else(|| panic!("ui/rt950/{name}: no screens/{screen}.rs or screens/{screen}/mod.rs"));
         found += 1;
