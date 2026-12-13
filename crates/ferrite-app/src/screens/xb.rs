@@ -405,7 +405,7 @@ pub(crate) fn send_start(app: &mut App) {
     app.out.push(RadioCmd::Crossband(Some(app.set.xb)));
 }
 
-// The drawing, one file per UI (UI-LAYERS.md). Its contract: `render_start`, `render_running`.
+// The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `render_start`, `render_running`.
 super::layout!("xb");
 
 /// The running page's four cells (XB-17): their labels, then their values from the repeater's report.

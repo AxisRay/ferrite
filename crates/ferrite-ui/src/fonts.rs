@@ -19,7 +19,7 @@ compile_error!("one UI per image: ui-rt950, ui-rm08 or ui-rt950xl");
 #[cfg(all(feature = "radio-rm08", not(feature = "ui-rm08")))]
 compile_error!("the RM-08's landscape screen takes ui-rm08");
 
-// One `pick` per UI (screens/UI-LAYERS.md): its name, its text roles and the bars' metrics that follow from them.
+// One `pick` per UI (ui/UI-LAYERS.md): its name, its text roles and the bars' metrics that follow from them.
 // A new UI is a new block here, its feature in Cargo.toml and its line in ferrite-app's build.rs (FALLBACK).
 
 /// `ui-rt950`, the default: the RT-950 Pro's 12 px UI.

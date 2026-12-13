@@ -1,4 +1,4 @@
-//! Tells the crates that draw with ferrite-ui which UI this build is (`ui-*` features; screens/UI-LAYERS.md in
+//! Tells the crates that draw with ferrite-ui which UI this build is (`ui-*` features; ui/UI-LAYERS.md in
 //! ferrite-app): `cargo:ui=<name>`, which their build scripts read as `DEP_FERRITE_UI_UI`. The feature here is the
 //! only switch: ferrite-app's screens follow it, whoever turned it on.
 

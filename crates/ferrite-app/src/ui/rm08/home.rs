@@ -5,10 +5,10 @@
 use crate::screens::home::*;
 
 /// The landscape rows (the watch layout), the single and activity layouts' landscape drawing, C's strip.
-#[path = "rm08/land.rs"]
+#[path = "home/land.rs"]
 pub(crate) mod land;
 /// The drive view (0 7 3 5): home drawn for driving.
-#[path = "rm08/drive.rs"]
+#[path = "home/drive.rs"]
 pub(crate) mod drive;
 
 /// Where slot `s` is drawn when `active` is the active one (y, height): A's or B's row, or C's strip under the hint

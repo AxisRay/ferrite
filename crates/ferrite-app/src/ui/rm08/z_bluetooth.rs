@@ -196,4 +196,5 @@ impl crate::App {
 }
 
 #[cfg(test)]
+#[path = "z_bluetooth/tests.rs"]
 mod tests;

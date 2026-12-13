@@ -68,8 +68,10 @@ pub mod text;
 pub mod words;
 /// The RM-08's Bluetooth group (MENU 0 3 9).
 #[cfg(feature = "bt-audio")]
+#[path = "ui/rm08/z_bluetooth.rs"]
 pub mod z_bluetooth;
 #[cfg(feature = "drive-view")]
+#[path = "ui/rm08/z_drive.rs"]
 mod z_drive;
 pub mod term;
 pub mod uistate;

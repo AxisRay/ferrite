@@ -448,17 +448,13 @@ fn large_cfg_stays_in_its_place() {
     ];
     for font in ["UI_12", "UI_14", "UI_15B"] {
         for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src"] {
-            // a screen's RT-950 layout (`screens/<screen>/rt950.rs`) is the 12 px UI's own: it may name them
-            let found = files_using(dir, font).into_iter().filter(|f| !is_layout(f, "rt950.rs")).collect();
+            // the RT-950's drawing (`ui/rt950/`) is the 12 px UI's own: it may name them
+            let found = files_using(dir, font).into_iter().filter(|f| !f.starts_with("crates/ferrite-app/src/ui/rt950/")).collect();
             only(found, &NAMED, font);
         }
     }
 }
 
-/// A screen's layout file for one UI: `crates/ferrite-app/src/screens/<screen>/<file>`.
-fn is_layout(f: &str, file: &str) -> bool {
-    f.strip_prefix("crates/ferrite-app/src/screens/").and_then(|r| r.split_once('/')).is_some_and(|(_, rest)| rest == file)
-}
 
 /// The UI an image is built with (`ui-rt950`, the default; `ui-rm08`; `ui-rt950xl`, Ferrite XL) is named in one
 /// place, `ferrite_ui::fonts` (its fonts, bars and per-UI metrics); ferrite-app follows it (build.rs reads ferrite-ui's
@@ -473,18 +469,18 @@ fn ui_cfg_stays_in_its_places() {
     }
 }
 
-/// A split screen's shared code (`screens/<screen>/mod.rs`) works on every screen size: it takes the size from
-/// `ferrite_ui::panel` (W, H), never writes 240 or 320, and never asks which layout it is (`LARGE`, `W > H`). Only a
-/// layout file may (UI-LAYERS.md).
+/// A split screen's shared code (`screens/<screen>.rs`, or `screens/<screen>/mod.rs`) works on every screen size: it
+/// takes the size from `ferrite_ui::panel` (W, H), never writes 240 or 320, and never asks which layout it is
+/// (`LARGE`, `W > H`). Only a UI's drawing (`ui/<ui>/`) may (ui/UI-LAYERS.md).
 #[test]
 fn split_screens_share_no_screen_size() {
-    let dir = root().join("crates/ferrite-app/src/screens");
+    let app = root().join("crates/ferrite-app/src");
     let mut found = 0;
-    for e in std::fs::read_dir(&dir).unwrap() {
-        let p = e.unwrap().path().join("mod.rs");
-        if !p.exists() || !p.with_file_name("rt950.rs").exists() {
-            continue;
-        }
+    for e in std::fs::read_dir(app.join("ui/rt950")).unwrap() {
+        let name = e.unwrap().file_name().into_string().unwrap();
+        let Some(screen) = name.strip_suffix(".rs").filter(|n| !n.ends_with("_tests") && !n.ends_with("_cov")) else { continue };
+        let p = [app.join(format!("screens/{screen}.rs")), app.join(format!("screens/{screen}/mod.rs"))].into_iter().find(|p| p.exists());
+        let p = p.unwrap_or_else(|| panic!("ui/rt950/{name}: no screens/{screen}.rs or screens/{screen}/mod.rs"));
         found += 1;
         let src = code(&p);
         for (i, line) in src.lines().enumerate() {
@@ -496,6 +492,17 @@ fn split_screens_share_no_screen_size() {
         }
     }
     assert!(found > 0, "no split screen found");
+}
+
+/// `src/ui/` holds one folder per UI and nothing else: rt950, rm08, rt950xl (and the doc). A UI's drawing is
+/// reached only through its screen's `layout!` (build.rs) or, for the RM-08's own modules, a `#[path]` line.
+#[test]
+fn ui_folders_are_the_uis() {
+    let ui = root().join("crates/ferrite-app/src/ui");
+    for e in std::fs::read_dir(&ui).unwrap() {
+        let n = e.unwrap().file_name().into_string().unwrap();
+        assert!(["rt950", "rm08", "rt950xl", "UI-LAYERS.md"].contains(&n.as_str()), "src/ui/{n}: not a UI's folder");
+    }
 }
 
 /// TX-48, dry only (the RM-08, `ferrite_core::model::DRY_ONLY`): the RM-08's transmit pins can't be driven high by

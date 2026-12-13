@@ -1,0 +1,140 @@
+# UI layers
+
+An image is built with exactly one of three UIs. The drawing differs per UI; the keys, the state and the logic are
+the same code for all of them. Everything one UI draws is in its own folder, so a radio's UI can be audited in one
+place.
+
+## The folder map
+
+```
+crates/ferrite-app/src/
+  screens/<screen>.rs            a screen's shared code: state, keys, hints, the helpers other screens call
+  screens/<screen>/mod.rs        the same, where the shared code has submodules of its own (home: its place tests)
+  ui/UI-LAYERS.md                this file
+  ui/rt950/<screen>.rs           the RT-950 Pro's drawing of <screen> (every split screen has one: the last fallback)
+  ui/rt950/<screen>_tests.rs     the RT-950's own tests of it (crate::tests's harness)
+  ui/rt950/<screen>_cov.rs       the same on screens::cov's harness
+  ui/rm08/<screen>.rs            the RM-08's drawing of <screen>
+  ui/rm08/<screen>/*.rs          its submodules (home/land.rs: the landscape rows; home/drive.rs: the drive view)
+  ui/rm08/<screen>_tests.rs, <screen>_cov.rs
+  ui/rm08/z_*.rs                 the RM-08's own modules: z_bluetooth.rs (MENU 0 3 9), z_drive.rs (0 7 3 5's row)
+  ui/rt950xl/<screen>.rs         Ferrite XL's drawing of <screen>
+  ui/rt950xl/<screen>_tests.rs, <screen>_cov.rs
+crates/ferrite-ui/src/fonts.rs   each UI's name, text roles, bar heights and per-UI metrics (one `pick` block each)
+crates/ferrite-app/build.rs      FALLBACK; which file builds each screen's `layout`; the text pack's reading order
+sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
+```
+
+Split so far: home, xb (crossband). The other screens are still one file in `screens/`, their RM-08 drawing inline
+(`LARGE`, `W > H`), until they are split.
+
+| UI | Feature | Screen | Text | Goldens | Tests |
+|---|---|---|---|---|---|
+| `rt950` (default) | `ui-rt950`, or none | 240×320 portrait | 12/14/15 px | `sim/golden/` | `just test` |
+| `rm08` | `ui-rm08` (on with `radio-rm08`) | 320×240 landscape | 16/18/20 px | `sim/golden/rm08/` | `just test rm08` |
+| `rt950xl` (Ferrite XL) | `ui-rt950xl` | 240×320 portrait | 16/18/20 px | `sim/golden/rt950xl/` | `just test rt950xl` |
+
+## How a UI is chosen
+
+- **The feature.** `ferrite-ui` has one `ui-*` feature per UI, and it is the only switch: `radio-rm08` turns on
+  `ui-rm08`; the simulator and the firmware have `ui-rt950xl` for Ferrite XL. Two at once is a compile error, and so
+  is `radio-rm08` without `ui-rm08`. ferrite-ui's `build.rs` publishes the UI (`links` metadata, `cargo:ui=`), and
+  ferrite-app's `build.rs` reads it (`DEP_FERRITE_UI_UI`), so ferrite-app follows whoever turned the feature on
+  (the reader and restorer images reach it through `ferrite-store`). ferrite-app's `build.rs` also sets
+  `cfg(ui = "...")`, which only `screens/mod.rs` may use.
+- **The text roles and bars.** `ferrite_ui::fonts` has one `mod pick` per UI: its name (`fonts::UI`), its fonts for
+  the roles (`BODY`, `BODY_B`, `MENU`, `TITLE`), the bars' heights and the few per-UI metrics shared code needs
+  (`TAG_EXTRA`). Where a screen's RM-08 difference is only a constant or a width, it goes here, not in a per-UI file.
+- **The screen size.** `ferrite_ui::panel::{W, H}`, from `ferrite_core::model::MODEL`. Shared code never writes 240
+  or 320; a UI's drawing may.
+- **Each screen's drawing.** For every `ui/rt950/<screen>.rs`, `build.rs` writes the `mod layout;` line that builds
+  this UI's `ui/<ui>/<screen>.rs`, or its fallback's. The screen's shared code reads it with `layout!("<screen>")`.
+
+## Fallbacks
+
+`build.rs` holds the one table (`FALLBACK`): which UIs a UI's screens fall back to, in order, where it has no file
+for a screen.
+
+```rust
+const FALLBACK: &[(&str, &[&str])] = &[("rt950", &[]), ("rm08", &["rt950"]), ("rt950xl", &["rm08", "rt950"])];
+```
+
+Ferrite XL tries the RM-08's file before the RT-950's because the RM-08's drawing is written for the 16 px roles;
+the RT-950's 12 px numbers would cut XL's text off. Where the RM-08's drawing only works landscape (home's), XL has
+its own file.
+
+## The per-screen contract
+
+- **A UI's drawing** (`ui/<ui>/<screen>.rs`) starts with `use crate::screens::<screen>::*;`, so it sees the shared
+  code without listing imports. It provides exactly the items the shared code lists in its contract comment next to
+  `layout!`. Every screen's includes its drawing (`render`, or the parts it draws); some add named consts or fns the
+  logic needs.
+- **Shared code** never names a radio or UI, never tests `LARGE` or `W > H`, and never writes a literal screen size.
+  Helpers other screens call stay there and never depend on the layout. A per-UI number such a helper needs goes in
+  `ferrite_ui::fonts`'s `pick` (as `TAG_EXTRA` did for `home::head_right_w`).
+- **Tests.** A UI's test files are built only in that UI, never as a fallback, as `ui::<screen>` under their
+  harness. A test of one UI's drawing goes there whole. A shared test whose setup is the same everywhere but whose
+  pixel checks differ calls a probe every UI's test file provides (`ui::home::receiving_drawn(&fb)`,
+  `ui::home::hint_area(layout)`), or asks the screen's contract (home's `slot_rect`). Never another UI's items, and
+  never `W > H`: what a build has is asked of its features (`cfg!(feature = "drive-view")`).
+- **Texts.** `build.rs` numbers the text pack's texts in reading order, and reads a UI's files right after their
+  screen's shared code (`ui/rm08/z_*` last, as the RM-08's own texts), so moving drawing into `ui/` renumbers
+  nothing. A text kept in shared code stays where it was; one moved into a UI's file moves to after its screen's
+  shared texts (a renumbering: record it as an RT-950 delta, or leave the text in shared code).
+- **Rules** (ferrite-checks): `ui_cfg_stays_in_its_places` (`feature = "ui-` only in `fonts.rs`, `cfg(ui = ...)`
+  only in `screens/mod.rs`); `split_screens_share_no_screen_size` (no 240, 320, `LARGE` or `W > H` in a split
+  screen's shared code); `ui_folders_are_the_uis` (`src/ui/` holds the three UIs' folders and this file); the RT-950's
+  folder may name the 12 px fonts.
+
+Home (`screens/home/mod.rs`): `render(app, band, cx)` after the shared page change, `uncover(app, lcd, rect)`,
+`hint_strip(app, lcd, cx)` (asked before the hints are drawn: the RM-08 draws C's strip there), and for tests
+`slot_rect(s, active)`. Probes: `receiving_drawn`, `hint_area`, `off_slot_drawn`, `muted_rx_drawn`, `a_border_px`
+(`home_tests.rs`), `meter_at` (`home_cov.rs`).
+
+Crossband (`screens/xb.rs`): `render_start(s, app, lcd, batt)`, `render_running(app, lcd, live)`.
+
+## Splitting a screen
+
+1. Take the drawing out of `screens/<screen>.rs`: upstream's into `ui/rt950/<screen>.rs` as it was, the RM-08's into
+   `ui/rm08/<screen>.rs`, Ferrite XL's (if it needs its own) into `ui/rt950xl/<screen>.rs`. Prefer a `fonts` constant
+   to a whole file where the difference is a number.
+2. Add `layout!("<screen>")` to the shared code and list the contract in a comment beside it.
+3. Move tests that check one UI's geometry into `ui/<ui>/<screen>_tests.rs`; make shared tests ask through the
+   contract or a probe. Add the new files to the font-coverage tests' source lists.
+4. Check the RT-950's code (below), run `just test` and `just test rm08`; the RM-08's goldens must not change, and
+   the RT-950's are never re-blessed.
+
+## Adding a UI
+
+1. **Features.** `ui-<name> = []` in `crates/ferrite-ui/Cargo.toml`, its line in ferrite-ui's `build.rs`, and
+   `ui-<name> = ["ferrite-ui/ui-<name>"]` in `sim/Cargo.toml` and `firmware/Cargo.toml`. Add it to the one-UI
+   `compile_error!` in `fonts.rs`.
+2. **Fonts and bars.** A `mod pick` block in `fonts.rs` with `UI = "<name>"`, the role fonts and the metrics.
+3. **Fallback.** A line in `build.rs`'s `FALLBACK`, and `ui/<name>/` (empty until it has its own drawing; add it to
+   `ui_folders_are_the_uis`).
+4. **Tests and goldens.** A line in the justfile's `_radio_features` for `just test <name>`. The goldens go in
+   `sim/golden/<name>/` by themselves (`fonts::UI`); write them with `FERRITE_BLESS=1 just golden <name>` once the
+   screens pass the clip check.
+
+## The RT-950's cost: zero, except listed deltas
+
+The rule: **every function of the RT-950 Pro's image has the same instructions** (branch offsets and literal-pool
+addresses aside: the linker orders functions by symbol name, so moving a function into a layout module moves it in
+the image), **and the image is no bigger**, except for the deltas listed below. A delta is allowed only when it buys
+cleaner separation: a clearer contract, less duplication, a helper moved behind the layout boundary, or the
+RT-950's drawing no longer having to stay upstream's code verbatim. Each one is recorded here with its commit, its
+bytes and what it bought.
+
+The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
+
+1. Build both trees' RT-950 images (tx and receive) and keep the ELFs.
+2. Compare each symbol's size (`llvm-nm -S`, with the layout module's path segment normalised away).
+3. Compare the disassembly per function with addresses, immediates and data words stripped: only branch-target
+   labels may differ.
+4. The SPI parts (`target/parts/`, the text pack among them) are identical.
+
+| Commit | Bytes (tx and receive images) | Functions | Separation bought |
+|---|---|---|---|
+| 811a4852 | +48 | `Home::render` +116, `home::render` (the layout's) −68 | home's page change (HOME-3.1) back in shared code once, not copied into every UI's `render` |
+
+Running total: **+48 B**.
