@@ -8,8 +8,8 @@ pub const fn rgb565(r: u8, g: u8, b: u8) -> u16 {
 }
 
 // Round-7 house style (blue theme)
-pub const BG: u16 = rgb565(0x0B, 0x0D, 0x10);
-pub const SURFACE: u16 = rgb565(0x11, 0x14, 0x18);
+pub const BG: u16 = rgb565(0x05, 0x06, 0x08); // ferrite#570: closer to black (was #0B0D10, read as grey)
+pub const SURFACE: u16 = rgb565(0x0B, 0x0D, 0x10); // ferrite#570: was #111418; LINE keeps the cards outlined
 pub const LINE: u16 = rgb565(0x2A, 0x2F, 0x36);
 pub const TEXT: u16 = rgb565(0xF0, 0xF3, 0xF6);
 pub const SUB: u16 = rgb565(0x9A, 0xA3, 0xAE);
