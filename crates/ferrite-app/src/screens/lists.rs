@@ -16,6 +16,7 @@ use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
+pub(crate) use crate::screens::geometry::lists::*;
 
 /// A region of their own: the gate (nothing read from the store while the page shows the same thing). The page
 /// is [`App::page`].
@@ -23,17 +24,9 @@ pub(crate) const R_GATE: usize = 17;
 
 /// The list header's line (count at the left, what the list is at the right), y 20-40.
 pub(crate) const HEAD_Y: i32 = w::SBAR_H;
-/// Rows start under the header's line (Ferrite Large's header is 25 rows, for its bigger text).
-pub(crate) const LIST_Y: i32 = if LARGE { HEAD_Y + 25 } else { 41 };
-/// Two-line rows: 32 px, eight on a page (the AprsHeard mock-up); the RM-08's 16 px lines, 42 px, four.
-pub(crate) const ROW2_H: i32 = if LARGE { 42 } else { 32 }; // (42: four under the RM-08's taller bars)
+/// Two-line rows on a page.
 pub(crate) const ROWS2: u16 = ((w::HINT_Y - LIST_Y) / ROW2_H) as u16;
-/// Compact two-line rows ([`Row2::compact`]): 25 px, the title in the 12 px bold font; ten on a page (APRS-59).
-/// The RM-08's text is never under 16 px: its compact rows are its normal ones.
-pub(crate) const ROW2C_H: i32 = if LARGE { ROW2_H } else { 25 };
 pub(crate) const ROWS2C: u16 = ((w::HINT_Y - LIST_Y) / ROW2C_H) as u16;
-/// One-line rows: 23 px; nine on a page above a help box, eleven without one.
-pub(crate) const ROW1_H: i32 = if LARGE { 26 } else { 23 };
 pub(crate) const ROWS1: u16 = ROWS1_FULL - 2;
 pub(crate) const ROWS1_FULL: u16 = ((w::HINT_Y - LIST_Y) / ROW1_H) as u16;
 
@@ -261,27 +254,14 @@ crate::screens::shared::mix_fields!(Row2<'_> { tag, title, big, right, arrow, su
 /// Where a two-line row's parts go, from its top: the tag's box (top, height) and the label's baseline and painted
 /// rows, the arrow's centre, the first line's baseline and painted rows, the second line's baseline and first
 /// painted row (it paints to the row's line).
-struct Geo {
-    h: i32,
-    tag: (i32, i32, i32, i32, i32),
-    arrow: i32,
-    base: i32,
-    rows: (i32, i32),
-    sub: (i32, i32),
+pub(crate) struct Geo {
+    pub(crate) h: i32,
+    pub(crate) tag: (i32, i32, i32, i32, i32),
+    pub(crate) arrow: i32,
+    pub(crate) base: i32,
+    pub(crate) rows: (i32, i32),
+    pub(crate) sub: (i32, i32),
 }
-
-static GEO: [Geo; 2] = if LARGE {
-    // the RM-08's 16 px lines: the tag's box 20 rows round the first line's capitals, the second line 20 px under it
-    [
-        Geo { h: ROW2_H, tag: (3, 20, 18, 4, 22), arrow: 12, base: 18, rows: (1, 23), sub: (37, 23) },
-        Geo { h: ROW2C_H, tag: (3, 20, 18, 4, 22), arrow: 12, base: 18, rows: (1, 23), sub: (37, 23) },
-    ]
-} else {
-    [
-        Geo { h: ROW2_H, tag: (4, 15, 16, 5, 18), arrow: 12, base: 17, rows: (1, 21), sub: (29, 18) },
-        Geo { h: ROW2C_H, tag: (0, 13, 10, 1, 12), arrow: 6, base: 10, rows: (0, 13), sub: (22, 13) },
-    ]
-};
 
 impl Row2<'_> {
     /// The row's height: [`ROW2_H`], or [`ROW2C_H`] when compact.
@@ -289,20 +269,6 @@ impl Row2<'_> {
         GEO[self.compact as usize].h
     }
 }
-
-/// A two-line row's big title (a callsign) and its baseline: the title font on the RT-950, the menus' 18 px bold on
-/// the RM-08 (its 20 px title would run into the second line).
-#[inline(always)]
-fn big_title(y: i32) -> (&'static ferrite_ui::font4::Font4, i32) {
-    if LARGE {
-        (&MENU, y + 19)
-    } else {
-        (&TITLE, y + 16)
-    }
-}
-
-/// The tag column: wide enough for "iGate", "Pager" and "Selcall".
-pub(crate) const TAG_W: i32 = if LARGE { 62 } else { 46 };
 
 /// A two-line row at y, off-screen in bands with its part of the scroll cue (DISP-25).
 pub(crate) fn row2(lcd: &mut impl Panel, y: i32, r: &Row2, cue: w::Cue) {
@@ -433,62 +399,19 @@ impl App {
     }
 
     fn confirm_box_draw(&mut self, lcd: &mut impl Panel, what: &[u8], name: &[u8]) {
-        if LARGE {
-            return confirm_box_large(lcd, what, name);
-        }
-        let (y, h) = (104, 92);
-        lcd.fill_r(16, y, W - 32, h, 3, SURFACE);
-        lcd.frame_r(16, y, W - 32, h, 3, RED);
-        w::field(lcd, 24, W - 48, y + 12, y + 30, y + 26, what, const { &w::st(&BODY_B, TEXT, SURFACE, Align::Center) });
-        w::field(lcd, 24, W - 48, y + 34, y + 52, y + 48, name, const { &w::st(&BODY, TEXT, SURFACE, Align::Center) });
-        w::field(lcd, 24, W - 48, y + 62, y + 80, y + 76, by_radio!("OK confirms \u{b7} BACK keeps it", rm08 = "Push confirms \u{b7} EXIT keeps it").as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Center) });
+        layout::confirm_box(lcd, what, name);
     }
 }
+
+// The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `head_at` (a list's heading line), `big_title` (a
+// two-line row's title font and baseline), `confirm_box` (a delete's confirmation); the rows' numbers are in
+// `geometry::lists`.
+super::layout!("lists");
+pub(crate) use layout::head_at;
+use layout::big_title;
 
 pub(crate) fn head(lcd: &mut impl Panel, left: &[u8], right: &[u8]) {
     head_at(lcd, HEAD_Y, left, right);
-}
-
-/// [`head`] at `y` (a page with something above its list: ACARS's strip, ACARS-5).
-pub(crate) fn head_at(lcd: &mut impl Panel, y: i32, left: &[u8], right: &[u8]) {
-    if LARGE {
-        return head_large(lcd, y, left, right);
-    }
-    let rw = text4_width(right, &BODY);
-    // in bands: the old line goes straight to the new (DISP-25)
-    ferrite_ui::canvas::banded(lcd, 0, y, W, 21, BG, |lcd| {
-        lcd.text4_rows(8, y + 14, w::fit(left, &BODY, W - 16 - rw - 12), &BODY, SUB, BG, y, y + 20);
-        w::field(lcd, W - 8 - rw, rw + 8, y, y + 20, y + 14, right, const { &w::st(&BODY, SUB, BG, Align::Left) });
-        lcd.fill(0, y + 20, W, 1, LINE);
-    });
-}
-
-/// [`App::confirm_box_draw`] in Ferrite Large: the screen's width, and the keys on two lines.
-fn confirm_box_large(lcd: &mut impl Panel, what: &[u8], name: &[u8]) {
-    let (y, h) = (96, 108);
-    lcd.fill_r(6, y, W - 12, h, 3, SURFACE);
-    lcd.frame_r(6, y, W - 12, h, 3, RED);
-    let x = 12;
-    let wd = W - 24;
-    w::field(lcd, x, wd, y + 8, y + 30, y + 26, w::fit(what, &BODY_B, wd), const { &w::st(&BODY_B, TEXT, SURFACE, Align::Center) });
-    w::field(lcd, x, wd, y + 30, y + 52, y + 48, w::fit(name, &BODY, wd), const { &w::st(&BODY, TEXT, SURFACE, Align::Center) });
-    w::field(lcd, x, wd, y + 56, y + 78, y + 74, by_radio!("OK confirms", rm08 = "Push confirms").as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Center) });
-    w::field(lcd, x, wd, y + 78, y + 100, y + 96, by_radio!("BACK keeps it", rm08 = "EXIT keeps it").as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Center) });
-}
-
-/// [`head_at`] in Ferrite Large: 25 rows; the right-hand text only where the left's fits whole beside it.
-fn head_large(lcd: &mut impl Panel, y: i32, left: &[u8], right: &[u8]) {
-    let lw = text4_width(left, &BODY);
-    // the right-hand text in the room the left leaves, its end fitted on purpose ("newest first · VHF")
-    let room = W - 16 - lw - 12;
-    let right = if room >= 6 * BODY_ADV { w::fit(right, &BODY, room) } else { b"" };
-    let rw = text4_width(right, &BODY);
-    let base = y + 18;
-    ferrite_ui::canvas::banded(lcd, 0, y, W, 25, BG, |lcd| {
-        lcd.text4_rows(8, base, w::fit(left, &BODY, W - 16), &BODY, SUB, BG, y, y + 24);
-        w::field(lcd, W - 8 - rw, rw + 8, y, y + 24, base, right, const { &w::st(&BODY, SUB, BG, Align::Left) });
-        lcd.fill(0, y + 24, W, 1, LINE);
-    });
 }
 
 /// Record text (ASCII) into ufmt.

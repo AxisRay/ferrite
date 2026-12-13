@@ -1,7 +1,7 @@
 //! Home's cov tests of the RM-08's rows and drive view (`ui-rm08`): run in this UI's build only (screens::cov's `ui` module, build.rs).
 
 use super::*;
-use crate::screens::home::layout::drive::{CARD_H, ROW_Y};
+use crate::screens::home::layout_home::drive::{CARD_H, ROW_Y};
 use crate::screens::Screen;
 use ferrite_core::keys::Key;
 use ferrite_ui::gfx::GREEN;
@@ -49,7 +49,7 @@ fn drive_view_draws_home() {
         assert!(texts.contains(shown.split('.').next().unwrap()), "slot {s}: {shown:?} not drawn:\n{texts}");
     }
     // the row is the other of A and B, the strip C: the row's letter at the row's place
-    assert!(t.px(ROW_Y, ROW_Y + 52, ferrite_ui::widgets::slot_colour(crate::screens::home::layout::drive::row_slot(t.app.active))) > 0);
+    assert!(t.px(ROW_Y, ROW_Y + 52, ferrite_ui::widgets::slot_colour(crate::screens::home::layout_home::drive::row_slot(t.app.active))) > 0);
     // the quick menu over it and gone (HOME-17): the drive view drawn again where the box was
     let before = t.fb.rgb();
     t.hold(Key::Star);
@@ -65,5 +65,5 @@ fn drive_view_draws_home() {
 /// Where the held peak's meter sits (cov/home.rs's peak tests): the single layout's under its settings (the mobile
 /// face has no bars: its reading is on the pill). Its left and top.
 pub(crate) fn meter_at(_layout: u8, _active: u8) -> (i32, i32) {
-    crate::screens::home::layout::land::SINGLE_METER
+    crate::screens::home::layout_home::land::SINGLE_METER
 }

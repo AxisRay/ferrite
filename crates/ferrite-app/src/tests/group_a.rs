@@ -695,6 +695,8 @@ fn group_a_strings_are_in_the_fonts() {
         include_str!("../ui/rt950/entry.rs"),
         include_str!("../ui/rm08/entry.rs"),
         include_str!("../screens/chedit.rs"),
+        include_str!("../ui/rt950/chedit.rs"),
+        include_str!("../ui/rm08/chedit.rs"),
         include_str!("../screens/value.rs"),
         include_str!("../screens/tones.rs"),
         include_str!("../screens/text.rs"),

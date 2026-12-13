@@ -26,7 +26,7 @@ crates/ferrite-app/build.rs      FALLBACK; which file builds each screen's `layo
 sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 ```
 
-Split so far: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs, edit, browse, scope, msgs; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts. The other screens are still one file in `screens/`, their RM-08
+Split so far: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs, edit, browse, scope, msgs, sstv, quick, chedit; partly (layout functions and numbers) lists, zones; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts. The other screens are still one file in `screens/`, their RM-08
 drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. `screens/land.rs` (the landscape screen's list
 helpers) is the RM-08's too, still in `screens/` while unsplit screens use it; it moves to `ui/rm08/` with the last
 of them.
@@ -72,6 +72,9 @@ its own file.
 
 ## The per-screen contract
 
+- **The layout module** is `layout_<screen>` (crate-visible, so a UI's own tests reach it as
+  `crate::screens::<screen>::layout_<screen>::...`), aliased privately as `layout` in its screen: a glob import of one
+  screen into another (`use super::lists::*`) then brings no second `layout`.
 - **A UI's drawing** (`ui/<ui>/<screen>.rs`) starts with `use crate::screens::<screen>::*;`, so it sees the shared
   code without listing imports. It provides exactly the items the shared code lists in its contract comment next to
   `layout!`. Every screen's includes its drawing (`render`, or the parts it draws); some add named consts or fns the
@@ -165,6 +168,8 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 | info, keytest, squelch, advanced, log, aprs, layouts | +8 | `Log::render` +8 | the RT-950's log drawing is upstream's (`detail`, `long_page`, `note` together); with only `detail` moved it was +76 B, the helpers' inlining following them |
 
 | edit, browse, scope, msgs | −36 | `Compose::render` −28, `Screen::render` −8 (upstream's drawing, used as it is) | the drawing split itself; edit's landscape list keys and hints became contract items (`list_key`, `hints_override`: no-ops inlined away on the RT-950) |
+
+| zones, lists, sstv, quick, chedit | 0 (images no bigger) | none: renames (`GEO` into `geometry::lists`) | the drawing split itself |
 
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.

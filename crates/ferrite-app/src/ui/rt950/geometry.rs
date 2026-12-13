@@ -90,3 +90,59 @@ pub(crate) mod layouts {
     /// The S reading's width at the right of the single layout's meter scale ("+60" in Ferrite Large's text).
     pub(crate) const S_SW: i32 = 26;
 }
+
+/// screens/lists.rs
+pub(crate) mod lists {
+    #[allow(unused_imports)]
+    use crate::screens::lists::*;
+    #[allow(unused_imports)]
+    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// Rows start under the header's line (Ferrite Large's header is 25 rows, for its bigger text).
+    pub(crate) const LIST_Y: i32 = 41;
+    /// Two-line rows: 32 px, eight on a page (the AprsHeard mock-up); the RM-08's 16 px lines, 42 px, four.
+    pub(crate) const ROW2_H: i32 = 32; // (42: four under the RM-08's taller bars)
+    /// Compact two-line rows ([`Row2::compact`]): 25 px, the title in the 12 px bold font; ten on a page (APRS-59).
+    /// The RM-08's text is never under 16 px: its compact rows are its normal ones.
+    pub(crate) const ROW2C_H: i32 = 25;
+    /// One-line rows: 23 px; nine on a page above a help box, eleven without one.
+    pub(crate) const ROW1_H: i32 = 23;
+    /// The tag column: wide enough for "iGate", "Pager" and "Selcall".
+    pub(crate) const TAG_W: i32 = 46;
+
+    /// A two-line row's metrics, normal and compact ([`crate::screens::lists::Row2`]).
+    pub(crate) static GEO: [Geo; 2] = [
+            Geo { h: ROW2_H, tag: (4, 15, 16, 5, 18), arrow: 12, base: 17, rows: (1, 21), sub: (29, 18) },
+            Geo { h: ROW2C_H, tag: (0, 13, 10, 1, 12), arrow: 6, base: 10, rows: (0, 13), sub: (22, 13) },
+        ];
+}
+
+/// screens/zones.rs
+pub(crate) mod zones {
+    pub(crate) const PV_R: i32 = W - 8;
+    /// The preview's footer line, down to the hint bar.
+    const PV_FOOT_H: i32 = 20;
+    #[allow(unused_imports)]
+    use crate::screens::zones::*;
+    use crate::screens::lists::LIST_Y;
+    #[allow(unused_imports)]
+    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    pub(crate) const ZROWS: u16 = ((w::HINT_Y - PV_FOOT_H - PV_ROWS as i32 * PV_ROW_H - PV_HEAD_H - LIST_Y) / ZROW_H) as u16;
+    /// A landscape screen (the RM-08's): the list in a column at the left, seven 24 px rows; the preview beside it.
+    /// The list's row height and width.
+    pub(crate) const ZH: i32 = ZROW_H;
+    /// (The RM-08's 16 px: 206, "Repeaters" whole beside its chips; the preview narrower.)
+    pub(crate) const ZW: i32 = W;
+    /// The preview's column: x from PV_X, its text from PV_X + 8 to PV_R.
+    pub(crate) const PV_X: i32 = 0;
+    /// The preview panel: from under the list (y 188) to the hint bar.
+    pub(crate) const PV_Y: i32 = LIST_Y + ZROWS as i32 * ZROW_H;
+    /// (Three on the RM-08: its 16 px rows are taller.)
+    pub(crate) const PV_ROWS: usize = 4;
+    /// A previewed channel's row: one line, or two on a landscape screen (the name, then the place and frequency).
+    pub(crate) const PV_ROW_H: i32 = 18;
+    /// The zone editor's rows on a landscape screen: 22 px, 21 under the RM-08's taller list header (its eight rows
+    /// above the hint bar).
+    pub(crate) const ZE_H: i32 = 22;
+}

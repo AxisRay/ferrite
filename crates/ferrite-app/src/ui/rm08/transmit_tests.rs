@@ -5,7 +5,7 @@ use super::*;
 /// The short screen: the keyed slot's card on top, the others in slot order in one row under it, above the hint bar.
 #[test]
 fn transmit_keeps_slot_order() {
-    use crate::screens::transmit::layout::{place_short, SHORT_Y};
+    use crate::screens::transmit::layout_transmit::{place_short, SHORT_Y};
     use crate::screens::transmit::HF_SLOT;
     const { assert!(SHORT_Y + 23 <= ferrite_ui::widgets::HINT_Y) };
     for s in [0, 1, 2, HF_SLOT] {

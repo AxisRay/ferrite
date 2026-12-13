@@ -9,7 +9,7 @@ use ferrite_ui::widgets::key_label;
 /// Landscape (the RM-08): every row of its own key card fits its column whole, as drawn in two columns.
 #[test]
 fn land_key_rows_fit_their_columns() {
-    use crate::screens::help::layout::{land_keys, COL_W};
+    use crate::screens::help::layout_help::{land_keys, COL_W};
     use crate::screens::help::rows_of;
     if ferrite_ui::panel::W <= ferrite_ui::panel::H || ferrite_ui::fonts::LARGE {
         return; // (the RM-08's 16 px cards are one column: key_rows_fit_one_line)

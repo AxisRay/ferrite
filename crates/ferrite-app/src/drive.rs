@@ -1,5 +1,5 @@
 //! The RM-08's drive view (0 7 3 5, UI-RULES rule 5's exception): home drawn for driving, the active slot as one
-//! big card, the other as a row, C along the bottom ([`crate::screens::home::layout::drive`] on the RM-08). Only a drawing of home: its
+//! big card, the other as a row, C along the bottom ([`crate::screens::home::layout_home::drive`] on the RM-08). Only a drawing of home: its
 //! keys are home's. Auto brings it up when the GPS has said the car moves (at least [`ON_KMH`] for [`ON_MS`]) and
 //! takes it away when it has said it stopped (under [`OFF_KMH`], or no fix, for [`OFF_MS`]). Kept in the App, not
 //! saved: it starts off at every power-on. A portrait screen (the RT-950) never has it; its menu item is greyed.

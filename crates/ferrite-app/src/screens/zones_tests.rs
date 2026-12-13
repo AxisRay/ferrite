@@ -9,6 +9,7 @@ use crate::screens::nav::Dest;
 use crate::slot::DEFAULT_CFG;
 use ferrite_core::msg::{Device, GpsState, LiveAll};
 use ferrite_ui::fb::FrameBuffer;
+use ferrite_ui::panel::{H, W};
 use std::string::String;
 use std::vec::Vec;
 

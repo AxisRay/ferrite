@@ -5,7 +5,7 @@
 /// C below it; A keyed, the card on top; C keyed, at the bottom; HF mode's card on top, A, B, C below.
 #[test]
 fn transmit_keeps_slot_order() {
-    use crate::screens::transmit::layout::place;
+    use crate::screens::transmit::layout_transmit::place;
     use crate::screens::transmit::HF_SLOT;
     assert_eq!(place(1, 0), (25, 23));
     assert_eq!(place(1, 1), (54, 164));

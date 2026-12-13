@@ -14,7 +14,7 @@ fn slot_change_leaves_no_trace() {
     t.tap(Key::Slot);
     t.render(&mut fb);
     // landscape: the rows keep their places; the line between A's and B's rows is a line, nothing else
-    let y = crate::screens::home::layout::land::m_row(1) - 1;
+    let y = crate::screens::home::layout_home::land::m_row(1) - 1;
     for x in 10..ferrite_ui::panel::W - 10 {
         assert_eq!(fb.at(x, y), ferrite_ui::gfx::LINE, "stale pixel at {x},{y} between A and B");
     }
@@ -32,7 +32,7 @@ fn chip_places_never_move() {
     let mut fb = FrameBuffer::new();
     t.render(&mut fb);
     let (t, fb) = (&mut t, &mut fb);
-    use crate::screens::home::layout::land::{m_row, M_BASE, M_DIG_R, M_RIGHT};
+    use crate::screens::home::layout_home::land::{m_row, M_BASE, M_DIG_R, M_RIGHT};
     use ferrite_ui::assets::UI_18B;
     use ferrite_ui::gfx::{text4_width, BG};
     let y = m_row(0);
@@ -81,7 +81,7 @@ fn px(fb: &FrameBuffer, x: i32, y: i32, w: i32, h: i32, c: u16) -> usize {
 pub(crate) fn receiving_drawn(fb: &FrameBuffer) {
     // the RM-08's mobile face: A's row receiving, its tab green (not its blue) with a green frame round the row,
     // its RX pill green, C's strip in the hint bar's place
-    use crate::screens::home::layout::land::{m_row, M_PILL};
+    use crate::screens::home::layout_home::land::{m_row, M_PILL};
     assert_eq!(fb.at(1, 80), GREEN);
     assert_eq!(fb.at(ferrite_ui::panel::W - 6, 80), GREEN, "the frame's right edge");
     assert_eq!(fb.at(160, m_row(0)), GREEN, "the frame's top");
@@ -120,7 +120,7 @@ fn redraws_only_what_changed() {
     t.live.slots[0].rssi = -90;
     t.app.render(&mut lcd, &t.live, &dev, &store());
     // the RM-08's mobile face: the reading is on A's RX pill, its own box; a new frequency redraws A's row
-        use crate::screens::home::layout::land::{m_row, M_PILL, M_ROW};
+        use crate::screens::home::layout_home::land::{m_row, M_PILL, M_ROW};
         let y = m_row(0);
         assert!(lcd.2 > 0 && lcd.2 <= ((ferrite_ui::panel::W - 8 - M_PILL.0) * M_PILL.2) as u64, "the pill only: {} px", lcd.2);
         assert!(lcd.1.iter().all(|r| r.1 >= y + M_PILL.1 && r.3 < y + M_PILL.1 + M_PILL.2 && r.0 >= M_PILL.0), "the pill: {:?}", lcd.1);
@@ -137,14 +137,14 @@ pub(crate) fn hint_area(layout: u8) -> (core::ops::Range<i32>, i32) {
     if layout == 1 {
         return (20..46, ferrite_ui::panel::W - 94);
     }
-    let y = crate::screens::home::layout::land::m_row(0) + crate::screens::home::layout::land::M_BASE.3;
+    let y = crate::screens::home::layout_home::land::m_row(0) + crate::screens::home::layout_home::land::M_BASE.3;
     (y - 15..y + 4, ferrite_ui::panel::W / 2)
 }
 
 /// HOME-15.2 on the RM-08's mobile face (A off, B active): A's row dim (its frequency, no mode or power, "* turns it
 /// back on" at the second line's right), B's row as before; A active, its letter still dim; on again, a normal row.
 pub(crate) fn off_slot_drawn(t: &mut T, fb: &mut FrameBuffer) {
-    use crate::screens::home::layout::land::{m_row, M_BASE, M_DIG_R, M_ROW};
+    use crate::screens::home::layout_home::land::{m_row, M_BASE, M_DIG_R, M_ROW};
     use ferrite_ui::gfx::TEXT;
     let y = m_row(0);
     assert!(px(fb, 40, y + 10, M_DIG_R - 40, 50, DIM) > 300, "the frequency dim");
@@ -170,7 +170,7 @@ pub(crate) fn off_slot_drawn(t: &mut T, fb: &mut FrameBuffer) {
 pub(crate) fn muted_rx_drawn(t: &mut T, fb: &mut FrameBuffer) {
     // the mobile face (active or not): the RX pill green at the top right, Muted in amber at the second line's
     // right; the selection bar blue on the active row only
-    use crate::screens::home::layout::land::{m_row, M_BASE, M_PILL};
+    use crate::screens::home::layout_home::land::{m_row, M_BASE, M_PILL};
     for active in [0, 1] {
         if active == 1 {
             t.tap(Key::Slot);
@@ -187,7 +187,7 @@ pub(crate) fn muted_rx_drawn(t: &mut T, fb: &mut FrameBuffer) {
 
 /// A pixel of A's receiving frame (tests/radio_activity.rs): its right edge just inside the bezel.
 pub(crate) fn a_border_px(fb: &FrameBuffer) -> u16 {
-    use crate::screens::home::layout::land::{M_ROW, M_TOP};
+    use crate::screens::home::layout_home::land::{M_ROW, M_TOP};
     let y = M_TOP + M_ROW / 2;
     fb.px[(y * ferrite_ui::panel::W + ferrite_ui::panel::W - 6) as usize]
 }

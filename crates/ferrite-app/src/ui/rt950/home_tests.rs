@@ -8,7 +8,7 @@ use ferrite_ui::gfx::{AMBER, DIM, SUB, SURFACE};
 /// fill the content area, 5 px clear above the hint bar as below the status bar.
 #[test]
 fn slots_stay_in_order() {
-    use crate::screens::home::layout::card;
+    use crate::screens::home::layout_home::card;
     for active in 0..3u8 {
         let (ya, _) = card(0, active);
         let (yb, _) = card(1, active);
@@ -33,7 +33,7 @@ fn slot_change_leaves_no_trace() {
     // A is large (25..149). After SLOT, B is large: A shrinks to 25..92 and the gap 92..98 must be background.
     t.tap(Key::Slot);
     t.render(&mut fb);
-    let card = |s, a| crate::screens::home::layout::card(s, a);
+    let card = |s, a| crate::screens::home::layout_home::card(s, a);
     let (ya, ha) = card(0, 1);
     let (yb, _) = card(1, 1);
     let gap = ya + ha + 1..yb - 1;
@@ -56,8 +56,8 @@ fn chip_slots_never_move() {
     t.app.set_vfo_cfg(0, base);
     let mut fb = FrameBuffer::new();
     t.render(&mut fb);
-    let (y, _) = crate::screens::home::layout::card(0, 0);
-    let cy = y + crate::screens::home::layout::CHIP_Y;
+    let (y, _) = crate::screens::home::layout_home::card(0, 0);
+    let cy = y + crate::screens::home::layout_home::CHIP_Y;
     let grab = |fb: &FrameBuffer, (x, w): (i32, i32)| (x..x + w).flat_map(|x| (cy..cy + 17).map(move |y| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<Vec<_>>();
     let (mode, shift, power) = (grab(&fb, SLOT_MODE), grab(&fb, SLOT_SHIFT), grab(&fb, SLOT_POWER));
     assert!(grab(&fb, SLOT_TONE).iter().any(|&c| c != SURFACE), "a tone shows");

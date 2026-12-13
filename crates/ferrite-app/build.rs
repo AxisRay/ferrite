@@ -84,7 +84,7 @@ fn layouts() {
         let file = chain.iter().map(|u| src.join(u).join(format!("{name}.rs"))).find(|f| f.exists()).unwrap();
         let from = file.parent().unwrap().file_name().unwrap().to_str().unwrap();
         let text = format!(
-            "// {name}: the {ui} UI's layout (ui/{from}/{name}.rs), written by build.rs (FALLBACK)\n#[path = {:?}]\npub(crate) mod layout;\n/// This build's UI, as ferrite_ui::fonts picked it: the two agree.\nconst _: () = assert!(crate::screens::same(ferrite_ui::fonts::UI, {ui:?}));\n",
+            "// {name}: the {ui} UI's layout (ui/{from}/{name}.rs), written by build.rs (FALLBACK). Private: a glob import of the\n// screen (`use super::lists::*`) must not bring it in; the UI's own tests reach it as `drawing`.\n#[path = {:?}]\npub(crate) mod layout_{name};\nuse layout_{name} as layout;\n/// This build's UI, as ferrite_ui::fonts picked it: the two agree.\nconst _: () = assert!(crate::screens::same(ferrite_ui::fonts::UI, {ui:?}));\n",
             file.display().to_string()
         );
         let path = out.join(format!("{name}.rs"));
