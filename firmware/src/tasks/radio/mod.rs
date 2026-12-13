@@ -710,13 +710,14 @@ struct FmRx {
     rds_turn: bool,
 }
 
-/// Returns the frequency the receiver tuned to (FM 10 kHz units, AM kHz; 0 when switched off).
-async fn broadcast(si: &mut Si4732<SiBus>, cmd: BroadcastCmd, opts: SiOpts) -> Result<u16, si4732::Error> {
+impl Radio {
+    /// Returns the frequency the receiver tuned to (FM 10 kHz units, AM kHz; 0 when switched off).
+    async fn broadcast(&mut self, cmd: BroadcastCmd) -> Result<u16, si4732::Error> {
     let d = &mut BusyDelay;
     let (mode, freq) = match cmd {
         BroadcastCmd::Off => {
-            if si.mode().is_some() {
-                si.power_down(d)?;
+            if self.si.mode().is_some() {
+                self.si.power_down(d)?;
                 SI_RST.write(false); // PWR-23: held in reset while off, as after the boot probe
                 // BCR-20: leaving broadcast puts stock's radio state, PA7 = 1, PC5 = 0 (it stayed 0/0 after FM)
                 SI_IN[0].write(true);
@@ -728,41 +729,43 @@ async fn broadcast(si: &mut Si4732<SiBus>, cmd: BroadcastCmd, opts: SiOpts) -> R
         BroadcastCmd::Am(f) => (SiMode::Am, Some(f)),
         // MODE-7: only started here; the tick polls it (`Radio::seek_poll`).
         BroadcastCmd::Seek { up } => {
-            si.seek_start(up, true, d)?; // BCR-18: the broadcast band wraps round
+            self.si.seek_start(up, true, d)?; // BCR-18: the broadcast band wraps round
             return Ok(0);
         }
     };
-    if si.mode() != Some(mode) {
-        if si.mode().is_some() {
-            si.power_down(d)?;
+    if self.si.mode() != Some(mode) {
+        if self.si.mode().is_some() {
+            self.si.power_down(d)?;
         }
         si_input(mode);
         SI_RST.write(false);
         Timer::after_millis(10).await;
         SI_RST.write(true);
         Timer::after_millis(10).await;
-        si.power_up_start(mode)?;
+        self.si.power_up_start(mode)?;
         let t0 = now_ms();
-        while !si.ready()? {
+        while !self.si.ready()? {
             if now_ms() - t0 > SI_TUNE_MAX_MS {
                 return Err(si4732::Error::Timeout);
             }
             Timer::after_millis(5).await;
         }
-        Timer::after_millis(500).await; // crystal
-        si.volume(SI_VOLUME, d)?; // BCR-7: the volume knob is analog, after the chip
+        // DEC-7.2 (ferrite#583): the crystal's settling through the decoders' turns, as a sound's wait, so a page
+        // or SAME header on slot C keeps its FIFO read while the broadcast comes on
+        self.sound_wait(500_000).await;
+        self.si.volume(SI_VOLUME, d)?; // BCR-7: the volume knob is analog, after the chip
         if mode == SiMode::Fm {
-            let _ = si.rds_on(d); // BCR-2: station name and radio text
+            let _ = self.si.rds_on(d); // BCR-2: station name and radio text
         }
-        si_apply(si, opts)?;
+        si_apply(&mut self.si, self.si_opts)?;
     }
     if let Some(f) = freq {
-        si.tune_start(f, Sideband::Usb, d)?;
+        self.si.tune_start(f, Sideband::Usb, d)?;
     }
     // MODE-7: a plain tune completes in tens of ms; never longer than SI_TUNE_MAX_MS here.
     let t0 = now_ms();
     loop {
-        if let Some(t) = si.tune_poll(d)? {
+        if let Some(t) = self.si.tune_poll(d)? {
             return Ok(t.freq);
         }
         if now_ms() - t0 > SI_TUNE_MAX_MS {
@@ -770,6 +773,7 @@ async fn broadcast(si: &mut Si4732<SiBus>, cmd: BroadcastCmd, opts: SiOpts) -> R
         }
         Timer::after_millis(10).await;
     }
+}
 }
 
 /// BCR-32, HF-35 (decision 292): the receive settings for the mode the SI4732 runs in. FM: de-emphasis by region
