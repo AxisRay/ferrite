@@ -454,6 +454,16 @@ pub trait Gfx: Panel {
         self.text4(x, baseline, s, f, fg, bg)
     }
 
+    /// APRS-3.3 (ferrite#593): an APRS symbol's icon (16x16, from its SPI part) at x, y in `c` over `bg`, as a mask is
+    /// drawn (themed, blended). Nothing when there is none ([`crate::aprs_sym::read`]); the caller checks
+    /// [`crate::aprs_sym::has`] first to choose its text tag instead.
+    fn sym_icon(&mut self, x: i32, y: i32, alternate: bool, code: u8, c: u16, bg: u16) {
+        if let Some(r) = self.rec() {
+            return r.icon(x, y, alternate, code, c, bg); // DISP-29
+        }
+        sym_icon_now(self, x, y, alternate, code, c, bg);
+    }
+
     /// m1 in c1 over bg, then optionally m2 in c2 over that (the logo is a ring mask plus a windings mask, the
     /// same size). Masks decode a row at a time, plain or run-length encoded, straight into the panel.
     fn mask4(&mut self, x: i32, y: i32, m1: &'static Mask4, c1: u16, m2: Option<(&'static Mask4, u16)>, bg: u16) {
@@ -505,6 +515,42 @@ pub trait Gfx: Panel {
 }
 
 impl<P: Panel + ?Sized> Gfx for P {}
+
+/// [`Gfx::sym_icon`]'s drawing: one copy (not one per panel type).
+#[inline(never)]
+fn sym_icon_now(p: &mut (impl Panel + ?Sized), x: i32, y: i32, alternate: bool, code: u8, c: u16, bg: u16) {
+    let mut px = [0u8; crate::aprs_sym::ICON];
+    if !crate::aprs_sym::read(alternate, code, &mut px) {
+        return;
+    }
+    let n = crate::aprs_sym::SIZE;
+    let (x0, x1) = (x.max(0), (x + n).min(W));
+    let (y0, y1) = (y.max(0), (y + n).min(H));
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
+    let bg = crate::theme::map_bg(bg);
+    let c = crate::theme::ink_on(crate::theme::map(c), bg);
+    let mut lut = [0u16; 16];
+    for (a, v) in lut.iter_mut().enumerate() {
+        *v = blend(bg, c, a as u8);
+    }
+    p.window(x0, y0, x1 - 1, y1 - 1);
+    p.mask_hint(x0, y0, x1 - 1, y1 - 1, c);
+    if p.text_only() {
+        return; // LINK-19.5: the listener notes the icon; nothing to paint
+    }
+    let mut line = [0u16; 16];
+    for row in y0..y1 {
+        let r = &px[(row - y) as usize * 8..][..8];
+        for col in x0..x1 {
+            let k = (col - x) as usize;
+            let a = if k % 2 == 0 { r[k / 2] >> 4 } else { r[k / 2] & 15 };
+            line[(col - x0) as usize] = lut[a as usize];
+        }
+        p.push_buf(&line[..(x1 - x0) as usize]);
+    }
+}
 
 /// The cases of fw/tests/host/test_gfx4.c, drawn into the host frame buffer.
 #[cfg(test)]

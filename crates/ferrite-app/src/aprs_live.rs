@@ -1794,22 +1794,9 @@ fn num(id: u8) -> Buf<5> {
     b
 }
 
-/// The heard list's symbol names (APRS-3) from the APRS symbol table and code, as APRS 1.2's symbol tables
-/// name them (datasheets: APRS_1.2c, chapter 21). `table` is `/` (primary), `\` (alternate) or an overlay's
-/// character, which takes the alternate symbol.
+/// A position's APRS symbol (APRS-3.3): its table and code as sent ([`Sym::new`]).
 fn sym(table: u8, code: u8) -> Sym {
-    let primary = table == b'/';
-    match (primary, code) {
-        (_, b'>') | (true, b'j') | (_, b'v') | (false, b'k') => Sym::Car, // \k: SUV, ATV, 4x4
-        (_, b'-') => Sym::Home,                                           // \-: house (HF)
-        (_, b'#') => Sym::Digi,
-        (_, b'_') => Sym::Wx,
-        (false, b'[') if table == b'\\' => Sym::Wx, // wall cloud; with an overlay a person
-        (_, b'&') => Sym::IGate,
-        (true, b'k') | (_, b'u') => Sym::Truck,
-        (_, b's') | (true, b'Y') => Sym::Boat, // \Y: radios and devices
-        _ => Sym::Ht,                          // \j: work zone
-    }
+    Sym::new(table, code)
 }
 
 /// CRC-16/CCITT, one byte.
@@ -1899,8 +1886,16 @@ mod tests {
             (b'A', b'[', Sym::Ht), (b'/', b'_', Sym::Wx), (b'\\', b'_', Sym::Wx), (b'\\', b'#', Sym::Digi),
             (b'I', b'&', Sym::IGate), (b'/', b'u', Sym::Truck), (b'\\', b's', Sym::Boat),
         ] {
-            assert_eq!(sym(t, c), want, "{}{}", t as char, c as char);
+            assert_eq!(sym(t, c).kind(), want.kind(), "{}{}", t as char, c as char);
+            // APRS-3.3: the symbol itself is kept as sent, for its icon
+            assert_eq!((sym(t, c).table, sym(t, c).code), (t, c));
         }
+        // anything outside APRS's characters is a person, as before
+        assert_eq!(sym(b'/', b' '), Sym::Ht);
+        assert_eq!(sym(b'a', b'>'), Sym::Ht);
+        assert_eq!(sym(b'A', b'['), Sym { table: b'A', code: b'[' });
+        assert_eq!(sym(b'A', b'[').overlay(), Some(b'A'));
+        assert_eq!(sym(b'\\', b'[').overlay(), None);
     }
 
     fn fix() -> Fix {
