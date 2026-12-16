@@ -2493,3 +2493,30 @@ fn acars_by_command() {
     pc.app.radio.mode = crate::screens::activity::Mode::Acars;
     assert_ne!(pc.ask(msg::STATE, &[]).1[2] & ferrite_core::link::state::ACARS, 0);
 }
+
+/// LINK-44.1, LINK-50: a streamed `HEARD` keeps its options page after page, so every frame's stations carry their
+/// symbols (the apps read the heard list this way).
+#[test]
+fn streamed_heard_keeps_the_symbols() {
+    use ferrite_core::link::{HEARD_SYMBOL, HEARD_SYMBOLS};
+    let mut pc = Pc::new(true);
+    let mut w = [0u8; MAX_WIRE];
+    let n = wire::build(msg::STREAM, 90, &[msg::HEARD, 0, 0, 0, HEARD_SYMBOLS], &mut w).unwrap();
+    pc.raw(&w[..n]);
+    let mut out = Wire(Vec::new());
+    for _ in 0..64 {
+        pc.now += 10;
+        pc.link.poll(&mut pc.app, &pc.st, &pc.dev, &LiveAll::default(), pc.now, &mut out);
+    }
+    let frames: Vec<Vec<u8>> = out.0.split_mut(|&b| b == 0).filter(|f| !f.is_empty()).map(|f| wire::parse(f).unwrap().payload[1..].to_vec()).collect();
+    assert!(!frames.is_empty());
+    let mut stations = 0;
+    for f in &frames {
+        // the count, then whole stations: the first's flags say a symbol follows
+        if f.len() > 1 {
+            assert_ne!(f[1] & HEARD_SYMBOL, 0, "every page keeps the option: {frames:?}");
+            stations += 1;
+        }
+    }
+    assert!(stations >= 1);
+}

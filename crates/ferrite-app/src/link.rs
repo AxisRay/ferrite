@@ -439,7 +439,7 @@ impl Session {
                 (st_, st_ == Status::Ok && next > first && next < end.min(n))
             }
             msg::HEARD => {
-                let (st_, next) = sub::heard_at(st, &s.p[..3], &mut o); // the index, then LINK-70's age
+                let (st_, next) = sub::heard_at(st, &s.p[..4], &mut o); // the index, LINK-70's age, LINK-44.1's options
                 if let Some(i) = next {
                     s.p[0] = i as u8;
                 }
