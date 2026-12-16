@@ -738,7 +738,10 @@ pub async fn task() {
                     to => ports.feed(&mut app, store, &dev, &live, to, b, now_ms()),
                 }
                 while let Some(w) = app.pop_write() {
-                    store.apply(w);
+                    if !store.apply(w) && store.queue_full() {
+                        app.keep_write(w); // CHAN-38: tried again, never dropped
+                        break;
+                    }
                 }
             }
         }
@@ -1062,7 +1065,10 @@ pub async fn task() {
         // Channel writes (save as channel, the channel editor, the browser) and the settings and slots (2 s after
         // their last change) queue for the store writer.
         while let Some(w) = app.pop_write() {
-            store.apply(w);
+            if !store.apply(w) && store.queue_full() {
+                app.keep_write(w); // CHAN-38: tried again on the next pass, never dropped
+                break;
+            }
         }
         if house {
             store.autosave(now_ms(), &app); // PWR-26.15: its 2 s delay doesn't need more
