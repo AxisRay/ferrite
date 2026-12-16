@@ -30,7 +30,7 @@ pub const BADGE: i32 = if crate::fonts::LARGE { 17 } else { 13 };
 pub const BADGE_BASE: i32 = if crate::fonts::LARGE { 15 } else { 11 };
 pub const TAG_H: i32 = if crate::fonts::LARGE { 20 } else { 15 };
 pub const CHIP_H: i32 = crate::fonts::BODY_LINE;
-pub const CLOCK_HALF: i32 = if crate::fonts::LARGE { 32 } else { 22 };
+pub const CLOCK_HALF: i32 = crate::fonts::CLOCK_HALF;
 /// A screen shorter than the RT-950's (the RM-08's): screens not yet laid out for it leave out what would run into
 /// the hint bar. Every such check starts with `SHORT &&`, so on the RT-950 the compiler drops it (a constant
 /// false) and its image is unchanged; the checks go once those screens get their landscape layouts.
@@ -753,7 +753,7 @@ pub fn wrap(lcd: &mut impl Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i3
 
 /// A toast in place of the hint bar (HOME-9): bold head, then body.
 /// The largest box [`popup`] draws (x, y, w, h), for clearing it.
-pub const POPUP_BOX: (i32, i32, i32, i32) = (24, POPUP_MID - POPUP_H / 2, W - 48, POPUP_H);
+pub const POPUP_BOX: (i32, i32, i32, i32) = (crate::fonts::POPUP_X, POPUP_MID - POPUP_H / 2, W - 2 * crate::fonts::POPUP_X, POPUP_H);
 /// The box's height with a value under the name: the RM-08's value in 26 px (bench feedback Dec 8, 2026: "larger
 /// font please").
 const POPUP_H: i32 = if crate::fonts::LARGE { 80 } else { 64 };
@@ -779,9 +779,17 @@ fn popup_now(lcd: &mut impl Panel, head: &[u8], body: &[u8]) {
     let hb = if body.is_empty() { y + 28 } else { y + 26 };
     lcd.text4_aligned(W / 2, hb, Align::Center, cut(head, &TITLE, w - 16), &TITLE, TEXT, TOAST);
     if crate::fonts::LARGE && !body.is_empty() {
-        // the value in the name font's 26 px where it has every character and it fits, else in TITLE's 20
+        // the value in the name font's 26 px where it has every character and it fits, else in TITLE's 20, else
+        // (Ferrite XL's narrower box) in BODY's 16
         let big = body.iter().all(|&c| crate::assets::NAME_26.has(c as char)) && text4_width(body, &crate::assets::NAME_26) <= w - 16;
-        let f = if big { &crate::assets::NAME_26 } else { &TITLE };
+        let f = if big { &crate::assets::NAME_26 } else if text4_width(body, &TITLE) <= w - 16 { &TITLE } else { &BODY };
+        if crate::fonts::TOAST_TALL && text4_width(body, f) > w - 16 {
+            // (Ferrite XL: a value too long for the box's line on two, centred)
+            let (a, b) = popup_split(body, w - 16);
+            lcd.text4_aligned(W / 2, y + 51, Align::Center, a, &BODY, TEXT, TOAST);
+            lcd.text4_aligned(W / 2, y + 70, Align::Center, cut(b, &BODY, w - 16), &BODY, TEXT, TOAST);
+            return;
+        }
         lcd.text4_aligned(W / 2, y + 64, Align::Center, cut(body, f, w - 16), f, TEXT, TOAST);
     } else if !body.is_empty() {
         lcd.text4_aligned(W / 2, y + 50, Align::Center, cut(body, &BODY, w - 16), &BODY, TEXT, TOAST);
@@ -791,6 +799,9 @@ fn popup_now(lcd: &mut impl Panel, head: &[u8], body: &[u8]) {
 /// Whether a toast's head and body fit the hint bar's one line as [`toast`] lays them out, with nothing cut
 /// (HOME-9, INBOX-1); the toast tests check every toast against it.
 pub fn toast_fits(head: &[u8], body: &[u8], icon: bool) -> bool {
+    if crate::fonts::TOAST_TALL && toast_one(head, body, icon).is_none() {
+        return toast_split(head, body, icon).is_some();
+    }
     let x = if icon { 26 } else { 8 };
     let hw = text4_width(head, &BODY_B);
     if hw > W - 8 - x {
@@ -802,6 +813,9 @@ pub fn toast_fits(head: &[u8], body: &[u8], icon: bool) -> bool {
 /// The room [`toast`] leaves its body after `head`, in pixels (0: none): to [`fit`] a body that isn't ours (a
 /// message, an alert's event) to it.
 pub fn toast_room(head: &[u8], icon: bool) -> i32 {
+    if crate::fonts::TOAST_TALL {
+        return W - 16; // (Ferrite XL: a body that doesn't fit after the head goes on its own line, `toast_split`)
+    }
     let x = if icon { 26 } else { 8 } + text4_width(head, &BODY_B);
     if x < W - 15 {
         W - 8 - (x + 7)
@@ -813,7 +827,18 @@ pub fn toast_room(head: &[u8], icon: bool) -> i32 {
 /// Whether a shortcut popup's head and body fit their lines as [`popup`] lays them out (HOME-8).
 pub fn popup_fits(head: &[u8], body: &[u8]) -> bool {
     let w = POPUP_BOX.2 - 16;
+    if crate::fonts::TOAST_TALL && text4_width(body, &BODY) > w {
+        return text4_width(head, &TITLE) <= w && text4_width(popup_split(body, w).1, &BODY) <= w;
+    }
     text4_width(head, &TITLE) <= w && text4_width(body, &BODY) <= w
+}
+
+/// Ferrite XL: a popup's value split for its two lines, at the last space that leaves the first within `w` px.
+fn popup_split(s: &[u8], w: i32) -> (&[u8], &[u8]) {
+    match s.iter().enumerate().filter(|&(i, &c)| c == b' ' && text4_width(&s[..i], &BODY) <= w).map(|(i, _)| i).next_back() {
+        Some(i) => (&s[..i], &s[i + 1..]),
+        None => (fit(s, &BODY, w), b""),
+    }
 }
 
 #[cfg_attr(feature = "clipcheck", track_caller)]
@@ -821,7 +846,69 @@ pub fn toast(lcd: &mut impl Panel, head: &[u8], body: &[u8], icon: bool) {
     clip_site!();
     #[cfg(feature = "clipcheck")]
     let _own = crate::clipcheck::HintArea::new();
+    if toast_tall(head, body, icon) {
+        return crate::canvas::banded(lcd, 0, HINT_Y - TOAST_UP, W, HINT_H + TOAST_UP, TOAST, |b| toast_two(b, head, body, icon));
+    }
     crate::canvas::banded(lcd, 0, HINT_Y, W, HINT_H, TOAST, |b| toast_now(b, head, body, icon));
+}
+
+/// Ferrite XL ([`crate::fonts::TOAST_TALL`]): the rows a toast too long for the hint bar's one line takes above it
+/// for its second line.
+pub const TOAST_UP: i32 = 20;
+
+/// Whether [`toast`] draws this one on two lines (Ferrite XL's 16 px text: about 22 characters across the hint bar,
+/// so a head and body that don't fit one line take a second above it, nothing cut). Always false elsewhere.
+pub fn toast_tall(head: &[u8], body: &[u8], icon: bool) -> bool {
+    crate::fonts::TOAST_TALL && toast_one(head, body, icon).is_none()
+}
+
+/// A toast's one line, where it fits: the left edge of the head.
+fn toast_one(head: &[u8], body: &[u8], icon: bool) -> Option<i32> {
+    let x = if icon { 26 } else { 8 };
+    let hw = text4_width(head, &BODY_B);
+    let fits = hw <= W - 8 - x && (body.is_empty() || text4_width(body, &BODY) <= W - 8 - (x + hw + 7));
+    fits.then_some(x)
+}
+
+/// A two-line toast's split: the head and as many of the body's words as fit after it on the upper line, the rest on
+/// the lower (the hint bar's) line; None where the rest doesn't fit either.
+fn toast_split<'a>(head: &[u8], body: &'a [u8], icon: bool) -> Option<(&'a [u8], &'a [u8])> {
+    let x = if icon { 26 } else { 8 };
+    let hw = text4_width(head, &BODY_B);
+    if hw > W - 8 - x {
+        return None;
+    }
+    if text4_width(body, &BODY) <= W - 16 {
+        return Some((&body[..0], body)); // the head on its line, the body whole on the next
+    }
+    let room = W - 8 - (x + hw + 7);
+    // the longest start of the body, ended at a space, that fits after the head (none: all of it below)
+    let cut = body.iter().enumerate().filter(|&(i, &c)| c == b' ' && text4_width(&body[..i], &BODY) <= room).map(|(i, _)| i).next_back();
+    let (a, b) = match cut {
+        Some(i) => (&body[..i], &body[i + 1..]),
+        None => (&body[..0], body),
+    };
+    (text4_width(b, &BODY) <= W - 16).then_some((a, b))
+}
+
+/// [`toast`] on two lines (Ferrite XL): the head and the body's first words on the upper line, the rest on the hint
+/// bar's.
+fn toast_two(lcd: &mut impl Panel, head: &[u8], body: &[u8], icon: bool) {
+    let top = HINT_Y - TOAST_UP;
+    lcd.fill(0, top, W, 1, BLUE);
+    lcd.fill(0, top + 1, W, HINT_H + TOAST_UP - 1, TOAST);
+    let mut x = 8;
+    if icon {
+        envelope(lcd, x, top + 6, BLUE);
+        x += 18;
+    }
+    let (a, b) = toast_split(head, body, icon).unwrap_or((b"", body));
+    let base = HINT_Y - 4;
+    x += lcd.text4_rows(x, base, fit(head, &BODY_B, W - 8 - x), &BODY_B, TEXT, TOAST, top + 1, HINT_Y);
+    if !a.is_empty() {
+        lcd.text4_rows(x + 7, base, a, &BODY, TEXT, TOAST, top + 1, HINT_Y);
+    }
+    lcd.text4_rows(8, HINT_Y + HINT_BASE, fit(b, &BODY, W - 16), &BODY, TEXT, TOAST, HINT_Y, HINT_Y + HINT_H);
 }
 
 fn toast_now(lcd: &mut impl Panel, head: &[u8], body: &[u8], icon: bool) {
@@ -955,13 +1042,16 @@ fn list_row_large(lcd: &mut impl Panel, y: i32, h: i32, r: &Row, big: bool) {
     let nf: &Font4 = if big { &MENU } else { &BODY };
     let base = y + h / 2 + if big { MENU_MID } else { BODY_MID };
     let x = if let Some(n) = r.num {
-        field(lcd, 0, 25, y, y + h, base, &[b'0' + n % 10], &st(nf, sub, bg, Align::Center));
+        if crate::fonts::NUM_X > 0 {
+            lcd.fill(0, y, crate::fonts::NUM_X, h, bg);
+        }
+        field(lcd, crate::fonts::NUM_X, 25 - crate::fonts::NUM_X, y, y + h, base, &[b'0' + n % 10], &st(nf, sub, bg, Align::Center));
         25
     } else {
         lcd.fill(0, y, 8, h, bg);
         8
     };
-    let dot = if r.dot { 18 } else { 8 };
+    let dot = if r.dot { 18 } else { crate::fonts::ROW_GAP };
     let (nw, vw) = (text4_width(r.name, nf), text4_width(r.value, nf));
     let both = r.value.is_empty() || x + nw + dot + vw <= W - 8;
     let value: &[u8] = if both { r.value } else { b"" };
@@ -1099,16 +1189,59 @@ fn kv_large(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], va
     lcd.fill(0, y, W, y1 - y, bg);
     lcd.text4_rows(8, base, label, &BODY, lc, bg, y, y1);
     let mut v = fit(value, &BODY, vw);
-    if st.wrap && v.len() < value.len() {
+    let mut rest: &[u8] = b"";
+    if crate::fonts::KV_WORDS && st.wrap && v.len() < value.len() {
+        match kv_words(value, vw, vw).or_else(|| kv_words(value, vw, W - 32).map(|b| b | 1 << 15)) {
+            Some(brk) if brk >> 15 != 0 => {
+                // the first words beside the label, the rest on the line under it from x = 24
+                let brk = brk & 0x7fff;
+                v = value[..brk].trim_ascii_end();
+                let r = value[brk..].trim_ascii_start();
+                let x = if st.right { W - 8 - text4_width(r, &BODY) } else { 24 };
+                let x0 = if st.right { W - 8 - text4_width(v, &BODY) } else { vx };
+                lcd.text4_rows(x0, base, v, &BODY, vc, bg, y, y1);
+                lcd.text4_rows(x, base + KV_LINE - 1, r, &BODY, vc, bg, y, y1);
+                v = b"";
+            }
+            Some(brk) => {
+                rest = value[brk..].trim_ascii_start();
+                v = value[..brk].trim_ascii_end();
+            }
+            None => {
+                // no break between words leaves both lines whole: the value on the line under the label
+                let r = fit(value, &BODY, W - 32);
+                let x = if st.right { W - 8 - text4_width(r, &BODY) } else { 24 };
+                lcd.text4_rows(x, base + KV_LINE - 1, r, &BODY, vc, bg, y, y1);
+                v = b"";
+            }
+        }
+    } else if st.wrap && v.len() < value.len() {
         let brk = kv_cut(value, v.len(), vw);
-        lcd.text4_rows(vx, base + KV_LINE - 1, fit(value[brk..].trim_ascii_start(), &BODY, vw), &BODY, vc, bg, y, y1);
-        v = &value[..brk];
+        rest = value[brk..].trim_ascii_start();
+        v = value[..brk].trim_ascii_end();
     }
+    // the first line, then the second (in reading order)
     let x = if st.right { W - 8 - text4_width(v, &BODY) } else { vx };
     lcd.text4_rows(x, base, v, &BODY, vc, bg, y, y1);
+    if !rest.is_empty() {
+        let r = fit(rest, &BODY, vw);
+        let x = if st.right { W - 8 - text4_width(r, &BODY) } else { vx };
+        lcd.text4_rows(x, base + KV_LINE - 1, r, &BODY, vc, bg, y, y1);
+    }
     if st.line {
         lcd.fill(0, y1, W, 1, LINE);
     }
+}
+
+/// Ferrite XL's two-line kv value's break: after the last space whose first part fits `vw` and whose rest fits `rw`.
+fn kv_words(value: &[u8], vw: i32, rw: i32) -> Option<usize> {
+    value
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|&(_, &ch)| ch == b' ')
+        .map(|(p, _)| p + 1)
+        .find(|&p| text4_width(value[..p].trim_ascii_end(), &BODY) <= vw && text4_width(&value[p..], &BODY) <= rw)
 }
 
 /// A two-line kv value's break (APRS-5.1): after the last space, comma or dash in the first line's `first` bytes
@@ -1374,7 +1507,12 @@ impl StatusBar {
         }
         // Each half drawn off-screen and sent once (DISP-25): it was blanked and drawn, which flickered.
         if old.is_none_or(|o| !self.left_eq(o)) {
-            crate::canvas::banded(lcd, 0, 0, W / 2 - CLOCK_HALF, SBAR_H - 1, BG, |b| self.draw_left(b));
+            if crate::fonts::SBAR_SQUEEZE {
+                let me = self.squeeze_left();
+                crate::canvas::banded(lcd, 0, 0, W / 2 - CLOCK_HALF, SBAR_H - 1, BG, |b| me.draw_left(b));
+            } else {
+                crate::canvas::banded(lcd, 0, 0, W / 2 - CLOCK_HALF, SBAR_H - 1, BG, |b| self.draw_left(b));
+            }
         }
         if old.is_none_or(|o| (o.clock, o.utc, o.h12, o.call) != (self.clock, self.utc, self.h12, self.call)) {
             let mut b = Buf::<8>::new();
@@ -1398,13 +1536,13 @@ impl StatusBar {
     }
 
     fn draw_left(&self, lcd: &mut impl Panel) {
-        let (y0, y1, base, gap, x_end) = (0, SBAR_H - 1, SBAR_BASE, 5, W / 2 - CLOCK_HALF);
+        let (y0, y1, base, gap, x_end) = (0, SBAR_H - 1, SBAR_BASE, crate::fonts::SBAR_GAP, W / 2 - CLOCK_HALF);
         let mut count = Buf::<4>::new();
         let _ = ufmt::uwrite!(count, "{}", self.inbox.min(99));
         // Icons first, in order (SBAR-3): the name gets what is left of the ~90 px (SBAR-5).
         let icons = if self.locked { 14 + gap } else { 0 }
-            + if self.scan { 21 + gap } else { 0 }
-            + if self.watch >= 2 { 14 + gap } else { 0 }
+            + if self.scan { 3 * crate::fonts::BODY_ADV + gap } else { 0 }
+            + if self.watch >= 2 { 2 * crate::fonts::BODY_ADV + gap } else { 0 }
             + if self.vox { text4_width(b"VOX", &BODY) + gap } else { 0 }
             + if self.spk { text4_width(b"SPK", &BODY) + gap } else { 0 }
             + if self.inbox > 0 { 14 + text4_width(count.as_bytes(), &BODY_B) + gap } else { 0 }
@@ -1412,10 +1550,14 @@ impl StatusBar {
         let mut x = 8;
         lcd.fill(0, y0, 8, y1, BG);
         if !self.name.is_empty() {
-            let name = fit(self.name.as_bytes(), &BODY, x_end - 8 - icons);
-            x += field(lcd, x, text4_width(name, &BODY), y0, y1, base, name, const { &st(&BODY, SUB, BG, Align::Left) });
-            lcd.fill(x, y0, gap, y1, BG);
-            x += gap;
+            // (Ferrite XL's squeezed bar keeps the name's gap inside the left half too)
+            let name = fit(self.name.as_bytes(), &BODY, x_end - 8 - icons - if crate::fonts::SBAR_SQUEEZE { gap } else { 0 });
+            // (Ferrite XL's squeezed bar: a name with no room left goes, its gap too)
+            if !(crate::fonts::SBAR_SQUEEZE && name.is_empty()) {
+                x += field(lcd, x, text4_width(name, &BODY), y0, y1, base, name, const { &st(&BODY, SUB, BG, Align::Left) });
+                lcd.fill(x, y0, gap, y1, BG);
+                x += gap;
+            }
         }
         if self.locked {
             lcd.mask4(x, 2 + SBAR_DY, &ICON_LOCK, if self.lock_ptt { RED } else { SUB }, None, BG);
@@ -1484,9 +1626,12 @@ impl StatusBar {
             field(lcd, BATT_X + 1, 24, 4 + SBAR_DY, 17 + SBAR_DY, 15 + SBAR_DY, b.as_bytes(), &st(&crate::fonts::ICON_LABEL, fillc, BG, Align::Center));
         }
         let mut x = if const { ferrite_core::model::FIXED_SUPPLY } { self.draw_volts(lcd) } else { BATT_X };
+        // Ferrite XL's 16 px words leave the right half too narrow for every mark at once: Dry TX and Low Power Mode
+        // (they change what PTT and the radio do) keep their place, and Bluetooth, then GPS, give theirs up
+        let (bt_room, gps_room) = if crate::fonts::SBAR_SQUEEZE { self.squeeze(x) } else { (true, true) };
         // SBAR-8: on with nothing connected grey, connected blue; night red has only red, so there connected is the
         // rune cut out of a filled badge and on the rune alone.
-        if self.bt_on || self.bt {
+        if (self.bt_on || self.bt) && bt_room {
             x -= 16;
             if crate::theme::get() == crate::theme::NIGHT_RED && self.bt {
                 lcd.fill_r(x - 1, 3 + SBAR_DY, 13, 13, 2, BLUE);
@@ -1495,7 +1640,7 @@ impl StatusBar {
                 lcd.mask4(x, 4 + SBAR_DY, &ICON_BT, if self.bt { BLUE } else { SUB }, None, BG);
             }
         }
-        if self.gps != GpsState::Off {
+        if self.gps != GpsState::Off && gps_room {
             x -= 17;
             // SBAR-7: searching dim, the ring only; a fix green with its centre filled (a colour and a shape).
             if self.gps == GpsState::Fix {
@@ -1520,8 +1665,10 @@ impl StatusBar {
         }
         // SAT-20: the pass alarm: a satellite riding a dashed arc, every other 2 s the time to the rise ("12",
         // "3H") or UP; white over an hour away, amber within it, green overhead. 16 px, left of the others.
+        // (Ferrite XL: "UP" and "59" in its 16 px bold are 22 px: a wider slot)
+        const SAT_W: i32 = if crate::fonts::SBAR_SQUEEZE { 26 } else { 20 };
         if self.sat != 0 {
-            x -= 20;
+            x -= SAT_W;
             let m = self.sat & SAT_UP;
             let c = if m == SAT_UP { GREEN } else if m <= 60 { AMBER } else { TEXT };
             if self.sat & SAT_TEXT != 0 {
@@ -1533,11 +1680,55 @@ impl StatusBar {
                 } else {
                     let _ = ufmt::uwrite!(b, "{}H", (m / 60).min(9));
                 }
-                field(lcd, x, 18, 0, SBAR_H - 1, SBAR_BASE, b.as_bytes(), &st(&BODY_B, c, BG, Align::Center));
+                field(lcd, x, SAT_W - 2, 0, SBAR_H - 1, SBAR_BASE, b.as_bytes(), &st(&BODY_B, c, BG, Align::Center));
             } else {
                 sat_icon(lcd, x + 2, 3 + SBAR_DY, c);
             }
         }
+    }
+}
+
+impl StatusBar {
+    /// Ferrite XL ([`crate::fonts::SBAR_SQUEEZE`]): the left half's marks that fit its 16 px words beside the clock.
+    /// The screen's name goes first (as everywhere, SBAR-5), then the watch mark (DW, TW), the speaker mic's and the
+    /// scan's; the lock, VOX, the inbox and the paused alerts keep their place.
+    fn squeeze_left(&self) -> StatusBar {
+        let mut me = *self;
+        let gap = crate::fonts::SBAR_GAP;
+        let w3 = 3 * crate::fonts::BODY_ADV + gap;
+        let width = |m: &StatusBar| {
+            let mut count = Buf::<4>::new();
+            let _ = ufmt::uwrite!(count, "{}", m.inbox.min(99));
+            8 + if m.locked { 14 + gap } else { 0 }
+                + if m.scan { w3 } else { 0 }
+                + if m.watch >= 2 { 2 * crate::fonts::BODY_ADV + gap } else { 0 }
+                + if m.vox { w3 } else { 0 }
+                + if m.spk { w3 } else { 0 }
+                + if m.inbox > 0 { 14 + text4_width(count.as_bytes(), &BODY_B) + gap } else { 0 }
+                + if m.alerts_paused { 11 + gap } else { 0 }
+        };
+        let room = W / 2 - CLOCK_HALF;
+        if width(&me) > room {
+            me.watch = 0;
+        }
+        if width(&me) > room {
+            me.spk = false;
+        }
+        if width(&me) > room {
+            me.scan = false;
+        }
+        me
+    }
+
+    /// Ferrite XL ([`crate::fonts::SBAR_SQUEEZE`]): whether the Bluetooth and GPS marks fit left of `x` with the words
+    /// and the pass alarm the bar shows, inside the right half.
+    fn squeeze(&self, x: i32) -> (bool, bool) {
+        let words = if self.dry { text4_width(b"DRY", &BODY_B) + 4 } else { 0 }
+            + if self.lpm { text4_width(b"LOW", &BODY_B) + 4 } else { 0 }
+            + if self.sat != 0 { 26 } else { 0 };
+        let room = x - (W / 2 + CLOCK_HALF) - words;
+        let (bt, gps) = (if self.bt_on || self.bt { 16 } else { 0 }, if self.gps != GpsState::Off { 17 } else { 0 });
+        (bt + gps <= room, gps <= room)
     }
 }
 
@@ -1816,7 +2007,8 @@ mod tests {
             assert!(first_value > last_label, "{:?}: value at {first_value}, label to {last_label}", core::str::from_utf8(value));
             assert!((first_value..W).all(|x| !inked(&fb, x, SUB)), "no label pixel among the value's");
         }
-        assert!(text4_width(b"v0.9.10 1234567+", &BODY) <= kv_value_w(&KV_STATUS, b"Unofficial"));
+        // (Ferrite XL's About lays a long value under its label: ui/rt950xl/info.rs)
+        assert!(crate::fonts::SBAR_SQUEEZE || text4_width(b"v0.9.10 1234567+", &BODY) <= kv_value_w(&KV_STATUS, b"Unofficial"));
         assert_eq!(kv_value_w(&KV_DETAIL, b"Any label at all"), W - 8 - KV_DETAIL.vx as i32, "a fixed column's room");
     }
 
@@ -1935,7 +2127,7 @@ mod tests {
         assert_eq!(lcd.1, 0, "nothing changed, nothing drawn");
         let b = StatusBar { clock: Some(14 * 60 + 33), ..a };
         b.draw(&mut lcd, Some(&a));
-        let cw = if W > H { LCLOCK.1 } else { 44 };
+        let cw = if W > H { LCLOCK.1 } else { 2 * CLOCK_HALF };
         assert!(lcd.1 > 0 && lcd.1 <= cw as u64 * (SBAR_H - 1) as u64, "only the clock (its {cw} px field): {} px", lcd.1);
     }
 
@@ -1953,7 +2145,9 @@ mod tests {
             let diff: std::vec::Vec<(i32, i32)> =
                 (0..SBAR_H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
             assert!(!diff.is_empty(), "theme {t}: DRY drawn");
-            assert!(diff.iter().all(|&(x, _)| (W / 2 + 22..W - 28 - 16 - 17).contains(&x)), "theme {t}: inside the right half, left of GPS and Bluetooth");
+            // (Ferrite XL's squeezed bar: Bluetooth gives DRY its place)
+            let right = if crate::fonts::SBAR_SQUEEZE { W - 38 } else { W - 28 - 16 - 17 };
+            assert!(diff.iter().all(|&(x, _)| (W / 2 + CLOCK_HALF..right).contains(&x)), "theme {t}: inside the right half, left of GPS and Bluetooth");
             if t == crate::theme::NIGHT_RED {
                 assert!(diff.iter().all(|&(x, y)| b.at(x, y) & 0x07FF == 0), "night red: red or black only");
             }
@@ -1968,7 +2162,12 @@ mod tests {
     /// name gives way for it (SBAR-5).
     #[test]
     fn status_bar_spk_mark() {
-        let off = StatusBar { scan: true, watch: 3, vox: true, inbox: 12, battery: 4, ..Default::default() };
+        // (Ferrite XL's left half holds fewer of its 16 px words: VOX beside SPK)
+        let off = if crate::fonts::SBAR_SQUEEZE {
+            StatusBar { vox: true, battery: 4, ..Default::default() }
+        } else {
+            StatusBar { scan: true, watch: 3, vox: true, inbox: 12, battery: 4, ..Default::default() }
+        };
         let on = StatusBar { spk: true, ..off };
         let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
         off.draw(&mut a, None);
@@ -1976,7 +2175,7 @@ mod tests {
         let diff: std::vec::Vec<(i32, i32)> =
             (0..SBAR_H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
         assert!(!diff.is_empty(), "SPK drawn");
-        assert!(diff.iter().all(|&(x, _)| x < W / 2 - 22), "inside the left half");
+        assert!(diff.iter().all(|&(x, _)| x < W / 2 - CLOCK_HALF), "inside the left half");
         off.draw(&mut b, Some(&on));
         assert!(b.px == a.px, "off again as before");
     }
@@ -2100,13 +2299,13 @@ mod tests {
         let draw = |pct: u8| {
             let mut fb = FrameBuffer::new();
             StatusBar { battery: 4, battery_pct: pct, ..Default::default() }.draw(&mut fb, None);
-            (4..17).flat_map(|y| (203..227).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<std::vec::Vec<u16>>()
+            (4 + SBAR_DY..17 + SBAR_DY).flat_map(|y| (203..227).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<std::vec::Vec<u16>>()
         };
         assert_ne!(draw(82), draw(81), "the number follows the charge");
         let mut fb = FrameBuffer::new();
         StatusBar { battery: 4, battery_pct: 100, ..Default::default() }.draw(&mut fb, None);
         let m = crate::theme::map;
-        assert!((4..17).all(|y| fb.at(202, y) == m(SUB) && fb.at(227, y) == m(SUB)), "100 inside the outline");
+        assert!((4 + SBAR_DY..17 + SBAR_DY).all(|y| fb.at(202, y) == m(SUB) && fb.at(227, y) == m(SUB)), "100 inside the outline");
     }
 
     /// SBAR-2: the clock as hh:mm with Z when it is UTC; with no time, the callsign in its place.
@@ -2115,7 +2314,7 @@ mod tests {
         let field_px = |s: &StatusBar| {
             let mut fb = FrameBuffer::new();
             s.draw(&mut fb, None);
-            let (x0, x1) = if W > H { (LCLOCK.0, LCLOCK.0 + LCLOCK.1) } else { (W / 2 - 22, W / 2 + 22) };
+            let (x0, x1) = if W > H { (LCLOCK.0, LCLOCK.0 + LCLOCK.1) } else { (W / 2 - CLOCK_HALF, W / 2 + CLOCK_HALF) };
             (0..SBAR_H - 1).flat_map(|y| (x0..x1).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<std::vec::Vec<u16>>()
         };
         let local = field_px(&StatusBar { clock: Some(14 * 60 + 32), ..Default::default() });

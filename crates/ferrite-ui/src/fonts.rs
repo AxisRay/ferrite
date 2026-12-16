@@ -42,6 +42,14 @@ mod pick {
     pub const INK_UP: i32 = 13;
     pub const INK_DOWN: i32 = 4;
     pub const MENU_MID: i32 = 6;
+    pub const POPUP_X: i32 = 24;
+    pub const CLOCK_HALF: i32 = 22;
+    pub const SBAR_GAP: i32 = 5;
+    pub const SBAR_SQUEEZE: bool = false;
+    pub const TOAST_TALL: bool = false;
+    pub const KV_WORDS: bool = false;
+    pub const NUM_X: i32 = 0;
+    pub const ROW_GAP: i32 = 8;
 }
 
 /// `ui-rm08`: the RM-08's landscape UI, never under 16 px.
@@ -66,6 +74,14 @@ mod pick {
     pub const INK_UP: i32 = 14;
     pub const INK_DOWN: i32 = 4;
     pub const MENU_MID: i32 = 7;
+    pub const POPUP_X: i32 = 24;
+    pub const CLOCK_HALF: i32 = 32;
+    pub const SBAR_GAP: i32 = 5;
+    pub const SBAR_SQUEEZE: bool = false;
+    pub const TOAST_TALL: bool = false;
+    pub const KV_WORDS: bool = false;
+    pub const NUM_X: i32 = 0;
+    pub const ROW_GAP: i32 = 8;
 }
 
 /// `ui-rt950xl`, Ferrite XL: the RT-950 Pro's portrait screen in the RM-08's 16 px roles, for old eyes. (The bars
@@ -91,6 +107,20 @@ mod pick {
     pub const INK_UP: i32 = 14;
     pub const INK_DOWN: i32 = 4;
     pub const MENU_MID: i32 = 7;
+    // the popup nearly as wide as the screen: its 16 px text needs 210 px for the keypad lock's choices
+    pub const POPUP_X: i32 = 6;
+    // the status bar's left half: "SCN", "TW", the envelope and its count fit beside the clock in 16 px, the marks
+    // 4 px apart
+    pub const CLOCK_HALF: i32 = 30;
+    pub const SBAR_GAP: i32 = 4;
+    pub const SBAR_SQUEEZE: bool = true;
+    pub const TOAST_TALL: bool = true;
+    // a two-line kv value breaks between words; one that can't goes whole on the line under its label
+    pub const KV_WORDS: bool = true;
+    // a menu row's number from 4 px in: its bold 18 px digit inside the 8 px margin
+    pub const NUM_X: i32 = 4;
+    // a row's name and its value 4 px apart at the least ("Longitude" beside "075°42.000' W")
+    pub const ROW_GAP: i32 = 4;
 }
 
 /// The text fonts by role. BODY: labels, lists, values, the bars. BODY_B: emphasis (keys in hints, the clock, tags).
@@ -130,6 +160,22 @@ pub const MENU_MID: i32 = pick::MENU_MID;
 /// 20-row bar (the RM-08's): its capitals and descenders.
 pub const INK_UP: i32 = pick::INK_UP;
 pub const INK_DOWN: i32 = pick::INK_DOWN;
+/// A shortcut popup's left edge (`widgets::POPUP_BOX`), the box centred: Ferrite XL's portrait screen needs it wider.
+pub const POPUP_X: i32 = pick::POPUP_X;
+/// The status bar: half the clock's field (centred) and the gap between the left half's marks.
+pub const CLOCK_HALF: i32 = pick::CLOCK_HALF;
+pub const SBAR_GAP: i32 = pick::SBAR_GAP;
+/// The status bar's right half drops its Bluetooth and GPS marks where they don't fit beside its words (Ferrite XL).
+pub const SBAR_SQUEEZE: bool = pick::SBAR_SQUEEZE;
+/// A toast too long for the hint bar's one line takes a second above it (Ferrite XL: `widgets::toast_tall`).
+pub const TOAST_TALL: bool = pick::TOAST_TALL;
+/// A two-line key/value row (`widgets::kv`) breaks its value between words only; a value that can't be broken so goes
+/// on the line under its label, from x = 24 (Ferrite XL).
+pub const KV_WORDS: bool = pick::KV_WORDS;
+/// Where a 16 px list row's number column starts (`widgets::list_row`; it ends at 25).
+pub const NUM_X: i32 = pick::NUM_X;
+/// The least gap between a 16 px list row's name and its value (`widgets::list_row`).
+pub const ROW_GAP: i32 = pick::ROW_GAP;
 
 // The text's descenders stay inside each bar.
 const _: () = assert!(SBAR_BASE + 3 < SBAR_H && HINT_BASE + 3 < HINT_H + 1);

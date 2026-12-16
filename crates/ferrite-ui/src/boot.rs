@@ -314,15 +314,23 @@ fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
     let email = o.email(&mut buf);
     if !o.phone.is_empty() || !email.is_empty() {
         lcd.fill(12, 113, COL, 1, LINE);
-        lcd.text4(12, 137, b"IF FOUND, PLEASE CONTACT", &BODY, SUB, BG);
+        // (a screen whose column is narrower than the line, Ferrite XL's at 16 px: on two lines)
+        const TWO: bool = crate::fonts::BODY_ADV * 24 > W - 24;
+        let mut y = if TWO {
+            lcd.text4(12, 133, b"IF FOUND,", &BODY, SUB, BG);
+            lcd.text4(12, 152, b"PLEASE CONTACT", &BODY, SUB, BG);
+            172
+        } else {
+            lcd.text4(12, 137, b"IF FOUND, PLEASE CONTACT", &BODY, SUB, BG);
+            155
+        };
         let (e1, e2) = crate::widgets::two_lines(email, &BODY_B, COL);
-        let mut y = 155;
         for line in [o.phone, e1, e2].into_iter().filter(|l| !l.is_empty()) {
             if y > HINT_Y - 40 {
                 break; // the short screen (the RM-08's): a third line would meet the bottom line, so it is left out
             }
             lcd.text4(12, y, fit(line, &BODY_B, COL), &BODY_B, TEXT, BG);
-            y += 17;
+            y += if TWO { BODY_STEP } else { 17 };
         }
     }
     lcd.text4(12, HINT_Y - 23, b"FERRITE", &BODY_B, TEXT, BG);
