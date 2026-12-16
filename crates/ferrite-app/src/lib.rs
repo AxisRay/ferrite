@@ -2237,7 +2237,7 @@ impl App {
 
     /// Why an item can't be changed on the active slot right now (MENU-14, EDIT-7), if it can't.
     /// APRS-31: the position a beacon sends: the fixed one (0 6 9) when 0 5 5 4 says so and one is set, else `gps`
-    /// (the receiver's fix, which already falls back to the fixed position without one, GPS-3).
+    /// (the receiver's fix; the fixed position standing in for one, GPS-3, only while the receiver is off).
     pub fn beacon_fix(&self, gps: Option<data::Fix>) -> Option<data::Fix> {
         // APRS-31: the source Fixed sends the fixed position, fix or not
         // LINK-72.1 (decision 549): a phone position sent with SEND goes out as it is (Follow the phone)
@@ -2249,7 +2249,10 @@ impl App {
             let s = &self.set;
             return Some(data::Fix { pos: s.fixed, three_d: false, alt_m: s.fixed_alt as i32, speed_kmh: 0, heading: 0, hdop_x10: 0, used: 0, age_s: gpsdata::FIXED_AGE, utc_s: 0, phone: false, phone_send: false });
         }
-        gps.filter(|f| !f.phone)
+        // APRS-31 (decision 581): the source GPS with the receiver on waits for its fix: the fixed position standing
+        // in for one (GPS-3) isn't sent then (GPS-33 waits, then skips); with the receiver off it stands in as before
+        let gps_on = self.set.gps != settings::GPS_OFF;
+        gps.filter(|f| !f.phone && !(gps_on && f.age_s == gpsdata::FIXED_AGE))
     }
 
     pub fn greyed(&self, item: Item) -> Option<&'static str> {
