@@ -103,6 +103,11 @@ pub const LINK_STOCK_RESTORE: bool = MODEL.id == 1;
 /// well as the drive. A constant, so a check of it folds away.
 pub const DRY_ONLY: bool = MODEL.id == 2;
 
+/// TX-52 doesn't apply: a Console session on the cable doesn't hold the radio's own PTT off. The RM-08's cable is its
+/// shielded USB-C (Alex, Dec 15, 2026), not the RT-950's programming lead on the mic jack; the TX-52 lock there is
+/// against the lead's RF pick-up. A constant, so the check folds away.
+pub const CABLE_KEYS: bool = MODEL.id == 2;
+
 /// The screen light is on or off, never dimmed (DISP-16 on the RM-08, decided Dec 9, 2026): its PWM, at any duty
 /// short of full, is heard as noise in the RM-08's receiver. Stock V0.14 only ever switches PC6 (0x08018614). Full
 /// on is a steady pin (no edges), so the light is full or dark, and 0 7 4 2 (Brightness) is greyed.

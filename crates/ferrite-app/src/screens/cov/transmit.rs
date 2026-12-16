@@ -243,8 +243,8 @@ fn remote_key_up_shows_remote() {
 fn cable_link_blocks_the_radios_ptt() {
     let mut t = T::ready();
     t.app.cable_link = true;
-    if ferrite_core::model::DRY_ONLY {
-        // A dry-only radio (the RM-08): always dry, so PTT keys with the cable connected, as with Dry TX on.
+    if ferrite_core::model::CABLE_KEYS || ferrite_core::model::DRY_ONLY {
+        // The RM-08: its shielded USB-C doesn't hold PTT off (CABLE_KEYS), so PTT keys with the cable connected.
         t.ptt(true);
         assert!(matches!(t.screen(), Screen::Transmit(_)), "{:?}", t.screen());
         return;

@@ -81,7 +81,8 @@ fn key_refusal(app: &App, slot: u8) -> Option<Refusal> {
     }
     // TX-52: with Console connected over the cable, only a remote key-up (the link's own PTT) transmits, or any
     // key-up with Dry TX on (the PA held at 0, the bench's setting).
-    if app.cable_link && app.remote.is_none() && !app.dry_tx() {
+    // Not on the RM-08 (`CABLE_KEYS`: its USB-C is shielded).
+    if !ferrite_core::model::CABLE_KEYS && app.cable_link && app.remote.is_none() && !app.dry_tx() {
         return Some(Refusal::Cable);
     }
     ptt_refusal(app, slot)
