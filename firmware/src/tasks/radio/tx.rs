@@ -321,10 +321,15 @@ impl Radio {
     pub(super) fn tx_chip_setup(&mut self, freq: Freq10, narrow: bool, tone: u16, data: bool) -> radio_chip::TxSetup {
         self.tx.narrow = narrow;
         let tone_dev = self.tx.cal.map_or(0, |c| c.tone_dev(tone, self.tone_level));
-        // VOX-15.2: a key-up on the speaker mic (its PTT, or VOX/the link with one plugged in, SND-12.7) one step up
+        // VOX-15.2, VOX-15.4: a key-up on the speaker mic (its PTT, or VOX/the link with one plugged in, SND-12.7)
+        // at Speaker mic gain, on the radio's own mic at Mic gain
         let spk = ferrite_radio::ptt::mic_src(acc_plugged(), ptt_pressed()) == ferrite_core::msg::MIC_SRC_SPK;
-        // VOX-15.3: Mic gain 10 to 12 go on through the pre-emphasis gain; a data key-up keeps stock's
-        let (mic, pre) = if data { (ferrite_core::vox::MIC_DATA, ferrite_core::vox::PRE_STOCK) } else { ferrite_core::vox::mic_reg_for(self.tx.mic, spk) };
+        // VOX-15.3: 10 to 12 go on through the pre-emphasis gain; a data key-up keeps stock's
+        let (mic, pre) = if data {
+            (ferrite_core::vox::MIC_DATA, ferrite_core::vox::PRE_STOCK)
+        } else {
+            ferrite_core::vox::mic_regs(ferrite_core::vox::key_up_gain(self.tx.mic, self.tx.spk_mic, spk))
+        };
         self.tx.meter_gain = (mic, pre); // TX-12.5
         let freq = self.tx.cal.map_or(freq, |c| c.tx_word(freq)); // CAL-12: the factory crystal trim
         // SND-15.1: 0 8 8 6 and 0 8 8 7 on the mic's voice (the chip keeps the high-pass in with a sub-tone,

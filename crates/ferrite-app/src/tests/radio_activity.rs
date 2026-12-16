@@ -2915,6 +2915,51 @@ fn mic_gain_to_12_sent_with_the_radio_settings() {
     for g in 1..=ferrite_core::vox::MIC_MAX {
         t.app.set.mic_gain = g;
         t.app.send_radio_settings();
-        assert!(t.cmds().contains(&RadioCmd::MicGain(g)), "gain {g}");
+        assert!(t.cmds().contains(&RadioCmd::MicGain(g, ferrite_core::vox::SPK_DEFAULT)), "gain {g}");
     }
+}
+
+/// VOX-15.4 (issue #642): 0 8 3 2, Speaker mic gain, a setting of its own: 9 by default (as Mic gain + 1 was), 1-12
+/// on the knob, sent with Mic gain as it changes and with the radio-wide settings; Mic gain leaves it alone. A
+/// record from before it (without its byte at the end) loads 9; a damaged one's out-of-range value goes back to 9.
+#[test]
+fn speaker_mic_gain_is_its_own_setting() {
+    use crate::persist::{Persist, Sink, SliceSource};
+    struct V(Vec<u8>);
+    impl Sink for V {
+        fn put(&mut self, b: &[u8]) {
+            self.0.extend_from_slice(b);
+        }
+    }
+    let mut t = ready();
+    assert_eq!(t.app.set.spk_gain, 9);
+    let mut b = ferrite_ui::text::Buf::<24>::new();
+    crate::screens::groups::wired(&t.app, &Device::default(), &[8, 3, 2], &mut b);
+    assert_eq!(b.as_bytes(), b"9");
+    t.cmds();
+    assert!(crate::screens::groups::change(&mut t.app, &[8, 3, 2], 1));
+    assert!(t.cmds().contains(&RadioCmd::MicGain(8, 10)), "a change tells the Radio task");
+    for _ in 0..5 {
+        crate::screens::groups::change(&mut t.app, &[8, 3, 2], 1);
+    }
+    assert_eq!(t.app.set.spk_gain, ferrite_core::vox::MIC_MAX, "stops at 12");
+    assert!(crate::screens::groups::change(&mut t.app, &[8, 3, 1], -1));
+    assert!(t.cmds().contains(&RadioCmd::MicGain(7, 12)), "Mic gain moves only itself");
+    t.app.send_radio_settings();
+    assert!(t.cmds().contains(&RadioCmd::MicGain(7, 12)));
+    // stored at the record's end; an older record reads the default
+    let mut v = V(Vec::new());
+    t.app.set.save(&mut v);
+    let mut got = crate::settings::Settings::DEFAULT;
+    got.load(&mut SliceSource(&v.0));
+    assert_eq!((got.mic_gain, got.spk_gain), (7, 12));
+    let mut old = crate::settings::Settings::DEFAULT;
+    old.load(&mut SliceSource(&v.0[..v.0.len() - crate::persist::SPK_GAIN_BYTES]));
+    assert_eq!((old.mic_gain, old.spk_gain, old.deemph), (7, 9, t.app.set.deemph), "before 0 8 3 2: 9, the rest in place");
+    let mut bad = crate::settings::Settings { spk_gain: 0, ..crate::settings::Settings::DEFAULT };
+    bad.sanitize();
+    assert_eq!(bad.spk_gain, 9);
+    bad.spk_gain = 13;
+    bad.sanitize();
+    assert_eq!(bad.spk_gain, 9);
 }

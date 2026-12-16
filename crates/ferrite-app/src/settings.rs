@@ -215,7 +215,7 @@ pub struct Settings {
     pub vox: bool,
     pub vox_level: u8,
     pub vox_tail: u8,
-    /// 0 8 3 (VOX-15): Mic gain 1-12 (10 to 12 the pre-emphasis gain, VOX-15.3), 8 (0x3A) the default: 9 (REG_7D's top) left loud talkers on a hot mic
+    /// 0 8 3 1 (VOX-15): Mic gain 1-12 (10 to 12 the pre-emphasis gain, VOX-15.3), 8 (0x3A) the default: 9 (REG_7D's top) left loud talkers on a hot mic
     /// within 2 dB of NFM's limit (clear, Nov 22, 2026; decision 436).
     pub mic_gain: u8,
     /// 0 8 1 (TX-30): the transmit timeout in 30 s steps, 1-20 (30-600 s; stock's TOT counts 30 s too).
@@ -428,6 +428,9 @@ pub struct Settings {
     pub preemph: bool,
     pub rx_hpf: bool,
     pub deemph: bool,
+    /// 0 8 3 2 (VOX-15.4, issue #642): Speaker mic gain 1-12, for a key-up through the speaker mic; 9 the default (the
+    /// old Mic gain + 1 at Mic gain's default 8). Its byte is at the record's end: an older record loads 9.
+    pub spk_gain: u8,
 }
 
 /// 0 9 1 4 (KEY-7.7): what PTT B does. Only these two for now; a tool or quick setting may join them later.
@@ -705,6 +708,7 @@ impl Settings {
         preemph: true,
         rx_hpf: true,
         deemph: true,
+        spk_gain: ferrite_core::vox::SPK_DEFAULT,
     };
 
     /// Values a stored or linked record may hold out of range, brought back in (load_settings, the link's
@@ -747,6 +751,9 @@ impl Settings {
         }
         if !(1..=ferrite_core::vox::MIC_MAX).contains(&self.mic_gain) {
             self.mic_gain = Self::DEFAULT.mic_gain;
+        }
+        if !(1..=ferrite_core::vox::MIC_MAX).contains(&self.spk_gain) {
+            self.spk_gain = Self::DEFAULT.spk_gain;
         }
         if !(1..=20).contains(&self.tx_timeout) {
             self.tx_timeout = Self::DEFAULT.tx_timeout;
@@ -791,6 +798,12 @@ impl Settings {
             }
         }
         s
+    }
+
+    /// VOX-15, VOX-15.4: Mic gain (0 8 3 1) and Speaker mic gain (0 8 3 2) for the Radio task, each 1-12.
+    pub fn mic_gains(&self) -> ferrite_core::msg::RadioCmd {
+        use ferrite_core::vox::MIC_MAX;
+        ferrite_core::msg::RadioCmd::MicGain(self.mic_gain.clamp(1, MIC_MAX), self.spk_gain.clamp(1, MIC_MAX))
     }
 
     /// SND-15 (0 8 8 6 to 0 8 8 9): the BK4829's voice filters as the Radio task takes them.

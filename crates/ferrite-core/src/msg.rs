@@ -79,9 +79,9 @@ pub enum RadioCmd {
     /// The transmit timeout in seconds, 30-600 (TX-30, 0 8 1; sent at start-up and when it changes): the UI
     /// unkeys at it, the Radio task's sequencer 5 s later as the backstop.
     TxTimeout(u16),
-    /// Mic gain 1-9 (VOX-15, 0 8 3; sent at start-up and when it changes): REG_7D at every voice key-up
-    /// (`vox::mic_reg`).
-    MicGain(u8),
+    /// Mic gain and Speaker mic gain, 1-12 each (VOX-15, 0 8 3 1; VOX-15.4, 0 8 3 2; sent at start-up and when either
+    /// changes): REG_7D (and REG_2C above 9) at every voice key-up, by the mic it goes through (`vox::key_up_gain`).
+    MicGain(u8, u8),
     /// The beep volume, 1-5 (SND-3, 0 7 5 2; sent at start-up and when it changes): every beep's tone gain.
     BeepVol(u8),
     /// VOX (VOX-1 to VOX-5, VOX-13, VOX-14; 0 8 2): level 1-9, or 0 for off, and the tail in 100 ms. The Radio

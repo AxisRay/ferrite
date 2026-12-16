@@ -257,11 +257,11 @@ impl Radio {
                 self.beep_level = tonegen::beep_level(v);
             }
             #[cfg(feature = "tx")]
-            RadioCmd::MicGain(g) => self.tx.mic = g.clamp(1, ferrite_core::vox::MIC_MAX),
+            RadioCmd::MicGain(g, s) => (self.tx.mic, self.tx.spk_mic) = (g.clamp(1, ferrite_core::vox::MIC_MAX), s.clamp(1, ferrite_core::vox::MIC_MAX)),
             #[cfg(feature = "tx")]
             RadioCmd::TxTimeout(s) => self.tx.timeout_s = s.clamp(30, 600),
             #[cfg(not(feature = "tx"))]
-            RadioCmd::MicGain(_) | RadioCmd::TxTimeout(_) => {}
+            RadioCmd::MicGain(..) | RadioCmd::TxTimeout(_) => {}
             #[cfg(feature = "tx")]
             RadioCmd::Vox { level, tail } => {
                 self.tx.vox = (level.min(9), tail.max(1));

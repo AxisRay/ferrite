@@ -205,7 +205,7 @@ const G7: Items = items!(
 const G8: Items = items!(
     "Timeout|120 s|", txtc!("Transmit stops after this; a beep says so."),
     "VOX|Off|", txtc!("Voice-operated transmit."),
-    "Mic gain|8|", txtc!("Higher is louder on air: 1-12. 10-12 are for quiet mics."),
+    "Mic gain|8|", txtc!("The radio's mic and a speaker mic, each its own."),
     "End tone|Off|", txtc!("A short tone as you let go of PTT."),
     "DTMF|100 ms|", txtc!("Dialer, memories, timing."),
     "Callsign and ID|Empty|", txtc!("Your callsign, and CW ID."),
@@ -229,7 +229,7 @@ pub(crate) const GROUP_ITEMS: [Items; 9] = [G1, G2, G3, G4, G5, G6, G7, G8, G9];
 const SHORT: [&str; 9] = ["Scan", "Channels", "Tools", "Decoders", "APRS", "GPS", "Display", "Transmit", "System"];
 
 /// The third-level lists, by group and item.
-pub(crate) const SUBS: [((u8, u8), Items); 23] = [
+pub(crate) const SUBS: [((u8, u8), Items); 24] = [
     ((1, 6), items!(
         "Pause time|1 min|", txtc!("# on home pauses watch this long."),
         "Direction|Up|", txtc!("Scan up or down."),
@@ -334,6 +334,11 @@ pub(crate) const SUBS: [((u8, u8), Items); 23] = [
         "VOX|Off|", txtc!("Transmit when you talk."),
         "Level|5|", txtc!("Higher needs a louder voice: 1 keys easiest."),
         "Tail|2 s|", txtc!("Hang time after speech."),
+    )),
+    // VOX-15, VOX-15.4: each mic's gain
+    ((8, 3), items!(
+        "Radio mic|8|", txtc!("Higher is louder on air: 1-12. 10-12 are for quiet mics."),
+        "Speaker mic|9|", txtc!("A speaker mic's own gain: 1-12, higher is louder."),
     )),
     ((8, 5), items!(
         "Dialer||", txtc!("Type and send DTMF."),
@@ -627,7 +632,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 110 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 111 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], special),
     field!([1, 2, 0], special),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -719,7 +724,8 @@ static SETTINGS: [Setting; 110 + cfg!(feature = "bench") as usize] = [
     field!([8, 2, 1], vox: bool, Kind::Flip(&ON_OFF), Vox),
     field!([8, 2, 2], vox_level: u8, Kind::Level(1, 9, 1, vox_level_text), Vox),
     field!([8, 2, 3], vox_tail: u8, Kind::Round(VOX_TAILS.len() as u8, vox_tail_text), Vox),
-    field!([8, 3, 0], mic_gain: u8, Kind::Level(1, ferrite_core::vox::MIC_MAX, 1, mic_gain_text), MicGain),
+    field!([8, 3, 1], mic_gain: u8, Kind::Level(1, ferrite_core::vox::MIC_MAX, 1, mic_gain_text), MicGain),
+    field!([8, 3, 2], spk_gain: u8, Kind::Level(1, ferrite_core::vox::MIC_MAX, 1, mic_gain_text), MicGain), // VOX-15.4
     field!([8, 4, 0], end_tone: u8, pick!(END_TONE_NAMES), SlotTones),
     // 50-200 ms in 10 ms steps (DTMF-3)
     field!([8, 5, 3], dtmf_ms: u8, Kind::Level(50, 200, 10, dtmf_ms_text), TxTones),
@@ -777,7 +783,7 @@ fn tell(app: &mut App, t: Tell) {
         Tell::ScanTx => app.out.push(RadioCmd::ScanTx(app.set.scan_tx)),
         Tell::BeepVol => app.out.push(RadioCmd::BeepVol(app.set.beep_vol)),
         Tell::Vox => app.send_vox(),
-        Tell::MicGain => app.out.push(RadioCmd::MicGain(app.set.mic_gain.clamp(1, ferrite_core::vox::MIC_MAX))),
+        Tell::MicGain => app.out.push(app.set.mic_gains()),
         Tell::TxTimeout => app.out.push(RadioCmd::TxTimeout(app.set.tx_timeout_s() as u16)),
         Tell::TxTones => app.send_tx_tones(),
         Tell::SlotTones => app.send_slot_tones(),
@@ -1094,6 +1100,7 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
         // A group's row shows its list's first setting.
         [7, 4] => return wired(app, dev, &[7, 4, 1], b),
         [8, 2] => return wired(app, dev, &[8, 2, 1], b),
+        [8, 3] => return wired(app, dev, &[8, 3, 1], b), // VOX-15.4: the radio's mic, as before
         // MENU-12.1 (ferrite#135): these showed the table's text whatever the setting
         [3, 1] => return wired(app, dev, &[3, 1, 1], b),
         [4, 5] => return wired(app, dev, &[4, 5, 1], b),
@@ -1298,6 +1305,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
         }
         [7, 4, 2] => *s.brightness_mut() = (s.brightness() as i32 + d).clamp(1, 10) as u8, // DISP-16, DISP-23
         [8, 2] => return change(app, &[8, 2, 1], d),
+        [8, 3] => return change(app, &[8, 3, 1], d),
         // VOX-10: CW ID needs a callsign
         [8, 6, 2] if s.callsign.as_bytes().is_empty() => app.show_toast(b"CW ID", CW_ID_NO_CALL.as_bytes(), false),
         [8, 8, 4] => set_extend(app, !app.set.extend_tx),
@@ -1400,6 +1408,7 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
             *s.brightness_mut() = if night { d.brightness_night } else { d.brightness };
         }
         [8, 2] => reset(app, &[8, 2, 1]),
+        [8, 3] => reset(app, &[8, 3, 1]),
         [7, 1] => reset(app, &[7, 1, 1]), // DISP-18.2
         _ => {
             if let Some(r) = row(p).filter(|r| !matches!(r.kind, Kind::Special)) {

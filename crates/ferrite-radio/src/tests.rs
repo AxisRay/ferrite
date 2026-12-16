@@ -656,7 +656,7 @@ fn mic_gain_past_9_raises_the_pre_emphasis_gain() {
     chip::tx_setup(&mut b, &setup(VHF, false, 0));
     assert_eq!(b.release().last(0x2C), None, "stock's pre-emphasis gain: not written");
     for (gain, want) in [(10, 0x0025), (11, 0x0027), (12, 0x002A)] {
-        let (mic, pre) = ferrite_core::vox::mic_reg_for(gain, false);
+        let (mic, pre) = ferrite_core::vox::mic_regs(gain);
         let mut b = bk();
         b.write(reg::MIC, 0xE912);
         chip::tx_setup(&mut b, &chip::TxSetup { mic, pre, ..setup(VHF, false, 0) });
@@ -980,13 +980,12 @@ fn gps_pb10_before_the_key_up() {
 }
 
 /// TX-43.1, TX-43.2 (TX audit F9): the cable sends nothing while keyed, except in the `tx-dry` build (the bench reads
-/// the chips over it with the PA drive at 0). SND-14 (decision 535): a speaker mic doesn't hold it, so a cable a radio
-/// takes for one still answers Console (ferrite#421).
+/// the chips over it with the PA drive at 0). SND-14's speaker mic hold: `cable::tests`.
 #[test]
 fn cable_held_while_keyed() {
     use crate::cable::may_send;
-    assert!(may_send(false, false) && !may_send(true, false));
-    assert!(may_send(true, true) && may_send(false, true));
+    assert!(may_send(false, false, false) && !may_send(true, false, false));
+    assert!(may_send(true, true, false) && may_send(false, true, false));
 }
 
 /// GPS-1.1, GPS-1.2, GPS-4, GPS-25: powered with 0 6 1; off at once for a signal 0 6 8 covers, and back on only after

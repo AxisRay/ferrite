@@ -563,8 +563,10 @@ struct Tx {
     dialled: bool,
     /// DTMF-1: the sequence being dialled ([`Radio::dial_step`]).
     dial: Option<Dial>,
-    /// Mic gain 1-12 (0 8 3, VOX-15, VOX-15.3): REG_7D, and REG_2C above 9, at each voice key-up.
+    /// Mic gain 1-12 (0 8 3 1, VOX-15, VOX-15.3): REG_7D, and REG_2C above 9, at each voice key-up.
     mic: u8,
+    /// Speaker mic gain 1-12 (0 8 3 2, VOX-15.4): in place of `mic` for a voice key-up through the speaker mic.
+    spk_mic: u8,
     /// VOX-15.3: the chip whose pre-emphasis gain this key-up raised, put back to stock's at the unkey.
     pre_raised: Option<u8>,
     /// TX-12.5: this key-up's REG_7D[5:0] and REG_2C[5:0], for the mic meter (REG_64 reads before them).
@@ -1063,6 +1065,7 @@ pub async fn task() {
             vox_screen: false,
             region: None,
             mic: 5,
+            spk_mic: ferrite_core::vox::SPK_DEFAULT,
             pre_raised: None,
             meter_gain: (0x3F, ferrite_core::vox::PRE_STOCK),
             timeout_s: 120,
