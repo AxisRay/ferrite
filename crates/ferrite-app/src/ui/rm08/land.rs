@@ -444,3 +444,33 @@ pub(crate) fn nm(s: &[u8]) -> Buf<32> {
 pub(crate) fn val(s: &[u8]) -> Buf<24> {
     Buf::from(&s[..s.len().min(24)])
 }
+
+/// The start of `text` that [`w::wrap`] puts in `lines` lines of `wd` px: the rest left out on purpose, after the
+/// last whole line (a long help note in a narrow column; the manual has all of it).
+pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &ferrite_ui::font4::Font4, wd: i32, lines: i32) -> &'a [u8] {
+    let mut rest = text;
+    for _ in 0..lines.max(0) {
+        if rest.is_empty() {
+            return text;
+        }
+        let mut cut = rest.len();
+        if text4_width(rest, f) > wd {
+            cut = 0;
+            for (i, &c) in rest.iter().enumerate() {
+                if c == b' ' && text4_width(&rest[..i], f) <= wd {
+                    cut = i;
+                }
+            }
+            if cut == 0 {
+                cut = w::fit(rest, f, wd).len();
+            }
+        }
+        rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
+    }
+    let end = text.len() - rest.len();
+    let mut out = &text[..end];
+    while let [head @ .., b' '] = out {
+        out = head;
+    }
+    out
+}

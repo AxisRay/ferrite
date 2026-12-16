@@ -424,6 +424,9 @@ pub struct App {
     pub(crate) cmd_by: u8,
     /// Redraws that changed something, and when the last was (the link's UI readback: LINK-19).
     pub(crate) frames: u32,
+    /// TX-12.6 (ferrite#549): a frame was drawn in this key-up on the speaker mic; the screen then stays still
+    /// until the unkey.
+    pub(crate) tx_still: bool,
     pub(crate) drawn_at: u32,
     pub(crate) local_ptt: u8,
     pub(crate) ptt_cut: u8,
@@ -618,6 +621,7 @@ impl App {
             cw_sent: 0,
             cmd_by: remote::BY_TERM,
             frames: 0,
+            tx_still: false,
             drawn_at: 0,
             local_ptt: 0,
             ptt_cut: 0,
@@ -1194,14 +1198,20 @@ impl App {
         }
         // WX-10: with location codes set, a warning counts only when one of its areas is in the list; with
         // none set, every warning does.
+        // Every kept area counts, and the screen names the one that matched (ferrite#564: a sixth area once read
+        // past the kept four, and the radio restarted).
         let codes = &self.set.same_codes;
-        if codes.iter().any(|&c| c != 0) && !h.areas[..h.n_areas as usize].iter().any(|a| codes.contains(a)) {
-            return false;
+        let mut shown = h.kept().first().copied().unwrap_or(0);
+        if codes.iter().any(|&c| c != 0) {
+            match h.kept().iter().find(|a| codes.contains(a)) {
+                Some(&m) => shown = m,
+                None => return false,
+            }
         }
         let mut a = AlertInfo::NONE;
         a.event.set(name.as_bytes());
         let mut areas = Buf::<20>::new();
-        let _ = ufmt::uwrite!(areas, "{}", ferrite_ui::text::Zero(h.areas[0], 6));
+        let _ = ufmt::uwrite!(areas, "{}", ferrite_ui::text::Zero(shown, 6));
         if h.n_areas > 1 {
             let _ = ufmt::uwrite!(areas, " +{}", h.n_areas - 1);
         }
@@ -1455,6 +1465,11 @@ impl App {
             // ([`screens::hf::transmit`]), so the APRS slot's compose, the pager's Pages and a slot's scan
             // (paused, HF-6) are left alone. With C the active APRS slot, PTT A opened compose and left HF mode.
             let hf = screens::hf::in_hf(self);
+            // APRS-18.1 (Discord report, 0.9.12, ferrite#554): locked, a PTT on the APRS or pager slot opens nothing:
+            // compose or Pages couldn't be used or left until unlocked.
+            if !hf && self.locked() && self.aprs_slot(s) {
+                return self.locked_toast();
+            }
             if !hf && self.pager_on() && self.aprs_slot(s) {
                 return self.open(Dest::Pages); // DEC-21: PTT on the pager slot opens Pages, never transmits
             }
@@ -1629,8 +1644,9 @@ impl App {
         if self.paused_until.is_some_and(|t| after(now, t)) {
             (self.paused_until, self.tx_pause) = (None, false);
         }
-        // WATCH-16: after a transmission, 30 s of quiet on the active slot before watch resumes.
-        if self.tx_pause && self.rx_mask & 1 << self.active != 0 && self.paused_until.is_some_and(|t| t.wrapping_sub(now) < (TX_PAUSE_S as u32 - 5) * 1000) {
+        // WATCH-16: after a transmission, 30 s of quiet on the active slot (WATCH-16.3: and the slot that transmitted,
+        // PTT B's) before watch resumes.
+        if self.tx_pause && self.rx_mask & (1 << self.active | 1 << (self.ptt_slot as usize % SLOTS)) != 0 && self.paused_until.is_some_and(|t| t.wrapping_sub(now) < (TX_PAUSE_S as u32 - 5) * 1000) {
             self.paused_until = Some(now.wrapping_add(TX_PAUSE_S as u32 * 1000));
             self.out.push(RadioCmd::PauseWatch(TX_PAUSE_S));
         }
@@ -1788,6 +1804,12 @@ impl App {
     }
 
     // ---- actions ----
+
+    /// PIN-11 (ferrite#604): the power-on PIN is up, or under a screen that opened over it by itself (an alert):
+    /// the radio is still locked, so no slot is heard and nothing is sent.
+    pub fn pin_locked(&self) -> bool {
+        core::iter::once(&Some(self.screen)).chain(self.back.iter()).flatten().any(|s| matches!(s, Screen::Pin(p) if p.blocks()))
+    }
 
     /// Home, forgetting where BACK would return (HOME-2).
     pub fn go_home(&mut self) {

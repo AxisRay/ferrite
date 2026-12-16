@@ -29,7 +29,7 @@ sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 ```
 
 Every screen is split: no shared screen file asks `LARGE`, `w::SHORT` or `W > H` any more (only `zones_tests.rs`, a
-test file, still branches on the screen's shape). Split by drawing: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs, edit, browse, scope, msgs, sstv, quick, chedit, hf, lowpower, tones, probe, scan, gps, acars; partly (layout functions and numbers) lists, zones; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts, status, shared (its message box). The other screens are still one file in `screens/`, their RM-08
+test file, still branches on the screen's shape). Split by drawing: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs, edit, browse, scope, msgs, sstv, quick, chedit, hf, lowpower, tones, probe, scan, gps, acars, shared (its message page); partly (layout functions and numbers) lists, zones; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts, status. The other screens are still one file in `screens/`, their RM-08
 drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. The landscape screen's list helpers are `ui/rm08/land.rs` (the module `screens::land`,
 built for the RM-08 only, `cfg(ui = "rm08")`), and the RM-08's
 Bluetooth device pages `ui/rm08/z_link_bt.rs` (link's `bt` module).
@@ -117,6 +117,10 @@ Transmit (`screens/transmit.rs`): `render_transmit`, `render_refused`, `render_e
 render bodies), `NOT_SENT_HEADS` (how many heads `not_sent` tries: one more, "Not sent" alone, in 16 px).
 
 Groups (`screens/groups.rs`): `draw(group, app, lcd, cx)` (a group's rows and help, after the shared page change).
+
+Shared (`screens/shared.rs`, the helpers every screen calls): `message(lcd, head, line, text, c)`, a message page's
+drawing (`App::message` keeps the region check). The RM-08's centres the page on its short screen and ends a long
+text at its last whole line (`screens::land::wrap_prefix`, the RM-08's alone).
 
 Help (`screens/help.rs`): `rows(lcd, head, rows, h)`, `manual(lcd)`, and for tests `QR_AT`, `ACTION_X`,
 `ACTION_W`. The key cards (`CARD_HOME`, `CARD_SIDE`, `CARD_HOLDS`) stay in shared code, picked by radio

@@ -13,7 +13,9 @@ use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets::{self as w, Row, StatusBar};
-use crate::screens::geometry::shared::*;
+
+// The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `message` (a message page's heading, line and text).
+super::layout!("shared");
 
 // Regions. Screens reuse the numbers; a screen change clears the content and forgets every hash.
 /// A region's hash after its box was just filled with its background: [`App::dirty_shape`] draws it without a
@@ -573,6 +575,7 @@ impl App {
             bt: dev.bt,
             // SBAR-9: stock's bars, at the thresholds; a fixed supply's volts in tenths (the RM-08)
             battery: if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::decivolts(dev.battery_mv) } else { ferrite_core::battery::bars(dev.battery_pct) },
+            battery_pct: dev.battery_pct, // SBAR-9.2: the number over the icon
             battery_low: dev.battery_low,
             battery_tier: if const { ferrite_core::model::FIXED_SUPPLY } {
                 ferrite_core::model::MODEL.supply.tier(dev.battery_mv)
@@ -664,21 +667,11 @@ impl App {
         self.help_note(lcd, y, h, crate::screens::groups::Help::Note(Some(t)), path)
     }
 
-    /// A message page (prompts, power off): a centred heading in `c`, an optional second line, wrapped text.
+    /// A message page (prompts, power off): a centred heading in `c`, an optional second line, wrapped text (each
+    /// UI's `layout::message`).
     pub(crate) fn message(&mut self, lcd: &mut impl Panel, head: &[u8], line: &[u8], text: &[u8], c: u16) {
         if self.dirty(R_TOP, Mix::new().h(&head).h(&line).h(&text).get()) {
-            use ferrite_ui::fonts::{BODY, TITLE};
-            w::field(lcd, 10, W - 20, 60, 86, 80, head, &w::st(&TITLE, c, BG, Align::Center));
-            w::field(lcd, 10, W - 20, 92, 116, 110, line, const { &w::st(&TITLE, TEXT, BG, Align::Center) });
-            // (the RM-08's 16 px lines: what doesn't fit above the hints ends at its last whole line)
-            const MS: (i32, i32) = MSG_LINE;
-            if MSG_FIT && text4_width(text, &BODY) <= W - 32 {
-                // one line: centred under the heading, as the heading is (bench feedback Dec 8, 2026)
-                w::field(lcd, 16, W - 32, 124, w::HINT_Y - 10, MS.0, text, const { &w::st(&BODY, SUB, BG, Align::Center) });
-                return;
-            }
-            let text = if MSG_FIT { wrap_prefix(text, &BODY, W - 32, (w::HINT_Y - 10 - 124) / MS.1) } else { text };
-            w::wrap(lcd, 16, W - 32, 124, w::HINT_Y - 10, MS.0, MS.1, text, &BODY, SUB, BG);
+            layout::message(lcd, head, line, text, c);
         }
     }
 
@@ -947,34 +940,4 @@ mod mix_tests {
         let hints = [("a", "b"), ("", "")];
         distinct(&[Mix::new().all(&hints[..1]).get(), Mix::new().all(&hints).get(), Mix::new().all(&hints[..0]).get()]);
     }
-}
-
-/// The start of `text` that [`w::wrap`] puts in `lines` lines of `wd` px: the rest left out on purpose, after the
-/// last whole line (a long help note in a narrow column; the manual has all of it).
-pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &ferrite_ui::font4::Font4, wd: i32, lines: i32) -> &'a [u8] {
-    let mut rest = text;
-    for _ in 0..lines.max(0) {
-        if rest.is_empty() {
-            return text;
-        }
-        let mut cut = rest.len();
-        if text4_width(rest, f) > wd {
-            cut = 0;
-            for (i, &c) in rest.iter().enumerate() {
-                if c == b' ' && text4_width(&rest[..i], f) <= wd {
-                    cut = i;
-                }
-            }
-            if cut == 0 {
-                cut = w::fit(rest, f, wd).len();
-            }
-        }
-        rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
-    }
-    let end = text.len() - rest.len();
-    let mut out = &text[..end];
-    while let [head @ .., b' '] = out {
-        out = head;
-    }
-    out
 }

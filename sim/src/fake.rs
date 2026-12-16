@@ -371,7 +371,7 @@ impl FakeRadio {
             RadioCmd::SlotParam { slot, param: ferrite_core::msg::Param::Power, value } => self.power[slot as usize % 4] = value.clamp(0, 2) as u8,
             RadioCmd::PauseWatch(secs) => {
                 let now = self.ms();
-                self.watcher.pause(now, secs);
+                self.watcher.pause(now, secs, 1 << (self.live.tx.slot as usize % 3)); // WATCH-16.3
             }
             RadioCmd::Transmit { slot, on: true } => self.key(slot, Kind::Voice),
             RadioCmd::Transmit { on: false, .. } | RadioCmd::TxCut { .. } => self.unkey(),
@@ -834,10 +834,11 @@ pub fn device_at(secs: u64) -> Device {
         // SBAR-23, SELF-9.1, SELF-9.2: sample numbers, as the radio's (the simulator has no stack to paint or idle to count)
         stack_free: 52_000,
         ram_statics: 30_272,
+        decoder_gap_ms: 0,
         cpu_pct: Some(6),
         cpu_speeds: [None; 3],
         audio: [0; 6],
-        decode: [0; 18],
+        decode: [0; 19],
         restart: [0; 2],
         hung_at: None,
         hung_band: 0,

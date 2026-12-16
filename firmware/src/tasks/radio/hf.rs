@@ -39,7 +39,7 @@ impl Radio {
             let last_si = self.hf.take().is_some_and(|h| h.si);
             let down = radio_chip::hf_off_powers_down(last_si, self.si_up());
             if down {
-                let _ = broadcast(&mut self.si, BroadcastCmd::Off, self.si_opts).await;
+                let _ = self.broadcast(BroadcastCmd::Off).await;
             }
             self.tuned = [None; 2];
             self.live.mode = ModeLive::Off;
@@ -82,12 +82,12 @@ impl Radio {
         } else if si {
             self.ssb_at = None;
             let khz = (freq / 100) as u16;
-            let ok = broadcast(&mut self.si, BroadcastCmd::Am(khz), self.si_opts).await.is_ok();
+            let ok = self.broadcast(BroadcastCmd::Am(khz)).await.is_ok();
             log(if ok { b"hf si am ok, khz " } else { b"hf si FAILED, khz " }, khz as u32);
             speaker(ok && !self.muted);
         } else {
             if was.is_some_and(|h| h.si) {
-                let _ = broadcast(&mut self.si, BroadcastCmd::Off, self.si_opts).await;
+                let _ = self.broadcast(BroadcastCmd::Off).await;
             }
             self.tune_chip(1, Some((HF_SLOT, freq))).await;
             self.chip(1).af_out(AfOut::Normal);
@@ -137,7 +137,7 @@ impl Radio {
             self.si.patch_done(); // HF-19: only a whole patch; any power-up (AM, FM, SSB) or power-down clears it
             let settled = up + 550;
             if now_ms() < settled {
-                Timer::after_millis(settled - now_ms()).await;
+                self.sound_wait((settled - now_ms()) * 1_000).await; // DEC-7.2 (ferrite#583): decoders keep reading
             }
             self.si.volume(SI_VOLUME, d)?;
             si_apply(&mut self.si, self.si_opts)?;
@@ -252,7 +252,7 @@ impl Radio {
     /// FM broadcast's seek (BCR-18), the same way: started here, polled by the tick.
     pub(super) async fn bcast_seek(&mut self, up: bool) {
         self.seek_cancel();
-        if self.hf.is_some() || broadcast(&mut self.si, BroadcastCmd::Seek { up }, self.si_opts).await.is_err() {
+        if self.hf.is_some() || self.broadcast(BroadcastCmd::Seek { up }).await.is_err() {
             return log(b"si FAILED, cmd ", 3);
         }
         let now = now_ms() as u32;

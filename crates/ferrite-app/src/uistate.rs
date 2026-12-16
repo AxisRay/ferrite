@@ -463,6 +463,9 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         if let Some(l) = d.ln() {
             l.push(b"decode");
             kns(l, "frames missed noise fx25_failed dropped", &dc[..5]);
+            if dc[18] != 0 {
+                kn(l, "capture_restarts", dc[18]); // APRS-56.7: in every build
+            }
             // APRS-56.4: bench builds only (decision 363); a tx build leaves them 0 and they aren't printed
             if dc[5..].iter().any(|&n| n != 0) {
                 // PWR-26.9.1: squelch open to capture, last and longest; APRS-56.4: the path's later stages;
@@ -1669,7 +1672,7 @@ pub fn radio_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, i: u16, l: &
             if let Some(c) = dev.mcu_temp {
                 let _ = uwrite!(l, " temp={}", c);
             }
-            kns(l, "stack_free ram_statics", &[dev.stack_free, dev.ram_statics]);
+            kns(l, "stack_free ram_statics decoder_gap", &[dev.stack_free, dev.ram_statics, dev.decoder_gap_ms]);
         }
         2 => {
             let _ = uwrite!(l, "flash id=0x{:x}", t.flash_id);

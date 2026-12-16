@@ -607,6 +607,63 @@ pub fn usb_off() {
     at32::disconnect();
 }
 
+// ---- A restart that keeps the power on ----
+
+/// The RM-08's restart (LINK-62's after a stamp, Console's REBOOT): Ferrite's own start again with no system reset.
+/// A reset clears the GPIO ports, and with them the power hold (PC15): the RM-08 switches itself off and waits for its
+/// power key. Here the ports keep their state (the hold stays up; the start drives it high again, never low first),
+/// everything else is stopped as [`boot`]'s jump stops it (the USB block off the bus first, so the host sees the radio
+/// go and come back), and the start runs from this image's own vector table. The independent watchdog, when the build
+/// runs it (SAFE-8), keeps counting: the start feeds it as after a power-on.
+pub fn restart() -> ! {
+    const CRM: u32 = 0x4002_1000;
+    const APB2RST: u32 = CRM + 0x0C;
+    const APB1RST: u32 = CRM + 0x10;
+    const AHBEN: u32 = CRM + 0x14;
+    const KEEP_APB2: u32 = 0x7D; // IOMUX (bit 0) and GPIOA-E (bits 2-6)
+    cortex_m::interrupt::disable();
+    usb_off();
+    crate::hal::time::delay_us(20_000); // the host sees the device go
+    crate::hal::sys::quiesce();
+    // SAFETY: CRM registers on this MCU; interrupts are off and nothing else runs.
+    unsafe {
+        let w = |a: u32, v: u32| core::ptr::write_volatile(a as *mut u32, v);
+        let r = |a: u32| core::ptr::read_volatile(a as *const u32);
+        w(AHBEN, r(AHBEN) & !0b11); // DMA1, DMA2 off
+        w(APB1RST, 0xFFFF_FFFF);
+        w(APB1RST, 0);
+        w(APB2RST, !KEEP_APB2);
+        w(APB2RST, 0);
+    }
+    restart_jump()
+}
+
+/// The jump to this image's start: VTOR at its table (0x08004000), CONTROL cleared, MSP and the reset vector from it.
+#[inline(never)]
+fn restart_jump() -> ! {
+    // SAFETY: the jump never returns; the vector table at 0x08004000 is this image's (MSP, reset vector).
+    unsafe {
+        core::arch::asm!(
+            "cpsid i",
+            "ldr r2, =0x08004000",
+            "ldr r3, =0xE000ED08",
+            "str r2, [r3]",
+            "dsb",
+            "isb",
+            "ldr r0, [r2, #4]",
+            "movs r1, #0",
+            "msr CONTROL, r1",
+            "ldr r1, [r2, #0]",
+            "msr MSP, r1",
+            "cpsie i", // as a power-on leaves it (every NVIC line and SysTick are off)
+            "blx r0",
+            "2:",
+            "b 2b",
+            options(noreturn)
+        )
+    }
+}
+
 // ---- The stock bootloader ('U') ----
 
 /// The flag that survives the reset and the jump itself, shared with the reader image's RM-08 build.

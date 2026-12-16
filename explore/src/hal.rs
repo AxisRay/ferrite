@@ -41,3 +41,7 @@ fn wr8(a: u32, v: u8) {
 pub fn modify(a: u32, clear: u32, set: u32) {
     wr(a, rd(a) & !clear | set);
 }
+/// The firmware's [`modify`] of a register an interrupt also changes (APRS-56.7): inside a critical section.
+pub fn modify_shared(a: u32, clear: u32, set: u32) {
+    critical_section::with(|_| modify(a, clear, set));
+}

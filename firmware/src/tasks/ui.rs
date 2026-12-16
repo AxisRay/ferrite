@@ -797,6 +797,8 @@ pub async fn task() {
                 bat_logged = now_ms();
                 // SBAR-23: the stack's high-water mark (a walk of up to its whole size, so only every 10 s).
                 dev.stack_free = crate::hal::sys::stack_free();
+                // DEC-7.2: the chip decoders' longest gap between turns in these 10 s
+                dev.decoder_gap_ms = crate::tasks::radio::DECODER_GAP_MS.swap(0, core::sync::atomic::Ordering::Relaxed);
                 // SELF-9.1: CPU = the share of these 10 s the thread executor wasn't asleep (the interrupt executors
                 // and handlers run in its waking time, so they count as busy).
                 let idle = crate::IDLE_US.load(Relaxed);
@@ -903,7 +905,7 @@ pub async fn task() {
             {
                 use crate::tasks::dsp::{AUDIO_CLIPS, AUDIO_DROPS, AUDIO_GAIN, AUDIO_MADE, AUDIO_PEAK, AUDIO_WAITS};
                 dev.audio = [AUDIO_MADE.load(Relaxed), AUDIO_DROPS.load(Relaxed), AUDIO_WAITS.load(Relaxed), AUDIO_CLIPS.load(Relaxed), AUDIO_PEAK.load(Relaxed), AUDIO_GAIN.load(Relaxed)];
-                use crate::tasks::dsp::{DROPPED, FRAMES, FX25_FAILED, MISSED, NOISE};
+                use crate::tasks::dsp::{CAPTURE_RESTARTS, DROPPED, FRAMES, FX25_FAILED, MISSED, NOISE};
                 // APRS-56.1's counts in every build; APRS-56.4's stages and timings in bench builds (decision 363)
                 #[cfg(not(feature = "bench"))]
                 {
@@ -913,8 +915,9 @@ pub async fn task() {
                 use crate::tasks::dsp::{CAPTURES, CAPTURE_MAX_MS, CAPTURE_MS, FIRST_DATA_MS, HEARD, SQ_LAG_MS, TICK_PERIOD_MS, WAKE_MAX_US, WORK_MAX_US};
                 #[cfg(feature = "bench")]
                 {
-                    dev.decode = [FRAMES.load(Relaxed), MISSED.load(Relaxed), NOISE.load(Relaxed), FX25_FAILED.load(Relaxed), DROPPED.load(Relaxed), CAPTURE_MS.load(Relaxed), CAPTURE_MAX_MS.load(Relaxed), CAPTURES.load(Relaxed), HEARD.load(Relaxed), crate::hal::audio::ADC_LATE.load(Relaxed), WAKE_MAX_US.load(Relaxed), WORK_MAX_US.load(Relaxed), crate::RADIO_RUN_MAX_US.load(Relaxed), crate::INPUT_RUN_MAX_US.load(Relaxed), crate::LONG_RUNS.load(Relaxed), SQ_LAG_MS.load(Relaxed), TICK_PERIOD_MS.load(Relaxed), FIRST_DATA_MS.load(Relaxed)]; // APRS-56, PWR-26.9.1, APRS-56.4
+                    dev.decode = [FRAMES.load(Relaxed), MISSED.load(Relaxed), NOISE.load(Relaxed), FX25_FAILED.load(Relaxed), DROPPED.load(Relaxed), CAPTURE_MS.load(Relaxed), CAPTURE_MAX_MS.load(Relaxed), CAPTURES.load(Relaxed), HEARD.load(Relaxed), crate::hal::audio::ADC_LATE.load(Relaxed), WAKE_MAX_US.load(Relaxed), WORK_MAX_US.load(Relaxed), crate::RADIO_RUN_MAX_US.load(Relaxed), crate::INPUT_RUN_MAX_US.load(Relaxed), crate::LONG_RUNS.load(Relaxed), SQ_LAG_MS.load(Relaxed), TICK_PERIOD_MS.load(Relaxed), FIRST_DATA_MS.load(Relaxed), 0]; // APRS-56, PWR-26.9.1, APRS-56.4
                 }
+                dev.decode[18] = CAPTURE_RESTARTS.load(Relaxed); // APRS-56.7: in every build
             }
             if let Some(r) = ports.take_baud() {
                 LINK_BAUD.signal(r); // the Link task switches once this answer has gone (LINK-11)
@@ -943,7 +946,7 @@ pub async fn task() {
                     Timer::after_millis(10).await;
                 }
                 Timer::after_millis(50).await; // the answer's bytes leave the UART
-                cortex_m::peripheral::SCB::sys_reset();
+                crate::tasks::link::restart();
             }
             LINK_HELLOS.store(ports.hellos(), Relaxed);
             crate::chan::BT_HELLOS.store(ports.bt_hellos(), Relaxed);

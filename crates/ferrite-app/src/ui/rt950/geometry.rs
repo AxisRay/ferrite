@@ -77,6 +77,10 @@ pub(crate) mod table {
 
     /// Rows a scrolled table keeps below the selected one (the landscape list one more).
     pub(crate) const SCROLL_AHEAD: usize = 0;
+
+    /// A wrapping row put on one line to keep a table above the hint bar (DISP-31, ferrite#575): drawn at the table's
+    /// row height (true) or 19 px (false). Here: 19 px, as a 12 px row.
+    pub(crate) const ONE_LINE_AT_ROW_H: bool = false;
 }
 
 /// screens/layouts.rs
@@ -157,18 +161,4 @@ pub(crate) mod status {
 
     /// The supply's warning levels without their words (the 16 px row: "11.7 / 10.6 V").
     pub(crate) const SHORT_LEVELS: bool = false;
-}
-
-/// screens/shared.rs
-pub(crate) mod shared {
-    #[allow(unused_imports)]
-    use crate::screens::shared::*;
-    #[allow(unused_imports)]
-    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
-
-    /// A message box's text: its first baseline and the step between lines.
-    pub(crate) const MSG_LINE: (i32, i32) = (140, 15);
-
-    /// A message box's 16 px text: one line centred when it fits, else cut to the whole lines above the hints.
-    pub(crate) const MSG_FIT: bool = false;
 }

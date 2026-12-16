@@ -728,6 +728,12 @@ fn compact_state<'a>(state: &'a str, clr: &'a Buf<16>, sc: u16, cc: u16) -> (&'a
     if state == "idle" && !clr.is_empty() { (clr.as_bytes(), cc, f) } else { (state.as_bytes(), sc, f) }
 }
 
+/// The green receive border (HOME-15.3, DEC-6.1.1), for the cards of both watch layouts: receiving, muted while
+/// receiving, or DTMF heard (DEC-6.1) or a tone hint (TSRCH-13) holding the state word while the squelch is open.
+pub(crate) fn rx_border(state: &str, squelch_open: bool) -> bool {
+    matches!(state, "RX" | "RX muted") || matches!(state, "DTMF" | "heard") && squelch_open
+}
+
 /// How wide the header's right side draws (HOME-4.3): the state (a tag on the large card for RX, MON, FM; idle shows
 /// nothing there) and the clarifier or APRS note beside it, so the header can take the rest.
 pub(crate) fn head_right_w(big: bool, state: &str, clr: &Buf<16>) -> i32 {

@@ -491,7 +491,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         if app.dirty(3, Mix::new().h(&text).h(&2u8).get()) {
             canvas::banded(lcd, 8, CELLS, W - 16, MY - 6 - CELLS, BG, |lcd| {
                 let t: &[u8] = if text.is_empty() { b"No RDS" } else { text };
-                let t = crate::screens::shared::wrap_prefix(t, &BODY, W - 16, (MY - 6 - CELLS) / BODY_STEP);
+                let t = crate::screens::land::wrap_prefix(t, &BODY, W - 16, (MY - 6 - CELLS) / BODY_STEP);
                 w::wrap(lcd, 8, W - 16, CELLS, MY - 6, CELLS + BODY_ASC, BODY_STEP, t, &BODY, if text.is_empty() { DIM } else { TEXT }, BG);
             });
         }

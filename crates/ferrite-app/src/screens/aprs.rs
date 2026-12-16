@@ -248,6 +248,7 @@ impl Aprs {
                 }
                 let r = Row2 {
                     tag: s.sym.name().as_bytes(),
+                    icon: s.sym.icon_key(), // APRS-3.3: its icon, else the name
                     title: s.call.as_bytes(),
                     big: true,
                     right: dist.as_bytes(),
@@ -386,6 +387,15 @@ impl Traffic {
 }
 
 /// The heard list's index of `call` (RAM only, PWR-26.13: the heard list's own fields).
+/// APRS-59.7, APRS-58.1 (ferrite#577): the station a Traffic row's OK opens: a third-party packet's own sender
+/// when it is in the heard list (it is heard with its own position since APRS-58.1), else the one heard on air.
+fn row_station(r: &crate::aprs_traffic::Rec, heard: impl Fn(&[u8]) -> bool) -> Buf<10> {
+    match r.kind {
+        crate::aprs_traffic::Kind::ThirdParty if heard(r.to.as_bytes()) => r.to,
+        _ => r.src,
+    }
+}
+
 fn heard_index(d: &dyn Data, call: &[u8]) -> Option<(u16, Station)> {
     (0..d.stations()).find_map(|i| d.station_ram(i).filter(|s| s.call.as_bytes() == call).map(|s| (i, s)))
 }
@@ -465,8 +475,9 @@ impl View for Traffic {
             // APRS-59.7: OK opens the station when it is in the heard list; else a message shows whole in a toast
             (Key::Menu, Short) => {
                 let Some(r) = d.traffic().and_then(|t| t.get(this.cur.sel)) else { return };
-                if let Some((i, _)) = heard_index(d, r.src.as_bytes()) {
-                    app.open_screen(Screen::Aprs(Aprs::station_at(i, r.src.as_bytes())));
+                let who = row_station(&r, |c| heard_index(d, c).is_some());
+                if let Some((i, _)) = heard_index(d, who.as_bytes()) {
+                    app.open_screen(Screen::Aprs(Aprs::station_at(i, who.as_bytes())));
                 } else if !r.text.is_empty() {
                     let mut b = Buf::<48>::new();
                     let _ = uwrite!(b, "to {}: {}", Txt(r.to.as_bytes()), Txt(r.text.as_bytes()));
@@ -706,3 +717,19 @@ fn weather(units: u8, w: &crate::aprs::Wx, b: &mut Buf<40>) {
 const STATION: Table<Station> = Table { rows: &ROWS, go: &[], y: 122 + w::TOP_DY as i16, h: 0, style: w::KV_DETAIL };
 const STATION_MIC: Table<Station> = Table { rows: &ROWS_MIC, go: &[], y: 122 + w::TOP_DY as i16, h: 0, style: w::KV_DETAIL };
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::aprs_traffic::{Kind, Rec};
+
+    /// APRS-59.7, APRS-58.1 (ferrite#577): OK on a third-party row opens the station inside when it is heard, else
+    /// the IGate; other kinds always their sender.
+    #[test]
+    fn a_third_party_row_opens_the_station_inside() {
+        let r = Rec { kind: Kind::ThirdParty, count: 1, via: false, ago_s: 0, src: Buf::from(b"IR3UGD-15"), to: Buf::from(b"IN3XXX-11"), text: Buf::new() };
+        assert_eq!(row_station(&r, |c| c == b"IN3XXX-11").as_bytes(), b"IN3XXX-11");
+        assert_eq!(row_station(&r, |_| false).as_bytes(), b"IR3UGD-15", "not heard: the IGate");
+        let m = Rec { kind: Kind::Message, ..r };
+        assert_eq!(row_station(&m, |_| true).as_bytes(), b"IR3UGD-15", "a message: its sender");
+    }
+}

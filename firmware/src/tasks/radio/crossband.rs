@@ -86,7 +86,9 @@ impl Radio {
         let listen = match x.rep.from() {
             Some(from) => from,
             None => {
-                if now.wrapping_sub(x.hop_t) >= XB_TURN_MS {
+                // ferrite#565: not while the side listened to is opening (at most DETECT_MS), or a signal
+                // starting late in a slice would be dropped by the move.
+                if now.wrapping_sub(x.hop_t) >= XB_TURN_MS && !x.rep.pending(x.hop) {
                     (x.hop, x.hop_t) = (x.hop ^ 1, now);
                 }
                 x.hop

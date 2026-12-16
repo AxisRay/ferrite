@@ -18,7 +18,20 @@ pub(super) fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &d
     let moving = s.course.is_some_and(|c| c.1 > 0);
     if app.dirty(R_TOP, Mix::new().h(&s.call).h(&s.sym).h(&moving).h(&where_).get()) {
         ferrite_ui::canvas::banded(lcd, 0, 20, 156, 102, BG, |lcd| {
-            lcd.text4(8, 42, s.call.as_bytes(), &UI_15B, TEXT, BG);
+            // APRS-3.3: the station's icon before its callsign when the icon set has it
+            let key = s.sym.icon_key();
+            let (alt, code) = (key >> 16 & 1 != 0, (key >> 8) as u8);
+            let cx = if ferrite_ui::aprs_sym::has(alt, code) {
+                lcd.sym_icon(8, 29, alt, code, TEXT, BG);
+                if let Some(o) = s.sym.overlay() {
+                    let w = text4_width(&[o], &UI_12B);
+                    lcd.text4(8 + (ferrite_ui::aprs_sym::SIZE - w) / 2, 41, &[o], &UI_12B, TEXT, BG);
+                }
+                30
+            } else {
+                8
+            };
+            lcd.text4(cx, 42, s.call.as_bytes(), &UI_15B, TEXT, BG);
             let mut t = Buf::<24>::new();
             t.push(s.sym.name().as_bytes());
             t.push(" \u{b7} ".as_bytes());
