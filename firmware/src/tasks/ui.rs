@@ -946,7 +946,7 @@ pub async fn task() {
                     Timer::after_millis(10).await;
                 }
                 Timer::after_millis(50).await; // the answer's bytes leave the UART
-                cortex_m::peripheral::SCB::sys_reset();
+                crate::tasks::link::restart();
             }
             LINK_HELLOS.store(ports.hellos(), Relaxed);
             crate::chan::BT_HELLOS.store(ports.bt_hellos(), Relaxed);

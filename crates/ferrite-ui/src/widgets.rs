@@ -2050,6 +2050,9 @@ mod tests {
     /// inside the body (nothing on its outline's columns but the outline).
     #[test]
     fn status_bar_battery_number() {
+        if ferrite_core::model::FIXED_SUPPLY {
+            return; // the RM-08 shows its supply's volts: status_bar_supply_volts
+        }
         crate::theme::set(crate::theme::DARK);
         let draw = |pct: u8| {
             let mut fb = FrameBuffer::new();

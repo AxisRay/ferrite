@@ -1575,3 +1575,4 @@ pub(crate) fn shown_hints(text: &str) -> std::string::String {
     out.push_str(rest);
     out
 }
+
