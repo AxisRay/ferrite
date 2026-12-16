@@ -86,7 +86,7 @@ pub(crate) fn receiving_drawn(fb: &FrameBuffer) {
     assert_eq!(fb.at(ferrite_ui::panel::W - 6, 80), GREEN, "the frame's right edge");
     assert_eq!(fb.at(160, m_row(0)), GREEN, "the frame's top");
     let y = m_row(0) + M_PILL.1;
-    assert!(count_px(&fb, y, y + M_PILL.2, |c| c == GREEN) > 300, "the RX pill green");
+    assert!(count_px(fb, y, y + M_PILL.2, |c| c == GREEN) > 300, "the RX pill green");
 }
 
 /// HOME-7 on the mobile face: a reading redraws A's RX pill only; a new frequency A's row only; a still screen draws

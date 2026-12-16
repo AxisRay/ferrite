@@ -94,7 +94,7 @@ fn px(fb: &FrameBuffer, x: i32, y: i32, w: i32, h: i32, c: u16) -> usize {
 /// Home with A receiving (tests.rs's screens_draw): a blue-bordered big card, its meter lit green.
 pub(crate) fn receiving_drawn(fb: &FrameBuffer) {
     assert_eq!(fb.at(6, 80), BLUE);
-    assert!(count_px(&fb, 134, 142, |c| c == GREEN) > 100, "meter lit green");
+    assert!(count_px(fb, 134, 142, |c| c == GREEN) > 100, "meter lit green");
 }
 
 /// HOME-7: a meter change redraws the meter, not the frequency; a still screen draws nothing.
