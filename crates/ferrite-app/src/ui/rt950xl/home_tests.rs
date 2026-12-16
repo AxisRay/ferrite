@@ -7,7 +7,6 @@ use ferrite_ui::gfx::{AMBER, DIM, SUB, SURFACE};
 /// HOME-11: the slots stay stacked A, B, C; SLOT only moves which one is large, in its own place. HOME-12: they
 /// fill the content area, 5 px clear above the hint bar as below the status bar.
 #[test]
-#[ignore = "Ferrite XL to do: its taller bars push C's card into the hint bar"]
 fn slots_stay_in_order() {
     use crate::screens::home::layout_home::card;
     for active in 0..3u8 {
@@ -17,10 +16,11 @@ fn slots_stay_in_order() {
         assert!(ya < yb && yb < yc, "A above B above C");
         assert_eq!(ya, ferrite_ui::widgets::SBAR_H + 5);
         assert!(yc + hc <= ferrite_ui::widgets::HINT_Y - 4, "fits above the hint bar");
-        assert_eq!(card(active, active).1, 124);
+        assert_eq!(card(active, active).1, 123);
     }
-    assert_eq!(card(1, 1), (98 + ferrite_ui::widgets::TOP_DY, 124));
-    assert!(card(2, 2).0 + card(2, 2).1 == 295, "5 px clear above the hint bar, as below the status bar");
+    // (XL's taller bars: the cards 7 px shorter in all than the RT-950's)
+    assert_eq!(card(1, 1), (95 + ferrite_ui::widgets::TOP_DY, 123));
+    assert!(card(2, 2).0 + card(2, 2).1 == ferrite_ui::widgets::HINT_Y - 5, "5 px clear above the hint bar, as below the status bar");
 }
 
 

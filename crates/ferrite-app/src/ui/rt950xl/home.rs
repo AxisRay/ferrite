@@ -19,12 +19,13 @@ use ufmt::uwrite;
 use ferrite_ui::panel::W;
 
 /// Watch layout: the slots always stacked A, B, C; the active one is the large card, in its own place.
-/// The three cards fill the content area with 5 px clear above the hint bar, as below the status bar (HOME-11).
+/// The three cards fill the content area with 5 px clear above the hint bar, as below the status bar (HOME-11):
+/// Ferrite XL's taller bars (23 and 24 px) leave 263 px for them, 7 px less than the RT-950's cards (124, 67, 67 and two 6 px gaps).
 /// Ferrite Large (`fonts::LARGE`): the compact cards drop their value line and the big card its mode chip (the
 /// bigger text has no room for them).
 const CARD_TOP: i32 = w::SBAR_H + 5;
-const CARD_BIG: i32 = 124;
-const CARD_SMALL: i32 = 67;
+const CARD_BIG: i32 = 123;
+const CARD_SMALL: i32 = 64;
 const CARD_GAP: i32 = 6;
 /// Top of the big card's chip row, from the card's top.
 pub(crate) const CHIP_Y: i32 = if LARGE { 70 } else { 82 };
