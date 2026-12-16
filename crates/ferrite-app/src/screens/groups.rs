@@ -506,6 +506,7 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
         [4, 5, ..] if !app.set.wx_region() => Some("US/CA only"), // WX-3
         [5, 6, 1] if app.set.kiss_on() => app.kiss_holds_aprs(), // KISS-10 (0 5 3 stays open: it turns KISS off)
         [7, 7, 1] if crate::NO_BSAVE => Some(crate::NO_BSAVE_WHY), // Battery Save: the RM-08 has none (13.8 V)
+        [7, 7, 2 | 3] if ferrite_core::model::NO_LPM => Some(crate::NO_BSAVE_WHY), // Low Power Mode: none on the RM-08
         [8, 8, 5] if !app.radio.tx_built => Some("not in this build"), // TX-48
         [8, 8, 5] if ferrite_core::model::DRY_ONLY => Some(DRY_ONLY_WHY), // TX-48: the RM-08 transmits dry only
         [8, 8, 5] if app.remote_in => Some("on the radio only"), // TX-48: never the link's (LINK-19)

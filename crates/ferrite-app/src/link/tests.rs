@@ -349,6 +349,9 @@ fn setup_11_a_40_character_email_round_trips_the_link() {
 /// does: On goes in at once, Off comes out; the KISS port stays the radio's (LINK-5, KISS-7).
 #[test]
 fn settings_write_sets_low_power_mode() {
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode
+    }
     let mut pc = Pc::new(true);
     let rec = pc.read(what::SETTINGS, 0).unwrap();
     let mut s = Settings::DEFAULT;

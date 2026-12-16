@@ -371,6 +371,9 @@ fn home_place_matches_its_goldens() {
 /// "Leaving" box half way through the SIDE1 + SIDE2 hold.
 #[test]
 fn low_power_home_matches_its_goldens() {
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode
+    }
     use ferrite_core::keys::Key;
     let mut r = Radio::new();
     r.home();

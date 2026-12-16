@@ -106,6 +106,11 @@ pub const LINK_STOCK_RESTORE: bool = MODEL.id == 1;
 // bench radio UHF (9 points of 13) and 220 (blank)), and TX enable PE6 follows the TX select (`tasks::radio::hw`).
 pub const DRY_ONLY: bool = false;
 
+/// No Low Power Mode (PWR-24): a mobile on its 13.8 V supply has nothing to save (Alex, Dec 15, 2026: "the rm08
+/// should NOT have a low power mode"; Auto had entered it on a supply dip at transmit). 0 7 7 2 and 0 7 7 3 are
+/// greyed and the mode never comes in. A constant, so the checks fold away.
+pub const NO_LPM: bool = MODEL.id == 2;
+
 /// No Bluetooth link (the RM-08's module is an audio one, its own task): the firmware's link-out ring stays small.
 pub const NO_BT_LINK: bool = MODEL.id == 2;
 

@@ -571,7 +571,10 @@ fn meter_peak_only_on_the_active_slots_own_meter() {
     let a = t.app.active;
     t.app.off |= 1 << a;
     assert_eq!(strong_then_weak(&mut t, a), 0, "no peak on an off slot");
-    // Low Power Mode's own home
+    // Low Power Mode's own home (none on the RM-08)
+    if ferrite_core::model::NO_LPM {
+        return;
+    }
     let (mut t, _, _) = peak_held(0);
     let a = t.app.active;
     t.app.set.lpm = 0;

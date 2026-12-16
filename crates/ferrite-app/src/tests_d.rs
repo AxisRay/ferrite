@@ -251,6 +251,9 @@ fn brightness_greyed_where_the_light_never_dims() {
 /// right (it went home: a Discord report, Nov 30, 2026). Auto Low Power Mode on a low battery likewise.
 #[test]
 fn low_power_mode_never_skips_the_power_on_pin() {
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode
+    }
     let mut t = T::new();
     {
         let s = t.app.settings_mut();

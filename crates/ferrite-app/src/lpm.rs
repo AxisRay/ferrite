@@ -70,6 +70,13 @@ impl App {
     /// Each tick: in or out as 0 7 7 2 and the battery say (PWR-24.2, PWR-24.3).
     pub(crate) fn lpm_tick(&mut self) {
         let on = self.low_power();
+        if const { ferrite_core::model::NO_LPM } {
+            // The RM-08 has none: never in (and out at once, should anything have put it there).
+            if on {
+                self.lpm_leave(false);
+            }
+            return;
+        }
         let (b, below) = (self.batt, self.set.lpm_below);
         let want = match self.set.lpm {
             1 => true,

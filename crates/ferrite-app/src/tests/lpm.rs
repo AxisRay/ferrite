@@ -26,6 +26,9 @@ fn side_combo(t: &mut T, ms: u32) {
 /// mode screens are refused, satellite mode too (ferrite#133: it kept both chips awake).
 #[test]
 fn on_and_off_restore_everything() {
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode
+    }
     let mut t = T::new();
     t.app.set.lpm = 0; // the default is Auto (PWR-24.1); these start from Off
     t.app.set.bt = true;
@@ -83,6 +86,9 @@ fn on_and_off_restore_everything() {
 /// nothing at all; the hold's progress is there for a fill bar.
 #[test]
 fn side_keys_leave_only() {
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode
+    }
     let mut t = T::new();
     t.app.set.lpm = 0; // the default is Auto (PWR-24.1); these start from Off
     t.app.set.backlight = 0; // never dark: every key acts
@@ -164,6 +170,9 @@ fn auto_follows_the_battery() {
 /// dont auto exit it").
 #[test]
 fn on_by_hand_never_leaves_by_itself() {
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode
+    }
     let mut t = T::new();
     t.app.set.lpm = 0;
     level(&mut t, if ferrite_core::model::FIXED_SUPPLY { 125 } else { 30 });
@@ -180,6 +189,9 @@ fn on_by_hand_never_leaves_by_itself() {
 
 #[test]
 fn auto_is_chosen_without_passing_on() {
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode
+    }
     let mut t = T::new();
     t.app.set.lpm = 0; // the default is Auto (PWR-24.1); these start from Off
     level(&mut t, if ferrite_core::model::FIXED_SUPPLY { 124 } else { 32 });
@@ -252,6 +264,9 @@ fn level(t: &mut T, x: u8) {
 /// level; 13.8 V never enters.
 #[test]
 fn auto_follows_the_supply() {
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode
+    }
     if !ferrite_core::model::FIXED_SUPPLY {
         return; // the RT-950's Auto reads the battery %: auto_follows_the_battery
     }
