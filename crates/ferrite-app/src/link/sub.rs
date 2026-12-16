@@ -77,6 +77,8 @@ pub struct Sub {
     ui_start: bool,
     /// The Live View carries the screen as drawn (LINK-19.5).
     texts: bool,
+    /// LINK-44.1: heard events carry the station's symbol.
+    symbols: bool,
     /// LINK-67: each state part's FNV-1a as last sent (the radio, slots A-C), when it was last looked at, and
     /// whether the next event sends them all.
     state: [u32; 4],
@@ -92,7 +94,7 @@ pub struct Sub {
 
 impl Sub {
     pub const fn new() -> Self {
-        Sub { mask: 0, gap_ms: 0, budget: 0, at: 0, seq: 0, ver: 0, dirty: false, heard: 0, msgs: [(0, 0); WATCHED], msgs_n: 0, log: 0, ui_at: 0, ui_frames: 0, ui_input: 0, ui_more: false, ui_start: false, texts: false, state: [0; 4], state_at: 0, state_all: false, lists: [0; 3], lists_seen: [0; 3], lists_at: 0, acars: 0 }
+        Sub { mask: 0, gap_ms: 0, budget: 0, at: 0, seq: 0, ver: 0, dirty: false, heard: 0, msgs: [(0, 0); WATCHED], msgs_n: 0, log: 0, ui_at: 0, ui_frames: 0, ui_input: 0, ui_more: false, ui_start: false, texts: false, symbols: false, state: [0; 4], state_at: 0, state_all: false, lists: [0; 3], lists_seen: [0; 3], lists_at: 0, acars: 0 }
     }
 }
 
@@ -149,6 +151,7 @@ impl Session {
     pub(super) fn subscribe<S: ChannelStore>(&mut self, st: &S, now: u32, p: &[u8], o: &mut Out) -> Status {
         let Some(&mask) = p.first().filter(|&&m| m & !(ev::SUB_HEARD | ev::SUB_MSGS | ev::SUB_UI | ev::SUB_LOG | ev::SUB_STATE | ev::SUB_LISTS | ev::SUB_ACARS) == 0) else { return Status::BadArg };
         let texts = p.get(2).is_some_and(|f| f & ev::TEXTS != 0);
+        let symbols = p.get(2).is_some_and(|f| f & ev::SYMBOLS != 0);
         let renew = p.get(2).is_some_and(|f| f & ev::RENEW != 0) && mask == self.sub.mask && texts == self.sub.texts;
         let gap = match p.get(1) {
             Some(&g) if g > 0 => g as u32 * 100,
@@ -162,6 +165,7 @@ impl Session {
             self.sub = Sub { mask, gap_ms: gap, at: now, seq: self.sub.seq, ver: d.version(), heard: heard_sig(d), msgs, msgs_n, log: log_top(d), ui_at: now, ui_start, texts, state_all: mask & ev::SUB_STATE != 0, lists: st.lists_versions(), lists_seen: st.lists_versions(), ..Sub::new() };
         }
         self.sub.gap_ms = gap;
+        self.sub.symbols = symbols; // LINK-44.1: a renew can change it
         o.put(&[mask, DICT_VERSION]);
         Status::Ok
     }
@@ -224,7 +228,7 @@ impl Session {
                     if let Some(s) = d.station(0) {
                         let mut o = Out { a: &mut p, n: 0 };
                         o.put(&[ev::HEARD, d.stations().min(255) as u8]);
-                        station(&mut o, &s);
+                        station(&mut o, &s, self.sub.symbols);
                         let n = o.n;
                         if self.emit(&p[..n], out) {
                             self.sub.heard = sig;
@@ -443,11 +447,16 @@ impl Session {
 /// A station (LINK-44): flags (1 a position, 2 course and speed, 4 altitude), call (length, text), symbol, age
 /// (u32 s), times heard (u16), [lat, lon (i32, degrees x 1e7)], [course (u16, degrees), speed (u16, km/h)],
 /// [altitude (i32, m)], path (length, text: the digipeaters, the used one marked *), comment (length, text).
-pub(super) fn station(o: &mut Out, s: &Station) {
-    let flags = s.pos.is_some() as u8 | (s.course.is_some() as u8) << 1 | (s.alt_m.is_some() as u8) << 2;
+/// LINK-44.1: with `symbol`, flag 8 and the symbol's table and code after the kind.
+pub(super) fn station(o: &mut Out, s: &Station, symbol: bool) {
+    let flags = s.pos.is_some() as u8 | (s.course.is_some() as u8) << 1 | (s.alt_m.is_some() as u8) << 2
+        | if symbol { ferrite_core::link::HEARD_SYMBOL } else { 0 };
     o.put(&[flags]);
     o.text(s.call.as_bytes());
     o.put(&[s.sym.kind() as u8]); // LINK-44: the kind, as before
+    if symbol {
+        o.put(&[s.sym.table, s.sym.code]);
+    }
     o.put(&s.ago_s.to_le_bytes());
     o.put(&s.times.to_le_bytes());
     if let Some(p) = s.pos {
@@ -465,8 +474,8 @@ pub(super) fn station(o: &mut Out, s: &Station) {
     o.text(s.comment.as_bytes());
 }
 
-fn station_len(s: &Station) -> usize {
-    1 + 1 + s.call.len() + 1 + 4 + 2 + if s.pos.is_some() { 8 } else { 0 } + if s.course.is_some() { 4 } else { 0 } + if s.alt_m.is_some() { 4 } else { 0 } + 1 + s.via.len() + 1 + s.comment.len()
+fn station_len(s: &Station, symbol: bool) -> usize {
+    1 + 1 + s.call.len() + 1 + 2 * symbol as usize + 4 + 2 + if s.pos.is_some() { 8 } else { 0 } + if s.course.is_some() { 4 } else { 0 } + if s.alt_m.is_some() { 4 } else { 0 } + 1 + s.via.len() + 1 + s.comment.len()
 }
 
 /// A message (LINK-44): flags (1 in, to us), state (0 unread, 1 read, 2 pending, 3 acked, 4 retrying, 5 failed,
@@ -505,6 +514,8 @@ pub(super) fn heard_at<S: ChannelStore>(st: &S, p: &[u8], o: &mut Out) -> (Statu
     let n = if max_s == 0 { all } else { (0..all).filter(|&i| within(i)).count() as u16 };
     o.put(&[n.min(255) as u8]);
     let from = p.first().copied().unwrap_or(0) as u16;
+    // LINK-44.1: with the symbols when asked
+    let symbols = p.get(3).is_some_and(|f| f & ferrite_core::link::HEARD_SYMBOLS != 0);
     let (mut k, mut i) = (0u16, 0u16); // k: the index among those within; i: in the whole list
     while i < all && k < from {
         k += within(i) as u16;
@@ -516,10 +527,10 @@ pub(super) fn heard_at<S: ChannelStore>(st: &S, p: &[u8], o: &mut Out) -> (Statu
             continue;
         }
         let Some(s) = d.station(i) else { break };
-        if o.n + station_len(&s) > MAX_PAYLOAD {
+        if o.n + station_len(&s, symbols) > MAX_PAYLOAD {
             break;
         }
-        station(o, &s);
+        station(o, &s, symbols);
         (i, k) = (i + 1, k + 1);
     }
     (Status::Ok, Some(k).filter(|&k| k < n.min(255) && k > from))
