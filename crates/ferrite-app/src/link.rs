@@ -1271,7 +1271,7 @@ pub(super) fn acars_head<S: ChannelStore>(app: &App, st: &S, live: &LiveAll, out
     ferrite_core::link::acars::head(app.acars_decoding(live), app.acars_freq(), count, version, out)
 }
 
-/// LINK-77 (decision 581): `ACARS`: the header, and with an index and an offset that message and its text from
+/// LINK-77 (decision 588): `ACARS`: the header, and with an index and an offset that message and its text from
 /// there, read where the list keeps it (up to 1760 characters: never copied onto the stack).
 #[inline(never)]
 fn acars<S: ChannelStore>(app: &App, st: &S, live: &LiveAll, p: &[u8], o: &mut Out) -> Status {

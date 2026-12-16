@@ -2451,7 +2451,7 @@ fn phone_position_with_its_flags() {
     assert_eq!(pc.ask(msg::PHONE_POS, &p).0, Status::BadArg as u8);
 }
 
-/// LINK-77, ACARS-13 (decision 581): `ACARS` alone gives the header (listening, the frequency, the count, the list's version);
+/// LINK-77, ACARS-13 (decision 588): `ACARS` alone gives the header (listening, the frequency, the count, the list's version);
 /// with an index and an offset, that message and its text from there; a joined message's text whole across
 /// answers; an index past the list `not found`, an offset past its text or another length `bad argument`. STATE's
 /// radio flag 64 says ACARS mode holds the receivers.

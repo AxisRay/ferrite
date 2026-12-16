@@ -673,7 +673,7 @@ fn acars_events() {
     assert!(pc.events(1000).is_empty(), "said once");
 }
 
-/// LINK-44.1 (decision 582): `HEARD` with its fourth byte's 1 gives each station's symbol: flag 8, then the table and
+/// LINK-44.1 (decision 589): `HEARD` with its fourth byte's 1 gives each station's symbol: flag 8, then the table and
 /// code after the kind; the rest of the record as without. Without the byte, records are as before.
 #[test]
 fn heard_with_symbols() {
