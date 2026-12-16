@@ -225,7 +225,7 @@ set 0 5 8 Bluetooth               # KISS port
 set 0 5 9 1 WIDE1-1,WIDE2-1       # Path
 set 0 5 9 2 None                  # Custom path
 set 0 5 9 3 300 ms                # TX delay
-set 0 5 9 4 Mid                   # TX level
+set 0 5 9 4 Mid                   # Deviation
 set 0 5 9 5 16 bytes              # FX.25 on TX
 set 0 5 9 6 On                    # Mute speaker
 set 0 5 9 7 APRS first            # Shared VHF
@@ -369,7 +369,7 @@ a menu number from MENU, e.g. 0 7 1 (Theme)
 0 5 9 1 Path: WIDE1-1,WIDE2-1
 0 5 9 2 Custom path: None
 0 5 9 3 TX delay: 300 ms
-0 5 9 4 TX level: Mid
+0 5 9 4 Deviation: Mid
 0 5 9 5 FX.25 on TX: 16 bytes
 0 5 9 6 Mute speaker: On
 0 5 9 7 Shared VHF: APRS first
@@ -2025,13 +2025,13 @@ TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms
 TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms, 600 ms, 550 ms
 TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms, 600 ms, 550 ms
 TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms, 600 ms, 550 ms
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
 FX.25 on TX: one of 16 bytes, 32 bytes, 64 bytes, Off
 FX.25 on TX: one of 16 bytes, 32 bytes, 64 bytes, Off
 0 5 9 5 FX.25 on TX: Off
@@ -2702,7 +2702,7 @@ set 0 5 8 Bluetooth               # KISS port
 set 0 5 9 1 WIDE1-1               # Path
 set 0 5 9 2 None                  # Custom path
 set 0 5 9 3 450 ms                # TX delay
-set 0 5 9 4 High                  # TX level
+set 0 5 9 4 High                  # Deviation
 set 0 5 9 5 64 bytes              # FX.25 on TX
 set 0 5 9 6 On                    # Mute speaker
 set 0 5 9 7 APRS first            # Shared VHF
@@ -2796,7 +2796,7 @@ set 0 5 6 6 Driving               # Smart beacon
 set 0 5 7 3 2 s                   # Wait
 set 0 5 9 1 WIDE1-1               # Path
 set 0 5 9 3 450 ms                # TX delay
-set 0 5 9 4 High                  # TX level
+set 0 5 9 4 High                  # Deviation
 set 0 5 9 5 64 bytes              # FX.25 on TX
 set 0 6 1 On                      # GPS
 set 0 6 3 Grid square             # Coordinates
@@ -2909,7 +2909,7 @@ a menu number from MENU, e.g. 0 7 1 (Theme)
 0 5 9 1 Path: WIDE1-1 (not the default)
 0 5 9 2 Custom path: None
 0 5 9 3 TX delay: 450 ms (not the default)
-0 5 9 4 TX level: High (not the default)
+0 5 9 4 Deviation: High (not the default)
 0 5 9 5 FX.25 on TX: 64 bytes (not the default)
 0 5 9 6 Mute speaker: On
 0 5 9 7 Shared VHF: APRS first
@@ -4565,13 +4565,13 @@ TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms
 TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms, 600 ms, 550 ms
 TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms, 600 ms, 550 ms
 TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms, 600 ms, 550 ms
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
 FX.25 on TX: one of 16 bytes, 32 bytes, 64 bytes, Off
 FX.25 on TX: one of 16 bytes, 32 bytes, 64 bytes, Off
 0 5 9 5 FX.25 on TX: Off
@@ -5241,7 +5241,7 @@ set 0 5 8 Bluetooth               # KISS port
 set 0 5 9 1 WIDE1-1,WIDE2-1       # Path
 set 0 5 9 2 None                  # Custom path
 set 0 5 9 3 300 ms                # TX delay
-set 0 5 9 4 Mid                   # TX level
+set 0 5 9 4 Mid                   # Deviation
 set 0 5 9 5 16 bytes              # FX.25 on TX
 set 0 5 9 6 On                    # Mute speaker
 set 0 5 9 7 APRS first            # Shared VHF
@@ -5418,7 +5418,7 @@ a menu number from MENU, e.g. 0 7 1 (Theme)
 0 5 9 1 Path: WIDE1-1,WIDE2-1
 0 5 9 2 Custom path: None
 0 5 9 3 TX delay: 300 ms
-0 5 9 4 TX level: Mid
+0 5 9 4 Deviation: Mid
 0 5 9 5 FX.25 on TX: 16 bytes
 0 5 9 6 Mute speaker: On
 0 5 9 7 Shared VHF: APRS first
@@ -7074,13 +7074,13 @@ TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms
 TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms, 600 ms, 550 ms
 TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms, 600 ms, 550 ms
 TX delay: one of 1000 ms, 950 ms, 900 ms, 850 ms, 800 ms, 750 ms, 700 ms, 650 ms, 600 ms, 550 ms
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
-TX level: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
+Deviation: one of High, Mid, Low
 FX.25 on TX: one of 16 bytes, 32 bytes, 64 bytes, Off
 FX.25 on TX: one of 16 bytes, 32 bytes, 64 bytes, Off
 0 5 9 5 FX.25 on TX: Off

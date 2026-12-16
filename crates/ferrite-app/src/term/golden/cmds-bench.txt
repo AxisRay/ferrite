@@ -794,7 +794,7 @@
   | set 0 5 9 1 WIDE1-1,WIDE2-1       # Path
   | set 0 5 9 2 None                  # Custom path
   | set 0 5 9 3 300 ms                # TX delay
-  | set 0 5 9 4 Mid                   # TX level
+  | set 0 5 9 4 Mid                   # Deviation
   | set 0 5 9 5 16 bytes              # FX.25 on TX
   | set 0 5 9 6 On                    # Mute speaker
   | set 0 5 9 7 APRS first            # Shared VHF
@@ -1066,7 +1066,7 @@
   | set 0 5 9 1 WIDE1-1,WIDE2-1       # Path
   | set 0 5 9 2 None                  # Custom path
   | set 0 5 9 3 300 ms                # TX delay
-  | set 0 5 9 4 Mid                   # TX level
+  | set 0 5 9 4 Mid                   # Deviation
   | set 0 5 9 5 16 bytes              # FX.25 on TX
   | set 0 5 9 6 On                    # Mute speaker
   | set 0 5 9 7 APRS first            # Shared VHF

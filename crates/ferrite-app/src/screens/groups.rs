@@ -288,7 +288,7 @@ pub(crate) const SUBS: [((u8, u8), Items); 24] = [
         "Path|WIDE1-1,WIDE2-1|", txtc!("The digipeater path; most use WIDE1-1,WIDE2-1."),
         "Custom path|None|", txtc!("Your own path, like WIDE2-2: OK types it."),
         "TX delay|300 ms|", txtc!("Carrier before data."),
-        "TX level|Mid|", txtc!("Modulation level."),
+        "Deviation|Mid|", txtc!("How wide your packets swing; power is 0 5 6 3."),
         "FX.25 on TX|16 bytes|", txtc!("Error correction on what you send."),
         "Mute speaker|On|", txtc!("Mute packets on the speaker."),
         "Shared VHF|APRS first|", txtc!("When A or B shares C's VHF chip: APRS first gives C long turns and A and B short looks; A·B first gives A and B their usual turns, and C misses more packets."),
@@ -680,7 +680,7 @@ static SETTINGS: [Setting; 111 + cfg!(feature = "bench") as usize] = [
     field!([5, 9, 1], special),
     field!([5, 9, 2], special),
     field!([5, 9, 3], special), // APRS-48: TX delay
-    field!([5, 9, 4], special), // APRS-49: TX level
+    field!([5, 9, 4], special), // APRS-49: Deviation
     field!([5, 9, 5], special), // APRS-45
     field!([5, 9, 6], aprs_mute: bool, Kind::Flip(&ON_OFF), AprsMute), // APRS-2
     field!([5, 9, 7], aprs_share: u8, pick!(crate::settings::APRS_SHARE), Nothing), // WATCH-17.3

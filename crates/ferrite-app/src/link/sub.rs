@@ -692,7 +692,7 @@ pub(super) fn aprs_apply(app: &mut App, rec: &[u8], o: &mut Out) -> Status {
             return o.invalid(txt!("message sound or symbol out of range"));
         }
         if !(crate::aprs::TXDELAY_MIN..=crate::aprs::TXDELAY_MAX).contains(&c.txdelay) || c.tx_level > 2 {
-            return o.invalid(txt!("TX delay: 10-100 (in 10 ms); TX level: 0-2"));
+            return o.invalid(txt!("TX delay: 10-100 (in 10 ms); Deviation: 0-2"));
         }
         if c.comment[n..].iter().any(|&b| b != 0) || !c.comment[..n].iter().all(|&b| (b' '..=b'~').contains(&b)) {
             return o.invalid(txt!("comment: up to 40 characters"));
