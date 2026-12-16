@@ -241,11 +241,13 @@ impl Radio {
                     for n in 0..2u8 {
                         if let (Some(was), Some((s, _))) = (self.rx_set[n as usize], self.tuned[n as usize]) {
                             let voice_off = self.voice_rx_off(s);
-                            self.rx_set[n as usize] = Some(if bench_af {
+                            let now = if bench_af {
                                 radio_chip::RxSetup { voice_off, ..was }
                             } else {
                                 radio_chip::rx_voice_switch(&mut self.chip(n), &was, voice_off)
-                            });
+                            };
+                            self.rx_set[n as usize] = Some(now);
+                            self.rx_data_sync(n, &now); // SND-16: 0 7 5 9's noise gate, live too
                         }
                     }
                 }
@@ -299,6 +301,7 @@ impl Radio {
             RadioCmd::Same(on) => self.same_on = on,
             RadioCmd::Pager(baud) => self.pager.baud = baud, // DEC-23
             RadioCmd::DtmfRx(on) => self.dtmf_on = on,
+            RadioCmd::PermitVol(v) => self.permit_vol = v.clamp(ferrite_core::permit::VOL_MIN, ferrite_core::permit::VOL_MAX),
             RadioCmd::PermitStep { i, hz, ms } => {
                 if let Some(s) = self.permit.get_mut(i as usize) {
                     *s = (hz, ms);

@@ -431,7 +431,21 @@ pub struct Settings {
     /// 0 8 3 2 (VOX-15.4, issue #642): Speaker mic gain 1-12, for a key-up through the speaker mic; 9 the default (the
     /// old Mic gain + 1 at Mic gain's default 8). Its byte is at the record's end: an older record loads 9.
     pub spk_gain: u8,
+    // ---- 0.9.15 (ferrite#641, ferrite#468/#630): stored at the record's end in this order; an older record reads
+    // the defaults, the behaviour before ----
+    /// 0 7 5 8 (TONE-21.5, ferrite#641): the talk permit's volume, in DAC steps from Beep volume's, stored plus
+    /// [`PERMIT_VOL_ZERO`] (0-10; 5 is Beep volume's own level, the default). Out of range reads the default.
+    pub permit_vol: u8,
+    /// 0 7 5 9 (SND-16, ferrite#468): the BK4829's receive noise gate (REG_28 bit 8) on voice FM; on (stock's) by
+    /// default.
+    pub rx_gate: bool,
+    // ---- end of 0.9.15's block ----
 }
+
+/// TONE-21.5 (0 7 5 8): [`Settings::permit_vol`]'s stored value for no change from Beep volume.
+pub const PERMIT_VOL_ZERO: u8 = (-ferrite_core::permit::VOL_MIN) as u8;
+/// TONE-21.5: [`Settings::permit_vol`]'s highest stored value.
+pub const PERMIT_VOL_TOP: u8 = PERMIT_VOL_ZERO + ferrite_core::permit::VOL_MAX as u8;
 
 /// 0 9 1 4 (KEY-7.7): what PTT B does. Only these two for now; a tool or quick setting may join them later.
 pub const PTT_B_MODES: ferrite_core::strtab::List = ferrite_core::strtab::List("Slot B\0Off\0");
@@ -709,6 +723,8 @@ impl Settings {
         rx_hpf: true,
         deemph: true,
         spk_gain: ferrite_core::vox::SPK_DEFAULT,
+        permit_vol: PERMIT_VOL_ZERO,
+        rx_gate: true,
     };
 
     /// Values a stored or linked record may hold out of range, brought back in (load_settings, the link's
@@ -787,6 +803,14 @@ impl Settings {
         if self.theme_color as usize >= COLORS.len() {
             self.theme_color = Self::DEFAULT.theme_color; // DISP-18.2
         }
+        if self.permit_vol > PERMIT_VOL_TOP {
+            self.permit_vol = PERMIT_VOL_ZERO; // TONE-21.5
+        }
+    }
+
+    /// TONE-21.5 (0 7 5 8): the talk permit's volume as steps from Beep volume (-5 to +5).
+    pub fn permit_steps(&self) -> i8 {
+        self.permit_vol.min(PERMIT_VOL_TOP) as i8 - PERMIT_VOL_ZERO as i8
     }
 
     /// TONE-21: the talk permit sequence as the Radio task plays it: the steps, or none while it is off.
@@ -806,9 +830,10 @@ impl Settings {
         ferrite_core::msg::RadioCmd::MicGain(self.mic_gain.clamp(1, MIC_MAX), self.spk_gain.clamp(1, MIC_MAX))
     }
 
-    /// SND-15 (0 8 8 6 to 0 8 8 9): the BK4829's voice filters as the Radio task takes them.
+    /// SND-15 (0 8 8 6 to 0 8 8 9), SND-16 (0 7 5 9): the BK4829's voice filters and receive noise gate as the Radio
+    /// task takes them.
     pub fn audio_filters(&self) -> ferrite_core::msg::AudioFilters {
-        ferrite_core::msg::AudioFilters { tx_hpf: self.tx_hpf, preemph: self.preemph, rx_hpf: self.rx_hpf, deemph: self.deemph }
+        ferrite_core::msg::AudioFilters { tx_hpf: self.tx_hpf, preemph: self.preemph, rx_hpf: self.rx_hpf, deemph: self.deemph, rx_gate: self.rx_gate }
     }
 
     /// TX-30: 0 8 1's timeout in seconds, 30-600.

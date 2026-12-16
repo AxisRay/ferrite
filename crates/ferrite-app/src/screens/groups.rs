@@ -324,6 +324,8 @@ pub(crate) const SUBS: [((u8, u8), Items); 24] = [
         "Message sound|Packet|", txtc!("Sound for a message to you."),
         "Message volume|Max|", txtc!("How loud the message sound is."),
         "Talk permit|Off|", txtc!("Tones on your speaker as you key up; never sent."),
+        "Permit volume|+0|", txtc!("Talk permit louder or quieter than Beep volume, about 6 dB a step."),
+        "RX noise gate|On|", txtc!("Off: no gate on received FM voice; less pumping, a little more hiss."),
     )),
     ((7, 7), items!(
         "Battery Save|Level 1|", txtc!("Receiver sleep: longer life, slower."),
@@ -503,8 +505,10 @@ enum Tell {
     SiOpts,
     /// TONE-21: the talk permit's sequence (all 0 ms while it is off).
     Permit,
-    /// SND-15: the BK4829's voice filters.
+    /// SND-15, SND-16: the BK4829's voice filters and receive noise gate.
     AudioFilters,
+    /// TONE-21.5: the talk permit's volume, then the sequence on the speaker (as Message volume's chime).
+    PermitVol,
 }
 
 /// How a setting in [`SETTINGS`] shows, steps and resets.
@@ -632,7 +636,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 111 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 113 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], special),
     field!([1, 2, 0], special),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -714,6 +718,8 @@ static SETTINGS: [Setting; 111 + cfg!(feature = "bench") as usize] = [
     field!([7, 5, 5], special), // APRS-6.1
     field!([7, 5, 6], msg_vol: u8, pick!(ferrite_core::tonegen::CHIME_VOLUMES), MsgVol),
     field!([7, 5, 7], permit_on: bool, Kind::Flip(&ON_OFF), Permit), // TONE-21: OK opens its editor
+    field!([7, 5, 8], permit_vol: u8, Kind::Level(0, PERMIT_VOL_TOP, 1, permit_vol_text), PermitVol), // TONE-21.5
+    field!([7, 5, 9], rx_gate: bool, Kind::Flip(&ON_OFF), AudioFilters), // SND-16
     field!([7, 6, 0], leds: u8, pick!(LED_MODES), Nothing),
     field!([7, 7, 1], special),
     field!([7, 7, 2], special), // PWR-24: it acts (in or out) as it changes
@@ -794,6 +800,7 @@ fn tell(app: &mut App, t: Tell) {
         Tell::Permit => app.send_permit(),
         Tell::AudioFilters => app.out.push(RadioCmd::AudioFilters(app.set.audio_filters())),
         Tell::MsgVol => app.out.push(RadioCmd::Chime { sound: app.aprs_cfg().sound.max(1), level: app.set.msg_level() }),
+        Tell::PermitVol => super::permit::preview(app), // TONE-21.5: heard at once, even while talk permit is off
     }
 }
 
@@ -860,6 +867,12 @@ fn vox_tail_text(v: u8, b: &mut Buf<24>) {
     } else {
         let _ = uwrite!(b, "{}.{} s", t / 10, t % 10);
     }
+}
+
+/// TONE-21.5: 0 7 5 8's steps from Beep volume: -5 to +5 (+0 Beep volume's level).
+fn permit_vol_text(v: u8, b: &mut Buf<24>) {
+    let n = v.min(PERMIT_VOL_TOP) as i8 - PERMIT_VOL_ZERO as i8;
+    let _ = uwrite!(b, "{}{}", if n < 0 { "-" } else { "+" }, n.unsigned_abs());
 }
 
 fn beep_vol_text(v: u8, b: &mut Buf<24>) {

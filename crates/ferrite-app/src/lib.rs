@@ -2059,8 +2059,10 @@ impl App {
         self.send_permit();
     }
 
-    /// TONE-21: 0 7 5 7's talk permit sequence to the Radio task, a step a command (all 0 ms while it is off).
+    /// TONE-21: 0 7 5 7's talk permit sequence to the Radio task, a step a command (all 0 ms while it is off), after
+    /// 0 7 5 8's volume (TONE-21.5).
     pub(crate) fn send_permit(&mut self) {
+        self.out.push(RadioCmd::PermitVol(self.set.permit_steps()));
         for (i, (hz, ms)) in self.set.permit().into_iter().enumerate() {
             self.out.push(RadioCmd::PermitStep { i: i as u8, hz, ms });
         }

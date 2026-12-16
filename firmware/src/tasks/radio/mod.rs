@@ -125,12 +125,6 @@ const TICK_MS: u64 = 10;
 const FAST_MARGIN_DB: i16 = 10;
 /// The HF mode's internal slot index (the chips' `tuned` entry for it).
 const HF_SLOT: u8 = 3;
-/// The sequencer's settings in the `tx` build: the timeout a little after the UI's own (0 8 1, sent as
-/// [`RadioCmd::TxTimeout`]: the UI unkeys first; this is the backstop), no pre-alert (the UI shows it). End tone,
-/// CW ID and tail elimination follow what the UI sends ([`RadioCmd::TxTones`], [`Param::EndTone`],
-/// [`Param::Tail`]): see `Radio::tx_cfg`.
-#[cfg(feature = "tx")]
-const TX_CFG: txseq::Cfg = txseq::Cfg { timeout_s: 125, prealert_s: 0, end_tone: false, cw_id: false, cw_each: false, tail: false };
 /// TX-30: the Radio task's backstop runs this long after the UI's timeout.
 #[cfg(feature = "tx")]
 const TX_BACKSTOP_S: u16 = 5;
@@ -260,9 +254,9 @@ struct Radio {
     /// SQL-17: each chip's squelch open delay as last written (true: 0, for a scan step or the strip's look; false:
     /// stock's 7); None after a sleep or a scope start, so the next look or tick writes it.
     open_fast: [Option<bool>; 2],
-    /// APRS-55 (decision 309): each chip's REG_28 noise gate and REG_73 AFC as last set (true: off, the APRS slot's
-    /// data set-up); None after a sleep, so the next tune writes them.
-    data_rx: [Option<bool>; 2],
+    /// APRS-55 (decision 309), SND-16: each chip's REG_28 noise gate and REG_73 AFC as last set (`radio_chip::
+    /// rx_data_bits`: true off); None after a sleep, so the next tune writes them.
+    data_rx: [Option<(bool, bool)>; 2],
     /// When the battery was last read (PWR-20).
     bat_at: Option<u32>,
     si: Si4732<SiBus>,
@@ -357,6 +351,8 @@ struct Radio {
     beep_level: u8,
     /// TONE-21: 0 7 5 7's talk permit sequence ([`RadioCmd::PermitStep`]); all 0 ms: none.
     permit: [ferrite_core::permit::Step; ferrite_core::permit::SLOTS],
+    /// TONE-21.5: 0 7 5 8's volume, DAC levels from [`Radio::beep_level`] ([`RadioCmd::PermitVol`]).
+    permit_vol: i8,
     hf: Option<HfOn>,
     /// HF-23.1 (ferrite#130): a key-up ended while HF mode runs: its receive route, tune and speaker go back on the
     /// next tick (the unkey leaves the BK path and the speaker off, and the UI doesn't send HF mode again).
@@ -1005,6 +1001,7 @@ pub async fn task() {
         beep_gain: tonegen::beep_gain(3), // Mid
         beep_level: 7,
         permit: [(0, 0); ferrite_core::permit::SLOTS],
+        permit_vol: 0,
         hf: None,
         hf_resume: false,
         sat: None,

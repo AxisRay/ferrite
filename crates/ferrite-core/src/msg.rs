@@ -23,11 +23,13 @@ pub struct AudioFilters {
     pub rx_hpf: bool,
     /// 0 8 8 9: receive de-emphasis.
     pub deemph: bool,
+    /// 0 7 5 9 (SND-16): the receive noise gate (REG_28 bit 8), voice FM on the home slots only.
+    pub rx_gate: bool,
 }
 
 impl AudioFilters {
     /// Stock's: every filter in.
-    pub const STOCK: Self = AudioFilters { tx_hpf: true, preemph: true, rx_hpf: true, deemph: true };
+    pub const STOCK: Self = AudioFilters { tx_hpf: true, preemph: true, rx_hpf: true, deemph: true, rx_gate: true };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,6 +222,8 @@ pub enum RadioCmd {
     PermitStep { i: u8, hz: u16, ms: u16 },
     /// TONE-21.4: play the talk permit sequence on the speaker now, not keyed (0 7 5 7's preview).
     PermitPreview,
+    /// TONE-21.5 (0 7 5 8): the talk permit's volume, DAC levels from Beep volume's (`permit::level`).
+    PermitVol(i8),
     /// From the input task, not the UI: the side connector's speaker mic connected or removed, debounced
     /// ([`crate::acc`], SND-12). The Radio task switches PE1 to it and holds PB8 on while it is connected.
     Accessory(bool),
