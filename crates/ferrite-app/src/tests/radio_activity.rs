@@ -3003,3 +3003,27 @@ fn speaker_mic_gain_is_its_own_setting() {
     bad.sanitize();
     assert_eq!(bad.spk_gain, 9);
 }
+
+/// SCAN-3, SCAN-7.1 (ferrite#632): during a channel scan the digits add zones as the zone list and Console number
+/// them: 3 adds zone 3 (the third), 0 adds zone 10, and the toast and the Target row say what was pressed (0.9.14:
+/// 3 added the fourth zone).
+#[test]
+fn scan_digits_add_zones_as_numbered() {
+    let mut t = ready();
+    t.tap(Key::VfoMem); // channel mode
+    assert!(t.app.slot(0).on_channel());
+    t.tap(Key::Side(2));
+    assert!(matches!(t.app.screen(), Screen::Scan(_)));
+    t.tap(Key::Digit(3));
+    assert_eq!(t.app.radio.zones, 1 << 2, "3: zone 3, the third (index 2)");
+    assert!(t.app.toast.is_some_and(|x| x.head.as_bytes() == b"Zone 3 added"), "{:?}", t.app.toast.map(|x| x.head));
+    t.tap(Key::Digit(0));
+    assert_eq!(t.app.radio.zones, 1 << 2 | 1 << 9, "0: zone 10");
+    assert!(t.app.toast.is_some_and(|x| x.head.as_bytes() == b"Zone 10 added"));
+    let mut b = ferrite_ui::text::Buf::<32>::new();
+    crate::screens::scan::target_text(t.app.radio.zones, b"Simplex", false, &mut b);
+    assert!(b.as_bytes().ends_with(b" +30"), "the keys pressed, in zone order: {:?}", core::str::from_utf8(b.as_bytes()));
+    t.tap(Key::Digit(3));
+    assert_eq!(t.app.radio.zones, 1 << 9, "3 again: zone 3 removed");
+    assert!(t.app.toast.is_some_and(|x| x.head.as_bytes() == b"Zone 3 removed"));
+}
