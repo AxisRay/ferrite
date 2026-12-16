@@ -201,7 +201,10 @@ impl TxCal {
 
     /// CAL-6.1: the reached entries per row (row id, the sector's offset of its High row, the step between levels,
     /// entries reached): UHF 0-12, VHF 0-15, 200-300 0-11 (200-260 MHz), HF 0-11. Stock's order: level 0 is High.
-    const ROWS: [(u8, usize, usize, usize); 4] = [(0, 0x10 * UHF, 0x40, 13), (1, 0x10 * VHF, 0x40, 16), (2, 0x10 * R200, 0x40, 12), (3, 0x190, 0x10, 12)];
+    /// The RM-08's factory UHF rows hold 9 points (400-480 MHz; bench radio, Dec 15, 2026), the RT-950's 13 (to
+    /// 520): the check covers the points its sector has, and `dac` refuses an uncalibrated (0x00) point by itself.
+    const UHF_POINTS: usize = if crate::model::MODEL.id == 2 { 9 } else { 13 };
+    const ROWS: [(u8, usize, usize, usize); 4] = [(0, 0x10 * UHF, 0x40, Self::UHF_POINTS), (1, 0x10 * VHF, 0x40, 16), (2, 0x10 * R200, 0x40, 12), (3, 0x190, 0x10, 12)];
 
     /// CAL-6.1, CAL-20.4: each row's first curve fault: the fault ([`Fault::PaCurve`], an erased or unprogrammed
     /// byte; [`Fault::LevelOrder`], Low not below High), the entry and the level (0 Low, 1 Mid, 2 High; 0 for the

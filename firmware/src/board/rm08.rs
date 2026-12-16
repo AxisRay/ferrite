@@ -14,13 +14,11 @@ use crate::hal::{clock, gpio, sys, time, tone};
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use ferrite_core::audioout::rm08_speaker;
 
-// HW.md rule 2: no transmit on the RM-08 until its PA, paths and keying are measured. Its transmit build (`tx`,
-// `tx-bench`) is dry only (`ferrite_core::model::DRY_ONLY`, `ferrite_radio::dry`): the whole flow runs, nothing keys.
-const _: () = assert!(ferrite_core::model::DRY_ONLY, "the RM-08 transmits dry only until its keying is measured");
-/// TX-48, dry only: the RM-08's transmit pins, never driven high in any build (`hal::gpio::Pin::set` refuses): the
-/// transmit enable PE6 and the TX path selects PB1 (VHF), PE7 (UHF), PE14 (HF / CB). The receive selects, the PA drive
-/// (PA5, held at 0 as on the RT-950) and every other pin move as before.
-pub const DRY_LOW: [Pin; 4] = [TX_EN, pin(GPIOB, 1), pin(GPIOE, 7), pin(GPIOE, 14)];
+// HW.md rule 2 (no transmit until measured) lifted Dec 15, 2026 at Alex's request: the transmit build transmits.
+// First key-ups into a dummy load with a meter, Low power first (the RT-950's TX bench rules).
+/// Pins never driven high (`hal::gpio::Pin::set`): none since Dec 15, 2026 (the full transmit build, Alex's call).
+/// They were the transmit enable PE6 and the TX path selects PB1 (VHF), PE7 (UHF), PE14 (HF / CB).
+pub const DRY_LOW: [Pin; 0] = [];
 
 // RF: active-high path selects, plus the PA drive (DAC2 output, held at 0 V as a GPIO) and the transmit enable.
 // Stock's rf_path (0x0801E0A4): band 0 PB0 / PB1, 1 and 3 PE12 / PE7, 2 PB2 / PB1, 4 (HF / CB) PE13 / PE14.
@@ -36,8 +34,15 @@ pub static RF_PINS: [Pin; 9] = [
     TX_EN,
 ];
 /// PE6: high from the start of a transmission to its end (stock 0x0802595E / 0x08025B44). Low in the safe state and
-/// never raised: the RM-08's transmit build is dry only ([`DRY_LOW`]).
+/// raised with the TX select (`tasks::radio::hw`).
 pub const TX_EN: Pin = pin(GPIOE, 6); // (L)
+
+/// The transmit enable PE6 with the TX select (the Radio task's path machine, `tasks::radio::hw`): high from a
+/// transmission's start to its end, as stock raises it at key-up (0x0802595E).
+#[inline(always)]
+pub fn tx_enable(on: bool) {
+    TX_EN.write(on);
+}
 /// The RT-950's band relay (PC4, chip 1's HF path): the RM-08 has none, its HF / CB path (PE13 / PE14) is switched by
 /// the selects alone (stock's rf_path drives no other pin for band 4). The path machine's relay steps land here and
 /// move nothing; the state is kept so its log reads what was asked. (PC4 is a front key on the RM-08: never driven.)

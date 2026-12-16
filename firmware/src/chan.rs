@@ -148,7 +148,7 @@ pub static LINK_SESSION: AtomicBool = AtomicBool::new(false);
 static BT_IN_BUF: [AtomicU8; 64] = [const { AtomicU8::new(0) }; 64];
 /// The RM-08 has no Bluetooth link (its module is an audio one, `tasks::bt08`): its USB link empties `BT_OUT`
 /// unsent (board/rm08_link.rs), so 64 B there; the 448 B back are the transmit build's stack (stackcheck, Dec 15, 2026).
-const BT_OUT_LEN: usize = if cfg!(feature = "radio-rm08") { 64 } else { 512 };
+const BT_OUT_LEN: usize = if ferrite_core::model::NO_BT_LINK { 64 } else { 512 };
 static BT_OUT_BUF: [AtomicU8; BT_OUT_LEN] = [const { AtomicU8::new(0) }; BT_OUT_LEN];
 pub static BT_IN: Ring<'static> = Ring::new(&BT_IN_BUF);
 pub static BT_OUT: Ring<'static> = Ring::new(&BT_OUT_BUF);

@@ -101,7 +101,16 @@ pub const LINK_STOCK_RESTORE: bool = MODEL.id == 1;
 /// calibration's value at key-up, 0x0801FF4A), but until its keying is measured on the bench the whole transmit flow
 /// runs (PTT, sequencer, screens, timeouts) with no RF: TX enable, the TX selects and the chips' TX bits held off as
 /// well as the drive. A constant, so a check of it folds away.
-pub const DRY_ONLY: bool = MODEL.id == 2;
+// Dec 15, 2026: Alex asked for the RM-08's full transmit build ("not the dry one"). Its calibration sector reads in
+// the RT-950's layout (the same curves, windows and HF rows; CAL-6.1 locks a band whose curve doesn't pass: on the
+// bench radio UHF (9 points of 13) and 220 (blank)), and TX enable PE6 follows the TX select (`tasks::radio::hw`).
+pub const DRY_ONLY: bool = false;
+
+/// No Bluetooth link (the RM-08's module is an audio one, its own task): the firmware's link-out ring stays small.
+pub const NO_BT_LINK: bool = MODEL.id == 2;
+
+/// UART4 is the hand mic's line (3-byte replies), not the programming cable: its receive ring stays small.
+pub const MIC_ON_UART4: bool = MODEL.id == 2;
 
 /// TX-52 doesn't apply: a Console session on the cable doesn't hold the radio's own PTT off. The RM-08's cable is its
 /// shielded USB-C (Alex, Dec 15, 2026), not the RT-950's programming lead on the mic jack; the TX-52 lock there is

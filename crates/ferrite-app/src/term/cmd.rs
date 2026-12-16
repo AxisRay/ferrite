@@ -1218,9 +1218,10 @@ fn value(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> bool {
     }
 }
 
-/// The RM-08's wording of `set 0 8 8 5 Off`'s refusal: its transmit build is dry only (`ferrite_core::model::DRY_ONLY`),
-/// so Dry TX doesn't go off at all. The same text, its RM-08 pack's wording (no new text: the others keep their numbers).
-const _DRY_OFF_RM08: crate::text::Txt = txt!("Dry TX goes off only on the radio", rm08 = "Dry TX is always on: the RM-08 transmits dry only");
+
+/// Kept (the RM-08 pack's texts keep their numbers): its RM-08 wording was "always on" while the RM-08 was dry only;
+/// it transmits since Dec 15, 2026, so the same words as the others.
+const _DRY_OFF_RM08: crate::text::Txt = txt!("Dry TX goes off only on the radio", rm08 = "Dry TX goes off only on the radio.");
 
 fn set(app: &mut App, dev: &Device, t: &mut Toks) -> Result<Done, No> {
     let (p, n) = path(t)?;
@@ -1232,7 +1233,7 @@ fn set(app: &mut App, dev: &Device, t: &mut Toks) -> Result<Done, No> {
             app.set_dry_tx(true);
             return Ok(Done::Said(msg!("0 8 8 5 Dry TX: On")));
         }
-        return Err(no!(t, "Dry TX goes off only on the radio")); // the RM-08's wording: `_DRY_OFF_RM08`
+        return Err(no!(t, "Dry TX goes off only on the radio"));
     }
     if blocked(p) {
         return Err(no!(t, "{} changes only on the radio", name));
