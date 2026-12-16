@@ -48,3 +48,7 @@ pub(super) fn render(this: Advanced, app: &mut App, lcd: &mut impl Panel, cx: &C
         }
     }
 }
+
+/// For the tests: whether a group's value the row has no room for shows in the help (cov/misc.rs): every group's value has its row.
+#[cfg(test)]
+pub(crate) const VALUE_IN_HELP: bool = false;

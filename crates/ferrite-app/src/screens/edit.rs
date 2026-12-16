@@ -97,6 +97,7 @@ impl View for Edit {
 }
 
 /// The other two slots under an editor, one line each (HomeEdit, HomeEditCh).
+#[allow(dead_code)] // (Ferrite XL's editors draw their own, `screens::xl`)
 pub(crate) fn other_slots(app: &mut App, lcd: &mut impl Panel, live: &ferrite_core::msg::LiveAll) {
     let a = app.active;
     // The other two slots, one line each.

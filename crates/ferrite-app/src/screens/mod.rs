@@ -99,6 +99,10 @@ pub(crate) const fn same(a: &str, b: &str) -> bool {
 #[cfg(ui = "rm08")]
 #[path = "../ui/rm08/land.rs"]
 mod land;
+// Ferrite XL's helpers its drawing shares (ui/rt950xl/xl.rs): the slot line and the like, built only for it.
+#[cfg(ui = "rt950xl")]
+#[path = "../ui/rt950xl/xl.rs"]
+mod xl;
 pub mod info;
 pub mod keytest;
 pub mod layouts;
@@ -508,6 +512,13 @@ impl App {
             ferrite_ui::theme::set_color(self.set.theme_color);
             self.drawn.screen = None;
             self.drawn.sbar = None;
+        }
+        // Ferrite XL: a two-line toast went (or now fits one line): the screen under its upper line is drawn whole
+        if ferrite_ui::fonts::TOAST_TALL
+            && self.drawn.hash[shared::R_HINT] == shared::TALL_TOAST
+            && !self.toast.is_some_and(|t| !t.center && w::toast_tall(t.head.as_bytes(), t.body.as_bytes(), t.icon))
+        {
+            self.drawn.screen = None;
         }
         let id = core::mem::discriminant(&self.screen);
         let cleared = self.drawn.screen != Some(id);

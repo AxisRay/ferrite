@@ -314,7 +314,7 @@ impl View for PosEntry {
         } else {
             txt!("Used when there is no GPS fix (APRS, Nearby). # clears it.")
         };
-        app.help_txt(lcd, ferrite_ui::widgets::HINT_Y - 52, 48, note, b"MENU 0 6 9");
+        app.help_txt(lcd, crate::screens::geometry::posentry::HELP.0, crate::screens::geometry::posentry::HELP.1, note, b"MENU 0 6 9");
     }
 
     fn hints(self, _: &App) -> Hints {

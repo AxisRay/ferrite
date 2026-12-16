@@ -18,3 +18,7 @@ pub(super) fn draw(this: Group, app: &mut App, lcd: &mut impl Panel, cx: &Cx<imp
     let (path, help) = this.help(app);
     app.menu_help(lcd, w::SBAR_H, help, path.as_bytes(), gone.as_bytes());
 }
+
+/// For the tests: whether a greyed row shows its reason as its value while another row is picked (the RM-08's: its start beside the name).
+#[cfg(test)]
+pub(crate) const REASON_ON_ROW: bool = true;

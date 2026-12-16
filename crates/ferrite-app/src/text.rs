@@ -56,9 +56,12 @@ impl Text {
 /// The pack's body as built with this crate for this build's radio (host builds only: the packer, tests and the
 /// simulators without parts). The RM-08's pack has the same texts under the same numbers, in its own words where a
 /// text names the RT-950's keys: a call site gives them as `txt!("...", rm08 = "...")` (build.rs).
+/// Ferrite XL's has the RT-950's texts, in its own shorter words where a text gives them (`txt!("...", xl = "...")`).
 #[cfg(not(target_os = "none"))]
 pub static BODY: &[u8] = if ferrite_core::model::MODEL.id == 2 {
     include_bytes!(concat!(env!("OUT_DIR"), "/text_en_rm08.bin"))
+} else if crate::screens::same(ferrite_ui::fonts::UI, "rt950xl") {
+    include_bytes!(concat!(env!("OUT_DIR"), "/text_en_xl.bin"))
 } else {
     include_bytes!(concat!(env!("OUT_DIR"), "/text_en.bin"))
 };

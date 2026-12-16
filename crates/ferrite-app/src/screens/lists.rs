@@ -299,6 +299,10 @@ pub(crate) fn row2(lcd: &mut impl Panel, y: i32, r: &Row2, cue: w::Cue) {
 }
 
 fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
+    // (a UI that draws its own: Ferrite XL's 16 px lines need the second line's room)
+    if layout::OWN_ROW2 {
+        return layout::row2_own(lcd, y, r);
+    }
     let g = &GEO[r.compact as usize];
     let h = g.h;
     let bg = if r.selected { BLUE } else { BG };
@@ -414,8 +418,7 @@ impl App {
     }
 
     pub(crate) fn empty_now(lcd: &mut impl Panel, line1: &[u8], line2: &[u8]) {
-        w::field(lcd, 8, W - 16, 130, 147, 143, line1, const { &w::st(&BODY_B, SUB, BG, Align::Center) });
-        w::field(lcd, 8, W - 16, 152, 169, 165, line2, const { &w::st(&BODY, DIM, BG, Align::Center) });
+        layout::empty_now(lcd, line1, line2);
     }
 
     /// The box asking before a destructive action (MENU-23): what goes, and the keys.
@@ -432,8 +435,8 @@ impl App {
 }
 
 // The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `head_at` (a list's heading line), `big_title` (a
-// two-line row's title font and baseline), `confirm_box` (a delete's confirmation); the rows' numbers are in
-// `geometry::lists`.
+// two-line row's title font and baseline), `confirm_box` (a delete's confirmation), `empty_now` (an empty list's two
+// lines); the rows' numbers are in `geometry::lists`.
 super::layout!("lists");
 pub(crate) use layout::head_at;
 use layout::big_title;

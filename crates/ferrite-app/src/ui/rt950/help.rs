@@ -49,3 +49,13 @@ pub(super) fn manual(lcd: &mut impl Panel) {
     w::field(lcd, 8, 224, t, t + 17, t + 13, "The full manual".as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
     w::field(lcd, 8, 224, t + 18, t + 35, t + 31, MANUAL_URL.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
 }
+
+/// For the help tests: a key's and an action's widths as the rows draw them.
+#[cfg(test)]
+pub(crate) fn key_w(key: &str) -> i32 {
+    w::key_label(&mut ferrite_ui::fb::FrameBuffer::new(), 0, 0, key, "", 0, false)
+}
+#[cfg(test)]
+pub(crate) fn text_w(s: &str) -> i32 {
+    ferrite_ui::gfx::text4_width(s.as_bytes(), &ferrite_ui::fonts::BODY)
+}

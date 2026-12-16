@@ -113,6 +113,8 @@ pub(crate) const HOLD_KEYS: &str = concat!(
 super::layout!("help");
 #[cfg(test)]
 pub(crate) use layout::{ACTION_W, ACTION_X, QR_AT};
+#[cfg(test)]
+pub(crate) use layout::{key_w, text_w};
 
 /// Which help page, drawn once per visit (the page is static).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

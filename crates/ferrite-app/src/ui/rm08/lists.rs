@@ -39,3 +39,17 @@ pub(crate) fn confirm_box(lcd: &mut impl Panel, what: &[u8], name: &[u8]) {
     w::field(lcd, x, wd, y + 56, y + 78, y + 74, by_radio!("OK confirms", rm08 = "Push or MENU confirms").as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Center) });
     w::field(lcd, x, wd, y + 78, y + 100, y + 96, by_radio!("BACK keeps it", rm08 = "EXIT keeps it").as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Center) });
 }
+
+/// What an empty list says, in the middle of the page ([`App::empty_now`]).
+#[inline(always)]
+pub(crate) fn empty_now(lcd: &mut impl Panel, line1: &[u8], line2: &[u8]) {
+    w::field(lcd, 8, W - 16, 130, 147, 143, line1, const { &w::st(&BODY_B, SUB, BG, Align::Center) });
+    w::field(lcd, 8, W - 16, 152, 169, 165, line2, const { &w::st(&BODY, DIM, BG, Align::Center) });
+}
+
+/// The two-line rows are the shared code's (`screens::lists::row2_now`): no drawing of this UI's own.
+pub(crate) const OWN_ROW2: bool = false;
+
+/// (Never called: `OWN_ROW2` is false.)
+#[inline(always)]
+pub(crate) fn row2_own(_: &mut impl Panel, _: i32, _: &Row2) {}

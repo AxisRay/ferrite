@@ -22,6 +22,8 @@ super::layout!("shared");
 /// blank (bit 1 clear, so no hash `dirty_shape` makes equals it).
 pub(crate) const FRESH: u32 = 0xFFFF_FFF0;
 pub(crate) const R_HINT: usize = 0;
+/// [`R_HINT`]'s hash while a two-line toast is up (Ferrite XL: `ferrite_ui::widgets::toast_tall`).
+pub(crate) const TALL_TOAST: u32 = 0x7A11_70A5;
 pub(crate) const R_FRAME: usize = 1; // home: three cards' frames (1-3)
 pub(crate) const R_HEAD: usize = 4; // card headers (4-6)
 pub(crate) const R_FREQ: usize = 7; // frequencies (7-9)
@@ -606,6 +608,13 @@ impl App {
 
     pub(crate) fn render_hint(&mut self, lcd: &mut impl Panel) {
         if let Some(t) = self.toast.filter(|t| !t.center) {
+            if w::toast_tall(t.head.as_bytes(), t.body.as_bytes(), t.icon) {
+                // Ferrite XL's two-line toast: drawn every frame (the screen may have drawn under its upper line),
+                // and marked, so the screen is drawn whole again when it goes (`render_all`)
+                self.drawn.hash[R_HINT] = TALL_TOAST;
+                w::toast(lcd, t.head.as_bytes(), t.body.as_bytes(), t.icon);
+                return;
+            }
             if self.dirty(R_HINT, Mix::new().h(&1u8).h(&t.head).h(&t.body).h(&t.icon).get()) {
                 w::toast(lcd, t.head.as_bytes(), t.body.as_bytes(), t.icon);
             }

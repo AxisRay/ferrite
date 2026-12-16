@@ -18,6 +18,9 @@ pub(crate) mod permit {
     pub(crate) const STATE_Y: (i32, i32, i32) = (30, 48, 43);
     pub(crate) const HEAD_Y: (i32, i32, i32) = (54, 72, 67);
     pub(crate) const TOTAL_Y: (i32, i32, i32) = (240, 258, 253);
+    /// The state's and the total's lines.
+    pub(crate) const STATE_LINES: i32 = 1;
+    pub(crate) const TOTAL_LINES: i32 = 1;
     pub(crate) const NOTE: bool = true;
     /// A row's text baseline below its top.
     pub(crate) const ROW_BASE: i32 = 16;
@@ -63,6 +66,8 @@ pub(crate) mod qmenu {
     #[allow(unused_imports)]
     use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
 
+    /// The box's left edge (it is centred).
+    pub(crate) const BOX_X: i32 = 32;
     pub(crate) const NAME_X: i32 = BOX.0 + 56;
     /// The state's width: "auto" (GPS-1) the widest.
     pub(crate) const VAL_W: i32 = 30;
@@ -81,6 +86,9 @@ pub(crate) mod table {
     /// A wrapping row put on one line to keep a table above the hint bar (DISP-31, ferrite#575): drawn at the table's
     /// row height (true) or 19 px (false). Here: 19 px, as a 12 px row.
     pub(crate) const ONE_LINE_AT_ROW_H: bool = false;
+
+    /// A one-line row's height in a wrapping table: 19 px: the 12 px text's row.
+    pub(crate) const ONE_LINE_H: i32 = 19;
 }
 
 /// screens/layouts.rs
@@ -159,6 +167,52 @@ pub(crate) mod status {
     /// The status page's row height (the 16 px rows a little closer, so all of them fit).
     pub(crate) const ROW_H: i16 = 18;
 
+    /// The rows' style: the value against the right, on the label's line.
+    pub(crate) const STYLE: w::KvStyle = w::KV_STATUS;
+
     /// The supply's warning levels without their words (the 16 px row: "11.7 / 10.6 V").
     pub(crate) const SHORT_LEVELS: bool = false;
+}
+
+/// screens/dtmf.rs
+pub(crate) mod dtmf {
+    #[allow(unused_imports)]
+    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// The dialer's typed digits' box top, the line naming the slot it sends on (top, and its lines), the help box's
+    /// height above the hint bar.
+    pub(crate) const BOX_Y: i32 = 60;
+    pub(crate) const SLOT_Y: i32 = 128;
+    pub(crate) const SLOT_LINES: i32 = 1;
+    pub(crate) const HELP_H: i32 = 48;
+    /// The memories' help box (top, height): one line above the hint bar.
+    pub(crate) const MEM_HELP: (i32, i32) = (w::HINT_Y - 38, 34);
+}
+
+/// screens/coming.rs
+pub(crate) mod coming {
+    /// The note under a placeholder's chapter ("Digits follow the menu path"): its lines.
+    pub(crate) const NOTE_LINES: i32 = 1;
+}
+
+/// screens/qgrid.rs
+pub(crate) mod qgrid {
+    #[allow(unused_imports)]
+    use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// A quick page's grid: its columns (the keys move across them), a row's pitch; the heading's top; the help
+    /// box's top and height.
+    pub(crate) const COLS: u8 = 3;
+    pub(crate) const ROW_H: i32 = 46;
+    pub(crate) const HEAD_Y0: i32 = 22;
+    pub(crate) const HELP_Y: i32 = 202;
+    pub(crate) const HELP_H: i32 = 44;
+}
+
+/// screens/posentry.rs
+pub(crate) mod posentry {
+    #[allow(unused_imports)]
+    use ferrite_ui::widgets as w;
+    /// The help box (top, height): two lines above the hint bar.
+    pub(crate) const HELP: (i32, i32) = (w::HINT_Y - 52, 48);
 }

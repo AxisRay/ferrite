@@ -52,14 +52,14 @@ const PAGES: [(&str, crate::text::Txt, Ask); 8] = [
     ("Region", txt!("Where you may transmit, and defaults like weather alerts."), Ask::Region),
     (
         "Owner card",
-        txt!("Optional. Boot screen (MENU 0 7 3 3) can show it; later, edit it in Ferrite Console."),
+        txt!("Optional. Boot screen (MENU 0 7 3 3) can show it; later, edit it in Ferrite Console.", xl = "Optional: the boot screen can show it (MENU 0 7 3 3); edit in Ferrite Console."),
         Ask::Owner,
     ),
     ("Time", txt!("Time zone, clock and units. The GPS sets the time once it has a fix."), Ask::Time),
     ("Look", txt!("What home shows, and the colours.", rm08 = "Home's layout and colours."), Ask::Look),
     (
         "Battery Save",
-        txt!("The receivers sleep between checks: deeper lasts longer, but hears a call later."),
+        txt!("The receivers sleep between checks: deeper lasts longer, but hears a call later.", xl = "The receivers sleep: deeper lasts longer, hears later."),
         Ask::BatterySave,
     ),
     ("All set", txt!(""), Ask::Summary),
@@ -69,9 +69,9 @@ const LAST: u8 = PAGES.len() as u8 - 1;
 /// The region page's choices: every region, none chosen until OK on one (decided Oct 6, 2026; the mock-up's
 /// "Other ..." row is gone). Extend TX is the row after them.
 const REGION_ROWS: u8 = REGION_LIST.len() as u8;
-/// How many regions show at once (17 px each from y 94, above Extend TX); the list scrolls past them (SETUP-3,
-/// decision 557: eleven regions no longer fit).
-const REGION_VIS: u8 = 9;
+/// How many regions show at once (each UI's `layout::REGION_VIS`: the RT-950's nine 17 px rows from y 94, above
+/// Extend TX); the list scrolls past them (SETUP-3, decision 557: eleven regions no longer fit).
+const REGION_VIS: u8 = layout::REGION_VIS;
 const _: () = assert!(REGION_VIS <= REGION_ROWS);
 
 /// The first region row shown with `row` focused: the focus kept on the page, the last page on Extend TX.
@@ -249,7 +249,7 @@ impl Setup {
 }
 
 // The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `render(setup, app, lcd, cx)` (a page),
-// `render_extend_tx(app, lcd)` (Extend TX's warning).
+// `render_extend_tx(app, lcd)` (Extend TX's warning), `REGION_VIS` (how many regions show at once).
 super::layout!("setup");
 
 impl View for Setup {
@@ -392,9 +392,9 @@ fn summary(app: &App, n: u16) -> [Buf<32>; 7] {
 fn summary_note(app: &App) -> Buf<160> {
     let mut note = Buf::<160>::new();
     if app.set.callsign.is_empty() {
-        note.push(crate::text::load(txt!("No callsign: automatic transmissions stay off. ", rm08 = "")).as_bytes());
+        note.push(crate::text::load(txt!("No callsign: automatic transmissions stay off. ", rm08 = "", xl = "No callsign: no automatic TX. ")).as_bytes());
     }
-    note.push(crate::text::load(txt!("Add channels with hold 9 on a VFO, or load them with Ferrite Console. Run setup again: MENU 0 9 7 1.", rm08 = "Add channels: hold 9 on a VFO, or Ferrite Console.")).as_bytes());
+    note.push(crate::text::load(txt!("Add channels with hold 9 on a VFO, or load them with Ferrite Console. Run setup again: MENU 0 9 7 1.", rm08 = "Add channels: hold 9 on a VFO, or Ferrite Console.", xl = "Add channels: hold 9 on a VFO, or Ferrite Console. Setup again: MENU 0 9 7 1.")).as_bytes());
     note
 }
 
@@ -490,6 +490,7 @@ pub struct ExtendTx;
 
 /// The warning's lines: text and colour.
 // (the RM-08's 16 px: shorter, so all four fit above the hint bar)
+#[allow(dead_code)] // (Ferrite XL's drawing has its own, in shorter words)
 const WARNING: [(&str, u16); 4] = [
     (by_radio!("Transmit wherever the radio can, not only on your region's amateur bands.", rm08 = "Transmit anywhere the radio can, not only on ham bands."), TEXT),
     (by_radio!("This may be illegal where you are, and it can interfere with services people rely on.", rm08 = "This may be illegal where you are, and can disrupt services."), AMBER),

@@ -88,9 +88,9 @@ impl App {
             if end <= TABLE_END {
                 break;
             }
-            if hs[i] > 19 {
+            if hs[i] > ONE_LINE_H {
                 one |= 1 << i;
-                end -= hs[i] - 19;
+                end -= hs[i] - ONE_LINE_H;
             }
         }
         one
@@ -120,7 +120,7 @@ impl App {
             let c = f(&Ctx { app: self, live, dev, x }, &mut b);
             let (st, h, v) = if i < 32 && one_line & 1 << i != 0 {
                 // (a value in the body font, on a row of the UI's one-line height: geometry::table::ONE_LINE_AT_ROW_H)
-                (&one, if ONE_LINE_AT_ROW_H { t.h as i32 } else { 19 }, w::fit(b.as_bytes(), &ferrite_ui::fonts::BODY, w::kv_value_w(&one, label.as_bytes())))
+                (&one, if ONE_LINE_AT_ROW_H { t.h as i32 } else { ONE_LINE_H }, w::fit(b.as_bytes(), &ferrite_ui::fonts::BODY, w::kv_value_w(&one, label.as_bytes())))
             } else {
                 (&t.style, t.h as i32, b.as_bytes())
             };

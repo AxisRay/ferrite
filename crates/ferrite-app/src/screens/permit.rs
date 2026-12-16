@@ -153,7 +153,11 @@ impl View for Permit {
         let on = app.set.permit_on;
         if app.dirty(1, Mix::new().h(&on).get()) {
             let t: &[u8] = if on { b"On: plays at each PTT key-up" } else { b"Off: # turns it on" };
-            w::field(lcd, 8, W - 16, STATE_Y.0, STATE_Y.1, STATE_Y.2, t, const { &w::st(&BODY, SUB, BG, Align::Left) });
+            if STATE_LINES > 1 {
+                w::wrap(lcd, 8, W - 16, STATE_Y.0, STATE_Y.1 + (STATE_LINES - 1) * BODY_STEP, STATE_Y.2, BODY_STEP, t, &BODY, SUB, BG);
+            } else {
+                w::field(lcd, 8, W - 16, STATE_Y.0, STATE_Y.1, STATE_Y.2, t, const { &w::st(&BODY, SUB, BG, Align::Left) });
+            }
             let (y0, y1, b) = HEAD_Y;
             w::field(lcd, 8, 40, y0, y1, b, b"Step", const { &w::st(&BODY, DIM, BG, Align::Left) });
             w::field(lcd, 56, 96, y0, y1, b, b"Pitch", const { &w::st(&BODY, DIM, BG, Align::Left) });
@@ -180,7 +184,12 @@ impl View for Permit {
         }
         let total = total_text(app);
         if app.dirty(2, Mix::new().h(&total).get()) {
-            w::field(lcd, 8, W - 16, TOTAL_Y.0, TOTAL_Y.1, TOTAL_Y.2, total.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            if TOTAL_LINES > 1 {
+                // (a narrow screen's big text: the total wraps onto the lines under it)
+                w::wrap(lcd, 8, W - 16, TOTAL_Y.0, TOTAL_Y.1 + (TOTAL_LINES - 1) * BODY_STEP, TOTAL_Y.2, BODY_STEP, total.as_bytes(), &BODY, SUB, BG);
+            } else {
+                w::field(lcd, 8, W - 16, TOTAL_Y.0, TOTAL_Y.1, TOTAL_Y.2, total.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            }
             if NOTE {
                 w::field(lcd, 8, W - 16, 262, 280, 275, b"Never sent on air.", const { &w::st(&BODY, DIM, BG, Align::Left) });
             }

@@ -259,6 +259,7 @@ fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
 /// HF-3, HF-19: the SSB patch's progress, in the mode row's box (over the band strip and the meter), so the
 /// rest of the screen stays as it is while it streams.
 #[inline(never)]
+#[allow(dead_code)] // (Ferrite XL draws its own)
 fn patch_box(lcd: &mut impl Panel) {
     ferrite_ui::canvas::banded(lcd, 0, 120, W, 62, BG, |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
@@ -271,6 +272,7 @@ fn patch_box(lcd: &mut impl Panel) {
 
 /// [`patch_box`]'s bar and percent at `pct`.
 #[inline(never)]
+#[allow(dead_code)] // (Ferrite XL draws its own)
 fn patch_progress(lcd: &mut impl Panel, pct: u8) {
     lcd.fill_r(16, 154, ((W - 32) * pct.min(100) as i32 / 100).max(6), 8, 3, BLUE);
     let mut t = Buf::<8>::new();

@@ -92,8 +92,8 @@ pub(crate) fn words(ask: Ask) -> (&'static str, Option<Txt>, Txt, &'static str) 
         Ask::ToneTx(_) => ("Set the TX tone too?", None, txt!("The RX tone is already set. BACK leaves TX as it is.", rm08 = "The RX tone is already set. EXIT leaves TX as it is."), "Set"),
         Ask::AcceptCal => (
             "Use the calibration as it is?",
-            Some(txt!("Ferrite's record of it. It changed since Ferrite first read it: another firmware may have written it.")),
-            txt!("The calibration, read only. Each value is checked first: it is used only if all of them pass."),
+            Some(txt!("Ferrite's record of it. It changed since Ferrite first read it: another firmware may have written it.", xl = "Ferrite's record of it: another firmware may have changed it since.")),
+            txt!("The calibration, read only. Each value is checked first: it is used only if all of them pass.", xl = "The calibration, read only, used only if every value passes its check."),
             "Use it",
         ),
         Ask::CopyToVfo => (

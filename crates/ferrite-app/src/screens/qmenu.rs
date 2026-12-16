@@ -30,7 +30,7 @@ use crate::screens::geometry::qmenu::*;
 
 /// The box (x, y, w, h): five rows in the middle of the content area, 32 px from each side (32, 102, 176, 116 on
 /// the RT-950's 240 x 320).
-pub(crate) const BOX: (i32, i32, i32, i32) = (32, (w::SBAR_H + w::HINT_Y) / 2 - 58, W - 64, 116);
+pub(crate) const BOX: (i32, i32, i32, i32) = (BOX_X, (w::SBAR_H + w::HINT_Y) / 2 - 58, W - 2 * BOX_X, 116);
 const ROW_H: i32 = 20;
 const ROWS: usize = 5;
 /// Where each row's columns start: the key (bold), the feature; the state is right-aligned to the box's edge.
@@ -278,7 +278,7 @@ mod tests {
         for v in ["off", "on", "red", "day", "10"] {
             assert!(text4_width(v.as_bytes(), &BODY_B) <= VAL_W - 6, "{v}");
         }
-        assert!(BOX.0 >= 16 && BOX.0 + BOX.2 <= W - 16, "inside the screen with room either side");
+        assert!(BOX.0 >= 8 && BOX.0 + BOX.2 <= W - 8, "inside the screen with room either side");
         assert!(row_box(ROWS - 1).0 + ROW_H <= BOX.1 + BOX.3 - 4, "the rows fit the box");
         assert!(BOX.1 > w::SBAR_H && BOX.1 + BOX.3 < w::HINT_Y, "in the content area");
     }

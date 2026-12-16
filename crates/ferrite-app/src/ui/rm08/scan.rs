@@ -238,3 +238,6 @@ fn half_hit(lcd: &mut impl Panel, y: i32, a: &[u8], what: &[u8], len: &[u8], sig
 
 /// The value's width in a short-screen left-half row ([`half_kv`]).
 const HALF_VW: i32 = HX - 12 - HALF_LW;
+
+/// The hit list's help box (top, height): one line above the hint bar.
+pub(crate) const HIT_HELP: (i32, i32) = (w::HINT_Y - 38, 34);

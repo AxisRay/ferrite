@@ -191,10 +191,6 @@ const MOVING_KMH: u16 = 3;
 
 // ---- the position page (C16, GPS-15) ----
 
-const TILE_H: i32 = 41;
-const TILE_Y: i32 = 108;
-const TILE_DY: i32 = 45;
-
 /// The status line (GPS-15) and the fix's age.
 fn status_line(gps: GpsState, fix: Option<Fix>, seen: u8) -> (Buf<40>, Buf<12>) {
     let mut l = Buf::<40>::new();

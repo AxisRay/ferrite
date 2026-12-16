@@ -30,6 +30,7 @@ use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
 /// The slot card both screens open with: letter, VFO/channel and band, S-meter text; the frequency.
+#[allow(dead_code)] // (Ferrite XL's tone search draws its own, shorter)
 fn slot_card(app: &mut App, lcd: &mut impl Panel, live: &LiveAll, store: &impl ChannelStore, s: u8) {
     let lv = live.slots[s as usize];
     let mut head = Buf::<32>::new();

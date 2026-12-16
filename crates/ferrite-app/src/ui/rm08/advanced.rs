@@ -93,3 +93,7 @@ fn land_recent(lcd: &mut impl Panel, recent: &[Option<crate::slot::Item>; 3], se
 
 /// The RM-08's rows start under its Recent line.
 const LAND_TOP: i32 = w::SBAR_H + 25;
+
+/// For the tests: whether a group's value the row has no room for shows in the help (cov/misc.rs): the RM-08's menus: beside the help, the selected row's.
+#[cfg(test)]
+pub(crate) const VALUE_IN_HELP: bool = true;

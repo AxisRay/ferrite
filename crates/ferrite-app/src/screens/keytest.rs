@@ -180,6 +180,7 @@ impl View for KeyTest {
 }
 
 /// One key's box: lit (the last key) blue, seen green-edged, else grey.
+#[allow(dead_code)] // (Ferrite XL's drawing has its own, ui/rt950xl/keytest.rs)
 fn draw_key(lcd: &mut impl Panel, i: usize, label: &str, seen: bool, lit: bool) {
     let (col, row) = ((i % 12) % 3, (i % 12) / 3);
     let x = if i < 12 { 8 } else { W - 114 } + 36 * col as i32;

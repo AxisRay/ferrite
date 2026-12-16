@@ -9,6 +9,11 @@ use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
+/// The position page's tiles: their height, the first row's top and the rows' pitch.
+const TILE_H: i32 = 41;
+const TILE_Y: i32 = 108;
+const TILE_DY: i32 = 45;
+
 /// Tiles: two columns of three, 112 x 41.
 const TILE_W: i32 = 112;
 

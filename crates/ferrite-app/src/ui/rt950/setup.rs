@@ -10,6 +10,9 @@ use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
+/// How many regions show at once: nine 17 px rows from y 94, above Extend TX.
+pub(crate) const REGION_VIS: u8 = 9;
+
 /// [`Setup`]'s page.
 pub(super) fn render(this: Setup, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     let (page, ask) = (this.page, this.ask());
@@ -235,3 +238,7 @@ fn preview(lcd: &mut impl Panel, x: i32, y: i32, which: u8, chosen: bool, focus:
         lcd.fill(x + 9, y + 14, 34, 6, if chosen { TEXT } else { SUB });
     });
 }
+
+/// For the tests: Extend TX's third paragraph as this UI words it (the radio's wording).
+#[cfg(test)]
+pub(crate) const RESPONSIBLE: &str = by_radio!("You are responsible for every transmission.", rm08 = "Every transmission is yours.");

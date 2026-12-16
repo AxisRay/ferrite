@@ -263,7 +263,7 @@ const GO: [Go; 20] = [
     Go::Open(Dest::Mailbox),
 ];
 
-pub(crate) const PAGE: Table<()> = Table { rows: &ROWS, go: &GO, y: 20 + w::TOP_DY as i16, h: ROW_H, style: w::KV_STATUS }; // (the RM-08: 17 px rows keep eleven in sight under its taller bars)
+pub(crate) const PAGE: Table<()> = Table { rows: &ROWS, go: &GO, y: 20 + w::TOP_DY as i16, h: ROW_H, style: STYLE }; // (the RM-08: 17 px rows keep eleven in sight under its taller bars)
 
 impl View for Status {
     fn name(self) -> &'static str {

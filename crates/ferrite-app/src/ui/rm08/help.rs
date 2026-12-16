@@ -154,3 +154,13 @@ pub(crate) fn land_keys(lcd: &mut impl Panel, rows: impl Iterator<Item = Row> + 
     }
     kcs
 }
+
+/// For the help tests: a key's and an action's widths as the rows draw them.
+#[cfg(test)]
+pub(crate) fn key_w(key: &str) -> i32 {
+    w::key_label(&mut ferrite_ui::fb::FrameBuffer::new(), 0, 0, key, "", 0, false)
+}
+#[cfg(test)]
+pub(crate) fn text_w(s: &str) -> i32 {
+    ferrite_ui::gfx::text4_width(s.as_bytes(), &ferrite_ui::fonts::BODY)
+}

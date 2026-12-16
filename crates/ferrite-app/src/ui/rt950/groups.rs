@@ -18,3 +18,7 @@ pub(super) fn draw(this: Group, app: &mut App, lcd: &mut impl Panel, cx: &Cx<imp
     let (path, help) = this.help(app);
     app.help_note(lcd, 252, 44, help, path.as_bytes());
 }
+
+/// For the tests: whether a greyed row shows its reason as its value while another row is picked (the RT-950's rows have room for it).
+#[cfg(test)]
+pub(crate) const REASON_ON_ROW: bool = true;

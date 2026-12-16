@@ -89,7 +89,13 @@ impl View for Coming {
             let _ = uwrite!(m, "Manual chapter {} \u{b7} {}", ch, id);
             w::field(lcd, 8, W - 16, 152, 169, 165, m.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
             if self.dest.menu_path(&mut [0; 3]).is_some() {
-                w::field(lcd, 8, W - 16, 174, 191, 187, b"Digits follow the menu path", const { &w::st(&BODY, DIM, BG, Align::Center) });
+                if crate::screens::geometry::coming::NOTE_LINES > 1 {
+                    // (a narrow screen's big text: on two centred lines)
+                    w::field(lcd, 8, W - 16, 174, 193, 189, b"Digits follow", const { &w::st(&BODY, DIM, BG, Align::Center) });
+                    w::field(lcd, 8, W - 16, 193, 212, 208, b"the menu path", const { &w::st(&BODY, DIM, BG, Align::Center) });
+                } else {
+                    w::field(lcd, 8, W - 16, 174, 191, 187, b"Digits follow the menu path", const { &w::st(&BODY, DIM, BG, Align::Center) });
+                }
             }
         }
     }
