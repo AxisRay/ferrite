@@ -213,6 +213,8 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | merge rm08-merge-0914 (0.9.15) | tx −200, receive −192 against rm08-merge-0914 (eb99484c) | `Screen::render` −128; `home::render` −128 and `Home::render` +112 (811a4852's page change); `Compose::render` −48; `Log::render` +12; `Acars::render` +20; the crossband's drawing −26 (upstream's, without the RM-08's branches) | the drawing split itself |
 
+| Ferrite XL's own drawing (Dec 16, 2026) | 0 (tx image 803,036 B before and after; SPI parts identical) | none: renames (closures renumbered, `value::render` and `squelch` moved into the layout); the seams are constants the RT-950 keeps its old values in | XL's screens drawn in its own files, the RT-950's untouched |
+
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.
 
@@ -221,14 +223,62 @@ smaller; −84 B against 0.9.13 before the merges. The text pack renumbered by t
 
 ## Ferrite XL today
 
-XL builds and runs its own home; every other screen is the RT-950's layout in 16 px text. Its cards are 7 px
-shorter in all than the RT-950's (123, 64, 64): its taller bars ran C's card 2 px into the hint bar, which failed
-nearly every simulator test once the clip check judged the hint bar's rows. The clip check (Dec 15, 2026, 0.9.15, `just
-test rt950xl --no-fail-fast`) still finds, by screen: Quick (the quick menu's rows), Home (the other layouts: the
-activity layout's "scanning" and "+60", the history's empty note, SNR, a 2 px overreach at x 8..25), Setup, Status,
-Channel editor, Transmit, Options, GPS position, Key test, Confirm, Scan, Holds, Value editor, Settings group, Edit,
-DTMF dialer, About, Scope, Writing, Tone picker, HF recent, Go to waypoint, Channel browser, APRS
-frequency, Zone editor, PIN entry, Location codes, Link status, Frequency counter, Extend TX, Event log, APRS message.
-2,563 of 2,892 tests pass; the 329 that fail are those clips and the widths, clips and geometry the RT-950's numbers
-don't give 16 px text (most of the `cov` screens, help, transmit, scan, zones, the quick page). XL's own tests
-(`ui/rt950xl/home_tests.rs`) keep one ignore with its reason. No XL goldens yet.
+Status (Dec 16, 2026, 0.9.15): every test passes in all three UIs (`just test rt950`, `just test rm08`, `just test
+rt950xl`), the clip check finds nothing in XL, and XL has its goldens (`sim/golden/rt950xl/`, `just golden rt950xl`
+with `FERRITE_BLESS=1`). Its image builds and passes the flash, stack, stall and register checks: `just image tx
+rt950xl` -> `target/ferrite-xl-tx.btf` and `.ffw` (its parts built with it: the XL text pack). It is 34,016 B bigger
+than the RT-950's tx image (837,052 B against 803,036). The RT-950's image is the same size with every function the
+same (renames only) and its SPI parts identical: XL costs the RT-950 nothing.
+
+How XL is drawn:
+
+- **Its own files** (`ui/rt950xl/`): home (and `home/layouts.rs`, the single and activity layouts), quick, value,
+  forms, transmit, setup, confirm, chedit, info, keytest, shared (the message page), gps, opts, sat, pin, edit, zones,
+  groups, advanced, shortcut, scope, probe, entry, save, aprs, browse, log, lists, scanlists, samecodes, help, hf, xb,
+  acars; and the RM-08's portrait-safe drawing copied and fitted for alert, lowpower, msgs, scan, squelch, sstv, text
+  and tones (copies, not a fallback: FALLBACK stays `rt950xl -> rt950`). Shared helpers: `ui/rt950xl/xl.rs`
+  (`screens::xl`: the slot line, word wrapping, the key/value row with its value under the label, the note box, a
+  table that leaves out the rows that don't fit).
+- **Numbers only** (`ui/rt950xl/geometry.rs`): permit, dtmf, coming, qgrid (two columns), qmenu, lists, table, zones,
+  status (its rows wrap: `STYLE`), layouts, posentry.
+- **Seams in shared code, folded away elsewhere**: layout constants the RT-950 and the RM-08 define with their old
+  values (`layout::HIT_HELP`, `geometry::dtmf::MEM_HELP`, `geometry::posentry::HELP`, `geometry::table::ONE_LINE_H`,
+  `layout::REGION_VIS`, `layout::OWN_ROW2` with XL's own two-line list row), and `ferrite_ui::fonts` constants that
+  only XL sets: `POPUP_X`, `CLOCK_HALF`, `SBAR_GAP`, `SBAR_SQUEEZE` (the status bar drops the watch mark, then SPK,
+  then the scan mark when its left half is full; on the right Bluetooth, then GPS, for DRY, LOW or the pass alarm),
+  `TOAST_TALL` (a toast too long for the hint bar takes two lines over the content's bottom 20 rows; a popup's long
+  value two lines), `KV_WORDS` (a two-line key/value value breaks only between words, else goes under its label),
+  `NUM_X`, `ROW_GAP`. `boot.rs` puts "IF FOUND, PLEASE CONTACT" on two lines where the column is narrower.
+- **The text pack.** A literal may carry an XL wording (`txt!("…", xl = "…")`, after any `rm08 =`); build.rs writes
+  `text_en_xl.bin`, and XL's text.rs reads it. No new literal outside `ui/rt950xl/` copies of existing ones (a new
+  one, or a `txt!` in a test, renumbers the RT-950's pack). Policy: a text too long for its line wraps whole rather
+  than being reworded.
+- **12 px kept** (`ferrite-checks` rules.rs, `XL_SMALL`): help (the key tables), sat, hf, xb and acars keep the
+  RT-950's 12 px in their dense tables; their boxes and cells are drawn at 12 px too (the shared 16 px ones didn't fit).
+- **Tests.** Shared tests that measured RT-950 pixels read the UI's own numbers (`tests::ui::home::{STRIP_ROWS,
+  COUNTDOWN_AT, PRIO_BESIDE_MUTED, PLACE_ON_ACTIVITY}`, `cov::ui::home::{meter_pitch, HEAD_DROPS_VFO}`,
+  `layout_setup::RESPONSIBLE`, `layout_groups::REASON_ON_ROW`); the overdraw test has XL budgets (`BUDGET_XL`) where
+  the 16 px rows write more.
+
+Decisions for Alex (each the least invasive choice I could find; all reversible):
+
+1. Toasts and popup values too long for one line take two lines, the toast over the content's bottom 20 rows (an
+   exception to UI-RULES 7's one-line toast).
+2. The status bar drops marks when full (watch, SPK, scan on the left; Bluetooth, GPS on the right) instead of cutting.
+3. Left out where 240 px of 16 px text has no room: the channel editor's other-slot lines; a channel's place on the
+   activity cards (HOME-19 "where it fits"); the compact card's last hit; the quick grid's help box (two columns);
+   a greyed row's reason beside its name (the help says it when the row is picked); "APRS first" beside a muted APRS
+   card's state (APRS-21: the state wins); a log row's time where its title needs the room (the detail has it); an
+   APRS station page's last rows when its wrapped rows fill the page; scan's last hits beyond the newest two (OK's
+   list has all); "Heard " before a heard tone, "VFO · " before a broadcast slot's programme type and "SCAN · "
+   before a scan's band in a header; "Format: " before SMSGTE's format.
+4. Moved: a menu value its row has no room for goes first in the help when the row is picked (as the More menu's);
+   the region picker shows four rows (the RT-950's nine); the status page scrolls about ten rows of up to two lines;
+   the tone picker's rows take two lines (label and kind, value under) with its note beside the picker; the SSTV
+   picture is two thirds (as the RM-08's) so its three lines fit under it.
+5. Reworded: Extend TX's warning uses the RM-08's shorter wording (the RT-950's doesn't fit the page at 16 px); three
+   `xl =` wordings in setup and the calibration confirm. About with a changed calibration shows the licence in four
+   lines so the Calibration and Transmit rows stay in sight.
+6. The transmit screen shows RX only when it differs from TX; a satellite's key-up card goes on top, as HF mode's.
+7. Cut on purpose (ends at a whole word or `w::fit`): the direct entry's tip under a note, the scan page's Position
+   ("137 to 156 MH"), long list heads, a quick message's head.

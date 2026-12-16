@@ -37,13 +37,18 @@ case "$1" in
     tx-bench) name=ferrite-txbench build="fw --features tx-bench" ;; # tx + bench, Dry TX on at power-on
     reader) name=ferrite-reader build="fw-reader" elf=ferrite-reader ;;
     restorer) name=ferrite-restorer build="fw-restorer" elf=ferrite-restorer ;; # Back to stock without Ferrite (BACKUP-13)
-    *) echo "usage: $0 [bringup | tx | tx-bench | reader | restorer] [clock-24 | clock-48 | clock-96 | clock-144 | clock-192 | clock-240 | bench-extra]" >&2; exit 2 ;;
+    *) echo "usage: $0 [bringup | tx | tx-bench | reader | restorer] [clock-24 | clock-48 | clock-96 | clock-144 | clock-192 | clock-240 | bench-extra | xl]" >&2; exit 2 ;;
 esac
 case "$2" in
     "") ;;
     clock-24|clock-48|clock-96|clock-144|clock-192|clock-240)
         name="$name-${2#clock-}"
         case "$build" in *--features*) build="$build,$2" ;; *) build="$build --features $2" ;; esac ;;
+    xl)
+        # Ferrite XL (ui/UI-LAYERS.md): the RT-950 Pro in 16 px text, its parts (the XL text pack) built with it:
+        # target/ferrite-xl-tx.btf and .ffw
+        name="ferrite-xl${name#ferrite}"
+        case "$build" in *--features*) build="$build,ui-rt950xl" ;; *) build="$build --features ui-rt950xl" ;; esac ;;
     bench-extra)
         # TERM-38.1: a bench build with the tests no tool calls (fsk, synthfsk); may not fit in 948 KB
         name="$name-extra"
@@ -88,9 +93,14 @@ shasum -a 256 "target/$name.btf"
 if [ "$elf" = ferrite ]; then
     bid=$(python3 tools/ffw.py build-id "target/$name.bin")
     rm -rf "target/parts/$name"
-    cargo run -q -p ferrite-sim --bin ferrite-mkparts -- --build "$bid" "target/parts/$name" > /dev/null
+    if [ "$2" = xl ]; then
+        # (the XL parts: its text pack's wordings; its own target directory, as `just test rt950xl`)
+        CARGO_TARGET_DIR=target/rt950xl cargo run -q -p ferrite-sim --features ferrite-ui/ui-rt950xl,ferrite-sim/ui-rt950xl --bin ferrite-mkparts -- --build "$bid" "target/parts/$name" > /dev/null
+    else
+        cargo run -q -p ferrite-sim --bin ferrite-mkparts -- --build "$bid" "target/parts/$name" > /dev/null
+    fi
     ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-    kind=${name#ferrite}; kind=${kind#-}
+    kind=${name#ferrite}; kind=${kind#-xl}; kind=${kind#-}
     python3 tools/ffw.py pack "target/$name.ffw" --btf "target/$name.btf" --parts "target/parts/$name" \
         --kind "${kind:-rx}" --build "$bid" --version "$ver"
     python3 tools/ffw.py check "target/$name.ffw" --dev-unsigned > /dev/null

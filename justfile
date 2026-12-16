@@ -79,11 +79,12 @@ lint:
     @echo "lint: ok"
 
 # The RM-08's: `just image receive rm08`, `just image bringup rm08`, `just image tx-bench rm08` (dry only) or `just image reader rm08` -> target/ferrite-rm08*.binX (tools/mkbinx.sh)
+# Ferrite XL's (the RT-950 Pro in 16 px text): `just image tx rt950xl` -> target/ferrite-xl-tx.btf and .ffw
 # Build an image: receive, tx, tx-bench, reader (more: tools/mkbtf.sh's usage) -> target/*.btf and .ffw
 image kind="tx" *extra:
     mkdir -p target/just
     if [ "{{extra}}" = rm08 ]; then tools/mkbinx.sh {{kind}} 2>&1 | tee target/just/image.log | tail -n 4; \
-    else tools/mkbtf.sh {{ if kind == "receive" { "" } else { kind } }} {{extra}} 2>&1 | tee target/just/image.log | tail -n 4; fi
+    else tools/mkbtf.sh {{ if kind == "receive" { "" } else { kind } }} {{ if extra == "rt950xl" { "xl" } else { extra } }} 2>&1 | tee target/just/image.log | tail -n 4; fi
 
 # The combined update file for both radios (UPD-32): `just update-file` -> target/ferrite-all-tx.ffw; `receive` -> ferrite-all.ffw
 update-file kind="tx":
