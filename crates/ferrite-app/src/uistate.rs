@@ -1364,7 +1364,7 @@ fn aprs_sq_line<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
 fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
     let Some(l) = d.ln() else { return };
     let lv = cx.live.slots[s as usize];
-    let cfg = *app.slot(s).cfg();
+    let cfg = app.card_cfg(s, *app.slot(s).cfg(), cx.live, cx.store); // SCAN-28: a channel scan's stop
     let _ = uwrite!(l, "card {}", letter(s) as char);
     kn(l, "active", (s == app.active) as u32);
     let mut head = Buf::<32>::new();

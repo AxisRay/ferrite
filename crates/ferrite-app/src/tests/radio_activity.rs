@@ -2489,6 +2489,46 @@ fn channel_scan_card_shows_names() {
     assert!(t.app.card_name(0, &t.live, &store()).is_empty(), "a band scan: the frequency");
 }
 
+/// SCAN-28 (ferrite#633, ferrite#589): while a channel list scans, the card's mode and tone are the channel it is
+/// on, as the receiver has them, not the channel the scan started from; stopped, the slot's own again.
+#[test]
+fn channel_scan_card_shows_the_stops_mode_and_tone() {
+    use crate::chan::{channel, Table};
+    use crate::slot::{card_tone, mode_chip, DEFAULT_CFG};
+    static ZONES: [&[u8]; 2] = [b"Local", b"Mixed"];
+    static CHANNELS: [crate::chan::Channel; 2] = [
+        channel(0, 1, 14_652_000, "Calling", DEFAULT_CFG),
+        channel(1, 1, 12_190_000, "Tower", crate::slot::SlotCfg { mode: 2, rx_tone: 885, ..DEFAULT_CFG }),
+    ];
+    let st = Table { zones: &ZONES, channels: &CHANNELS };
+    let mut t = T::new();
+    let chips = |c: &crate::chan::Channel| {
+        let (mut m, mut tn) = (Buf::<16>::new(), Buf::<16>::new());
+        mode_chip(&c.cfg, &mut m);
+        card_tone(&c.cfg, &mut tn);
+        (String::from_utf8_lossy(m.as_bytes()).into_owned(), String::from_utf8_lossy(tn.as_bytes()).into_owned())
+    };
+    let (z, p) = (1, 1);
+    assert_ne!(chips(&st.zone_at(z, 0).unwrap()), chips(&st.zone_at(z, p).unwrap()));
+    t.app.set_channel(0, z, 0, &st);
+    let (own, stop) = (chips(&st.zone_at(z, 0).unwrap()), chips(&st.zone_at(z, p).unwrap()));
+    let card = |t: &T| {
+        let dev = Device::default();
+        let mut l = crate::term::cmd::Line::new();
+        (0..)
+            .map_while(|i| crate::uistate::line(&t.app, &st, &dev, &t.live, i, &mut l).then(|| String::from_utf8_lossy(l.as_bytes()).into_owned()))
+            .find(|l| l.starts_with("card A"))
+            .expect("card A")
+    };
+    let has = |l: &str, (m, tn): &(String, String)| l.contains(&std::format!("mode=\"{m}\"")) && l.contains(&std::format!("tone=\"{tn}\""));
+    assert!(has(&card(&t), &own), "the slot's own: {}", card(&t));
+    t.live.slots[0] = SlotLive { freq: st.zone_at(z, p).unwrap().rx, scanning: true, chan: p + 1, ..Default::default() };
+    let l = card(&t);
+    assert!(has(&l, &stop), "the stop's {stop:?}: {l}");
+    t.live.slots[0] = SlotLive::default();
+    assert!(has(&card(&t), &own), "stopped: the slot's own");
+}
+
 /// SCAN-28, SCAN-5 (a review of Nov 29, 2026): a channel scan with Resume "Stop" that ends itself on a hit leaves the
 /// receiver there with the hit's channel settings: the slot moves onto that channel and is sent, so the slot, its
 /// card and the receiver agree; a scan that ended without a hit moves nothing.
