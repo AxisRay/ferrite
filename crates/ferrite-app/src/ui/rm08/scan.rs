@@ -165,7 +165,8 @@ pub(super) fn render(this: Scan, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
 
 /// SCAN-7.1 (decision 513): a channel scan's Target value. "Zone NAME" (the implicit zone, CHAN-37, shows its
 /// own name, "No zone", with no "Zone" before it), then the zones added with digit keys (SCAN-3, bits 0-9 of
-/// `added`) after a single "+": up to four as their digits in order, more as a count. The added part is laid out
+/// `added`, the zones at indexes 0-9) after a single "+": up to four as the digits that add them (zone 10's is 0),
+/// in zone order, more as a count. The added part is laid out
 /// first and always kept; the zone's name is fitted into the room that leaves on the row.
 pub(crate) fn target_text(added: u16, name: &[u8], implicit: bool, out: &mut Buf<32>) {
     let added = added & 0x3FF;
@@ -176,7 +177,7 @@ pub(crate) fn target_text(added: u16, name: &[u8], implicit: bool, out: &mut Buf
         extra.push(b" +");
         let mut left = added;
         while left != 0 {
-            let _ = uwrite!(extra, "{}", left.trailing_zeros());
+            let _ = uwrite!(extra, "{}", digit_of_zone(left.trailing_zeros() as u8)); // the key that adds it
             left &= left - 1; // the lowest digit done
         }
     }

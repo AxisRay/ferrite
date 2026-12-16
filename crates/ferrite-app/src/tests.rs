@@ -180,8 +180,9 @@ fn ram_is_small() {
     // to 2440; the active channel's place on home, found once, not per frame (HOME-19: 12 bytes), 16 with padding,
     // to 2456; the channel last used in the 8 most recent zones (CHAN-11.1: 6 bytes each), to 2504; the inbox's
     // pages counted once per data version (INBOX-6.2: 8 bytes), to 2512; the APRS settings' 70 cm frequency
-    // (APRS-15.4: 2 bytes) and smart beaconing's preset and values (APRS-24.2: 8 bytes), 16 with padding, to 2528
-    // 0 7 3 5's Auto (the RM-08's drive view: moving or not, and since when, 4 bytes), 8 with padding, to 2536
+    // (APRS-15.4: 2 bytes) and smart beaconing's preset and values (APRS-24.2: 8 bytes), 16 with padding, to 2528;
+    // 0 7 3 5's Auto (the RM-08's drive view: moving or not, and since when, 4 bytes) and Speaker mic gain in the
+    // settings (VOX-15.4: 1 byte), 8 with padding, to 2536
     // The RM-08's Bluetooth group (`bt-audio`): the module's state and the ten devices a search found (352 bytes).
     // The RM-08's keys: when home was last left, for short EXIT's A/B on a settled home (4 bytes), 8 with padding.
     let most = 2536 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };

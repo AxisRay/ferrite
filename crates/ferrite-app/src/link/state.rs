@@ -45,6 +45,8 @@ fn radio<S: ChannelStore>(app: &App, st: &S, dev: &Device, live: &LiveAll, b: &m
             Some(crate::aprs::Holder::Kiss) => m::C_KISS,
             _ => 0,
         }
+        // LINK-77: ACARS mode holds the receivers (ACARS-11): the slots aren't received
+        | if app.radio.mode == crate::screens::activity::Mode::Acars { m::ACARS } else { 0 }
         | if speaker_off(app) { m::SPEAKER_OFF } else { 0 };
     let gps = match dev.gps {
         GpsState::Off => 0,

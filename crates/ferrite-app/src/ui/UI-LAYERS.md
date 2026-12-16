@@ -105,7 +105,7 @@ Home (`screens/home/mod.rs`): `render(app, band, cx)` after the shared page chan
 `slot_rect(s, active)`. Probes: `receiving_drawn`, `hint_area`, `off_slot_drawn`, `muted_rx_drawn`, `a_border_px`
 (`home_tests.rs`), `meter_at` (`home_cov.rs`).
 
-Crossband (`screens/xb.rs`): `render_start(s, app, lcd, batt)`, `render_running(app, lcd, live)`.
+Crossband (`screens/xb.rs`): `render_start(s, app, lcd, batt)`, `render_running(app, lcd, live, slots)` (`slots`: the slots' live state, for the one-way side's S-meter, XB-21).
 
 Satellites (`screens/sat.rs`): `list`, `pass_page`, `point`, `opts_page`, `picker`, and `ROWS` (the list's rows on a
 page, which the readback's top row needs).
@@ -209,21 +209,26 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | the clip check's word and hint kinds, the RM-08's overflow fixes, "Push or MENU" | 0 (images the same size, SPI parts identical) | none: `hint_own`, `clip_note` and `clip_frame` compile to nothing; the RM-08's wordings are its own texts | the RM-08's screens checked for split words and text in the hint bar |
 
+| merge rm08 (0.9.14 so far) | tx −8, receive −16 against rm08 (f365d7d3) | +12 B of functions against rm08: the merge's own moves (the message page, the station icon, `rx_border`, `ONE_LINE_AT_ROW_H`) are the same size; rm08's newer code compiled a little differently inside the layouts (`home::render` +12 where it was −68, `Acars::render` +20 where −8, `Compose::render` −48 where −28) | none: code generation, gone again after the next merge |
+
+| merge rm08-merge-0914 (0.9.15) | tx −200, receive −192 against rm08-merge-0914 (eb99484c) | `Screen::render` −128; `home::render` −128 and `Home::render` +112 (811a4852's page change); `Compose::render` −48; `Log::render` +12; `Acars::render` +20; the crossband's drawing −26 (upstream's, without the RM-08's branches) | the drawing split itself |
+
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.
 
-Running total: **−84 B**; the text pack renumbered by the splits marked above.
+Running total: **−186 B** of functions against rm08-merge-0914 (0.9.15), the images 200 B (tx) and 192 B (receive)
+smaller; −84 B against 0.9.13 before the merges. The text pack renumbered by the splits marked above (its size the same).
 
 ## Ferrite XL today
 
 XL builds and runs its own home; every other screen is the RT-950's layout in 16 px text. Its cards are 7 px
 shorter in all than the RT-950's (123, 64, 64): its taller bars ran C's card 2 px into the hint bar, which failed
-nearly every simulator test once the clip check judged the hint bar's rows. The clip check (Dec 15, 2026, `just test
-rt950xl --no-fail-fast`) still finds, by screen: Quick (the quick menu's rows), Home (the other layouts: the
+nearly every simulator test once the clip check judged the hint bar's rows. The clip check (Dec 15, 2026, 0.9.15, `just
+test rt950xl --no-fail-fast`) still finds, by screen: Quick (the quick menu's rows), Home (the other layouts: the
 activity layout's "scanning" and "+60", the history's empty note, SNR, a 2 px overreach at x 8..25), Setup, Status,
 Channel editor, Transmit, Options, GPS position, Key test, Confirm, Scan, Holds, Value editor, Settings group, Edit,
-DTMF dialer, About, Scope, APRS station, Writing, Tone picker, HF recent, Go to waypoint, Channel browser, APRS
+DTMF dialer, About, Scope, Writing, Tone picker, HF recent, Go to waypoint, Channel browser, APRS
 frequency, Zone editor, PIN entry, Location codes, Link status, Frequency counter, Extend TX, Event log, APRS message.
-2,508 of 2,835 tests pass; the 327 that fail are those clips and the widths, clips and geometry the RT-950's numbers
+2,563 of 2,892 tests pass; the 329 that fail are those clips and the widths, clips and geometry the RT-950's numbers
 don't give 16 px text (most of the `cov` screens, help, transmit, scan, zones, the quick page). XL's own tests
 (`ui/rt950xl/home_tests.rs`) keep one ignore with its reason. No XL goldens yet.

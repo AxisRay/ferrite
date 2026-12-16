@@ -138,7 +138,7 @@ pub(super) fn strip_row(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Chan
     let (state, sc) = app.state(s, live);
     let kind = crate::screens::home::card_kind(app, s);
     let active = s == a;
-    let cfg = *app.slots[p].cfg();
+    let cfg = app.card_cfg(s, *app.slots[p].cfg(), live, cx.store); // SCAN-28: a channel scan's stop
     // The header's text (HOME-4, HOME-5): a split's TX frequency in the band's place; the clarifier (VFO-22) or who
     // wins the shared chip (APRS-21) beside the state; a tone hint (TSRCH-13) or a long state in its place.
     let mut head = Buf::<32>::new();
@@ -416,7 +416,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
     let fl = app.label(a, f);
     let (state, sc) = app.state(a, live);
     let mut ht = Buf::<24>::new();
-    if wide_state(state, &lv, app.slots[a as usize].cfg().rx_tone, &mut ht) {
+    if wide_state(state, &lv, app.card_cfg(a, *app.slots[a as usize].cfg(), live, cx.store).rx_tone, &mut ht) {
     } else if state.len() > 8 && state != "RX muted" {
         ht.set(state.as_bytes());
     }
@@ -445,7 +445,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         });
     }
     let bcast = crate::screens::home::card_kind(app, a) == 2;
-    let cfg = app.tuned_cfg(a);
+    let cfg = app.card_cfg(a, app.tuned_cfg(a), live, cx.store); // SCAN-28: a channel scan's stop
     let (mut mode, mut pw) = (Buf::<16>::new(), Buf::<16>::new());
     mode_chip(&cfg, &mut mode);
     pw.set(crate::screens::transmit::power_name(app, a).as_bytes());
@@ -764,7 +764,7 @@ fn m_gather(app: &mut App, cx: &Cx<impl ChannelStore>, s: u8, a: u8) -> MRow {
     let lv = live.slots[p];
     let (state, sc) = app.state(s, live);
     let kind = crate::screens::home::card_kind(app, s);
-    let cfg = *app.slots[p].cfg();
+    let cfg = app.card_cfg(s, *app.slots[p].cfg(), live, cx.store); // SCAN-28: a channel scan's stop
     let tx = state == "TX";
     // the second line's lead: the header's first word (the channel number, VFO, SCAN), then the name, else the
     // header's rest (the band)

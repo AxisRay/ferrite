@@ -2,7 +2,7 @@
 //! active slot and opens this screen. It shows the target, the resume rule, where the scan is, the hits (when,
 //! what, how strong) and the skip count (SCAN-7). \* skips the current hit for this scan (SCAN-11, KEY-18),
 //! ▲▼ set the direction and leave a hit (SCAN-16), # skips a channel for good (SCAN-17), digits add or remove
-//! zones 0-9 from the set (SCAN-3), SIDE2 stops (SCAN-1), BACK goes back (home: SIDE2 starts it there) with the
+//! zones 1-10 from the set by digits 1-9 and 0 (SCAN-3), SIDE2 stops (SCAN-1), BACK goes back (home: SIDE2 starts it there) with the
 //! scan still running (it shows on the card).
 //!
 //! A scan keeps its last 16 hits with how often each stopped it and how long its last stop lasted (SCAN-23):
@@ -71,6 +71,17 @@ pub fn side2(app: &mut App, store: &impl ChannelStore) {
         app.out.push(RadioCmd::ScanDir { slot: a, up: false, resume: false }); // SCAN-26: 0 1 6 2
     }
     app.screen = crate::Screen::Scan(Scan { slot: a, list: false, sel: 0 });
+}
+
+/// SCAN-3 (ferrite#632): the zone index a digit key adds or removes during a scan: 1-9 for zones 1-9 (indexes
+/// 0-8), 0 for zone 10 (index 9).
+pub(crate) fn zone_of_digit(d: u8) -> u8 {
+    (d + 9) % 10
+}
+
+/// SCAN-7.1: the digit key of the zone at index `z` (0-9), as the Target row shows it: zone 10's is 0.
+pub(crate) fn digit_of_zone(z: u8) -> u8 {
+    (z + 1) % 10
 }
 
 /// The scan screen's first row's label.
@@ -273,12 +284,14 @@ impl View for Scan {
             }
             (Key::Star, Press::Short) => skip(app, s),
             (Key::Digit(d), Press::Short) if app.slot(s).on_channel() => {
-                // SCAN-3: zones by number join or leave the set (0-9 here).
-                app.radio.zones ^= 1 << d;
+                // SCAN-3: zones by number join or leave the set, numbered as the zone list and Console number them:
+                // 1-9 for zones 1-9, 0 for zone 10 (ferrite#632; bit i is the zone at index i, zone i + 1)
+                let z = zone_of_digit(d);
+                app.radio.zones ^= 1 << z;
                 crate::chanscan::start(app, s); // the new set, the scan going on from here
                 let mut b = Buf::<28>::new();
-                let _ = uwrite!(b, "Zone {} ", d);
-                b.push(if app.radio.zones & 1 << d != 0 { b"added" } else { b"removed" });
+                let _ = uwrite!(b, "Zone {} ", z + 1);
+                b.push(if app.radio.zones & 1 << z != 0 { b"added" } else { b"removed" });
                 app.show_toast(b.as_bytes(), b"", false);
             }
             (Key::Up | Key::Down, Press::Short) => {

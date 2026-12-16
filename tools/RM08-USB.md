@@ -185,9 +185,9 @@ deviation): normalise speech to peaks near full scale, with no clipping of its o
 8 ms have queued again; a host clock off by up to ~0.8 % is taken up by a sample dropped or repeated now and then. With
 the OUT stream at alternate 0 a remote key-up uses the radio's own mic, as before.
 
-**The speaker off** (LINK-82, `SPEAKER` 0x39, the USB session only): no payload reads it, `01` turns the speaker
+**The speaker off** (LINK-82, `SPEAKER` 0x3A, the USB session only; 0x39 is upstream ACARS since 0.9.15): no payload reads it, `01` turns the speaker
 off, `00` on; the answer is the state (1 off). Only the amp's mute (PE1) moves: the sound card's receive stream, the
-decoders and Bluetooth audio go on. `STATE`'s radio flags carry it (bit 6, 64; 16 and 32 are slot C's holder since 0.9.12). Never saved; on again at power-on, and
+decoders and Bluetooth audio go on. `STATE`'s radio flags carry it (bit 7, 128; 16 and 32 are slot C's holder since 0.9.12, 64 ACARS mode since 0.9.15). Never saved; on again at power-on, and
 when the USB session ends (a `HELLO`, or no frame for 10 s).
 
 **CAT** (LINK-81, `ferrite_core::cat`): a Kenwood TS-2000 subset on the serial port: `ID` (019), `PS`, `AI0`, `FA`/`FB`

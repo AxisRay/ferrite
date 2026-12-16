@@ -14,16 +14,14 @@ use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
 /// A side's card: letter, band, "Side n"; frequency; tone; a last line. `border` marks focus or direction.
-fn side_card(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, side: u8, border: u16, tag: (&[u8], u16), last: &[u8], fill: u16) {
+fn side_card(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, f: crate::Freq10, border: u16, tag: (&[u8], u16), last: &[u8], fill: u16) {
     let (wd, h) = (CARD_W, 70);
     ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
         lcd.fill_r(x, y, wd, h, 3, fill);
         lcd.frame_r(x, y, wd, h, 3, border);
-        let f = app.slot(slot).freq();
-        w::badge(lcd, x + 6, y + 7, slot, true, fill);
-        lcd.text4_rows(x + 24, y + 18, band_name(f).as_bytes(), &BODY, SUB, fill, y + 4, y + 22);
-        let _ = side;
-        w::field(lcd, x + (CARD_W - 54), 48, y + 4, y + 22, y + 18, tag.0, &w::st(&BODY_B, tag.1, fill, Align::Right));
+        w::badge(lcd, x + 6, y + 5, slot, true, fill);
+        lcd.text4_rows(x + 24, y + 16, band_name(f).as_bytes(), &BODY, SUB, fill, y + 2, y + 20);
+        w::field(lcd, x + (CARD_W - 54), 48, y + 2, y + 20, y + 16, tag.0, &w::st(&BODY_B, tag.1, fill, Align::Right));
         let fq = w::freq3(f);
         w::field(lcd, x + 6, wd - 10, y + 20, y + 42, y + 40, fq.as_bytes(), &w::st(&DIG_26, TEXT, fill, Align::Left));
         let mut t = Buf::<16>::new();
@@ -39,6 +37,8 @@ fn side_card(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, side: u8
 /// The two side cards' width (104 on the RT-950), the first at x 6, the second at [`CARD2_X`], the arrow between.
 const CARD_W: i32 = (W - 32) / 2;
 const CARD2_X: i32 = W / 2 + 10;
+/// The short screen's Direction row (XB-21): under the grid, the checks under it.
+const DIR_Y: i32 = if LARGE { 84 + 82 + 1 } else { 84 + 62 + 1 };
 
 pub(super) fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
     let c = app.set.xb;
@@ -46,13 +46,19 @@ pub(super) fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, ba
     // cards (without their last line), the grid and the checks move up, the checks at 12 px a line, the button
     // under them
     const SDY: i32 = if w::SHORT { 29 } else { 0 };
-    if app.dirty(1, 1) {
+    if app.dirty(1, Mix::new().h(&c.dir()).get()) {
         if !w::SHORT {
             w::field(lcd, 8, 160, 21, 39, 34, b"Crossband repeater", const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
             w::field(lcd, W - 72, 64, 21, 39, 34, b"Transmit", const { &w::st(&BODY, SUB, BG, Align::Right) });
             lcd.fill(0, 40, W, 1, LINE);
         }
-        parts::arrow2(lcd, W / 2 - 9, 81 - SDY, 18, SUB);
+        // XB-21: the direction's arrow, green when one-way
+        let ay = if w::SHORT { 81 - SDY } else { 78 };
+        ferrite_ui::canvas::banded(lcd, W / 2 - 10, ay - 7, 20, 14, BG, |lcd| match c.dir() {
+            1 => parts::arrow(lcd, W / 2 - 8, ay, 16, 3, GREEN),
+            2 => parts::arrow(lcd, W / 2 - 8, ay, 16, 2, GREEN),
+            _ => parts::arrow2(lcd, W / 2 - 9, ay, 18, SUB),
+        });
     }
     // The two sides; the knob picks the focused side's slot.
     for side in 0..2u8 {
@@ -73,7 +79,7 @@ pub(super) fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, ba
                 side_card_short(app, lcd, 6 + side as i32 * (CARD2_X - 6), 24, slot, border, (label.as_bytes(), tc), fill);
                 continue;
             }
-            side_card(app, lcd, 6 + side as i32 * (CARD2_X - 6), 46, slot, side, border, (label.as_bytes(), tc), last.as_bytes(), fill);
+            side_card(app, lcd, 6 + side as i32 * (CARD2_X - 6), 43, slot, f, border, (label.as_bytes(), tc), last.as_bytes(), fill);
         }
     }
     // The settings grid: 3 x 2 cells, label over value.
@@ -83,21 +89,37 @@ pub(super) fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, ba
         let (col, row) = (i as i32 % 3, i as i32 / 3);
         let cw = (W - 9) / 3;
         let x = 6 + col * cw;
-        let (gy, gp, gh) = if LARGE { (84, 41, 40) } else if w::SHORT { (84, 31, 29) } else { (121, 32, 29) };
-        app.grid_cell(lcd, 3 + i, x, gy + row * gp, cw - 3, gh, label.as_bytes(), v.as_bytes(), s.cell as usize == 2 + i, false);
+        let (gy, gp, gh) = if LARGE { (84, 41, 40) } else if w::SHORT { (84, 31, 29) } else { (116, 28, 26) };
+        app.grid_cell(lcd, 4 + i, x, gy + row * gp, cw - 3, gh, label.as_bytes(), v.as_bytes(), s.cell as usize == 2 + i, false);
+    }
+    // Direction row (cell 8): Both ways or one-way (XB-21). The short screen's under its grid.
+    let dir_foc = s.cell == 8;
+    let dv = dir_value(&c);
+    if app.dirty(11, Mix::new().h(&dir_foc).b(dv).get()) {
+        let (border, fill, lc) = if dir_foc { (BLUE, FOCUS, BLUE) } else { (LINE, SURFACE, SUB) };
+        let (dy, dh) = if LARGE { (DIR_Y, 22) } else if w::SHORT { (DIR_Y, 18) } else { (172, 20) };
+        ferrite_ui::canvas::banded(lcd, 6, dy, W - 12, dh, BG, |lcd| {
+            lcd.fill_r(6, dy, W - 12, dh, 2, fill);
+            lcd.frame_r(6, dy, W - 12, dh, 2, border);
+            const LW: i32 = if LARGE { 100 } else { 68 };
+            let base = dy + if LARGE { 16 } else { 14 };
+            w::field(lcd, 12, LW, dy + 2, dy + dh - 2, base, b"Direction", &w::st(&BODY, lc, fill, Align::Left));
+            w::field(lcd, 12 + LW, W - 24 - LW, dy + 2, dy + dh - 2, base, dv, &w::st(&BODY_B, TEXT, fill, Align::Right));
+        });
     }
     // XB-2's pre-flight checks, then the button.
     let mut out = [(Check::Ok, Buf::new()); 4];
     let fail = checks(app, batt, &mut out);
-    if w::SHORT && app.dirty(10, Mix::new().h(&out).get()) {
+    // grid_cell uses R_ROW + i: the settings occupy regions 5-10, direction uses 11.
+    if w::SHORT && app.dirty(12, Mix::new().h(&out).get()) {
         return short_checks(lcd, &out, fail.is_some());
     }
-    if app.dirty(10, Mix::new().h(&out).get()) {
+    if app.dirty(12, Mix::new().h(&out).get()) {
         // above the button
-        ferrite_ui::canvas::banded(lcd, 6, 187, W - 12, 74, BG, |lcd| {
-            lcd.fill_r(6, 187, W - 12, 74, 3, SURFACE);
+        ferrite_ui::canvas::banded(lcd, 6, 195, W - 12, 68, BG, |lcd| {
+            lcd.fill_r(6, 195, W - 12, 68, 3, SURFACE);
             for (i, (k, t)) in out.iter().enumerate() {
-                let y = 190 + 17 * i as i32;
+                let y = 197 + 16 * i as i32;
                 match k {
                     Check::Ok => parts::tick(lcd, 13, y + 5, GREEN),
                     Check::Warn => {
@@ -108,7 +130,7 @@ pub(super) fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, ba
                     }
                 }
                 let col = if *k == Check::Fail { RED } else { TEXT };
-                w::field(lcd, 26, W - 34, y, y + 17, y + 13, t.as_bytes(), &w::st(&BODY, col, SURFACE, Align::Left));
+                w::field(lcd, 26, W - 34, y, y + 16, y + 13, t.as_bytes(), &w::st(&BODY, col, SURFACE, Align::Left));
             }
         });
         let (bg, fg, t): (u16, u16, &[u8]) = if fail.is_some() { (LINE, SUB, b"Can't start yet") } else { (GREEN, BLUE_FG, b"# Start") };
@@ -125,7 +147,7 @@ pub(super) fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, ba
 #[inline(always)]
 fn side_card_short(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, border: u16, tag: (&[u8], u16), fill: u16) {
     if LARGE {
-        return side_card_large(app, lcd, x, y, slot, border, tag, b"", fill);
+        return side_card_large(app, lcd, x, y, slot, app.slot(slot).freq(), border, tag, b"", fill);
     }
     let (wd, h) = (CARD_W, 57);
     ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
@@ -152,11 +174,12 @@ fn short_checks(lcd: &mut impl Panel, out: &[(Check, Buf<40>); 4], fail: bool) {
     if LARGE {
         return checks_large(lcd, out);
     }
-    const Y: i32 = 84 + 62 + 1;
-    const BH: i32 = 52;
+    // under the Direction row (XB-21): three of the four lines
+    const Y: i32 = DIR_Y + 20;
+    const BH: i32 = 40;
     ferrite_ui::canvas::banded(lcd, 6, Y, W - 12, BH, BG, |lcd| {
         lcd.fill_r(6, Y, W - 12, BH, 3, SURFACE);
-        for (i, (k, t)) in out.iter().enumerate() {
+        for (i, (k, t)) in out.iter().enumerate().take(3) {
             let base = Y + 12 + 12 * i as i32;
             match k {
                 Check::Ok => parts::tick(lcd, 13, base - 8, GREEN),
@@ -182,12 +205,11 @@ fn short_checks(lcd: &mut impl Panel, out: &[(Check, Buf<40>); 4], fail: bool) {
 /// the tone; the last line.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-fn side_card_large(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, border: u16, tag: (&[u8], u16), last: &[u8], fill: u16) {
+fn side_card_large(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, f: crate::Freq10, border: u16, tag: (&[u8], u16), last: &[u8], fill: u16) {
     let (wd, h) = (CARD_W, if last.is_empty() { 58 } else { 74 });
     ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
         lcd.fill_r(x, y, wd, h, 3, fill);
         lcd.frame_r(x, y, wd, h, 3, border);
-        let f = app.slot(slot).freq();
         w::badge(lcd, x + 5, y + 4, slot, true, fill);
         lcd.text4_rows(x + 27, y + 18, band_name(f).as_bytes(), &BODY, SUB, fill, y + 3, y + 22);
         w::field(lcd, x + CARD_W - 68, 62, y + 3, y + 22, y + 18, tag.0, &w::st(&BODY_B, tag.1, fill, Align::Right));
@@ -205,17 +227,20 @@ fn side_card_large(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, bo
     });
 }
 
-/// XB-2's checks on the RM-08 (16 px): under the grid to the hint bar, two lines, what isn't OK first (a fail, then
-/// a warning); the hint bar's # Start is the button.
+/// XB-2's checks on the RM-08 (16 px): under the Direction row (XB-21) to the hint bar, one line, what isn't OK
+/// first (a fail, then a warning; of the passed, the transmit line first: it says where the repeater keys); the
+/// hint bar's # Start is the button.
 #[inline(always)]
 fn checks_large(lcd: &mut impl Panel, out: &[(Check, Buf<40>); 4]) {
-    const Y: i32 = 84 + 82 + 1;
+    const Y: i32 = DIR_Y + 24;
     const BH: i32 = w::HINT_Y - 2 - Y;
+    const LINES: usize = 1;
     // the checks in order of severity (a fail, a warning, then the passed), each kind in its own order
     let mut order = [0usize; 4];
     let mut n = 0;
     for kind in [Check::Fail, Check::Warn, Check::Ok] {
-        for (i, c) in out.iter().enumerate() {
+        for i in [1, 0, 2, 3] {
+            let c = &out[i];
             if c.0 == kind {
                 order[n] = i;
                 n += 1;
@@ -224,7 +249,7 @@ fn checks_large(lcd: &mut impl Panel, out: &[(Check, Buf<40>); 4]) {
     }
     ferrite_ui::canvas::banded(lcd, 6, Y, W - 12, BH, BG, |lcd| {
         lcd.fill_r(6, Y, W - 12, BH, 3, SURFACE);
-        for (n, &i) in order.iter().take(2).enumerate() {
+        for (n, &i) in order.iter().take(LINES).enumerate() {
             let (k, t) = &out[i];
             let base = Y + 18 + 21 * n as i32;
             match k {
@@ -245,7 +270,7 @@ fn checks_large(lcd: &mut impl Panel, out: &[(Check, Buf<40>); 4]) {
 /// what opens each while ready), the timeout or the last pass, and the four facts (XB-17) as lines across the
 /// screen. The last 30 minutes' strip (XB-16) is left out for room.
 #[inline(always)]
-fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
+fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive, slots: &[ferrite_core::msg::SlotLive; crate::SLOTS]) {
     let c = app.set.xb;
     let passing = matches!(x.state, 1 | 2);
     let (inp, outp) = if x.state == 2 { (c.side2, c.side1) } else { (c.side1, c.side2) };
@@ -270,6 +295,7 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
                 let state: &[u8] = match x.state {
                     3 => b"hang",
                     4 => b"timed out",
+                    _ if c.one_way() => b"listening",
                     _ => b"listening both",
                 };
                 lcd.text4_rows(26 + wd, 40 + w::TOP_DY, state, &BODY, SUB, fill, 24 + w::TOP_DY, 45 + w::TOP_DY);
@@ -282,8 +308,14 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
         let slot = if side == 0 { c.side1 } else { c.side2 };
         let is_in = passing && slot == inp;
         let is_out = passing && slot == outp;
-        let key = (x.state, slot, if is_in { lit_in } else { 0 }, is_out && x.reduced);
-        if !app.dirty(2 + side as usize, Mix::new().h(&key).get()) {
+        // XB-21: the one-way receiving side while ready: green RX and its S-meter; the OUT card at its TX frequency
+        let rx_slot = &slots[slot as usize % crate::SLOTS];
+        let is_rx = !passing && c.rx_only_side() == Some(side) && rx_slot.squelch_open;
+        let lit_rx = (w::meter_level(rx_slot.rssi) as u32 * 8 / 20) as u8;
+        let freq = if is_out && c.one_way() { crate::screens::transmit::tx_freq(app, slot) } else { app.slot(slot).freq() };
+        let lit = if is_in { lit_in } else if is_rx { lit_rx } else { 0 };
+        let reduced = is_out && x.reduced;
+        if !app.dirty(2 + side as usize, Mix::new().h(&x.state).h(&slot).h(&freq).h(&lit).h(&is_rx).h(&reduced).get()) {
             continue;
         }
         let px = 6 + side as i32 * (CARD2_X - 6);
@@ -291,6 +323,8 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
             (GREEN, (b"IN", GREEN))
         } else if is_out {
             (RED, (b"OUT", RED))
+        } else if is_rx {
+            (GREEN, (b"RX", GREEN))
         } else {
             (LINE, (b"", SUB))
         };
@@ -305,7 +339,7 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
                 grid_value(&c, 0, &mut l);
                 last.push(l.as_bytes());
             }
-        } else if is_in {
+        } else if is_in || is_rx {
             last.set(b"S");
         } else {
             let cfg = app.slot(slot).cfg();
@@ -321,19 +355,23 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
             }
         }
         let _ = col;
-        side_card_large(app, lcd, px, 49, slot, border, tag, last.as_bytes(), SURFACE);
-        if is_in {
-            parts::segs(lcd, px + 20, 49 + 61, 8, lit_in, 6, 8, 6, GREEN, SURFACE);
+        side_card_large(app, lcd, px, 49, slot, freq, border, tag, last.as_bytes(), SURFACE);
+        if is_in || is_rx {
+            parts::segs(lcd, px + 20, 49 + 61, 8, lit, 6, 8, 6, GREEN, SURFACE);
         } else if is_out && x.reduced {
             w::field(lcd, px + 6, CARD_W - 10, 49 + 57, 49 + 73, 49 + 71, b"Power reduced", const { &w::st(&BODY, AMBER, SURFACE, Align::Left) });
         }
     }
-    if app.dirty(4, Mix::new().h(&passing).h(&(x.state == 2)).get()) {
+    if app.dirty(4, Mix::new().h(&passing).h(&(x.state == 2)).h(&c.dir()).get()) {
         ferrite_ui::canvas::banded(lcd, W / 2 - 10, 75, 20, 14, BG, |lcd| {
             if passing {
                 parts::arrow(lcd, W / 2 - 8, 82, 16, if x.state == 1 { 3 } else { 2 }, GREEN);
             } else {
-                parts::arrow2(lcd, W / 2 - 9, 82, 18, SUB);
+                match c.dir() {
+                    1 => parts::arrow(lcd, W / 2 - 8, 82, 16, 3, SUB),
+                    2 => parts::arrow(lcd, W / 2 - 8, 82, 16, 2, SUB),
+                    _ => parts::arrow2(lcd, W / 2 - 9, 82, 18, SUB),
+                }
             }
         });
     }
@@ -382,9 +420,9 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
     }
 }
 
-pub(super) fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
+pub(super) fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive, slots: &[ferrite_core::msg::SlotLive; crate::SLOTS]) {
     if LARGE {
-        return running_large(app, lcd, x);
+        return running_large(app, lcd, x, slots);
     }
     let c = app.set.xb;
     let passing = matches!(x.state, 1 | 2);
@@ -411,6 +449,7 @@ pub(super) fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
                 let state: &[u8] = match x.state {
                     3 => b"hang",
                     4 => b"timed out",
+                    _ if c.one_way() => b"listening",
                     _ => b"listening both",
                 };
                 lcd.text4_rows(26 + wd, 41, state, &BODY, SUB, fill, 27, 46);
@@ -419,14 +458,20 @@ pub(super) fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
         });
     }
     // The sides: IN (S-meter) and OUT (its power level, or "Power reduced") while passing; what opens each
-    // while ready. No drive meter: it only ever reads full (TX-12).
+    // while ready (or green RX + S-meter on the one-way downlink side when receiving). No drive meter: it only
+    // ever reads full (TX-12).
     let lit_in = (w::meter_level(x.rssi) as u32 * 8 / 20) as u8;
     for side in 0..2u8 {
         let slot = if side == 0 { c.side1 } else { c.side2 };
         let is_in = passing && slot == inp;
         let is_out = passing && slot == outp;
-        let key = (x.state, slot, if is_in { lit_in } else { 0 }, is_out && x.reduced);
-        if !app.dirty(2 + side as usize, Mix::new().h(&key).get()) {
+        let rx_slot = &slots[slot as usize % crate::SLOTS];
+        let is_rx = !passing && c.rx_only_side() == Some(side) && rx_slot.squelch_open;
+        let lit_rx = (w::meter_level(rx_slot.rssi) as u32 * 8 / 20) as u8;
+        let freq = if is_out && c.one_way() { crate::screens::transmit::tx_freq(app, slot) } else { app.slot(slot).freq() };
+        let lit = if is_in { lit_in } else if is_rx { lit_rx } else { 0 };
+        let reduced = is_out && x.reduced;
+        if !app.dirty(2 + side as usize, Mix::new().h(&x.state).h(&slot).h(&freq).h(&lit).h(&is_rx).h(&reduced).get()) {
             continue;
         }
         let px = 6 + side as i32 * (CARD2_X - 6);
@@ -434,11 +479,13 @@ pub(super) fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
             (GREEN, (b"IN", GREEN))
         } else if is_out {
             (RED, (b"OUT", RED))
+        } else if is_rx {
+            (GREEN, (b"RX", GREEN))
         } else {
             (LINE, (b"", SUB))
         };
         let mut last = Buf::<16>::new();
-        if !passing {
+        if !passing && !is_rx {
             // What opens this side: its receive tone (named only when it differs from the TX tone above).
             let cfg = app.slot(slot).cfg();
             if c.flags & XbCfg::TONE_GATE == 0 || cfg.rx_tone == 0 {
@@ -452,11 +499,11 @@ pub(super) fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
                 last.push(tn.as_bytes());
             }
         }
-        side_card(app, lcd, px, 53, slot, side, border, tag, last.as_bytes(), SURFACE);
+        side_card(app, lcd, px, 53, slot, freq, border, tag, last.as_bytes(), SURFACE);
         let (ly, base) = (53 + 56, 53 + 65);
-        if is_in {
+        if is_in || is_rx {
             lcd.text4_rows(px + 6, base, b"S", &BODY, SUB, SURFACE, ly, ly + 12);
-            parts::segs(lcd, px + 18, ly + 3, 8, lit_in, 6, 8, 6, GREEN, SURFACE);
+            parts::segs(lcd, px + 18, ly + 3, 8, lit, 6, 8, 6, GREEN, SURFACE);
         } else if is_out {
             let mut p = Buf::<16>::new();
             let col = if x.reduced {
@@ -472,12 +519,16 @@ pub(super) fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
             lcd.text4_rows(px + 6, base, p.as_bytes(), &BODY, col, SURFACE, ly, ly + 12);
         }
     }
-    if app.dirty(4, Mix::new().h(&passing).h(&(x.state == 2)).get()) {
+    if app.dirty(4, Mix::new().h(&passing).h(&(x.state == 2)).h(&c.dir()).get()) {
         ferrite_ui::canvas::banded(lcd, W / 2 - 10, 75, 20, 14, BG, |lcd| {
             if passing {
                 parts::arrow(lcd, W / 2 - 8, 82, 16, if x.state == 1 { 3 } else { 2 }, GREEN);
             } else {
-                parts::arrow2(lcd, W / 2 - 9, 82, 18, SUB);
+                match c.dir() {
+                    1 => parts::arrow(lcd, W / 2 - 8, 82, 16, 3, SUB),
+                    2 => parts::arrow(lcd, W / 2 - 8, 82, 16, 2, SUB),
+                    _ => parts::arrow2(lcd, W / 2 - 9, 82, 18, SUB),
+                }
             }
         });
     }

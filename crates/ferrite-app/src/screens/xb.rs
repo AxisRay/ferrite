@@ -65,6 +65,14 @@ fn grid_value(c: &XbCfg, i: usize, b: &mut Buf<16>) {
     }
 }
 
+fn dir_value(c: &XbCfg) -> &'static [u8] {
+    match c.dir() {
+        1 => b"1 -> 2",
+        2 => b"2 -> 1",
+        _ => b"Both ways",
+    }
+}
+
 fn step_in(list: &[u8], v: u8, d: i32) -> u8 {
     let i = list.iter().position(|&x| x >= v).unwrap_or(0) as i32;
     list[(i + d).clamp(0, list.len() as i32 - 1) as usize]
@@ -92,7 +100,11 @@ fn change(app: &mut App, cell: u8, d: i32) {
         4 => c.hang_ds = step_in(&HANGS, c.hang_ds, d),
         5 => c.flags ^= XbCfg::TONE_GATE,
         6 => c.flags ^= XbCfg::ID,
-        _ => c.flags ^= XbCfg::SPEAKER,
+        7 => c.flags ^= XbCfg::SPEAKER,
+        _ => {
+            let nd = (c.dir() as i32 + d).clamp(0, 2) as u8;
+            c.set_dir(nd);
+        }
     }
 }
 
@@ -110,6 +122,11 @@ crate::screens::shared::mix_enum!(Check);
 fn checks(app: &App, batt: u8, out: &mut [(Check, Buf<40>); 4]) -> Option<usize> {
     let c = app.set.xb;
     let (f1, f2) = (app.slot(c.side1).freq(), app.slot(c.side2).freq());
+    let slots = [c.side1, c.side2];
+    let one_way = c.rx_only_side().map(|side| {
+        let side = side as usize;
+        (side, super::transmit::tx_freq(app, slots[side]))
+    });
     let (chip1, chip2) = (band(f1).1, band(f2).1);
     let mut fail = None;
     let mut put = |i: usize, ok: Check, s: &[u8], fail: &mut Option<usize>| {
@@ -118,38 +135,50 @@ fn checks(app: &App, batt: u8, out: &mut [(Check, Buf<40>); 4]) -> Option<usize>
             *fail = Some(i);
         }
     };
-    let hf = f1 < mhz(64) || f2 < mhz(64);
+    let hf = f1 < mhz(64) || f2 < mhz(64) || one_way.is_some_and(|(_, tx)| tx < mhz(64));
     let mut b = Buf::<40>::new();
     if hf {
         // the stop's own wording (XB-14's checks), without the bands: "6 m and UHF, HF needs the relay" ran past
         // the line's 206 px (ferrite#144); the longest band pair with "one chip" or "two chips" fits
         put(0, Check::Fail, ferrite_core::xb::Stop::Hf.text().as_bytes(), &mut fail);
     } else {
+        let same_chip = chip1 == chip2 || one_way.is_some_and(|(side, tx)| [chip1, chip2][side ^ 1] == band(tx).1);
         let _ = uwrite!(b, "{} and {}, ", band_name(f1), band_name(f2));
-        b.push(if chip1 == chip2 { b"one chip" } else { b"two chips" });
-        put(0, if chip1 == chip2 { Check::Fail } else { Check::Ok }, b.as_bytes(), &mut fail);
+        b.push(if same_chip { b"one chip" } else { b"two chips" });
+        put(0, if same_chip { Check::Fail } else { Check::Ok }, b.as_bytes(), &mut fail);
     }
-    // Simplex only (XB-18): each side transmits on its own receive frequency, never through a shift or split.
-    let tx = |s: u8| {
-        let f = app.slot(s).freq();
-        app.radio.tx_built && txplan::check(f, app.set.tx_region(), app.set.extend_tx).is_ok()
-    };
-    let shifted = [c.side1, c.side2].iter().any(|&s| app.slot(s).cfg().offset != 0 || app.slot(s).cfg().split);
-    let sq0 = app.sq_level(c.side1) == 0 || app.sq_level(c.side2) == 0;
+    // Simplex only in Both mode (XB-18); one-way mode allows the transmitting side's configured TX offset/split.
+    let tx_at = |f| app.radio.tx_built && txplan::check(f, app.set.tx_region(), app.set.extend_tx).is_ok();
     if !app.radio.tx_built {
         // Decision 93: the repeater keys only in the `tx` build.
         put(1, Check::Fail, ferrite_core::xb::Stop::NoTx.text().as_bytes(), &mut fail);
-    } else if !tx(c.side1) || !tx(c.side2) {
-        let which = if !tx(c.side1) { 1 } else { 2 };
-        b.clear();
-        let _ = uwrite!(b, "Side {} can't transmit there", which);
-        put(1, Check::Fail, b.as_bytes(), &mut fail);
-    } else if sq0 {
-        put(1, Check::Fail, b"Squelch is 0 on a side", &mut fail);
-    } else if shifted {
-        put(1, Check::Warn, b"Simplex: shifts are ignored", &mut fail);
+    } else if let Some((side, tx)) = one_way {
+        if !tx_at(tx) {
+            b.clear();
+            let _ = uwrite!(b, "Side {} can't transmit there", side + 1);
+            put(1, Check::Fail, b.as_bytes(), &mut fail);
+        } else if app.sq_level(slots[side ^ 1]) == 0 {
+            put(1, Check::Fail, b"Squelch is 0 on a side", &mut fail);
+        } else {
+            b.clear();
+            let _ = uwrite!(b, "One-way TX {} MHz", super::activity::txt(w::freq3(tx).as_bytes()));
+            put(1, Check::Ok, b.as_bytes(), &mut fail);
+        }
     } else {
-        put(1, Check::Ok, b"Transmit allowed on both", &mut fail);
+        let shifted = [c.side1, c.side2].iter().any(|&s| app.slot(s).cfg().offset != 0 || app.slot(s).cfg().split);
+        let sq0 = app.sq_level(c.side1) == 0 || app.sq_level(c.side2) == 0;
+        if !tx_at(f1) || !tx_at(f2) {
+            let which = if !tx_at(f1) { 1 } else { 2 };
+            b.clear();
+            let _ = uwrite!(b, "Side {} can't transmit there", which);
+            put(1, Check::Fail, b.as_bytes(), &mut fail);
+        } else if sq0 {
+            put(1, Check::Fail, b"Squelch is 0 on a side", &mut fail);
+        } else if shifted {
+            put(1, Check::Warn, b"Simplex: shifts are ignored", &mut fail);
+        } else {
+            put(1, Check::Ok, b"Transmit allowed on both", &mut fail);
+        }
     }
     if c.flags & XbCfg::ID == 0 {
         put(2, Check::Ok, b"ID off", &mut fail);
@@ -295,19 +324,20 @@ impl View for Crossband {
         if running(app) {
             return; // XB-20.5: every key but PTT and SIDE1 stopped it as it went down ([`key_stops`])
         }
-        // Start page: ◀▶ along a row, ▲▼ between the sides and the grid's two rows.
-        const NEXT: [[u8; 4]; 8] = [
+        // Start page: ◀▶ along a row, ▲▼ between the sides, the 3x2 grid, and the Direction row (cell 8).
+        const NEXT: [[u8; 4]; 9] = [
             // left, right, up, down
             [0, 1, 0, 2],
             [0, 1, 1, 4],
             [2, 3, 0, 5],
             [2, 4, 0, 6],
             [3, 4, 1, 7],
-            [5, 6, 2, 5],
-            [5, 7, 3, 6],
-            [6, 7, 4, 7],
+            [5, 6, 2, 8],
+            [5, 7, 3, 8],
+            [6, 7, 4, 8],
+            [8, 8, 5, 8],
         ];
-        let n = NEXT[self.cell as usize % 8];
+        let n = NEXT[self.cell as usize % 9];
         let to = |i: usize| Screen::Crossband(Crossband { cell: n[i] });
         match (e.key, e.press) {
             (Key::Left, Short | Repeat) => app.screen = to(0),
@@ -357,7 +387,7 @@ impl View for Crossband {
                 ModeLive::Xb(x) => x,
                 _ => XbLive::default(),
             };
-            layout::render_running(app, lcd, &x);
+            layout::render_running(app, lcd, &x, &cx.live.slots);
         } else {
             layout::render_start(self, app, lcd, if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::decivolts(cx.dev.battery_mv) } else { cx.dev.battery_pct });
         }
@@ -401,7 +431,13 @@ pub(crate) fn try_start(app: &mut App, by: u8) -> Result<(), Buf<40>> {
 /// then the start.
 pub(crate) fn send_start(app: &mut App) {
     let region = txplan::Region::ALL.iter().position(|&r| r == app.set.tx_region()).unwrap_or(0) as u8;
-    app.out.push(RadioCmd::TxPlan { tx: app.slot(app.set.xb.side1).freq(), region, extend: app.set.extend_tx, confirmed: false });
+    let c = app.set.xb;
+    let tx = if let Some(side) = c.rx_only_side() {
+        super::transmit::tx_freq(app, [c.side1, c.side2][side as usize])
+    } else {
+        app.slot(c.side1).freq()
+    };
+    app.out.push(RadioCmd::TxPlan { tx, region, extend: app.set.extend_tx, confirmed: false });
     app.out.push(RadioCmd::Crossband(Some(app.set.xb)));
 }
 
