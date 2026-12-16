@@ -71,6 +71,18 @@ pub fn init(id: usize, baud: u32) {
     irq::enable(u.irq, PRIO);
 }
 
+/// SND-14: the TX pin a GPIO output held high, the UART still enabled (its receive works; what it shifts out
+/// reaches no pin). Stock holds PC10 so outside a programming session: a speaker mic takes its bias from it. Call
+/// after [`flush`]; [`init`] puts the pin back on the UART, so call again after it. Never low: that would cut the bias.
+pub fn tx_pin_quiet(id: usize) {
+    HW[id].tx.output(true, Mode::OutPp);
+}
+
+/// The TX pin back on the UART (idle high: no edge on the way).
+pub fn tx_pin_live(id: usize) {
+    HW[id].tx.output(true, Mode::AfPp);
+}
+
 /// Whether this port reaches `baud` within 2 % from its bus clock (the divisor is 16 at least).
 /// Both APBs run alike, so the port doesn't matter; the check is at the current speed and at Low Power Mode's
 /// (PWR-24.9: a port set up now is re-timed for it).

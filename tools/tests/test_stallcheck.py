@@ -34,7 +34,8 @@ ALLOWED_STUBS = {
     "hw.rs": "async fn wait_ms(&mut self, ms: u32) { Timer::after_millis(ms as u64).await }\n",
     "shadow.rs": "fn delay_us(&mut self, us: u32) { self.bus.delay_us(us) }\n",
     "tune.rs": "async fn tune_chip() { Timer::after_millis(ms as u64).await; }\n",
-    "tx.rs": "async fn tail_elim() { Timer::after_millis(T as u64).await; }\nasync fn play_keyed() { Timer::after_millis(ms as u64).await; }\n",
+    "tx.rs": "async fn tail_elim() { Timer::after_millis(T as u64).await; }\nasync fn play_keyed() { Timer::after_millis(ms as u64).await; }\n"
+    "async fn tx_warn() { Timer::after_millis(W as u64).await; }\n",
 }
 BEEP_OK = """
 pub(super) async fn sound_wait(&mut self, us: u64) {

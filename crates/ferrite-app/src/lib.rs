@@ -787,6 +787,14 @@ impl App {
         self.write.take()
     }
 
+    /// CHAN-38: a write the store's queue had no room for, back in front to go on the next pass (a later write of the
+    /// same channel still replaces it).
+    pub fn keep_write(&mut self, w: ChanWrite) {
+        if self.write.is_none() {
+            self.write = Some(w);
+        }
+    }
+
     /// Queues a write; a later write of the same channel replaces it (keeping where it came from).
     pub(crate) fn write(&mut self, w: ChanWrite) {
         if let (Some(ChanWrite::Put { ch: c, from: f }), ChanWrite::Put { ch, from }) = (self.write, w) {
@@ -1414,7 +1422,9 @@ impl App {
             // HF-23.2 (Discord report, 0.9.11): in HF mode no PTT is a slot's: the screen keys HF mode's frequency
             // ([`screens::hf::transmit`]), so the APRS slot's compose, the pager's Pages and a slot's scan
             // (paused, HF-6) are left alone. With C the active APRS slot, PTT A opened compose and left HF mode.
-            let hf = screens::hf::in_hf(self);
+            // SAT-10.1 (Discord report, 0.9.14): likewise a satellite's pass page keys its uplink: with C the active APRS
+            // slot, PTT there opened Send Message.
+            let hf = screens::hf::in_hf(self) || matches!(self.screen, Screen::Sat(s) if s.on_pass());
             // APRS-18.1 (Discord report, 0.9.12, ferrite#554): locked, a PTT on the APRS or pager slot opens nothing:
             // compose or Pages couldn't be used or left until unlocked.
             if !hf && self.locked() && self.aprs_slot(s) {
@@ -1996,7 +2006,7 @@ impl App {
         self.out.push(RadioCmd::ScanTx(self.set.scan_tx));
         self.out.push(RadioCmd::ToneLevel(self.set.tone_level));
         self.out.push(RadioCmd::BeepVol(self.set.beep_vol.clamp(1, 4)));
-        self.out.push(RadioCmd::MicGain(self.set.mic_gain.clamp(1, ferrite_core::vox::MIC_MAX)));
+        self.out.push(self.set.mic_gains());
         self.out.push(RadioCmd::TxTimeout(self.set.tx_timeout_s() as u16));
         self.send_vox();
         self.send_tx_tones();
@@ -2049,8 +2059,10 @@ impl App {
         self.send_permit();
     }
 
-    /// TONE-21: 0 7 5 7's talk permit sequence to the Radio task, a step a command (all 0 ms while it is off).
+    /// TONE-21: 0 7 5 7's talk permit sequence to the Radio task, a step a command (all 0 ms while it is off), after
+    /// 0 7 5 8's volume (TONE-21.5).
     pub(crate) fn send_permit(&mut self) {
+        self.out.push(RadioCmd::PermitVol(self.set.permit_steps()));
         for (i, (hz, ms)) in self.set.permit().into_iter().enumerate() {
             self.out.push(RadioCmd::PermitStep { i: i as u8, hz, ms });
         }
@@ -2227,7 +2239,7 @@ impl App {
 
     /// Why an item can't be changed on the active slot right now (MENU-14, EDIT-7), if it can't.
     /// APRS-31: the position a beacon sends: the fixed one (0 6 9) when 0 5 5 4 says so and one is set, else `gps`
-    /// (the receiver's fix, which already falls back to the fixed position without one, GPS-3).
+    /// (the receiver's fix; the fixed position standing in for one, GPS-3, only while the receiver is off).
     pub fn beacon_fix(&self, gps: Option<data::Fix>) -> Option<data::Fix> {
         // APRS-31: the source Fixed sends the fixed position, fix or not
         // LINK-72.1 (decision 549): a phone position sent with SEND goes out as it is (Follow the phone)
@@ -2239,7 +2251,10 @@ impl App {
             let s = &self.set;
             return Some(data::Fix { pos: s.fixed, three_d: false, alt_m: s.fixed_alt as i32, speed_kmh: 0, heading: 0, hdop_x10: 0, used: 0, age_s: gpsdata::FIXED_AGE, utc_s: 0, phone: false, phone_send: false });
         }
-        gps.filter(|f| !f.phone)
+        // APRS-31 (decision 581): the source GPS with the receiver on waits for its fix: the fixed position standing
+        // in for one (GPS-3) isn't sent then (GPS-33 waits, then skips); with the receiver off it stands in as before
+        let gps_on = self.set.gps != settings::GPS_OFF;
+        gps.filter(|f| !f.phone && !(gps_on && f.age_s == gpsdata::FIXED_AGE))
     }
 
     pub fn greyed(&self, item: Item) -> Option<&'static str> {
