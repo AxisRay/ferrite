@@ -33,7 +33,10 @@ static HW: [Hw; UART_COUNT] = [
 // `WRITE_MANY` frames in flight; 256 + the port's 64-byte ring held 320 of the 498 bytes two frames take).
 static BUF_BT: [AtomicU8; 512] = [const { AtomicU8::new(0) }; 512];
 static BUF_GPS: [AtomicU8; 1024] = [const { AtomicU8::new(0) }; 1024];
-static BUF_CPS: [AtomicU8; 512] = [const { AtomicU8::new(0) }; 512];
+// UART4: the programming cable on the RT-950 Pro; on the RM-08 the hand mic's line, whose replies are 3 bytes
+// (board/rm08_input.rs), so 64 B there (the 448 B back are the transmit build's stack, Dec 15, 2026).
+const CPS_LEN: usize = if cfg!(feature = "radio-rm08") { 64 } else { 512 };
+static BUF_CPS: [AtomicU8; CPS_LEN] = [const { AtomicU8::new(0) }; CPS_LEN];
 static RX: [Ring<'static>; UART_COUNT] = [Ring::new(&BUF_BT), Ring::new(&BUF_GPS), Ring::new(&BUF_CPS)];
 static RX_BYTES: [AtomicU32; UART_COUNT] = [const { AtomicU32::new(0) }; UART_COUNT];
 static LINE_ERRORS: [AtomicU32; UART_COUNT] = [const { AtomicU32::new(0) }; UART_COUNT];

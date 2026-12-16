@@ -146,7 +146,10 @@ pub static LINK_SESSION: AtomicBool = AtomicBool::new(false);
 /// a KISS frame). `BT_ON` is 0 9 2 1 (the module's power, PB9), `BT_LINK_ON` the link or KISS holding Bluetooth (no
 /// XON/XOFF then).
 static BT_IN_BUF: [AtomicU8; 64] = [const { AtomicU8::new(0) }; 64];
-static BT_OUT_BUF: [AtomicU8; 512] = [const { AtomicU8::new(0) }; 512];
+/// The RM-08 has no Bluetooth link (its module is an audio one, `tasks::bt08`): its USB link empties `BT_OUT`
+/// unsent (board/rm08_link.rs), so 64 B there; the 448 B back are the transmit build's stack (stackcheck, Dec 15, 2026).
+const BT_OUT_LEN: usize = if cfg!(feature = "radio-rm08") { 64 } else { 512 };
+static BT_OUT_BUF: [AtomicU8; BT_OUT_LEN] = [const { AtomicU8::new(0) }; BT_OUT_LEN];
 pub static BT_IN: Ring<'static> = Ring::new(&BT_IN_BUF);
 pub static BT_OUT: Ring<'static> = Ring::new(&BT_OUT_BUF);
 pub static BT_ON: AtomicBool = AtomicBool::new(false);
