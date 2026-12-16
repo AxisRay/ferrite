@@ -367,6 +367,8 @@ pub mod event {
     pub const RENEW: u8 = 1;
     /// `SUBSCRIBE`'s flags bit: the Live View carries the screen as drawn, its `t` lines (LINK-19.5).
     pub const TEXTS: u8 = 2;
+    /// `SUBSCRIBE`'s flags bit (LINK-44.1, 0.9.15): heard events carry each station's APRS symbol ([`HEARD_SYMBOL`]).
+    pub const SYMBOLS: u8 = 4;
     /// Kinds: a station heard (the count, then the station as `HEARD` gives it).
     pub const HEARD: u8 = 1;
     /// A new message, in or out (the count, then the message as `MSGS` gives it).
@@ -485,6 +487,14 @@ pub mod acars {
         FIXED + k
     }
 }
+
+/// LINK-44.1 (decision 582, 0.9.15): `HEARD`'s optional fourth byte, after the age: [`HEARD_SYMBOLS`] asks for each
+/// station's APRS symbol. A station record that carries it sets [`HEARD_SYMBOL`] in its flags, and the symbol's table
+/// (`/`, `\` or an overlay character) and code follow the kind byte. Firmware before it ignores the byte and never
+/// sets the flag, and a client that doesn't ask never sees it, so neither misreads a record.
+pub const HEARD_SYMBOLS: u8 = 1;
+/// A station record's flag (LINK-44.1): the symbol's table and code follow the kind byte.
+pub const HEARD_SYMBOL: u8 = 8;
 
 /// The radio state record (LINK-67, decision 373), all little-endian: the radio's part ([`RADIO_LEN`] bytes), then
 /// one part per slot ([`SLOT_LEN`] bytes each, A to C).

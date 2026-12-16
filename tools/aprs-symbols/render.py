@@ -4,6 +4,7 @@
     ../.venv/bin/python tools/aprs-symbols/render.py            # from ferrite/
         -> target/aprs-symbols.bin, target/aprs-symbols-preview.html
     ... render.py --sheet target/aprs-symbols-sheet.png         # also a contact sheet
+    ... render.py --app target/aprs-symbols-app                 # the phone apps' sheet (.png, .json)
 
 Each icon is drawn on a 64x64 grid (supersampled 4x, so anti-aliased), then
 box-filtered down to 16x16 and stored as 4-bit grey (0 = clear, 15 = full).
@@ -18,6 +19,7 @@ Binary layout (version 1):
 """
 import argparse
 import base64
+import json
 import html
 import io
 import math
@@ -270,15 +272,56 @@ def draw_one(d, words, defs, xf, depth):
         raise SourceError(f"unknown shape {op!r}")
 
 
-def render64(sym, defs):
-    """-> the anti-aliased 64x64 'L' image."""
+def render_big(sym, defs):
+    """-> the 256x256 'L' image the icons are cut down from."""
     big = Image.new("L", (GRID * SS, GRID * SS), 0)
     d = ImageDraw.Draw(big)
     draw_shapes(d, sym.shapes, defs, Xform())
     if sym.overlay and sym.clear and sym.shapes:
         x0, y0, x1, y1 = sym.clear
         d.rectangle((x0 * SS, y0 * SS, x1 * SS - 1, y1 * SS - 1), fill=0)
-    return big.resize((GRID, GRID), Image.BOX)
+    return big
+
+
+def render64(sym, defs):
+    """-> the anti-aliased 64x64 'L' image."""
+    return render_big(sym, defs).resize((GRID, GRID), Image.BOX)
+
+
+APP_PX = 96   # the phone apps' icon (32 pt at @3x)
+APP_COLS = 16
+
+
+def app_sheet(path, src=None, px=APP_PX):
+    """The phone apps' sheet (Ferrite Pocket, iOS and Android: the same icons as the radio, drawn at their size from
+    the same shapes): `path`.png, white on clear, icon i = table * 94 + (code - 0x21) at column i % 16, row i // 16,
+    for the apps to tint as the radio does; and `path`.json: the size, the columns, and for each symbol that takes an
+    overlay character its clear box (fractions of the icon) to draw it in. An empty icon stays clear (the apps show
+    their own)."""
+    defs, syms = load(src)
+    n = len(TABLES) * len(CODES)
+    sheet_img = Image.new("RGBA", (APP_COLS * px, math.ceil(n / APP_COLS) * px), (255, 255, 255, 0))
+    overlays, drawn = {}, 0
+    for ti, t in enumerate(TABLES):
+        for ci, c in enumerate(CODES):
+            sym = syms.get((t, c))
+            if sym is None or not sym.shapes:
+                continue
+            i = ti * len(CODES) + ci
+            alpha = render_big(sym, defs).resize((px, px), Image.LANCZOS)
+            icon = Image.new("RGBA", (px, px), (255, 255, 255, 0))
+            icon.putalpha(alpha)
+            sheet_img.paste(icon, ((i % APP_COLS) * px, (i // APP_COLS) * px))
+            drawn += 1
+            if sym.overlay and sym.clear:
+                x0, y0, x1, y1 = sym.clear
+                overlays[t + c] = [round(v / GRID, 4) for v in (x0, y0, x1, y1)]
+    sheet_img.save(path + ".png", optimize=True)
+    meta = {"about": "Ferrite's own APRS symbol icons (tools/aprs-symbols in FerriteFW/ferrite), as on the radio",
+            "size": px, "columns": APP_COLS, "codes": len(CODES), "tables": list(TABLES), "overlay": overlays}
+    with open(path + ".json", "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=1, sort_keys=True)
+    return drawn
 
 
 def to16(img64):
@@ -418,6 +461,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(REPO, "target", "aprs-symbols.bin"))
     ap.add_argument("--preview", default=os.path.join(REPO, "target", "aprs-symbols-preview.html"))
     ap.add_argument("--sheet", help="also write a contact-sheet PNG here")
+    ap.add_argument("--app", help="also write the phone apps' sheet here (PATH.png and PATH.json)")
     a = ap.parse_args()
     try:
         blob, syms, _ = build(a.src)
@@ -430,6 +474,8 @@ def main():
         f.write(preview(blob, syms))
     if a.sheet:
         sheet(blob, syms, a.sheet)
+    if a.app:
+        print(f"{a.app}.png, .json: {app_sheet(a.app, a.src)} icons at {APP_PX} px")
     drawn = sum(1 for i in range(188) if any(blob[16 + i * 128:16 + (i + 1) * 128]))
     print(f"{a.out}: {len(blob)} bytes, {drawn} icons, {188 - drawn} empty; preview {a.preview}")
 
