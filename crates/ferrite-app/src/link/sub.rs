@@ -86,11 +86,13 @@ pub struct Sub {
     lists: [u32; 3],
     lists_seen: [u32; 3],
     lists_at: u32,
+    /// LINK-77: ACARS's header as last sent (FNV-1a).
+    acars: u32,
 }
 
 impl Sub {
     pub const fn new() -> Self {
-        Sub { mask: 0, gap_ms: 0, budget: 0, at: 0, seq: 0, ver: 0, dirty: false, heard: 0, msgs: [(0, 0); WATCHED], msgs_n: 0, log: 0, ui_at: 0, ui_frames: 0, ui_input: 0, ui_more: false, ui_start: false, texts: false, state: [0; 4], state_at: 0, state_all: false, lists: [0; 3], lists_seen: [0; 3], lists_at: 0 }
+        Sub { mask: 0, gap_ms: 0, budget: 0, at: 0, seq: 0, ver: 0, dirty: false, heard: 0, msgs: [(0, 0); WATCHED], msgs_n: 0, log: 0, ui_at: 0, ui_frames: 0, ui_input: 0, ui_more: false, ui_start: false, texts: false, state: [0; 4], state_at: 0, state_all: false, lists: [0; 3], lists_seen: [0; 3], lists_at: 0, acars: 0 }
     }
 }
 
@@ -145,7 +147,7 @@ fn watched(d: &dyn crate::data::Data) -> ([(u16, u8); WATCHED], u16) {
 impl Session {
     /// `SUBSCRIBE` (LINK-46): the mask, then optionally the UI's least gap (100 ms units) and flags.
     pub(super) fn subscribe<S: ChannelStore>(&mut self, st: &S, now: u32, p: &[u8], o: &mut Out) -> Status {
-        let Some(&mask) = p.first().filter(|&&m| m & !(ev::SUB_HEARD | ev::SUB_MSGS | ev::SUB_UI | ev::SUB_LOG | ev::SUB_STATE | ev::SUB_LISTS) == 0) else { return Status::BadArg };
+        let Some(&mask) = p.first().filter(|&&m| m & !(ev::SUB_HEARD | ev::SUB_MSGS | ev::SUB_UI | ev::SUB_LOG | ev::SUB_STATE | ev::SUB_LISTS | ev::SUB_ACARS) == 0) else { return Status::BadArg };
         let texts = p.get(2).is_some_and(|f| f & ev::TEXTS != 0);
         let renew = p.get(2).is_some_and(|f| f & ev::RENEW != 0) && mask == self.sub.mask && texts == self.sub.texts;
         let gap = match p.get(1) {
@@ -247,6 +249,9 @@ impl Session {
         if self.sub.mask & ev::SUB_LISTS != 0 {
             self.lists_event(st, now, out);
         }
+        if self.sub.mask & ev::SUB_ACARS != 0 {
+            self.acars_event(app, st, live, out);
+        }
         if let Some(t) = ui.filter(|_| self.sub.mask & ev::SUB_UI != 0) {
             let since = now.wrapping_sub(self.sub.ui_at);
             let s = self.sub;
@@ -280,6 +285,20 @@ impl Session {
                 self.sub.ui_more = p[2] & MORE != 0;
                 self.emit(&p[..1 + n], out); // room was checked: it goes
             }
+        }
+    }
+
+    /// LINK-77: ACARS's header when it changed since the subscription's first look (the client reads it with
+    /// `ACARS` after subscribing: the first look only notes it).
+    #[inline(never)]
+    fn acars_event<S: ChannelStore>(&mut self, app: &App, st: &S, live: &LiveAll, out: &mut dyn Sink) {
+        let mut p = [0u8; 1 + ferrite_core::link::acars::HEAD];
+        p[0] = ev::ACARS;
+        let n = super::acars_head(app, st, live, &mut p[1..]);
+        let sig = fnv(FNV0, &p[1..1 + n]) | 1; // never 0: 0 is "not looked yet"
+        // the first look only notes it; then a change goes out once it's sent
+        if self.sub.acars == 0 || sig != self.sub.acars && self.emit(&p[..1 + n], out) {
+            self.sub.acars = sig;
         }
     }
 
