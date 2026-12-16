@@ -84,7 +84,7 @@ fn hit_list_tunes_the_vfo() {
     t.shows("2 of 16");
     t.shows("147.300");
     t.shows("1x");
-    t.shows_start(by_radio!("OK tunes the VFO there; hold 9 saves it.", rm08 = "Push tunes the VFO there; hold 9 saves it."));
+    t.shows_start(by_radio!("OK tunes the VFO there; hold 9 saves it.", rm08 = "Push or MENU: VFO; hold 9 saves."));
     t.reads("hints \"OK\" \"Tune\" \"Hold 9\" \"Save\" \"BACK\" \"Back\"");
     t.tap(Key::Down);
     assert!(matches!(t.screen(), Screen::Scan(Scan { sel: 1, .. })));
@@ -244,7 +244,7 @@ fn channel_scan_as_drawn() {
     t.reads("hints \"*\" \"Skip\" \"#\" \"Skip always\" \"^v\" \"Go on\"");
     t.tap(Key::Menu);
     t.shows(&name);
-    t.shows(by_radio!("OK goes to that channel.", rm08 = "Push goes to that channel."));
+    t.shows(by_radio!("OK goes to that channel.", rm08 = "Push or MENU: go there."));
     t.tap(Key::Menu);
     assert_eq!(t.screen(), Screen::Home);
     assert_eq!(t.toast(), std::format!("Channel / {name}"));

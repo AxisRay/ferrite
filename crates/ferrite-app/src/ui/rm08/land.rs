@@ -18,8 +18,8 @@ use ferrite_ui::widgets::{self as w, Row};
 /// beside it (the menus have theirs on one line under the rows).
 pub(crate) const LIST_W: i32 = 220;
 /// The detail column: from here to the screen's right edge.
-pub(crate) const SIDE_X: i32 = LIST_W + 8;
-pub(crate) const SIDE_W: i32 = W - SIDE_X - 8;
+pub(crate) const SIDE_X: i32 = LIST_W + 4;
+pub(crate) const SIDE_W: i32 = W - SIDE_X - 8; // (88 px, inside the 8 px margin, DISP-2)
 /// The content area: under the status bar to the hint bar.
 pub(crate) const TOP: i32 = w::SBAR_H + 2;
 pub(crate) const BOTTOM: i32 = w::HINT_Y;

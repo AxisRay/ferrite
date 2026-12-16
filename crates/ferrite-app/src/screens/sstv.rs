@@ -24,11 +24,11 @@ pub struct Sstv {
     pub send: Option<u8>,
 }
 
-/// The picture area: its top and its height (256 lines at three quarters).
+/// The picture area: its top and its height (256 lines at [`SCALE`]: three quarters, 192; the RM-08's two thirds).
 const TOP: i32 = 22 + w::TOP_DY;
-const H: i32 = 192;
-/// The picture's width (320 columns at three quarters), centred across the screen.
-const PIC_W: i32 = ferrite_core::sstv::WIDTH as i32 * 3 / 4;
+const H: i32 = LINES as i32 * SCALE.0 / SCALE.1;
+/// The picture's width (320 columns at [`SCALE`]), centred across the screen.
+const PIC_W: i32 = ferrite_core::sstv::WIDTH as i32 * SCALE.0 / SCALE.1;
 /// SSTV-5.5: the picture while sending, half size: 160 x 128 at x 40.
 const TX_W: i32 = 160;
 const TX_H: i32 = 128;
@@ -75,7 +75,7 @@ impl Sstv {
         }
     }
 
-    /// Rows `from..to` of the picture area: source row `d * 4 / 3`, source column `x * 4 / 3`.
+    /// Rows `from..to` of the picture area: source row `d * 4 / 3`, source column `x * 4 / 3` (at three quarters).
     fn draw_rows(app: &App, lcd: &mut impl Panel, st: &impl ChannelStore, from: i32, to: i32) {
         let v = app.sstv.view;
         let call = app.set.callsign.as_bytes();
@@ -84,10 +84,10 @@ impl Sstv {
         // only the rows of the band being drawn (`banded`: each band calls this again)
         let (r0, r1) = lcd.rows();
         for d in from.max(r0 - TOP)..to.min(r1 - TOP + 1) {
-            let sy = (d * 4 / 3) as u16;
+            let sy = (d * SCALE.1 / SCALE.0) as u16;
             if v == VIEW_CARD {
                 for (x, p) in px.iter_mut().enumerate() {
-                    let (r, g, b) = sstv::test_card(x * 4 / 3, sy as usize, call);
+                    let (r, g, b) = sstv::test_card(x * SCALE.1 as usize / SCALE.0 as usize, sy as usize, call);
                     *p = ferrite_core::usstv::color::rgb565(r, g, b);
                 }
             } else {
@@ -95,7 +95,7 @@ impl Sstv {
                     return;
                 }
                 for (x, p) in px.iter_mut().enumerate() {
-                    let sx = (x * 4 / 3).min(WIDTH - 1);
+                    let sx = (x * SCALE.1 as usize / SCALE.0 as usize).min(WIDTH - 1);
                     *p = u16::from_le_bytes([src[2 * sx], src[2 * sx + 1]]);
                 }
             }
@@ -160,7 +160,7 @@ impl Sstv {
             let s = mode_secs(vis);
             let f = w::freq3(app.tuned_freq(app.active));
             let _ = ufmt::uwrite!(l2, "{}:{}{} on {}, {}", s / 60, if s % 60 < 10 { "0" } else { "" }, s % 60, ["A", "B", "C"][app.active as usize % 3], Bytes(f.as_bytes()));
-            l3.set(by_radio!(b"OK sends, BACK goes back", rm08 = b"Push sends, EXIT goes back"));
+            l3.set(by_radio!(b"OK sends, BACK goes back", rm08 = b"Push or MENU sends, EXIT back"));
             return;
         }
         let listening = |l: &mut Buf<40>| {
@@ -215,7 +215,7 @@ impl Sstv {
 
 // The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `render`.
 super::layout!("sstv");
-pub(crate) use layout::{PIC_X, TX_X};
+pub(crate) use layout::{PIC_X, SCALE, TX_X};
 
 impl View for Sstv {
     fn name(self) -> &'static str {

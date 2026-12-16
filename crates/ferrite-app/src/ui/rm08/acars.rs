@@ -35,7 +35,7 @@ pub(crate) fn render_detail(this: Acars, app: &mut App, lcd: &mut impl Panel, cx
     let mut who = Buf::<48>::new();
     match air {
         Some(a) => who.push(a.name()),
-        None if m.up() => who.push(b"From a ground station"),
+        None if m.up() => who.push(b"Ground station"), // (the left column: "From a ground station" was cut)
         None => {}
     }
     if !m.flight().is_empty() {
@@ -56,7 +56,13 @@ pub(crate) fn render_detail(this: Acars, app: &mut App, lcd: &mut impl Panel, cx
             lcd.text4(8, 61 + w::TOP_DY, w::fit(who.as_bytes(), &BODY, HW - 16), &BODY, SUB, BG);
             lcd.fill(0, 89 + w::TOP_DY, HW, 1, LINE);
         });
-        crate::screens::parts::path_chip(lcd, 8, 67 + w::TOP_DY, w::fit(chip.as_bytes(), &BODY_B, HW - 30), BG);
+        // a meaning too long for the column ends at its last whole word ("To the cock" was a cut "To the cockpit")
+        let fit = w::fit(chip.as_bytes(), &BODY_B, HW - 30);
+        let fit = match fit.iter().rposition(|&c| c == b' ') {
+            Some(i) if fit.len() < chip.len() && i > 5 => &fit[..i],
+            _ => fit,
+        };
+        crate::screens::parts::path_chip(lcd, 8, 67 + w::TOP_DY, fit, BG);
     }
     // the rows: label, value, colour (each a line, two for a long airline name)
     let mut rows: [(&[u8], Buf<40>, u16); 5] = Default::default();
@@ -192,7 +198,7 @@ const TX: i32 = W - 120;
 #[inline(always)]
 fn short_detail(s: Acars, app: &mut App, lcd: &mut impl Panel, rows: &[(&[u8], Buf<40>, u16); 5], text: &[u8]) {
     const TW: i32 = W - 10 - TX;
-    const VX: i32 = 62;
+    const VX: i32 = 84; // (past the longest label, "Airline" or "Message": 70 px at 16 px)
     const VW: i32 = TX - 8 - VX;
     const TY: i32 = w::SBAR_H + 2;
     let shown = (w::HINT_Y - 2 - TY) / 17;
@@ -204,12 +210,15 @@ fn short_detail(s: Acars, app: &mut App, lcd: &mut impl Panel, rows: &[(&[u8], B
     app.scroll_cue(lcd, (0, 0), TY, shown * 17, total > shown, s.line.min(max) as u32, shown as u32, total as u32);
     let mut y = 92;
     for (k, (l, v, c)) in rows.iter().enumerate() {
-        let two = text4_width(v.as_bytes(), &BODY) > VW;
-        let h = if two { 31 } else { 17 };
+        let n = crate::screens::parts::lines(v.as_bytes(), &BODY, VW, 3);
+        let h = 1 + 16 * n.max(1);
+        if y + h > w::HINT_Y {
+            break; // (the rows that fit above the hint bar; the readback has them all)
+        }
         if app.dirty(R_ROW + k, Mix::new().h(l).h(&v.as_bytes()).h(c).h(&y).get()) {
             ferrite_ui::canvas::banded(lcd, 0, y, TX - 6, h, BG, |lcd| {
                 lcd.text4(8, y + 13, l, &BODY, SUB, BG);
-                crate::screens::parts::wrap(lcd, VX, VW, y + 13, 14, 2, v.as_bytes(), &BODY, *c, BG);
+                crate::screens::parts::wrap(lcd, VX, VW, y + 13, 16, 3, v.as_bytes(), &BODY, *c, BG);
             });
         }
         y += h;

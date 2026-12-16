@@ -61,7 +61,7 @@ pub(super) fn render_tone_search(this: ToneSearch, app: &mut App, lcd: &mut impl
     if app.dirty(5, Mix::new().h(&now).get()) {
         let c = if this.ask_tx { AMBER } else { SUB };
         // landscape: across the screen under the result and the hits
-        const NY: i32 = if const { W > H } { 176 } else { 162 };
+        const NY: i32 = if const { W > H } { 172 } else { 162 };
         w::field(lcd, 8, W - 16, NY, NY + 18, NY + 13, now.as_bytes(), &w::st(&BODY, c, BG, Align::Left));
         lcd.fill(0, NY + 22, W, 1, LINE);
     }
@@ -75,8 +75,8 @@ pub(super) fn render_tone_search(this: ToneSearch, app: &mut App, lcd: &mut impl
     }
     if app.slot(this.slot).on_channel() && app.dirty(11, 1) {
         // landscape: across the screen under the result and the hits
-        const Y: i32 = if const { W > H } { 200 } else { 266 };
-        w::field(lcd, 8, W - 16, Y, Y + 18, Y + 13, by_radio!(b"On a channel: OK loads, # saves", rm08 = b"Channel: Push loads, # saves"), const { &w::st(&BODY, DIM, BG, Align::Left) });
+        const Y: i32 = if const { W > H } { 196 } else { 266 };
+        w::field(lcd, 8, W - 16, Y, Y + 18, Y + 13, by_radio!(b"On a channel: OK loads, # saves", rm08 = b"Push or MENU loads, # saves"), const { &w::st(&BODY, DIM, BG, Align::Left) });
     }
 }
 

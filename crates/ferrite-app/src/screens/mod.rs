@@ -574,7 +574,11 @@ impl App {
         ferrite_ui::prof::add(ferrite_ui::prof::SCREEN, t0);
         let t0 = ferrite_ui::prof::now();
         // home's layout may draw in the hint bar's place (the RM-08: C's strip); else the hints
-        if !home::hint_strip(self, lcd, &cx) {
+        let strip = {
+            let _own = w::hint_own();
+            home::hint_strip(self, lcd, &cx)
+        };
+        if !strip {
             self.render_hint(lcd);
         }
         qmenu::draw(self, lcd);

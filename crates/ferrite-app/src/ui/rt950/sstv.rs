@@ -60,6 +60,9 @@ pub(super) fn render(this: Sstv, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
 
 pub(crate) const TX_X: i32 = 40;
 
+/// The picture's scale: three quarters (240 x 192).
+pub(crate) const SCALE: (i32, i32) = (3, 4);
+
 /// (On the short screen the picture at the left, what it is in a column beside it: [`SIDE_X`].)
 pub(crate) const PIC_X: i32 = (W - PIC_W) / 2;
 

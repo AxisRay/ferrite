@@ -608,13 +608,13 @@ fn refused_text(app: &App, cx: &Cx<impl ChannelStore>, why: Refusal, f: Freq10) 
                     (txt!("Transmit is locked: the calibration couldn't be checked (the store isn't ready)."), Some(txt!("Turn the radio off and on. The check:")))
                 }
                 (_, CalState::CrcMismatch) => {
-                    (txt!("Transmit is locked: the calibration changed since Ferrite first read it."), Some(txt!("OK on About uses it as it is, if it checks out:", rm08 = "Push on About uses it as it is, if it checks out:")))
+                    (txt!("Transmit is locked: the calibration changed since Ferrite first read it."), Some(txt!("OK on About uses it as it is, if it checks out:", rm08 = "Push or MENU on About uses it if it checks out:")))
                 }
                 _ => (txt!("Transmit is locked: a calibration or hardware check failed."), Some(txt!("Which check failed:"))),
             }
         }
         Refusal::InProgress => (txt!("Another transmission is in progress."), None),
-        Refusal::NoCallsign => (txt!("Automatic transmit needs a callsign."), Some(txt!("OK sets it, on its own page:", rm08 = "Push sets it, on its own page:"))),
+        Refusal::NoCallsign => (txt!("Automatic transmit needs a callsign."), Some(txt!("OK sets it, on its own page:", rm08 = "Push or MENU sets it, on its own page:"))),
         Refusal::RxOnlyBuild => (txt!("This build of Ferrite has no transmit code."), Some(txt!("Flash a transmit build. The version:"))),
         Refusal::ReceiveOnlyHere => (txt!("Receive only here: below 18 MHz, USB, LSB and CW are on the SI4732."), None),
         Refusal::Crossband => (txt!("The crossband repeater is running. Any key on its screen stops it."), None),

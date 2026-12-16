@@ -176,7 +176,7 @@ pub(super) fn render_extend_tx(app: &mut App, lcd: &mut impl Panel) {
         // (a short screen: closer under the heading and between the paragraphs, all above the hint bar)
         let mut y = if w::SHORT { 52 } else { 60 };
         for (t, c) in WARNING {
-            let n = w::wrap(lcd, 10, W - 20, y, y + 60 + 16 * LARGE as i32, y + 14 + 3 * LARGE as i32, 15 + 4 * LARGE as i32, t.as_bytes(), &BODY, c, BG);
+            let n = w::wrap(lcd, 10, W - 20, y, (y + 60 + 16 * LARGE as i32).min(w::HINT_Y), y + 14 + 3 * LARGE as i32, 15 + 4 * LARGE as i32, t.as_bytes(), &BODY, c, BG);
             y += (15 + 4 * LARGE as i32) * n + if w::SHORT { 5 } else { 10 };
         }
     }
@@ -200,7 +200,7 @@ fn setup_text_large(lcd: &mut impl Panel, text: &[u8], ask: Ask) {
 
 /// Landscape: the Look page's previews, name and theme row, 30 px higher (the text above them is one line).
 const LOOK_DY: i32 = if const { W > H } { -30 } else { 0 };
-const LOOK_THEME_Y: i32 = if const { W > H } { 196 } else { 222 };
+const LOOK_THEME_Y: i32 = if const { W > H } { 192 } else { 222 };
 /// The Battery Save page's choices and note: closer under the text on a landscape screen.
 const SAVE_Y: i32 = if const { W > H } { 82 } else { 124 };
 const SAVE_P: i32 = if const { W > H } { 25 } else { 27 };
@@ -286,7 +286,8 @@ const RW: i32 = W - RX - 8;
 const LAND_ROW: i32 = 18; // (19 before the taller bars, Dec 8, 2026)
 const _: () = assert!(W <= H || w::SBAR_H + 5 + LAND_ROW * REGION_VIS as i32 + 4 + LAND_ROW - 2 <= w::HINT_Y);
 /// The summary: its rows at the left (their values are long: "UTC-5, from GPS"), its heading and note right of them.
-const SUM_TX: i32 = if LARGE { 204 } else { 186 };
+/// The summary table's rows: six of them under the heading, the note's two lines under them, all above the hint bar.
+const SUM_ROW: i32 = 20;
 
 impl Setup {
     /// Landscape: the region, owner card and summary pages in two columns. Its texts come from the pages' tables
@@ -297,8 +298,10 @@ impl Setup {
         let (page, ask) = (self.page, self.ask());
         let (head, text, _) = PAGES[page as usize];
         let summary_page = ask == Ask::Summary;
-        let (tx, tw) = if summary_page { (SUM_TX, W - 8 - SUM_TX) } else { (LX, RX - LX - 10) };
+        let (tx, tw) = (LX, RX - LX - 10);
         const TOP: i32 = w::SBAR_H + 4;
+        // (the summary: its heading over a table the screen's width)
+        let (tx, tw) = if summary_page { (LX, W - 2 * LX) } else { (tx, tw) };
         if app.dirty(R_TOP, Mix::new().h(&page).get()) {
             w::field(lcd, tx, tw, TOP, TOP + 26, TOP + 21, head.as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Left) });
             let text = crate::text::load(text); // UPD-22: read when the page is drawn
@@ -350,7 +353,7 @@ impl Setup {
                 // the letters' mode as the text entry shows it (# changes it: the hint bar says so)
                 let mode = self.flags & (LOWER | DIGITS);
                 if app.dirty(R_ROW + 3, Mix::new().h(&mode).get()) {
-                    ferrite_ui::canvas::banded(lcd, RX, TOP + 132, RW, 18, BG, |lcd| {
+                    ferrite_ui::canvas::banded(lcd, RX, TOP + 132, RW, w::TAG_H + 2, BG, |lcd| {
                         w::tag(lcd, RX + RW, TOP + 133, crate::screens::text::MODES[(mode / 4) as usize % 3].as_bytes(), BLUE, BG);
                     });
                 }
@@ -365,15 +368,18 @@ impl Setup {
                     let c = if i == 6 && n == 0 { SUB } else { TEXT };
                     let y = if crate::NO_BSAVE && i > SUMMARY_BSAVE { i - 1 } else { i } as i32;
                     if app.dirty(R_ROW + i, Mix::new().h(&v).h(&c).get()) {
-                        kv_in(lcd, 2, SUM_TX - 10, TOP + 26 * y, 26, l.as_bytes(), v.as_bytes(), c, false);
+                        // the screen's width, so "UTC, from GPS" fits beside its label
+                        kv_in(lcd, 2, W - 4, TOP + 26 + SUM_ROW * y, SUM_ROW, l.as_bytes(), v.as_bytes(), c, false);
                     }
                 }
                 let no_call = app.set.callsign.is_empty();
                 if app.dirty(R_HELP, Mix::new().h(&no_call).get()) {
-                    ferrite_ui::canvas::banded(lcd, SUM_TX, TOP + 28, tw, w::HINT_Y - TOP - 28, BG, |lcd| {
+                    // the note under the table, the screen's width: three 16 px lines above the hint bar
+                    const NY: i32 = TOP + 26 + SUM_ROW * 6 + 3;
+                    ferrite_ui::canvas::banded(lcd, 0, NY, W, w::HINT_Y - NY, BG, |lcd| {
                         let note = summary_note(app);
-                        let t = crate::screens::shared::wrap_prefix(note.as_bytes(), &BODY, tw, (w::HINT_Y - 2 - (TOP + 28)) / BODY_STEP);
-                        w::wrap(lcd, SUM_TX, tw, TOP + 28, w::HINT_Y - 2, TOP + 28 + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
+                        let t = crate::screens::shared::wrap_prefix(note.as_bytes(), &BODY, W - 16, (w::HINT_Y - 2 - NY) / BODY_STEP);
+                        w::wrap(lcd, 8, W - 16, NY, w::HINT_Y - 2, NY + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
                     });
                 }
             }

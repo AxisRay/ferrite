@@ -353,7 +353,7 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
     } else {
         line.set(b"No passes yet");
     }
-    const LY: (i32, i32, i32) = (126, 146, 142);
+    const LY: (i32, i32, i32) = (123, 141, 137);
     if app.dirty(5, Mix::new().h(&line).get()) {
         ferrite_ui::canvas::banded(lcd, 0, LY.0, W, LY.1 - LY.0, BG, |lcd| {
             if passing {
@@ -374,7 +374,7 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive) {
     let v = cells(&c, x);
     for (i, (l, val)) in CELLS.iter().zip(v.iter().map(|b| b.as_bytes())).enumerate() {
         if app.dirty(R_ROW + 7 + i, Mix::new().h(l).h(&val).get()) {
-            let y = 148 + 18 * i as i32;
+            let y = 142 + 18 * i as i32; // (the last row ends at 214, above the hint bar)
             let lw = text4_width(l, &BODY) + 10;
             w::field(lcd, 8, lw, y, y + 18, y + 14, l, const { &w::st(&BODY, SUB, BG, Align::Left) });
             w::field(lcd, 8 + lw, W - 16 - lw, y, y + 18, y + 14, val, const { &w::st(&BODY, TEXT, BG, Align::Right) });

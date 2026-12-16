@@ -250,7 +250,8 @@ fn setup_pages_read_back() {
     }
     let v = ui(&t);
     assert!(v.iter().any(|l| l == r#"row 0 "Channels" "4""#), "{v:#?}");
-    assert!(find(&v, "help \"summary\"").contains("No callsign"), "{v:#?}");
+    // (the RM-08's note leaves it to the Callsign row, "none")
+    assert!(ferrite_core::model::MODEL.id == 2 || find(&v, "help \"summary\"").contains("No callsign"), "{v:#?}");
 }
 
 /// HOME-17, HOME-17.1: the quick menu's rows, knob first, then the side keys.

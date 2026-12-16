@@ -103,7 +103,7 @@ fn render_fm(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>, ro
     let i = row.min(FM_ROWS + 1);
     let help = match i {
         _ if i < FM_ROWS => fm::OPTIONS[i as usize].1,
-        _ if i == FM_ROWS => txt!("Your broadcast channels: OK plays one.", rm08 = "Your broadcast channels: Push plays one."),
+        _ if i == FM_ROWS => txt!("Your broadcast channels: OK plays one.", rm08 = "Your broadcast channels: Push or MENU plays one."),
         _ => txt!("Every setting, by group."),
     };
     let mut p = Buf::<16>::new();

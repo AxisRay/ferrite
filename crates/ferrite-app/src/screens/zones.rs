@@ -562,14 +562,14 @@ pub(crate) fn zone_rows(near: bool) -> u16 {
 
 /// The editor's rows: label and help (layout as data; values from [`value`]).
 const ROWS: [(&str, crate::text::Txt); 8] = [
-    ("Name", txt!("Up to 16 characters")),
+    ("Name", txt!("Up to 16 characters", rm08 = "Up to 16 letters")),
     ("Scan all", txt!("In the set \"zones in scan all\" scans")),
     ("Shown on home", txt!("Home's left and right stop on it (CHAN-11)", rm08 = "Home's BAND key stops on it")),
     ("Sort by distance", txt!("Nearest channel first, with a GPS fix")),
     ("Resume", txt!("After a hit; the radio's rule unless set")),
     ("Dwell", txt!("Wait before resuming")),
-    ("Priority 1", txt!("Checked during scans (SCAN-12)")),
-    ("Priority 2", txt!("Checked during scans (SCAN-12)")),
+    ("Priority 1", txt!("Checked during scans (SCAN-12)", rm08 = "Checked during scans")),
+    ("Priority 2", txt!("Checked during scans (SCAN-12)", rm08 = "Checked during scans")),
 ];
 
 /// The implicit zone's name (CHAN-37), as the browser calls channels in no zone.

@@ -45,7 +45,7 @@ const RECENT_MAX: u16 = crate::chan::RECENT_MAX as u16;
 /// The row actions (C10), in order.
 const ACTIONS: [(&str, crate::text::Txt); 8] = [
     ("Edit", txt!("Its settings, in place on the active slot", rm08 = "Its settings, on the active slot")),
-    ("Rename", txt!("Up to 16 characters")),
+    ("Rename", txt!("Up to 16 characters", rm08 = "Up to 16 letters")),
     ("Move", txt!("To another zone, or none")),
     ("Renumber", txt!("Changes its place in its zone")),
     ("Copy to slot", txt!("The active slot goes to this channel", rm08 = "The active slot goes to it")),

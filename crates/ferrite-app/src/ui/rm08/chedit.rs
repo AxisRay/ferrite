@@ -87,8 +87,8 @@ pub(super) fn render(this: ChEdit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
     let mut col = SUB;
     match (cell, this.at()) {
         (ZONE, _) => note.set(b"Knob: move it to another zone"),
-        (NAME, _) => note.set(by_radio!(b"OK: type the name, 16 at most", rm08 = b"Push: type a name, 16 at most")),
-        (FREQ, _) => note.set(by_radio!("Knob: step \u{b7} OK: type it", rm08 = "Knob: step \u{b7} Push: type it").as_bytes()),
+        (NAME, _) => note.set(by_radio!(b"OK: type the name, 16 at most", rm08 = b"Push or MENU: name, 16 at most")),
+        (FREQ, _) => note.set(by_radio!("Knob: step \u{b7} OK: type it", rm08 = "Knob: step; Push or MENU: type").as_bytes()),
         (_, Some(Cell::F(ChField::It(it)))) if app.greyed(it).is_some() => {
             note.set(it.label().as_bytes());
             note.push(b": ");
@@ -102,7 +102,7 @@ pub(super) fn render(this: ChEdit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
     if const { W > H } {
         // landscape: the note under the grid's three rows, the other slots beside the name and frequency
         if app.dirty(R_HELP, Mix::new().h(&note).h(&col).get()) {
-            w::field(lcd, 7, W - 14, 202, 220, 216, w::fit(note.as_bytes(), &BODY, W - 14), &w::st(&BODY, col, BG, Align::Left));
+            w::field(lcd, 7, W - 14, w::HINT_Y - 20, w::HINT_Y - 2, w::HINT_Y - 6, w::fit(note.as_bytes(), &BODY, W - 14), &w::st(&BODY, col, BG, Align::Left));
         }
         if LARGE {
             return;

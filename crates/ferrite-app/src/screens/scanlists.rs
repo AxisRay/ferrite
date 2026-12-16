@@ -46,7 +46,7 @@ pub const PRESETS_MAX: u8 = 16;
 
 /// The editor's rows and their help.
 const ROWS: [(&str, crate::text::Txt); 7] = [
-    ("Name", txt!("Up to 12 characters")),
+    ("Name", txt!("Up to 12 characters", rm08 = "Up to 12 letters")),
     ("Start", txt!("Knob 100 kHz, left and right 1 MHz", rm08 = "Knob 100 kHz, BAND 1 MHz up")),
     ("End", txt!("Knob 100 kHz, left and right 1 MHz", rm08 = "Knob 100 kHz, BAND 1 MHz up")),
     ("Step", txt!("The scan's step through the range")),

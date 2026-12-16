@@ -477,6 +477,7 @@ impl SimCore {
 
     /// The boot screen from the app's settings, as the firmware draws it: the owner card if 0 7 3 3 says so.
     fn draw_boot(&mut self) {
+        ferrite_ui::widgets::clip_frame();
         let set = *self.app.settings();
         ferrite_ui::theme::set(set.theme); // the boot screen in the saved theme (0 7 1)
         ferrite_ui::theme::set_color(set.theme_color);
@@ -492,6 +493,7 @@ impl SimCore {
 
     /// BOOT-18: the boot animation's frame for now, the last one the still screen.
     fn boot_frame(&mut self) {
+        ferrite_ui::widgets::clip_frame();
         let t = self.now.saturating_sub(self.boot_end.saturating_sub(BOOT_MS));
         let set = *self.app.settings();
         let info = BootInfo { version: VERSION, callsign: set.boot_callsign(), line: set.boot_line(), owner: set.boot_owner(), checks: &CHECKS, note: None };
@@ -688,11 +690,13 @@ impl SimCore {
             if self.watch {
                 self.lcd.fb.begin_pass();
             }
+            ferrite_ui::widgets::clip_frame();
             app.render(&mut self.lcd, &radio.live, dev, store);
             if self.repaint && !app.redraw_deferred() {
                 // DISP-31: the same state drawn from scratch must give the same screen.
                 let before: Vec<u16> = (0..H).flat_map(|y| (0..W).map(move |x| (x, y))).map(|(x, y)| self.lcd.fb.at(x, y)).collect();
                 app.redraw_all();
+                ferrite_ui::widgets::clip_frame();
                 app.render(&mut self.lcd, &radio.live, dev, store);
                 let (mut n, mut b) = (0u32, (u16::MAX, u16::MAX, 0u16, 0u16));
                 let past = app.history_rows();

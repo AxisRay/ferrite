@@ -113,7 +113,7 @@ fn advanced_recent_and_states() {
     t.tap(Key::Up); // onto the recent row
     t.tap(Key::Right);
     t.tap(Key::Left);
-    t.shows_start(by_radio!("Changed lately. OK opens ", rm08 = "Changed lately. Push opens "));
+    t.shows_start(by_radio!("Changed lately. OK opens ", rm08 = "Changed lately. Push or MENU opens "));
     t.tap(Key::Menu);
     assert!(matches!(t.screen(), Screen::Value(_)), "{}", t.name());
     t.tap(Key::Exit);

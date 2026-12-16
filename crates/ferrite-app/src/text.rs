@@ -130,8 +130,8 @@ mod tests {
     /// RT-950's pack holds the RT-950's.
     #[test]
     fn each_radio_reads_its_own_wording() {
-        let t = load(txt!("OK saves it.", rm08 = "Push saves it."));
-        assert_eq!(t.as_str(), if ferrite_core::model::MODEL.id == 2 { "Push saves it." } else { "OK saves it." });
+        let t = load(txt!("OK saves it.", rm08 = "Push or MENU saves it."));
+        assert_eq!(t.as_str(), if ferrite_core::model::MODEL.id == 2 { "Push or MENU saves it." } else { "OK saves it." });
         assert_eq!(load(txt!("Knob: the next free number.")).as_str(), "Knob: the next free number.", "the rest alike");
     }
 }

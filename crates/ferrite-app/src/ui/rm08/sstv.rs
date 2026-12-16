@@ -21,8 +21,8 @@ pub(super) fn render(this: Sstv, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
     // finished later than `ended` covers)
     let (avail, total) = Sstv::avail(app, st);
     let key = Mix::new().h(&app.sstv.view).h(&app.sstv.ver).h(&total).get();
-    let height = (total as i32 * 3 / 4).min(if ferrite_ui::fonts::LARGE { w::HINT_Y - TOP } else { H }); // (the RM-08: its last rows under the hint bar)
-    let target = (avail as i32 * 3 / 4).min(height);
+    let height = (total as i32 * SCALE.0 / SCALE.1).min(if ferrite_ui::fonts::LARGE { w::HINT_Y - TOP } else { H }); // (the RM-08: its last rows under the hint bar)
+    let target = (avail as i32 * SCALE.0 / SCALE.1).min(height);
     if app.dirty(R_FRAME, key) {
         ferrite_ui::canvas::banded(lcd, 0, TOP, PIC_BW, target, BG, |b| Sstv::draw_rows(app, b, st, 0, target));
         // what a shorter picture (or none) leaves, cleared
@@ -38,7 +38,7 @@ pub(super) fn render(this: Sstv, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
         }
         app.dirty(R_HEAD, Mix::new().h(&key).h(&avail).get());
     } else if app.dirty(R_HEAD, Mix::new().h(&key).h(&avail).get()) {
-        let from = ((avail as i32 - RECENT).max(0) * 3 / 4).min(target);
+        let from = ((avail as i32 - RECENT).max(0) * SCALE.0 / SCALE.1).min(target);
         ferrite_ui::canvas::banded(lcd, 0, TOP + from, PIC_BW, target - from, BG, |b| Sstv::draw_rows(app, b, st, from, target));
     }
     let (mut l1, mut l2, mut l3) = (Buf::<40>::new(), Buf::<40>::new(), Buf::<40>::new());
@@ -71,7 +71,13 @@ const PIC_BW: i32 = if w::SHORT { PIC_W } else { W };
 
 pub(crate) const TX_X: i32 = if w::SHORT { 8 } else { (W - TX_W) / 2 };
 
-const SIDE_X: i32 = PIC_W + 6;
+/// The picture's scale: on the short screen two thirds (213 x 170), its column beside it 95 px, a 16 px word of
+/// nine letters; three quarters (240 x 192) on the tall one.
+pub(crate) const SCALE: (i32, i32) = if w::SHORT { (2, 3) } else { (3, 4) };
+
+const SIDE_X: i32 = PIC_W + 4;
+/// The three lines beside the picture: each one's top and lines, the title's three, the others' four.
+const SIDE: [(i32, i32); 3] = [(TOP + 2, 3), (TOP + 54, 4), (TOP + 122, 4)];
 
 /// The three lines on the short screen: beside the picture, each on up to three lines.
 #[inline(always)]
@@ -79,9 +85,9 @@ fn info_short(app: &mut App, lcd: &mut impl Panel, l: [&Buf<40>; 3], send: bool)
     for (i, (l, f, c)) in [(l[0], &BODY_B, TEXT), (l[1], &BODY, SUB), (l[2], &BODY, DIM)].into_iter().enumerate() {
         let key = if i == 0 { Mix::new().h(l).h(&send).get() } else { Mix::new().h(l).get() };
         if app.dirty([R_INFO, R_SUB, R_NOTE][i], key) {
-            let y = TOP + 2 + 56 * i as i32;
-            ferrite_ui::canvas::banded(lcd, SIDE_X, y, W - SIDE_X, 54, BG, |lcd| {
-                crate::screens::parts::wrap(lcd, SIDE_X, W - 6 - SIDE_X, y + 14, 16, 3, l.as_bytes(), f, c, BG);
+            let (y, n) = SIDE[i];
+            ferrite_ui::canvas::banded(lcd, SIDE_X, y, W - SIDE_X, 16 * n + 2, BG, |lcd| {
+                crate::screens::parts::wrap(lcd, SIDE_X, W - 8 - SIDE_X, y + 14, 16, n, l.as_bytes(), f, c, BG);
             });
         }
     }

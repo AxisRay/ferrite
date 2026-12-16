@@ -112,6 +112,8 @@ impl FrameBuffer {
         let (x0, y0, x1, y1) = self.win;
         let (x, y) = self.cur;
         if x < W && y < H {
+            #[cfg(feature = "clipcheck")]
+            crate::clipcheck::pixel(x, y, self.win);
             let i = (y * W + x) as usize;
             if let Some(p) = &mut self.pass {
                 // The value this write replaces was on the panel for a moment if this pass wrote it already.

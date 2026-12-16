@@ -145,6 +145,30 @@ Help (`screens/help.rs`): `rows(lcd, head, rows, h)`, `manual(lcd)`, and for tes
    `sim/golden/<name>/` by themselves (`fonts::UI`); write them with `FERRITE_BLESS=1 just golden <name>` once the
    screens pass the clip check.
 
+## The clip check
+
+The simulator's clip check (`ferrite-ui`'s `clipcheck`, host builds only) fails a test on text that doesn't fit:
+
+- **cut:** a field's or widget's room. **lines:** `w::wrap` with lines left over. **region**, **screen:** past a banded
+  region's edge or the screen's.
+- **word:** a wrapped word longer than its line, split inside it ("transmissi ons").
+- **hint:** a screen's drawing in the hint bar's rows, in a frame that drew the hint bar or a toast. The hint bar and
+  toasts draw inside `w::hint_own()`, a zero-sized guard; the simulator marks each frame (`w::clip_frame()`).
+- **wrap:** the app's own `screens::parts::wrap` with lines left over (noted through `w::clip_note`).
+
+`clip_frame`, `clip_note` and `hint_own` are empty, inlined functions and a zero-sized type without the
+`clipcheck` feature: nothing on the radio. Every kind fails the RM-08's tests (goldens, sweeps, monkey). On the RT-950
+**word**, **hint** and **wrap** are reported, not failed (`FERRITE_CLIP_ALL=1` shows them): upstream's drawing,
+listed in the RT-950 findings rather than changed. The RM-08 has no exemptions.
+
+The golden walk includes every setup page (`setup_pages_match_their_goldens`: the RM-08's 7, the RT-950's 8, the
+owner card among them).
+
+The RT-950's findings (Dec 13, 2026, `FERRITE_CLIP_ALL=1` over the simulator's tests): Transmit's lines at y 285-301
+run 1-2 px into the hint bar; the APRS station table's last row (`screens/table.rs:68`, y 296-304); the zone editor's
+"(SCAN-12)" help splits a word. Low Power Mode's amber hint band also shows up, but only when it is drawn through
+a full repaint's band, which is flushed after the guard ends. That one comes from the check, not from the drawing.
+
 ## The RT-950's cost: zero, except listed deltas
 
 The rule: **every function of the RT-950 Pro's image has the same instructions** (branch offsets and literal-pool
@@ -179,6 +203,8 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | scan, gps, acars, status, shared | −8 | `Acars::render` −8 (upstream's drawing) | the drawing split itself |
 
+| the clip check's word and hint kinds, the RM-08's overflow fixes, "Push or MENU" | 0 (images the same size, SPI parts identical) | none: `hint_own`, `clip_note` and `clip_frame` compile to nothing; the RM-08's wordings are its own texts | the RM-08's screens checked for split words and text in the hint bar |
+
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.
 
@@ -186,9 +212,14 @@ Running total: **−84 B**; the text pack renumbered by the splits marked above.
 
 ## Ferrite XL today
 
-XL builds and runs its own home; every other screen is the RT-950's layout in 16 px text. The simulator's clip check
-(every golden screen) finds text cut off on: Home (its broadcast and other layouts), ACARS message, Value editor, Key
-test, Settings group, Quick, Writing, Transmit, Tone picker, Talk permit, Status and the DTMF dialer. Its app tests:
-1,196 of 1,321 pass; the 125 that fail check widths, clips and geometry the RT-950's numbers don't give 16 px text
-(most of the `cov` screens, help, transmit, scan, zones, the quick page). XL's own tests (`ui/rt950xl/home_tests.rs`)
-keep their two ignores with reasons. No XL goldens yet.
+XL builds and runs its own home; every other screen is the RT-950's layout in 16 px text. Its cards are 7 px
+shorter in all than the RT-950's (123, 64, 64): its taller bars ran C's card 2 px into the hint bar, which failed
+nearly every simulator test once the clip check judged the hint bar's rows. The clip check (Dec 15, 2026, `just test
+rt950xl --no-fail-fast`) still finds, by screen: Quick (the quick menu's rows), Home (the other layouts: the
+activity layout's "scanning" and "+60", the history's empty note, SNR, a 2 px overreach at x 8..25), Setup, Status,
+Channel editor, Transmit, Options, GPS position, Key test, Confirm, Scan, Holds, Value editor, Settings group, Edit,
+DTMF dialer, About, Scope, APRS station, Writing, Tone picker, HF recent, Go to waypoint, Channel browser, APRS
+frequency, Zone editor, PIN entry, Location codes, Link status, Frequency counter, Extend TX, Event log, APRS message.
+2,508 of 2,835 tests pass; the 327 that fail are those clips and the widths, clips and geometry the RT-950's numbers
+don't give 16 px text (most of the `cov` screens, help, transmit, scan, zones, the quick page). XL's own tests
+(`ui/rt950xl/home_tests.rs`) keep one ignore with its reason. No XL goldens yet.

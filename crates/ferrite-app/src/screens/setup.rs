@@ -41,7 +41,7 @@ enum Ask {
 const PAGES: [(&str, crate::text::Txt, Ask); 8] = [
     (
         "Welcome to Ferrite",
-        txt!("A few questions, one per page. Each has a default, so OK on every page gives a working radio. OK goes on, BACK goes back, # skips the rest (where you type, # changes the letters).", rm08 = "A few questions, one per page. Each has a default, so Push on every page gives a working radio. Push goes on, EXIT goes back, # skips the rest (where you type, # changes the letters)."),
+        txt!("A few questions, one per page. Each has a default, so OK on every page gives a working radio. OK goes on, BACK goes back, # skips the rest (where you type, # changes the letters).", rm08 = "A few questions, one per page. Each has a default, so Push or MENU on every page gives a working radio. Push or MENU goes on, EXIT goes back, # skips the rest (where you type, # changes the letters)."),
         Ask::Nothing,
     ),
     (
@@ -56,7 +56,7 @@ const PAGES: [(&str, crate::text::Txt, Ask); 8] = [
         Ask::Owner,
     ),
     ("Time", txt!("Time zone, clock and units. The GPS sets the time once it has a fix."), Ask::Time),
-    ("Look", txt!("What home shows, and the colours."), Ask::Look),
+    ("Look", txt!("What home shows, and the colours.", rm08 = "Home's layout and colours."), Ask::Look),
     (
         "Battery Save",
         txt!("The receivers sleep between checks: deeper lasts longer, but hears a call later."),
@@ -392,9 +392,9 @@ fn summary(app: &App, n: u16) -> [Buf<32>; 7] {
 fn summary_note(app: &App) -> Buf<160> {
     let mut note = Buf::<160>::new();
     if app.set.callsign.is_empty() {
-        note.push(crate::text::load(txt!("No callsign: automatic transmissions stay off. ")).as_bytes());
+        note.push(crate::text::load(txt!("No callsign: automatic transmissions stay off. ", rm08 = "")).as_bytes());
     }
-    note.push(crate::text::load(txt!("Add channels with hold 9 on a VFO, or load them with Ferrite Console. Run setup again: MENU 0 9 7 1.")).as_bytes());
+    note.push(crate::text::load(txt!("Add channels with hold 9 on a VFO, or load them with Ferrite Console. Run setup again: MENU 0 9 7 1.", rm08 = "Add channels: hold 9 on a VFO, or Ferrite Console.")).as_bytes());
     note
 }
 
@@ -489,10 +489,11 @@ fn owner_edit(app: &mut App, row: u8, f: &dyn Fn(&mut Text<40>) -> bool) -> bool
 pub struct ExtendTx;
 
 /// The warning's lines: text and colour.
+// (the RM-08's 16 px: shorter, so all four fit above the hint bar)
 const WARNING: [(&str, u16); 4] = [
-    ("Transmit wherever the radio can, not only on your region's amateur bands.", TEXT),
-    ("This may be illegal where you are, and it can interfere with services people rely on.", AMBER),
-    ("You are responsible for every transmission.", TEXT),
+    (by_radio!("Transmit wherever the radio can, not only on your region's amateur bands.", rm08 = "Transmit anywhere the radio can, not only on ham bands."), TEXT),
+    (by_radio!("This may be illegal where you are, and it can interfere with services people rely on.", rm08 = "This may be illegal where you are, and can disrupt services."), AMBER),
+    (by_radio!("You are responsible for every transmission.", rm08 = "Every transmission is yours."), TEXT),
     ("Emergency frequencies still ask for a second PTT.", SUB),
 ];
 

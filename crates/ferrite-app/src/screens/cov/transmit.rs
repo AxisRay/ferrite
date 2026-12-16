@@ -83,7 +83,7 @@ fn the_lock_names_its_check() {
         refused(&mut t, Refusal::Locked);
         t.shows(text);
     }
-    t.shows(by_radio!("OK on About uses it as it is, if it checks out:", rm08 = "Push on About uses it as it is, if it checks out:"));
+    t.shows(by_radio!("OK on About uses it as it is, if it checks out:", rm08 = "Push or MENU on About uses it if it checks out:"));
     // CAL-20.4: which value, and the store not ready
     (t.dev.selftest.cal, t.dev.selftest.cal_fault, t.dev.selftest.cal_at) = (CalState::Invalid, ferrite_core::msg::CalFault::Windows, [0; 3]);
     t.app.screen = Screen::Home;

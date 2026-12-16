@@ -44,12 +44,20 @@ pub fn wrap(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, lh: i32, max: i32, s:
             }
             if cut == 0 {
                 cut = w::fit(rest, f, wd).len().max(1);
+                // (host tests: a word longer than the line, split inside it)
+                w::clip_note(|| {
+                    let word = rest.split(|&c| c == b' ').next().unwrap_or(rest);
+                    ("word", word, wd, text4_width(word, f))
+                });
             }
         }
         let base = y + n * lh;
         w::field(lcd, x, wd, base - lh + 4, base + 4, base, &rest[..cut], &w::st(f, fg, bg, Align::Left));
         rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
         n += 1;
+    }
+    if !rest.is_empty() {
+        w::clip_note(|| ("wrap", s, wd * n, text4_width(s, f))); // (host tests: lines left over)
     }
     n
 }

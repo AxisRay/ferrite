@@ -2346,7 +2346,7 @@ impl App {
                     // knob can go on past it.
                     let tx = if c.split { c.offset.max(0) as Freq10 } else { (rx as i64 + c.offset as i64).max(0) as Freq10 };
                     if self.set_split(tx) {
-                        self.show_toast(b"Split:", by_radio!(b"OK sets the TX frequency", rm08 = b"Push sets TX frequency"), false);
+                        self.show_toast(b"Split:", by_radio!(b"OK sets the TX frequency", rm08 = b"Push or MENU: TX freq"), false);
                     }
                     return;
                 }

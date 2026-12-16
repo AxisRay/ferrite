@@ -518,7 +518,7 @@ pub(crate) const OPT_ROWS: [(&str, crate::text::Txt); 6] = [
     ("Uplink power", txt!("Low to start: a Yagi needs little")),
     ("Duplex", txt!("Half mutes the downlink while you talk")),
     ("Transponder", txt!("Which mode PTT and the page use")),
-    ("Trim", txt!("Downlink fine tune; OK sets it to 0", rm08 = "Downlink fine tune; Push sets it to 0")),
+    ("Trim", txt!("Downlink fine tune; OK sets it to 0", rm08 = "Downlink fine tune; Push or MENU sets it to 0")),
     ("Lowest pass", txt!("Every satellite: passes peaking lower aren't listed")),
 ];
 const OPT_TRIM: u8 = 5;

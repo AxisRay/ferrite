@@ -50,7 +50,7 @@ pub(super) fn render(this: Advanced, app: &mut App, lcd: &mut impl Panel, cx: &C
     match recent[sel.unwrap_or(0)].filter(|_| sel.is_some()) {
         Some(item) => {
             let mut t = Buf::<48>::new();
-            t.set(by_radio!(b"Changed lately. OK opens ", rm08 = b"Changed lately. Push opens "));
+            t.set(by_radio!(b"Changed lately. OK opens ", rm08 = b"Changed lately. Push or MENU opens "));
             t.push(item.name().as_bytes());
             t.push(b"; arrows pick another.");
             p.set(b"Recent");

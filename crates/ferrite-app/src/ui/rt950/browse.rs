@@ -142,12 +142,12 @@ fn picker(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, cur: C
     });
     app.rows_end(lcd, rows, ROWS1, ROW1_H);
     app.list_cue(lcd, cur, picker_n(store), ROWS1, ROW1_H, rows, &|i| picker_keep(store, i));
-    let help = if cur.sel < z { txt!("A zone's channels, by number") } else {
+    let help = if cur.sel < z { txt!("A zone's channels, by number", rm08 = "A zone's channels in order") } else {
         match (cur.sel - z) as u8 + 1 {
             V_ALL => txt!("Every channel, zoned or not"),
             V_RECENT => txt!("Channels heard lately, from the event log"),
-            V_NEARBY => txt!("Channels with a position, nearest first"),
-            V_BROADCAST => txt!("Saved FM stations: the FM screen's OK", rm08 = "Saved FM stations: Push on the FM screen"),
+            V_NEARBY => txt!("Channels with a position, nearest first", rm08 = "Channels with a place, nearest first"),
+            V_BROADCAST => txt!("Saved FM stations: the FM screen's OK", rm08 = "FM stations saved with Push or MENU on the FM screen"),
             _ => txt!("Every channel on this band"),
         }
     };
@@ -188,8 +188,8 @@ fn actions(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, b: Br
     }
     let help = match b.mode {
         Mode::Actions(a) => ACTIONS[a as usize].1,
-        Mode::Move => txt!("Knob picks the zone; OK moves it", rm08 = "Knob picks the zone; Push moves it"),
-        _ => txt!("Knob steps 1, left and right 10; OK sets it", rm08 = "Knob steps 1, BAND 10 up; Push sets it"),
+        Mode::Move => txt!("Knob picks the zone; OK moves it", rm08 = "Knob picks the zone; Push or MENU moves it"),
+        _ => txt!("Knob steps 1, left and right 10; OK sets it", rm08 = "Knob steps 1, BAND 10 up; Push or MENU sets it"),
     };
     app.help_txt(lcd, 300 - 38, 34, help, b"");
 }

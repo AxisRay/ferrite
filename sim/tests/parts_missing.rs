@@ -54,6 +54,7 @@ fn no_parts_every_fallback() {
     let checks = [ferrite_ui::boot::Check { label: "MCU", value: "", state: ferrite_ui::boot::State::Ok }];
     let info = ferrite_ui::boot::BootInfo { version: "v0", callsign: None, line: None, owner: None, checks: &checks, note: None };
     let mut fb = FrameBuffer::new();
+    ferrite_ui::widgets::clip_frame(); // a frame of its own: the boot screen has no hint bar
     ferrite_ui::boot::draw(&mut fb, &info);
     let bg = fb.at(2, 40);
     // (the logo's square: 64-176 x 28-140 on the RT-950 Pro; the wordmark's line 150-190 under it)

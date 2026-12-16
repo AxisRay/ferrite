@@ -552,9 +552,42 @@ fn hint_plan(lcd: &mut impl Panel, items: &[(&str, &str)]) -> (usize, [i32; HINT
     (n, w, keep)
 }
 
+/// Something drawn in the hint bar's place (the RM-08's C strip): host tests' clip check counts its writes to those
+/// rows as the hint bar's (a zero-size guard on the radio).
+pub struct HintOwn(#[cfg(feature = "clipcheck")] crate::clipcheck::HintArea);
+
+pub fn hint_own() -> HintOwn {
+    HintOwn(
+        #[cfg(feature = "clipcheck")]
+        crate::clipcheck::HintArea::new(),
+    )
+}
+
+/// A frame starts (the simulator calls it): host tests' clip check judges the hint bar's rows per frame; nothing on
+/// the radio.
+#[inline(always)]
+pub fn clip_frame() {
+    #[cfg(feature = "clipcheck")]
+    crate::clipcheck::frame();
+}
+
+/// A clipped text, for drawing code outside this crate: `note` gives the kind (as [`crate::clipcheck`] has them),
+/// the text, its room and its width. Called only in host tests: nothing on the radio, not even the arguments.
+#[inline(always)]
+#[allow(unused_variables)]
+pub fn clip_note<'a>(note: impl FnOnce() -> (&'static str, &'a [u8], i32, i32)) {
+    #[cfg(feature = "clipcheck")]
+    {
+        let (kind, text, room, width) = note();
+        crate::clipcheck::note(kind, text, room, width);
+    }
+}
+
 /// The hint bar (KEY-9): up to [`HINT_MAX`] key + label pairs, the first at the left margin, the last at the
 /// right, the one between centred in the gap.
 pub fn hint_bar(lcd: &mut impl Panel, items: &[(&str, &str)]) {
+    #[cfg(feature = "clipcheck")]
+    let _own = crate::clipcheck::HintArea::new();
     // Off-screen, sent once (DISP-25): the key boxes were drawn over their own blank.
     crate::canvas::banded(lcd, 0, HINT_Y, W, HINT_H, BG, |b| hint_bar_now(b, items));
 }
@@ -691,6 +724,12 @@ pub fn wrap(lcd: &mut impl Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i3
             }
             if cut == 0 {
                 cut = fit(rest, f, w).len();
+                // a word longer than the line, split inside it
+                #[cfg(feature = "clipcheck")]
+                if rest.get(cut).is_some_and(|&c| c != b' ') {
+                    let word = rest.split(|&c| c == b' ').next().unwrap_or(rest);
+                    crate::clipcheck::note("word", word, w, text4_width(word, f));
+                }
             }
         }
         let line = &rest[..cut];
@@ -778,6 +817,8 @@ pub fn popup_fits(head: &[u8], body: &[u8]) -> bool {
 #[cfg_attr(feature = "clipcheck", track_caller)]
 pub fn toast(lcd: &mut impl Panel, head: &[u8], body: &[u8], icon: bool) {
     clip_site!();
+    #[cfg(feature = "clipcheck")]
+    let _own = crate::clipcheck::HintArea::new();
     crate::canvas::banded(lcd, 0, HINT_Y, W, HINT_H, TOAST, |b| toast_now(b, head, body, icon));
 }
 

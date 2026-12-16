@@ -500,7 +500,7 @@ impl Item {
             Item::Squelch => txt!("Audio opens above this level. Home: SIDE1 + knob.", rm08 = "Audio opens above this level. Home: P1 + knob."),
             Item::Power => txt!("Transmit power on this slot. Home: hold 2."),
             Item::RxTone => txt!("The tone that opens squelch. Off: any carrier."),
-            Item::Tones => txt!("CTCSS or DCS sent with TX. OK: RX and TX apart.", rm08 = "CTCSS or DCS sent with TX. Push: RX and TX apart."),
+            Item::Tones => txt!("CTCSS or DCS sent with TX. OK: RX and TX apart.", rm08 = "CTCSS/DCS with TX. Push or MENU: RX, TX apart."),
             Item::Offset => txt!("Simplex, + or -, or Split: a TX freq. Hold 7."),
             Item::Step => txt!("How far a VFO tunes. Home: hold 6."),
             Item::Watch => txt!("Listen on two or three slots. Home: hold 4."),

@@ -117,6 +117,21 @@ fn shot_home(layout: u8, theme: u8, color: u8) -> Vec<u32> {
     r.sim.screen_rgb()
 }
 
+/// Setup's pages (MENU 0 9 7 1, OK through them): each as reviewed, the owner card's (page 4) and the summary's
+/// among them. The jump list reaches only the first; on the RM-08 each page is laid out for its screen (SETUP-1).
+#[test]
+fn setup_pages_match_their_goldens() {
+    let mut r = Radio::new();
+    r.menu("0 9 7 1").wait(500);
+    let pages = if ferrite_core::model::MODEL.id == 2 { 7 } else { 8 }; // the RM-08: no Battery Save page
+    let mut failures = Vec::new();
+    for p in 1..=pages {
+        failures.extend(check(&format!("setup-page-{p}"), &r.sim.screen_rgb()));
+        r.press(common::key("OK")).wait(500);
+    }
+    assert!(failures.is_empty(), "{} of {pages} setup pages changed:\n{}", failures.len(), failures.join("\n"));
+}
+
 /// Every screen as reviewed, pixel for pixel: the goldens hold the approved look, so a change to the fonts and
 /// sizes (DISP-6), the corners (DISP-19) or the centring of text in boxes (DISP-20) fails here until it is
 /// reviewed and blessed.

@@ -49,7 +49,7 @@ fn channel_numbers() {
     entry(&mut t, EntryFor::Channel);
     assert_eq!(t.name(), "Channel entry");
     t.reads("title=\"Channel\"");
-    t.shows_unless_large(by_radio!("Type the channel number, then OK.", rm08 = "Type the channel number, then Push.")); // (the RM-08: no tip, the hints say it)
+    t.shows_unless_large(by_radio!("Type the channel number, then OK.", rm08 = "Type the channel number, then Push or MENU.")); // (the RM-08: no tip, the hints say it)
     t.tap(Key::Digit(0));
     t.shows("Channels are 1 to 4000");
     t.tap(Key::Exit);

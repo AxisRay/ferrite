@@ -188,7 +188,7 @@ const STATION: [Opt; 3] = [
     ("Save waypoint", Act::Sel(Sel::Waypoint, false), txt!("Its last position, named with its callsign")),
 ];
 const CONTACTS: [Opt; 3] = [
-    ("Edit name", Act::Sel(Sel::Name, false), txt!("Up to 12 characters")),
+    ("Edit name", Act::Sel(Sel::Name, false), txt!("Up to 12 characters", rm08 = "Up to 12 letters")),
     ("Delete", Act::Sel(Sel::Delete, true), txt!("Contact goes; messages stay")),
     ("Station", Act::Sel(Sel::Station, false), txt!("Its page, when it is in the heard list")),
 ];

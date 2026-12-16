@@ -139,7 +139,7 @@ fn region_page_rows_and_extend_tx() {
     t.shows("Extend TX");
     t.tap(Key::Menu); // OK on Extend TX: the warning first
     assert!(matches!(t.screen(), Screen::ExtendTx(_)));
-    t.shows("You are responsible for every transmission.");
+    t.shows(by_radio!("You are responsible for every transmission.", rm08 = "Every transmission is yours."));
     t.shows("Emergency frequencies still ask for a second PTT.");
     t.reads("hints \"OK\" \"Turn on\" \"BACK\" \"Keep off\"");
     t.tap(Key::Digit(5)); // other keys do nothing
@@ -383,9 +383,12 @@ fn summary_rows_and_note() {
     t.app.set.clock_gps = true;
     t.draw();
     t.reads("\"Callsign\" \"none\"");
-    t.reads("No callsign: automatic transmissions stay off.");
+    // (the RM-08's note leaves it to the Callsign row, which says "none")
+    if ferrite_core::model::MODEL.id != 2 {
+        t.reads("No callsign: automatic transmissions stay off.");
+        t.shows("No callsign");
+    }
     t.reads(", from GPS");
-    t.shows("No callsign");
     // An empty store: "none yet", drawn grey.
     let empty = crate::chan::Table { zones: &[], channels: &[] };
     let mut l = crate::term::cmd::Line::new();

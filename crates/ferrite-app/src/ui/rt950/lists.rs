@@ -29,5 +29,5 @@ pub(crate) fn confirm_box(lcd: &mut impl Panel, what: &[u8], name: &[u8]) {
     lcd.frame_r(16, y, W - 32, h, 3, RED);
     w::field(lcd, 24, W - 48, y + 12, y + 30, y + 26, what, const { &w::st(&BODY_B, TEXT, SURFACE, Align::Center) });
     w::field(lcd, 24, W - 48, y + 34, y + 52, y + 48, name, const { &w::st(&BODY, TEXT, SURFACE, Align::Center) });
-    w::field(lcd, 24, W - 48, y + 62, y + 80, y + 76, by_radio!("OK confirms \u{b7} BACK keeps it", rm08 = "Push confirms \u{b7} EXIT keeps it").as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Center) });
+    w::field(lcd, 24, W - 48, y + 62, y + 80, y + 76, by_radio!("OK confirms \u{b7} BACK keeps it", rm08 = "Push or MENU confirms \u{b7} EXIT keeps it").as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Center) });
 }
