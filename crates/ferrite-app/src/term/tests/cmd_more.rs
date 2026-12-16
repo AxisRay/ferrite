@@ -116,6 +116,7 @@ fn xb_start_refused_on_a_modal_screen() {
     assert!(e.starts_with("xb start: not now: the radio shows "), "{e}");
 }
 
+/// XB-21: `xb` reports the direction and the output side's transmit frequency.
 #[test]
 fn xb_reports_one_way_direction_and_transmit_frequency() {
     let mut r = Rig::main();

@@ -154,6 +154,7 @@ fn radio_refusals_fit() {
     }
 }
 
+/// XB-21: the start page checks transmit on the output side's own transmit frequency (its shift or split) in one-way.
 #[test]
 fn one_way_uses_output_offset() {
     let mut t = start_page();

@@ -580,6 +580,7 @@ mod tests {
         assert_eq!(x.next_id_s as u32, (ID_MS - 6 * 60_000) / 1000);
     }
 
+    /// XB-21: one-way repeats only from the input side; the downlink side's activity never keys a pass.
     #[test]
     fn one_way_relays_only_source_side() {
         let mut cfg = XbCfg::DEFAULT;
@@ -595,6 +596,8 @@ mod tests {
         assert_eq!(r.tick(100 + DETECT_MS, [Some(true), Some(false)]), Some(Cmd::Key { from: 0 }));
     }
 
+    /// XB-21: a pass starts only on a fresh reading of the input side, never from one taken before the receiver
+    /// went to the downlink.
     #[test]
     fn one_way_does_not_key_from_an_old_input_while_listening_to_downlink() {
         let mut cfg = XbCfg::DEFAULT;
