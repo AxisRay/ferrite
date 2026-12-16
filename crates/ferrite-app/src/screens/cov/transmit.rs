@@ -428,7 +428,9 @@ fn automatic_transmissions_checks() {
     // too long after "Beacon not sent:" on the RT-950: the head shortened; the wider RM-08 has room for it
     let head = if ferrite_ui::widgets::toast_fits(b"Beacon not sent:", tx::short(Refusal::Crossband).as_bytes(), false) { "Beacon not sent:" } else { "Beacon:" };
     assert_eq!(t.toast(), std::format!("{head} / repeater running"), "the head shortened only when it doesn't fit");
-    assert_eq!(head == "Beacon:", ferrite_ui::panel::W == 240 || ferrite_ui::fonts::LARGE, "shortened on the RT-950's 240 px (and the RM-08's 16 px)");
+    // (Ferrite XL's toast takes a second line instead)
+    let short = (ferrite_ui::panel::W == 240 || ferrite_ui::fonts::LARGE) && !ferrite_ui::fonts::TOAST_TALL;
+    assert_eq!(head == "Beacon:", short, "shortened on the RT-950's 240 px (and the RM-08's 16 px)");
     t.app.radio.mode = crate::screens::activity::Mode::Off;
     t.app.radio.keyed = Some(1);
     assert_eq!(tx::ptt_refusal(&t.app, a), Some(Refusal::InProgress));

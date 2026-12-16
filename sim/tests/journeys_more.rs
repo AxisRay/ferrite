@@ -73,6 +73,9 @@ fn no_ssb_patch() {
         // the RM-08's menus: the row's value beside the help when it has no room in the row
         // (the RM-08's 16 px column: "Not" over "install", the rest fitted)
         r.run("menu 0 9; press DOWN; press DOWN; press DOWN; press DOWN; press DOWN; expect text \"Not\"");
+    } else if ferrite_ui::fonts::LARGE {
+        // (Ferrite XL's 16 px row: no room for the value beside the name; the help has it when the row is picked)
+        r.run("menu 0 9; press DOWN; press DOWN; press DOWN; press DOWN; press DOWN; expect text \"SSB patch\"; expect text \"Not installed\"");
     } else {
         r.run("menu 0 9; expect text \"SSB patch Not installed\"");
     }

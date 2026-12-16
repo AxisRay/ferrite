@@ -828,15 +828,19 @@ fn owner_card_clips_and_yields_to_a_failure() {
         assert_eq!(count_px(&fb, 177, bottom, |c| c != BG), 0, "nothing between the contact lines and the bottom line");
         return;
     }
-    assert_eq!(count_px(&fb, 194, 262, |c| c != BG), 0, "nothing between the e-mail and the bottom line");
+    // (a column narrower than "IF FOUND, PLEASE CONTACT", Ferrite XL's: that on two lines, the contact lines 19 px
+    // apart from 172)
+    let two = ferrite_ui::fonts::BODY_ADV * 24 > ferrite_ui::panel::W - 24;
+    let (e1, e2, gap) = if two { ((174, 195), (195, 215), (216, 256)) } else { ((160, 177), (177, 194), (194, 262)) };
+    assert_eq!(count_px(&fb, gap.0, gap.1, |c| c != BG), 0, "nothing between the e-mail and the bottom line");
     // Both e-mail lines carry M's, and together all 40 of them: each M inks the same pixels.
     let m = |y0, y1| count_px(&fb, y0, y1, |c| c != BG);
-    let (l1, l2) = (m(160, 177), m(177, 194));
+    let (l1, l2) = (m(e1.0, e1.1), m(e2.0, e2.1));
     assert!(l1 > 0 && l2 > 0, "two e-mail lines: {l1}, {l2}");
     let mut one = FrameBuffer::new();
     let o = ferrite_ui::boot::Owner { name: b"", phone: b"x", email: b"M", email_more: b"" };
     boot::draw(&mut one, &BootInfo { version: "v0.1.0", callsign: None, line: None, owner: Some(o), checks: &ok, note: None });
-    let per = count_px(&one, 160, 177, |c| c != BG);
+    let per = count_px(&one, e1.0, e1.1, |c| c != BG);
     assert_eq!(l1 + l2, 40 * per, "all 40 characters drawn");
     assert!(count_px(&fb, 80, 96, |c| c != BG) > 100, "the unknown characters drew as '?'");
     let fail = [Check { label: "MCU", value: "", state: State::Fail }];

@@ -67,3 +67,14 @@ fn drive_view_draws_home() {
 pub(crate) fn meter_at(_layout: u8, _active: u8) -> (i32, i32) {
     crate::screens::home::layout_home::land::SINGLE_METER
 }
+
+/// HOME-4.1 (cov/home.rs's scanning card): whether a compact card scanning shows its last hit (its row).
+pub(crate) const LAST_HIT_ON_COMPACT: bool = true;
+
+/// The held peak's meter's segment pitch (cov/home.rs's peak tests): its segments `pitch` px apart.
+pub(crate) fn meter_pitch(_layout: u8) -> i32 {
+    10
+}
+
+/// Whether a VFO's header too long beside the state drops its "VFO · " (cov/fm.rs: a broadcast slot's programme type).
+pub(crate) const HEAD_DROPS_VFO: bool = false;

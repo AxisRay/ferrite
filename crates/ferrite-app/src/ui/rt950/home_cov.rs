@@ -8,3 +8,14 @@
 pub(crate) fn meter_at(layout: u8, active: u8) -> (i32, i32) {
     if layout == 0 { (10, crate::screens::home::slot_rect(active, active).0 + 109) } else { (8, 170) }
 }
+
+/// HOME-4.1 (cov/home.rs's scanning card): whether a compact card scanning shows its last hit (its value line).
+pub(crate) const LAST_HIT_ON_COMPACT: bool = true;
+
+/// The held peak's meter's segment pitch (cov/home.rs's peak tests): its segments `pitch` px apart.
+pub(crate) fn meter_pitch(_layout: u8) -> i32 {
+    10
+}
+
+/// Whether a VFO's header too long beside the state drops its "VFO · " (cov/fm.rs: a broadcast slot's programme type).
+pub(crate) const HEAD_DROPS_VFO: bool = false;

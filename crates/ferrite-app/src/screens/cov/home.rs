@@ -100,7 +100,9 @@ fn scanning_small_card() {
     t.live.slots[1] = ferrite_core::msg::SlotLive { freq: f, scanning: true, hits: 3, last_hit: mhz(146) + 52_000, ..Default::default() };
     t.wait(100);
     t.shows("3 hits");
-    t.shows("last 146.520");
+    if super::ui::home::LAST_HIT_ON_COMPACT {
+        t.shows("last 146.520");
+    }
     let card = |t: &T| t.readback().into_iter().find(|l| l.starts_with("card B")).unwrap();
     assert!(card(&t).contains("lasthit=\"146.520\""), "LINK-19.4: the readback has the last hit: {}", card(&t));
     t.live.slots[1].hits = 0;
@@ -315,7 +317,8 @@ fn peak_held(layout: u8) -> (T, i32, i32) {
 /// Segment `i`'s look on the meter at (x, y): 0 empty, 1 lit (open), 2 the held peak.
 fn seg(t: &T, x: i32, y: i32, i: i32) -> u8 {
     use ferrite_ui::gfx::{AMBER, GREEN};
-    match t.fb.at(x + 10 * i + 4, y + 4) {
+    let pitch = super::ui::home::meter_pitch(t.app.set.layout);
+    match t.fb.at(x + pitch * i + pitch / 2 - 1, y + 4) { // (the peak's stripe: the segment's middle)
         GREEN => 1,
         AMBER => 2,
         _ => 0,

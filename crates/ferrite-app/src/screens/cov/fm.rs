@@ -32,7 +32,8 @@ fn playing_with_rds() {
 /// The playing slot's header text: "VFO · Broadcast"; on the RM-08's mobile face the programme type alone, at the
 /// second line's right.
 fn head(pty: &str) -> std::string::String {
-    if ferrite_ui::panel::W > ferrite_ui::panel::H { pty.into() } else { std::format!("VFO \u{b7} {pty}") }
+    // (Ferrite XL: "VFO · " left out where the type needs its room: the type is what is checked)
+    if ferrite_ui::panel::W > ferrite_ui::panel::H || super::ui::home::HEAD_DROPS_VFO { pty.into() } else { std::format!("VFO \u{b7} {pty}") }
 }
 
 /// BCR-1: a frequency on the 10 kHz step shows its second decimal.

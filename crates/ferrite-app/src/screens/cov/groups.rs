@@ -99,7 +99,9 @@ fn dry_tx_reasons_fit() {
         t.app.screen = Screen::Group(Group { g: 8, sub: 8, row: 0 }); // another row picked: the reason as 5's value
         t.draw();
         // (the RM-08's menus: the reason's start beside the name, all of it beside the help when the row is picked)
-        t.shows(if ferrite_ui::panel::W > ferrite_ui::panel::H { &why[..6] } else { why });
+        if crate::screens::groups::layout_groups::REASON_ON_ROW {
+            t.shows(if ferrite_ui::panel::W > ferrite_ui::panel::H { &why[..6] } else { why });
+        }
     }
 }
 
@@ -125,7 +127,9 @@ fn snd_15_transmit_filters_greyed_without_transmit() {
         t.tap(Key::Up); // another row picked: the reason as the value
         t.draw();
         // (the RM-08's menus: the reason's start beside the name)
-        t.shows(if land { "receiv" } else { "receive only" });
+        if crate::screens::groups::layout_groups::REASON_ON_ROW {
+            t.shows(if land { "receiv" } else { "receive only" });
+        }
     }
     assert!(t.app.set.tx_hpf && t.app.set.preemph, "still on");
     for row in [7, 8] {

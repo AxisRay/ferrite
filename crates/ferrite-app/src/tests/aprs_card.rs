@@ -273,6 +273,9 @@ fn aprs_card_header_priority() {
     let fb = a.fb();
     let muted_amber = ink(&fb, muted.0, hy, muted.1, 17, AMBER);
     assert!(muted_amber > 20, "Muted");
+    if !crate::tests::ui::home::PRIO_BESIDE_MUTED {
+        return; // (Ferrite XL: the state wins the header, the readback's priority= says who wins)
+    }
     assert!(ink(&fb, prio.0, hy, prio.1, 17, SUB) > 40 && count(&fb, prio.0, hy, prio.1, 17, AMBER) == 0, "APRS first beside it, grey");
     // A·B first: amber
     a.app.set.aprs_share = 1;
@@ -515,8 +518,10 @@ fn aprs_card_counts_and_countdown() {
     a.app.set_aprs_mode(true);
     a.app.set_aprs(AprsCfg { beacon: 5, ..*a.app.aprs_cfg() }); // every 10 min
     a.tick();
-    if LAND {
-        a.wait(3500); // the RM-08: C's strip is in the hint bar's place, under the toast until it goes
+    if LAND || ferrite_ui::fonts::TOAST_TALL {
+        // the RM-08: C's strip is in the hint bar's place, under the toast until it goes; Ferrite XL's two-line
+        // toast covers the card's last line
+        a.wait(3500);
     }
     let k = a.app.aprs_card(&a.s).unwrap();
     assert!(!k.next.is_empty(), "beacons on: a countdown or a reason");
@@ -524,8 +529,9 @@ fn aprs_card_counts_and_countdown() {
     let fb = a.fb();
     let want = if k.next_warn { AMBER } else { VIOLET };
     // landscape: C's strip, right of the holder's word
-    let (x, y0, wd) = if LAND { (90, y + 4, W - 100) } else { (140, y + 51, 86) };
-    assert!(count(&fb, x, y0, wd, 15, want) > 10, "the countdown drawn at the bottom right: {:?}", k.next.as_bytes());
+    let c = crate::tests::ui::home::COUNTDOWN_AT;
+    let (x, y0, wd, ht) = if LAND { (90, y + 4, W - 100, 15) } else { (c.0, y + c.1, c.2, c.3) };
+    assert!(count(&fb, x, y0, wd, ht, want) > 10, "the countdown drawn at the bottom right: {:?}", k.next.as_bytes());
     // widths: the spot is 96 px; beside "Beacon in 59m" the last-heard line keeps "VE7ABC-9 · 2 min" ("Last " goes)
     // (the RT-950's card at 12 px; the RM-08's strip fits its texts on purpose)
     if !ferrite_ui::fonts::LARGE {
@@ -778,7 +784,8 @@ fn mic_e_status_in_traffic_and_on_the_station() {
     a.fb();
     let without = a.app.drawn.table_end;
     // (the RM-08's 16 px rows reach the hint bar either way: the rows past it are left out)
-    assert!(with > without || ferrite_ui::fonts::LARGE && with == without, "a Status row: {with} vs {without}");
+    // (Ferrite XL: the rows that don't fit whole are left out, so where the page ends depends on what is left)
+    assert!(with > without || ferrite_ui::fonts::LARGE && with == without || ferrite_ui::fonts::KV_WORDS, "a Status row: {with} vs {without}");
 }
 
 /// APRS-59.10 (ferrite#243): the APRS list (hold MENU) counts the packets dropped as malformed on its Traffic row

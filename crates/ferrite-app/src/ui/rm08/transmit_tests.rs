@@ -15,3 +15,14 @@ fn transmit_keeps_slot_order() {
         assert!(cells.last().is_some_and(|c| c.0 + c.1 <= ferrite_ui::panel::W - 6), "{cells:?}");
     }
 }
+
+/// APRS-21.3: the APRS prompt's words fit: the title on the dialog's bar (210 px), the text in its two lines (204 px
+/// each; the dialog's width: the screen's less its margins).
+#[test]
+fn aprs_prompt_fits() {
+    use ferrite_ui::fonts::{BODY, BODY_B};
+    use ferrite_ui::gfx::text4_width;
+    let dw = ferrite_ui::panel::W - 36;
+    assert!(text4_width(b"APRS frequency: data only", &BODY_B) <= dw + 6);
+    assert!(text4_width(b"144.390 MHz carries APRS packets; voice blocks them.", &BODY) <= 2 * dw - 40);
+}

@@ -257,8 +257,8 @@ fn bluetooth_state() {
     r.wait(500);
     assert!(r.sim.device().bt, "connected once the device talks");
     r.run("menu 0 0");
-    if ferrite_ui::panel::W > ferrite_ui::panel::H {
-        // a landscape screen shows fewer rows: down to Bluetooth's
+    if ferrite_ui::panel::W > ferrite_ui::panel::H || ferrite_ui::fonts::LARGE {
+        // a landscape screen, or Ferrite XL's 16 px rows, show fewer rows: down to Bluetooth's
         for _ in 0..12 {
             r.press(ferrite_core::keys::Key::Down);
         }
@@ -354,7 +354,8 @@ fn broadcast_slot_and_audio_priority() {
     assert!(!r.sim.radio().live.slots[2].scanning);
     r.event(Event::FmStation).wait(2500);
     // (the RM-08's mobile face: the RDS text's start on the row's second line)
-    let rds = if ferrite_ui::panel::W > ferrite_ui::panel::H { "Now playing" } else { "Harvest Moon" };
+    // (Ferrite XL: the text on three 16 px lines, its start on the first)
+    let rds = if ferrite_ui::panel::W > ferrite_ui::panel::H || ferrite_ui::fonts::LARGE { "Now playing" } else { "Harvest Moon" };
     r.expect_text("100.5").expect_text(rds).expect_text("STEREO");
     assert_eq!(r.sim.app().bcast_slot(), Some(0));
     let (mut last_open, mut muted, mut back) = (0u32, 0, 0);

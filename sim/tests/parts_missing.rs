@@ -19,7 +19,7 @@ fn no_parts_every_fallback() {
     assert!(!ferrite_app::words::quick(0).is_empty() && ferrite_app::words::short(b"thanks").is_some());
     let mut r = Radio::new();
     // UPD-22 (ferrite#470): power on says the pack is missing, in a toast from the MCU's flash.
-    r.expect_text("No text pack").expect_text(if ferrite_ui::fonts::LARGE { "reinstall .ffw" } else { "reinstall the .ffw" });
+    r.expect_text("No text pack").expect_text(if ferrite_core::model::MODEL.id == 2 { "reinstall .ffw" } else { "reinstall the .ffw" }); // (the radio's wording)
     r.wait(3500);
     // A toast whose body is in the pack: its head alone.
     r.menu("0 1").type_("9").expect_text("No item").expect_no_text("with that number");

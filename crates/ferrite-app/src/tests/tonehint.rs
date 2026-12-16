@@ -31,6 +31,12 @@ fn heard_text_fits() {
     }
     let head = text4_width("VFO \u{b7} VHF".as_bytes(), &BODY);
     let room = if ferrite_ui::fonts::LARGE { ferrite_ui::panel::W - 50 } else { 226 - 34 }; // (the RM-08: its row's width)
+    if ferrite_ui::fonts::KV_WORDS {
+        // Ferrite XL's 240 px of 16 px text: the hint without "Heard " beside 80 px of the head
+        let bare = widest - text4_width(b"Heard ", &BODY);
+        assert!(bare + 2 + 80 <= ferrite_ui::panel::W - 14 - 32, "the widest hint ({bare} px) leaves the head 80 px");
+        return;
+    }
     assert!(widest + 2 + head <= room, "the widest hint ({widest} px) leaves the head ({head} px) room");
 }
 

@@ -68,7 +68,8 @@ fn broadcast_card_readback() {
     let rds = card.split('"').nth(1).unwrap().to_owned();
     assert!(!rds.is_empty(), "the sample station sends RDS: {card}");
     // (the RM-08's mobile face: the RDS text fitted to the row's second line, no SNR on home)
-    let land = ferrite_ui::panel::W > ferrite_ui::panel::H;
+    // (Ferrite XL: wrapped on the card's 16 px lines, its first 12 characters on the first)
+    let land = ferrite_ui::panel::W > ferrite_ui::panel::H || ferrite_ui::fonts::LARGE;
     drawn(&mut r, if land { &rds[..rds.len().min(12)] } else { &rds });
     if field(&card, "stereo") == "1" {
         drawn(&mut r, "STEREO");

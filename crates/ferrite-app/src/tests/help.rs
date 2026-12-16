@@ -2,7 +2,7 @@
 //! key card's rows fitting one line each.
 
 use super::T;
-use crate::screens::help::{rows_of, Help, ACTION_W, ACTION_X, CARD_HOLDS, CARD_HOME, CARD_SIDE, HOLD_KEYS, HOLD_N, HOME_KEYS, LEDS, MENU_NOS, SIDE_KEYS};
+use crate::screens::help::{key_w, rows_of, text_w, Help, ACTION_W, ACTION_X, CARD_HOLDS, CARD_HOME, CARD_SIDE, HOLD_KEYS, HOLD_N, HOME_KEYS, LEDS, MENU_NOS, SIDE_KEYS};
 use crate::screens::info::{Info, Page};
 use crate::screens::nav::Dest;
 use crate::screens::shortcut::SHORTCUTS;
@@ -13,7 +13,7 @@ use ferrite_ui::fb::FrameBuffer;
 use ferrite_ui::gfx::{text4_width, BG, TEXT};
 use ferrite_ui::theme::map;
 use ferrite_ui::qr::{MANUAL_QR, MANUAL_URL, QR_SIZE};
-use ferrite_ui::widgets::{hint_width, key_label};
+use ferrite_ui::widgets::hint_width;
 
 fn page(t: &T) -> Page {
     match t.app.screen() {
@@ -119,7 +119,6 @@ fn manual_qr_is_scannable() {
 /// HELP-3, HELP-5, HELP-6: every key card and LED row fits its columns on one line at 240 px (texts shortened, never wrapped).
 #[test]
 fn key_rows_fit_one_line() {
-    let mut fb = FrameBuffer::new();
     // (the RM-08 shows its own cards and the menu numbers, in one column of 16 px text: those fit it whole)
     let rt950 = if ferrite_ui::fonts::LARGE { "" } else { HOME_KEYS };
     let rt950_side = if ferrite_ui::fonts::LARGE { "" } else { SIDE_KEYS };
@@ -129,8 +128,8 @@ fn key_rows_fit_one_line() {
             assert!(text4_width(action.as_bytes(), &BODY_B) <= ferrite_ui::panel::W - 16, "heading {action}");
             continue;
         }
-        assert!(key_label(&mut fb, 0, 0, key, "", 0, false) <= ACTION_X - 8 - 4, "key {key:?} reaches the action column");
-        assert!(text4_width(action.as_bytes(), &BODY) <= ACTION_W, "{key:?}: {action} is too long");
+        assert!(key_w(key) <= ACTION_X - 8 - 4, "key {key:?} reaches the action column");
+        assert!(text_w(action) <= ACTION_W, "{key:?}: {action} is too long");
     }
 }
 
@@ -147,7 +146,7 @@ fn help_digits_are_the_shortcut_table() {
     assert_eq!(page(&t), Page::Help(Help::Digits));
     t.render(&mut fb);
     for s in SHORTCUTS {
-        assert!(text4_width(s.as_bytes(), &BODY) <= ACTION_W, "{s} fits");
+        assert!(text_w(s) <= ACTION_W, "{s} fits");
     }
     assert_eq!(SHORTCUTS.len(), 10);
     assert_eq!(rows_of(HOLD_KEYS).map(|r| r.0).collect::<std::vec::Vec<_>>(), ["ABC", "V/M", "MENU", "BACK", "*", "#"], "the key holds (decision 376)");
@@ -157,7 +156,7 @@ fn help_digits_are_the_shortcut_table() {
     let holds: std::vec::Vec<_> = if ferrite_core::model::MODEL.id == 2 { std::vec!["A/B", "V/M", "Push", "mic EXIT", "*", "#"] } else { rows_of(HOLD_KEYS).map(|r| r.0).collect() };
     assert_eq!(rows_of(CARD_HOLDS).map(|r| r.0).collect::<std::vec::Vec<_>>(), holds, "this radio's key holds");
     for (_, a) in rows_of(HOLD_KEYS).chain(rows_of(CARD_HOLDS)) {
-        assert!(text4_width(a.as_bytes(), &BODY) <= ACTION_W, "{a} fits");
+        assert!(text_w(a) <= ACTION_W, "{a} fits");
     }
     assert_eq!(crate::screens::short_title("Holds"), "Holds");
 }

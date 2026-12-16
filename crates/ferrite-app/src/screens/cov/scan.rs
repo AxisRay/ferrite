@@ -210,7 +210,8 @@ fn channel_scan_as_drawn() {
     // ferrite#632: the zones the digit keys add (1-9 zones 1-9, 0 zone 10)
     let keys = |ds: &[u8]| ds.iter().fold(0u16, |m, &d| m | 1 << crate::screens::scan::zone_of_digit(d));
     let zname = String::from_utf8_lossy(zname.as_bytes()).into_owned();
-    if !ferrite_ui::widgets::SHORT {
+    // (Ferrite XL's 16 px row gives the name way too)
+    if !ferrite_ui::widgets::SHORT && !ferrite_ui::fonts::LARGE {
         assert_eq!(target(keys(&[2, 3, 5, 7])), std::format!("Zone {zname} +2357"), "whole on the RT-950");
     }
     scanning(&mut t);

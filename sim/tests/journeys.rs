@@ -21,7 +21,12 @@ fn first_run_setup() {
     let mut r = Radio::blank();
     r.expect_screen("Setup").expect_text(&format!("1 of {n}")).expect_text("Welcome to Ferrite");
     r.run(&format!("press OK; expect text \"2 of {n}\"; expect text \"Your callsign\""));
-    r.run(&format!("press OK; expect text \"3 of {n}\"; expect text \"Latin America\"; expect text \"Philippines\"")); // nine of eleven shown (SETUP-3)
+    if ferrite_ui::fonts::LARGE && ferrite_ui::panel::W < ferrite_ui::panel::H {
+        // (Ferrite XL: four of eleven shown under the page's text, Canada first)
+        r.run(&format!("press OK; expect text \"3 of {n}\"; expect text \"Canada\""));
+    } else {
+        r.run(&format!("press OK; expect text \"3 of {n}\"; expect text \"Latin America\"; expect text \"Philippines\"")); // nine of eleven shown (SETUP-3)
+    }
     r.run(&format!("press OK; expect text \"4 of {n}\"")); // Canada: first in the list
     for page in 5..=n {
         r.press(Key::Menu);
@@ -267,7 +272,9 @@ fn message_and_led_double_flash() {
 fn same_alert_full_screen() {
     let mut r = Radio::new();
     r.event(Event::Alert);
-    r.expect_screen("Alert").expect_text("WEATHER ALERT").expect_text("Severe thunderstorm");
+    // (Ferrite XL's 20 px heading: "Severe" over "thunderstorm")
+    let ev = if ferrite_ui::fonts::LARGE && ferrite_ui::panel::W < ferrite_ui::panel::H { "thunderstorm" } else { "Severe thunderstorm" };
+    r.expect_screen("Alert").expect_text("WEATHER ALERT").expect_text(ev);
 }
 
 /// While the crossband repeater runs, an alert is a banner and the repeater keeps running (XB-19).

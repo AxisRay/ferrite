@@ -42,7 +42,7 @@ fn vfo_editor() {
         // the RM-08's rows: the reason on the menus' help line at the foot, as a greyed menu row's
         t.shows("Mode: ");
     } else {
-        assert!(t.px(185, 210, ferrite_ui::gfx::AMBER) > 0, "why it is greyed, in amber");
+        assert!(t.px(150, ferrite_ui::widgets::HINT_Y, ferrite_ui::gfx::AMBER) > 0, "why it is greyed, in amber");
     }
 }
 

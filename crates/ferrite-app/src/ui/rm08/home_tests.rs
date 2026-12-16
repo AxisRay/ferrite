@@ -143,7 +143,7 @@ pub(crate) fn hint_area(layout: u8) -> (core::ops::Range<i32>, i32) {
 
 /// HOME-15.2 on the RM-08's mobile face (A off, B active): A's row dim (its frequency, no mode or power, "* turns it
 /// back on" at the second line's right), B's row as before; A active, its letter still dim; on again, a normal row.
-pub(crate) fn off_slot_drawn(t: &mut T, fb: &mut FrameBuffer) {
+pub(in crate::tests) fn off_slot_drawn(t: &mut T, fb: &mut FrameBuffer) {
     use crate::screens::home::layout_home::land::{m_row, M_BASE, M_DIG_R, M_ROW};
     use ferrite_ui::gfx::TEXT;
     let y = m_row(0);
@@ -167,7 +167,7 @@ pub(crate) fn off_slot_drawn(t: &mut T, fb: &mut FrameBuffer) {
 
 /// HOME-15.3 on the mobile face (tests/slot_off.rs; active or not): the RX pill green at the top right, Muted in
 /// amber at the second line's right; the selection bar blue on the active row only.
-pub(crate) fn muted_rx_drawn(t: &mut T, fb: &mut FrameBuffer) {
+pub(in crate::tests) fn muted_rx_drawn(t: &mut T, fb: &mut FrameBuffer) {
     // the mobile face (active or not): the RX pill green at the top right, Muted in amber at the second line's
     // right; the selection bar blue on the active row only
     use crate::screens::home::layout_home::land::{m_row, M_BASE, M_PILL};
@@ -191,3 +191,18 @@ pub(crate) fn a_border_px(fb: &FrameBuffer) -> u16 {
     let y = M_TOP + M_ROW / 2;
     fb.px[(y * ferrite_ui::panel::W + ferrite_ui::panel::W - 6) as usize]
 }
+
+/// HOME-19 on the activity layout (screens/home/home_place_tests.rs): whether its cards show a channel's place;
+/// (the RM-08's activity cards, under its landscape rows).
+pub(crate) const PLACE_ON_ACTIVITY: bool = true;
+
+/// APRS-21 on the compact APRS card (tests/aprs_card.rs): whether "APRS first" fits beside "APRS Mode" and the muted
+/// state (Ferrite XL's 16 px header: it doesn't, and the state wins, as APRS-21 says).
+pub(crate) const PRIO_BESIDE_MUTED: bool = true;
+
+/// Home's scope strip's rows on the single + scope layout (tests/radio_activity.rs: the bars wait for input).
+pub(crate) const STRIP_ROWS: core::ops::Range<i32> = 148..182;
+
+/// The compact APRS card's bottom right, where the beacon's countdown is (tests/aprs_card.rs): x, y below the card's
+/// top, width, height.
+pub(crate) const COUNTDOWN_AT: (i32, i32, i32, i32) = (140, 51, 86, 15);

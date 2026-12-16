@@ -104,7 +104,8 @@ fn dec_22_page_row_capcode_alone() {
     let s = t.texts_in(&st);
     assert!(s.contains("1234567") && !s.contains("Capcode"), "{s}");
     detail(&mut t, &st, 9);
-    assert!(t.texts_in(&st).contains("Capcode 1234567"));
+    let s = t.texts_in(&st);
+    assert!(s.contains("Capcode 1234567"), "{s}");
 }
 
 /// INBOX-8: DSC's detail: the category first (red for distress), the MMSI and call, the position with its

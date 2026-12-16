@@ -199,15 +199,15 @@ fn channel_editor() {
     assert_eq!(t.app.screen(), Screen::ChEdit(ChEdit { cell: 0 }), "EDIT-2: the channel version");
     t.writes();
     // Down to the grid, then to Number (row 4, col 1) and renumber: the next free number up is CH 003.
-    // the grid as drawn: three across (row 4, col 1), or four on a landscape screen (row 2, col 2)
-    // (the RM-08's 16 px grid is three across too)
-    let keys: &[Key] = if ferrite_ui::panel::W > ferrite_ui::panel::H && !ferrite_ui::fonts::LARGE {
-        &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right, Key::Right]
-    } else {
-        &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right]
-    };
-    for &k in keys {
-        t.tap(k);
+    // the grid as drawn (its columns: crate::screens::chedit::GCOLS): three across, Number at row 4, col 1; four on a
+    // landscape screen (row 2, col 2); Ferrite XL's two (row 5, col 0). The zone, name and frequency first.
+    let k = 10; // Number's place in the grid
+    let cols = crate::screens::chedit::GCOLS;
+    for _ in 0..3 + k / cols {
+        t.tap(Key::Down);
+    }
+    for _ in 0..k % cols {
+        t.tap(Key::Right);
     }
     assert_eq!(t.app.screen(), Screen::ChEdit(ChEdit { cell: 13 }));
     t.knob(1);
@@ -223,22 +223,26 @@ fn channel_editor() {
     assert_eq!(t.app.settings().home_ch, None);
     assert!(matches!(t.writes()[..], [ChanWrite::Put { ch, from: Some(2) }] if ch.num == 0));
     // A flag: Skip.
-    let land = ferrite_ui::panel::W > ferrite_ui::panel::H && !ferrite_ui::fonts::LARGE; // the grid four across (the RM-08's 16 px: three)
-    t.tap(Key::Up);
-    if !land {
-        t.tap(Key::Left); // Skip
-    }
+    // (up the grid, then along its row, by its columns: from Home, grid cell 11, to Skip, 7, and on to RX tone, 1)
+    let go = |t: &mut T, from: u8, to: u8| {
+        let c = cols as u8;
+        let (fr, fc, tr, tc) = (from / c, from % c, to / c, to % c);
+        for _ in tr..fr {
+            t.tap(Key::Up);
+        }
+        for _ in tc..fc {
+            t.tap(Key::Left);
+        }
+        for _ in fc..tc {
+            t.tap(Key::Right);
+        }
+    };
+    go(&mut t, 11, 7); // Skip
     assert_eq!(t.app.screen(), Screen::ChEdit(ChEdit { cell: 10 }));
     t.knob(1);
     assert_ne!(t.app.slot(0).ch.unwrap().flags & FLAG_SKIP, 0);
     // A setting saves the channel too (EDIT-4).
-    t.tap(Key::Up);
-    if land {
-        t.tap(Key::Left);
-        t.tap(Key::Left);
-    } else {
-        t.tap(Key::Up); // RX tone
-    }
+    go(&mut t, 7, 1); // RX tone
     assert_eq!(t.app.screen(), Screen::ChEdit(ChEdit { cell: 4 }));
     t.writes();
     let rx0 = t.app.slot(0).cfg().rx_tone;

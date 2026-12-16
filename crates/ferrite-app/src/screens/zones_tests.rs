@@ -352,7 +352,7 @@ fn preview_columns_never_overflow() {
     assert!(pv.iter().all(|x| x.4.len() <= 16 && !x.4.contains('\n')));
     // clipped beside its place and frequency (a landscape screen gives the name its own line: whole)
     if W <= H {
-        assert!(pv.iter().any(|x| x.4.starts_with("WWWW") && x.4.len() < long.len()), "clipped: {pv:?}");
+        assert!(pv.iter().any(|x| x.4.starts_with("WWW") && x.4.len() < long.len()), "clipped: {pv:?}"); // (Ferrite XL: three W)
     }
     // Every combination of the widest texts, by the column rule itself.
     for name in ["", "x", long, "Mmmmmmmmmmmmmmmm"] {

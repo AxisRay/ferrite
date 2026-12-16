@@ -348,14 +348,16 @@ fn gwall_is_a_service() {
     let k = crate::screens::contacts::service(b"GWALL").expect("GWALL is a service");
     assert_eq!(crate::screens::contacts::SERVICES[k].1, "Graffiti wall");
     for (call, _, f) in crate::screens::contacts::SERVICES {
-        let line = std::format!("Format: {f}");
+        // (Ferrite XL: the format alone where "Format: " and it don't fit)
+        let line = if ferrite_ui::fonts::KV_WORDS { std::string::String::from(f) } else { std::format!("Format: {f}") };
         let w = ferrite_ui::gfx::text4_width(line.as_bytes(), &ferrite_ui::fonts::BODY);
         assert!(w <= ferrite_ui::panel::W - 16, "{call}'s format line is {w} px");
     }
     let mut t = T::new();
     compose(&mut t, b"GWALL", b"");
     t.draw();
-    t.shows("Format: message (? for help)");
+    // (Ferrite XL: the format alone, "Format: " and it being wider than the line)
+    t.shows(if ferrite_ui::fonts::KV_WORDS { "message (? for help)" } else { "Format: message (? for help)" });
 }
 
 /// APRS-38: on an empty recipient the knob moves through the address book.

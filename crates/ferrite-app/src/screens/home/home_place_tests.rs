@@ -146,6 +146,10 @@ fn shown_in_every_layout_with_a_fix_and_a_channel_position() {
     for layout in 0..3 {
         let t = T::new(layout);
         let line = t.card('B');
+        if layout == 2 && !crate::tests::ui::home::PLACE_ON_ACTIVITY {
+            assert_eq!(place_of(&line), None, "layout {layout}: no room on its value line: {line}");
+            continue;
+        }
         assert_eq!(place_of(&line), Some(want(0).as_str()), "layout {layout}: {line}");
         assert!(want(0).ends_with("km"), "{}", want(0));
         // the other cards never show one
@@ -177,7 +181,7 @@ fn hidden_without_a_fix_or_a_channel_position() {
 #[test]
 fn in_the_units_of_0_6_4() {
     for (units, end) in [(1u8, "mi"), (2, "nm"), (0, "km")] {
-        let mut t = T::new(2);
+        let mut t = T::new(if crate::tests::ui::home::PLACE_ON_ACTIVITY { 2 } else { 0 });
         t.app.set.units = units;
         t.draw();
         let line = t.card('B');
@@ -202,6 +206,9 @@ fn found_once_not_per_frame() {
 /// The activity layout's value line holds the longest place between the longest tone and power.
 #[test]
 fn fits_the_activity_value_line() {
+    if !crate::tests::ui::home::PLACE_ON_ACTIVITY {
+        return; // (this UI's activity cards don't show it)
+    }
     assert!(super::super::layouts::place_fits(b"NW 99.9km", b"T100.0*", b"No TX"));
     assert!(!super::super::layouts::place_fits(b"", b"", b""));
 }
@@ -211,6 +218,9 @@ fn drawn_where_the_readback_says() {
     for layout in 0..3 {
         if ferrite_ui::panel::W > ferrite_ui::panel::H && layout != 1 {
             continue; // the RM-08's mobile face: after tone and shift, where they leave it room
+        }
+        if layout == 2 && !crate::tests::ui::home::PLACE_ON_ACTIVITY {
+            continue;
         }
         let t = T::new(layout);
         assert!(t.lcd.texts.iter().any(|x| *x == want(0)), "layout {layout}: {:?}", t.lcd.texts);

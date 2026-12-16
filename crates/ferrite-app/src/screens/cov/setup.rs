@@ -139,7 +139,7 @@ fn region_page_rows_and_extend_tx() {
     t.shows("Extend TX");
     t.tap(Key::Menu); // OK on Extend TX: the warning first
     assert!(matches!(t.screen(), Screen::ExtendTx(_)));
-    t.shows(by_radio!("You are responsible for every transmission.", rm08 = "Every transmission is yours."));
+    t.shows(crate::screens::setup::layout_setup::RESPONSIBLE);
     t.shows("Emergency frequencies still ask for a second PTT.");
     t.reads("hints \"OK\" \"Turn on\" \"BACK\" \"Keep off\"");
     t.tap(Key::Digit(5)); // other keys do nothing
@@ -163,8 +163,11 @@ fn region_picker_reaches_the_new_regions() {
     use crate::screens::groups::change;
     use ferrite_core::txplan::Region;
     let mut t = at(2);
-    t.shows("Latin America");
-    t.shows("Philippines");
+    if crate::screens::setup::layout_setup::REGION_VIS >= 7 {
+        // (on the first view where it shows seven rows or more; Ferrite XL's four scroll to them)
+        t.shows("Latin America");
+        t.shows("Philippines");
+    }
     t.hides("Other");
     for _ in 0..5 {
         t.tap(Key::Down);
@@ -385,7 +388,9 @@ fn summary_rows_and_note() {
     t.reads("\"Callsign\" \"none\"");
     // (the RM-08's note leaves it to the Callsign row, which says "none")
     if ferrite_core::model::MODEL.id != 2 {
-        t.reads("No callsign: automatic transmissions stay off.");
+        // (the text as this UI's pack words it: Ferrite XL's shorter)
+        // (a plain string, not a pack text: a txt! here would come first in the pack's reading order and renumber it)
+        t.reads(if ferrite_ui::fonts::UI == "rt950xl" { "No callsign: no automatic TX." } else { "No callsign: automatic transmissions stay off." });
         t.shows("No callsign");
     }
     t.reads(", from GPS");

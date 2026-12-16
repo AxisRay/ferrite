@@ -121,8 +121,8 @@ fn advanced_recent_and_states() {
     t.app.log_unread = 2;
     t.dev.gps = ferrite_core::msg::GpsState::Searching;
     t.draw();
-    if ferrite_ui::panel::W > ferrite_ui::panel::H {
-        // the RM-08's menus: a value the row has no room for shows beside the help, the selected row's
+    if crate::screens::advanced::layout_advanced::VALUE_IN_HELP {
+        // the RM-08's menus and Ferrite XL's: a value the row has no room for shows with the help, the selected row's
         t.app.screen = Screen::Advanced(crate::screens::advanced::Advanced { row: 0, from_quick: false });
         t.draw();
     }
@@ -134,6 +134,11 @@ fn advanced_recent_and_states() {
     }
     t.shows("2 new");
     if ferrite_ui::panel::W < ferrite_ui::panel::H {
+        if crate::screens::advanced::layout_advanced::VALUE_IN_HELP {
+            // (Ferrite XL: GPS's value beside its help, selected)
+            t.app.screen = Screen::Advanced(crate::screens::advanced::Advanced { row: 5, from_quick: false });
+            t.draw();
+        }
         t.shows("Searching"); // (the RM-08's menus: five rows at a time, GPS the sixth)
     }
 }

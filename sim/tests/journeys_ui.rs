@@ -136,7 +136,9 @@ fn toast_replaces_the_hint_bar() {
     r.press(Key::Menu);
     let items = r.sim.screen_texts();
     let toast = items.iter().find(|t| t.s.contains("Copied")).expect("the toast");
-    assert!(toast.y0 >= ferrite_ui::widgets::HINT_Y, "the toast is in the hint bar's rows: {}", toast.y0);
+    // (Ferrite XL: a toast too long for the hint bar's line takes the line above it too)
+    let up = if ferrite_ui::fonts::TOAST_TALL { ferrite_ui::widgets::TOAST_UP } else { 0 };
+    assert!(toast.y0 >= ferrite_ui::widgets::HINT_Y - up, "the toast is in the hint bar's rows: {}", toast.y0);
     assert!(items.iter().any(|t| t.s.contains("443.475") || t.s.contains("146.520")), "frequencies still shown");
     r.wait(3200);
     if ferrite_ui::panel::W > ferrite_ui::panel::H {
@@ -183,8 +185,11 @@ fn quick_menu_on_hold_star() {
         // the box's state column (170..200 by 100..220 on the RT-950's 240 x 320), from the screen's size
         let (w, h) = (ferrite_ui::panel::W, ferrite_ui::panel::H);
         // (the RM-08's 16 px values start 10 px further left)
-        let x0 = if ferrite_ui::fonts::LARGE { w - 80 } else { w - 70 };
-        let mut v: Vec<_> = r.sim.screen_texts().into_iter().filter(|t| t.y0 > h / 2 - 60 && t.y1 < h / 2 + 60 && t.x0 >= x0 && t.x1 <= w - 40).collect();
+        // (Ferrite XL's box is the screen's width: its values end 8 px in)
+        let xl = ferrite_ui::fonts::LARGE && w < h;
+        let x0 = if xl { w - 64 } else if ferrite_ui::fonts::LARGE { w - 80 } else { w - 70 };
+        let x1 = if xl { w - 8 } else { w - 40 };
+        let mut v: Vec<_> = r.sim.screen_texts().into_iter().filter(|t| t.y0 > h / 2 - 60 && t.y1 < h / 2 + 60 && t.x0 >= x0 && t.x1 <= x1).collect();
         v.sort_by_key(|t| t.y0);
         v.into_iter().map(|t| t.s).collect::<Vec<_>>()
     };

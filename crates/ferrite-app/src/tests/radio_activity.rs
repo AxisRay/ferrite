@@ -304,13 +304,7 @@ fn aprs_frequency_voice_needs_ptt_twice() {
     }
     assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Transmit { on: true, .. })));
     assert!(t.app.toast.is_some_and(|x| x.body.as_bytes() == b"APRS frequency"));
-    // The prompt's words fit: the title on the dialog's bar (210 px), the text in its two lines (204 px each).
-    use ferrite_ui::gfx::text4_width;
-    use ferrite_ui::fonts::{BODY, BODY_B};
-    // (the dialog's width: the screen's less its margins, 204 on the RT-950)
-    let dw = ferrite_ui::panel::W - 36;
-    assert!(text4_width(b"APRS frequency: data only", &BODY_B) <= dw + 6);
-    assert!(text4_width(b"144.390 MHz carries APRS packets; voice blocks them.", &BODY) <= 2 * dw - 40);
+    // (the prompt's words fit its dialog: each UI's transmit_tests.rs, `aprs_prompt_fits`)
 }
 
 /// APRS-21.2: A on the APRS frequency while C is the APRS slot reads "APRS on C" until C receives, then RX; on
@@ -1937,8 +1931,8 @@ fn input_first_on_the_scope() {
     assert!(!t.cmds().contains(&RadioCmd::SweepHold), "no sweep: no hold");
     // The drawing: the scope screen, then home's strip, with bars from the Radio task.
     let dev = Device::default();
-    // (landscape: home's strip on the single page from 148)
-    let strip_rows = if ferrite_ui::panel::W > ferrite_ui::panel::H { 148..182 } else { 200..234 };
+    // (each UI's: home's strip on the single page from 148 on a landscape screen)
+    let strip_rows = crate::tests::ui::home::STRIP_ROWS;
     for m in [Mode::Scope, Mode::Strip] {
         let mut t = ready();
         start(&mut t, m);
