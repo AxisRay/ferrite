@@ -96,7 +96,9 @@ pub fn field(lcd: &mut impl Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i
 #[allow(clippy::too_many_arguments)]
 #[cfg_attr(feature = "clipcheck", track_caller)]
 fn field_at(lcd: &mut dyn Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i32, s: &[u8], st: &Style) -> i32 {
-    let (f, fg, bg) = (st.f, st.fg, st.bg);
+    // UPD-31 (ferrite#636): measured, cut and cleared by the font that draws: a name font without its part draws
+    // in UI_15B, narrower, and the box past it kept the end of a longer name
+    let (f, fg, bg) = (crate::names::usable(st.f), st.fg, st.bg);
     clip_site!();
     let s = cut(s, f, w);
     let tw = text4_width(s, f);
