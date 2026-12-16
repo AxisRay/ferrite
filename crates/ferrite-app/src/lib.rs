@@ -1422,7 +1422,9 @@ impl App {
             // HF-23.2 (Discord report, 0.9.11): in HF mode no PTT is a slot's: the screen keys HF mode's frequency
             // ([`screens::hf::transmit`]), so the APRS slot's compose, the pager's Pages and a slot's scan
             // (paused, HF-6) are left alone. With C the active APRS slot, PTT A opened compose and left HF mode.
-            let hf = screens::hf::in_hf(self);
+            // SAT-10.1 (Discord report, 0.9.14): likewise a satellite's pass page keys its uplink: with C the active APRS
+            // slot, PTT there opened Send Message.
+            let hf = screens::hf::in_hf(self) || matches!(self.screen, Screen::Sat(s) if s.on_pass());
             // APRS-18.1 (Discord report, 0.9.12, ferrite#554): locked, a PTT on the APRS or pager slot opens nothing:
             // compose or Pages couldn't be used or left until unlocked.
             if !hf && self.locked() && self.aprs_slot(s) {
