@@ -179,7 +179,7 @@ pub mod msg {
     /// 1e-7 degree), altitude (i16, metres; 0x7FFF keeps the radio's) sets it, as the menu's editor does: saved with
     /// the settings. Out of range `invalid`; any other length `bad argument`.
     pub const FIXED_POS: u8 = 0x38;
-    /// ACARS's messages for the phone and Console (LINK-77, decision 581; chapter 27b): empty, the [`super::acars`]
+    /// ACARS's messages for the phone and Console (LINK-77, decision 588; chapter 27b): empty, the [`super::acars`]
     /// header alone (listening, the frequency, the count, the list's version); the message's index (u8, 0 the
     /// newest) and a text offset (u16), the header, that message and its text from the offset, as much as fits.
     /// An index past the list `not found`; an offset past its text or any other length `bad argument`.
@@ -438,7 +438,7 @@ pub const LOG_PART: u8 = 8;
 /// Where a [`LOG_PART`] record's part number sits in the flags.
 pub const LOG_PART_SHIFT: u8 = 4;
 
-/// `ACARS`'s answer and event (LINK-77, decision 581), all little-endian.
+/// `ACARS`'s answer and event (LINK-77, decision 588), all little-endian.
 ///
 /// The header ([`HEAD`] bytes): flags (u8: [`LISTENING`]), the frequency (u32, 10 Hz: the one ACARS listens on, else
 /// the one picked; 0 none yet), messages held (u8), the list's version (u32: changes with every message heard or
@@ -488,7 +488,7 @@ pub mod acars {
     }
 }
 
-/// LINK-44.1 (decision 582, 0.9.15): `HEARD`'s optional fourth byte, after the age: [`HEARD_SYMBOLS`] asks for each
+/// LINK-44.1 (decision 589, 0.9.15): `HEARD`'s optional fourth byte, after the age: [`HEARD_SYMBOLS`] asks for each
 /// station's APRS symbol. A station record that carries it sets [`HEARD_SYMBOL`] in its flags, and the symbol's table
 /// (`/`, `\` or an overlay character) and code follow the kind byte. Firmware before it ignores the byte and never
 /// sets the flag, and a client that doesn't ask never sees it, so neither misreads a record.
