@@ -328,7 +328,7 @@ fn aprs_events() {
     pc.aprs_second();
     pc.aprs_second();
     assert!(pc.events(2000).is_empty());
-    assert_eq!(pc.ask(msg::SUBSCRIBE, &[0x40]).0, Status::BadArg as u8);
+    assert_eq!(pc.ask(msg::SUBSCRIBE, &[0x80]).0, Status::BadArg as u8, "a bit nothing uses (64 is ACARS since LINK-77)");
 }
 
 #[derive(Default)]
@@ -652,4 +652,23 @@ fn phone_position_message() {
     assert_eq!(pc.ask(msg::PHONE_POS, &p[..13]).0, Status::BadArg as u8);
     p[..4].copy_from_slice(&910_000_000i32.to_le_bytes());
     assert_eq!(pc.ask(msg::PHONE_POS, &p).0, Status::Invalid as u8);
+}
+
+/// LINK-77: subscribed to ACARS, a message heard (the list's version moves) is one event with the header as
+/// `ACARS` answers it; nothing while nothing changes, and nothing at the subscription's first look.
+#[test]
+fn acars_events() {
+    use ferrite_core::link::acars as la;
+    let mut pc = Pc::new(false);
+    assert_eq!(pc.ask(msg::SUBSCRIBE, &[ev::SUB_ACARS]).0, 0);
+    assert!(pc.events(1000).is_empty(), "nothing changed");
+    let v0 = pc.st.acars.version();
+    crate::acars::sample::feed(&pc.st.acars, 3, crate::acars::FREQS[0], pc.app.now / 1000);
+    assert_ne!(pc.st.acars.version(), v0);
+    let e = pc.events(1000);
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert_eq!((e[0][0], e[0].len()), (ev::ACARS, 1 + la::HEAD));
+    let (_, h) = pc.ask(msg::ACARS, &[]);
+    assert_eq!(e[0][1..], h[..], "the header as ACARS gives it");
+    assert!(pc.events(1000).is_empty(), "said once");
 }
