@@ -28,6 +28,7 @@ ALLOWED = {
     ("tune.rs", "tune_chip"): "PWR-21's settle after waking a chip, a few ms (Settle::wake_ms)",
     ("tx.rs", "tail_elim"): "keyed: the tail tone at the unkey (the decoders don't receive while keyed)",
     ("tx.rs", "play_keyed"): "keyed: tones while transmitting (the decoders don't receive while keyed)",
+    ("tx.rs", "tx_warn"): "keyed: TX-30.6's warning beep, about 0.2 s (the decoders don't receive while keyed)",
 }
 
 WAIT = re.compile(r"Timer::(after_millis|after_micros|after_secs|after|at)\s*\(|\bdelay_(ms|us)\s*\(")

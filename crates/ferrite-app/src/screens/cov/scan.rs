@@ -139,10 +139,11 @@ fn scan_target_fits() {
             assert!(got.ends_with(tail) && got != want, "{got:?}: the name shortened, {tail:?} kept");
         }
     };
-    let digits = |ds: &[u16]| ds.iter().fold(0u16, |m, d| m | 1 << d);
+    // ferrite#632: the keys pressed (1-9 zones 1-9, 0 zone 10), shown back as those keys in zone order
+    let digits = |ds: &[u8]| ds.iter().fold(0u16, |m, &d| m | 1 << crate::screens::scan::zone_of_digit(d));
     check(text(0, "Simplex", false), std::format!("{lead}Simplex"), "");
     check(text(digits(&[4]), "Simplex", false), std::format!("{lead}Simplex +4"), " +4");
-    check(text(digits(&[9, 0, 5, 2]), "Simplex", false), std::format!("{lead}Simplex +0259"), " +0259"); // in order
+    check(text(digits(&[9, 0, 5, 2]), "Simplex", false), std::format!("{lead}Simplex +2590"), " +2590"); // in zone order, 0 (zone 10) last
     check(text(digits(&[0, 1, 2, 3, 4]), "Simplex", false), std::format!("{lead}Simplex +5 zones"), " +5 zones");
     check(text(0x3FF, "Simplex", false), std::format!("{lead}Simplex +10 zones"), " +10 zones");
     assert_eq!(text(0, "No zone", true), "No zone");
@@ -206,9 +207,11 @@ fn channel_scan_as_drawn() {
         crate::screens::scan::target_text(added, zname.as_bytes(), false, &mut b);
         String::from_utf8_lossy(b.as_bytes()).into_owned()
     };
+    // ferrite#632: the zones the digit keys add (1-9 zones 1-9, 0 zone 10)
+    let keys = |ds: &[u8]| ds.iter().fold(0u16, |m, &d| m | 1 << crate::screens::scan::zone_of_digit(d));
     let zname = String::from_utf8_lossy(zname.as_bytes()).into_owned();
     if !ferrite_ui::widgets::SHORT {
-        assert_eq!(target(0b1010_1100), std::format!("Zone {zname} +2357"), "whole on the RT-950");
+        assert_eq!(target(keys(&[2, 3, 5, 7])), std::format!("Zone {zname} +2357"), "whole on the RT-950");
     }
     scanning(&mut t);
     t.reads("hints \"0-9\" \"Zones\" \"OK\" \"Hits\" \"SIDE2\" \"Stop\"");
@@ -216,17 +219,17 @@ fn channel_scan_as_drawn() {
     t.shows("-"); // not on one of its channels
     t.tap(Key::Digit(3));
     assert_eq!(t.toast(), "Zone 3 added / ");
-    t.shows(&target(1 << 3));
+    t.shows(&target(keys(&[3])));
     // SCAN-7.1: the added zones share one "+", in digit order, while there are four or fewer; a fifth turns
     // them into a count, and taking it off again gives the digits back
     for d in [8, 1, 6] {
         t.tap(Key::Digit(d));
     }
-    t.shows(&target(0b1_0100_1010));
+    t.shows(&target(keys(&[1, 3, 6, 8])));
     t.tap(Key::Digit(4));
-    t.shows(&target(0b1_0101_1010));
+    t.shows(&target(keys(&[1, 3, 4, 6, 8])));
     t.tap(Key::Digit(4));
-    t.shows(&target(0b1_0100_1010));
+    t.shows(&target(keys(&[1, 3, 6, 8])));
     for d in [8, 1, 6] {
         t.tap(Key::Digit(d));
     }
