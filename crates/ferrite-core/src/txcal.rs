@@ -16,13 +16,13 @@ pub const READ_LEN: usize = 0x250;
 /// The RT-950 Pro has none: its stock writes REG_36 0x7F on High and 0x57 below (`analysis/calibration.md`).
 pub const GAIN_AT: u32 = 0x300;
 pub const GAIN_LEVEL_LEN: usize = 0x40;
-const GAIN_LEVELS: usize = if crate::model::MODEL.id == 2 { 3 } else { 0 };
+const GAIN_LEVELS: usize = if OWN_GAIN { 3 } else { 0 };
 /// CAL-21.3: stock RM-08's REG_36 bits 5:0 for a gain row's step (min(step, 11)); bit 6 is set with them. A named
 /// static: the Radio task reads it at key-up, and a const table would go to the slow flash (slowcheck).
 static GAIN_STEPS: [u8; 12] = [0x3F, 0x36, 0x2D, 0x24, 0x1B, 0x12, 0x09, 0x00, 0x02, 0x03, 0x04, 0x08];
 /// CAL-21.3: this radio's calibration has its own chip gain rows (the RM-08); without them REG_36 is stock's fixed
 /// 0x7F on High and 0x57 below, and the key-up asks the calibration nothing for it.
-pub const OWN_GAIN: bool = GAIN_LEVELS > 0;
+pub const OWN_GAIN: bool = crate::model::MODEL.id == 2;
 /// Where the blank test looks (CAL-5): 0xF0E0 byte 0 = 0xFF is an erased sector.
 const BLANK_AT: usize = 0xE0;
 const GAUGE_AT: usize = 0x200;

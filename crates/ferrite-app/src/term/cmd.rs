@@ -1806,7 +1806,7 @@ fn draws(t: &mut Toks) -> Result<Done, No> {
     }
     let i = number(w).ok_or_else(|| t.say("draws N, or draws clear"))? as usize;
     let Some((name, [n, l])) = ferrite_ui::prof::draw_row(i) else { return Ok(Done::Said(msg!("end"))) };
-    let avg = |r: [u32; 3]| if r[0] == 0 { 0 } else { r[2] / r[0] / 100 };
+    let avg = |r: [u32; 3]| r[2].checked_div(r[0]).map_or(0, |v| v / 100);
     Ok(Done::Said(msg!("{} new {} {} {} live {} {} {}", name, n[0], n[1] / 100, avg(n), l[0], l[1] / 100, avg(l))))
 }
 

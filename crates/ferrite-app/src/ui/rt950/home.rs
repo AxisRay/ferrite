@@ -753,6 +753,9 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
     }
 }
 
+/// OK's hint on home: the quick settings.
+pub(crate) const OK_QUICK: &str = "Quick";
+
 #[cfg(test)]
 mod tests {
     use crate::slot::{card_tone, DEFAULT_CFG, DCS_FLAG, DCS_INV};
@@ -810,5 +813,3 @@ mod tests {
     }
 }
 
-/// OK's hint on home: the quick settings.
-pub(crate) const OK_QUICK: &str = "Quick";
