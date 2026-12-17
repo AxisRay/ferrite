@@ -107,7 +107,7 @@ fn tx_49_1_transmit_recipes_in_the_model() {
     assert!(!b.0.tones() && !b.0.modem());
     assert_eq!(b.0.mode(), ChipMode::Off);
     let mut bk = Bk4829::new(&mut b);
-    assert_eq!(chip::key_mic(&mut bk, false, &TxExpect { freq: SETUP.freq, reg3b: 0, narrow: false }), Ok(()));
+    assert_eq!(chip::key_mic(&mut bk, false, None, &TxExpect { freq: SETUP.freq, reg3b: 0, narrow: false }), Ok(()));
     assert_eq!(b.0.mode(), ChipMode::TxMic);
     let mut bk = Bk4829::new(&mut b);
     chip::keyed_tone(&mut bk, Some(1750), None, true);
@@ -732,7 +732,7 @@ fn tx_46_key_up_and_unkey_reg30_unchanged() {
         let mut bk = Bk4829::new(&mut b);
         chip::tx_setup(&mut bk, &TxSetup { narrow, ..SETUP });
         let reg3b = bk.read(0x3B);
-        assert_eq!(chip::key_mic(&mut bk, false, &TxExpect { freq: SETUP.freq, reg3b, narrow }), Ok(()));
+        assert_eq!(chip::key_mic(&mut bk, false, None, &TxExpect { freq: SETUP.freq, reg3b, narrow }), Ok(()));
         chip::keyed_tone(&mut bk, Some(1750), None, true);
         chip::keyed_tone(&mut bk, None, None, true);
         chip::tones_begin(&mut bk);
@@ -752,7 +752,7 @@ fn tx_46_keyed_tones_never_leave_transmit() {
         let mut bk = Bk4829::new(&mut b);
         chip::tx_setup(&mut bk, &TxSetup { narrow, ..SETUP });
         let reg3b = bk.read(0x3B);
-        assert_eq!(chip::key_mic(&mut bk, true, &TxExpect { freq: SETUP.freq, reg3b, narrow }), Ok(()));
+        assert_eq!(chip::key_mic(&mut bk, true, None, &TxExpect { freq: SETUP.freq, reg3b, narrow }), Ok(()));
         let (keyed, waits) = (b.0.len(), b.2);
         let mut bk = Bk4829::new(&mut b);
         for (hz, dtmf) in [(Some(1750), None), (None, None), (None, Some('5')), (None, Some('#')), (None, Some('D')), (None, None)] {

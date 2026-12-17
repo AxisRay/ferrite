@@ -7,8 +7,18 @@
 use crate::freq::{mhz, Freq10};
 
 /// Bytes read from the start of the calibration sector (0x00F000): the PA curves to 0x1BF, the gauge at 0x200,
-/// the tuning block at 0x210 and the TX windows to 0x24F.
-pub const READ_LEN: usize = 0x250;
+/// the tuning block at 0x210 and the TX windows to 0x24F; on the RM-08 also its chip gain rows to 0x3BF ([`GAIN_AT`]).
+pub const READ_LEN: usize = if crate::model::MODEL.id == 2 { 0x3C0 } else { 0x250 };
+/// CAL-21.3: the RM-08's chip gain rows (stock RM-08's "rowB", 0x0801F640 -> 0x0801FD3C): 3 levels (0 High, 1 Mid,
+/// 2 Low) x the PA curves' 4 rows x 16 entries from 0xF300, each a step into [`GAIN_STEPS`] for REG_36 at key-up.
+/// The RT-950 Pro has none: its stock writes REG_36 0x7F on High and 0x57 below (`analysis/calibration.md`).
+const GAIN_AT: usize = 0x300;
+const GAIN_LEVELS: usize = if crate::model::MODEL.id == 2 { 3 } else { 0 };
+/// CAL-21.3: this radio's calibration has its own chip gain rows (the RM-08); without them REG_36 is stock's fixed
+/// 0x7F on High and 0x57 below, and the key-up asks the calibration nothing for it.
+pub const OWN_GAIN: bool = GAIN_LEVELS > 0;
+/// CAL-21.3: stock RM-08's REG_36 bits 5:0 for a gain row's step (min(step, 11)); bit 6 is set with them.
+const GAIN_STEPS: [u8; 12] = [0x3F, 0x36, 0x2D, 0x24, 0x1B, 0x12, 0x09, 0x00, 0x02, 0x03, 0x04, 0x08];
 /// Where the blank test looks (CAL-5): 0xF0E0 byte 0 = 0xFF is an erased sector.
 const BLANK_AT: usize = 0xE0;
 const GAUGE_AT: usize = 0x200;
@@ -131,6 +141,8 @@ pub fn battery_mv(adc: u16) -> u16 {
 pub struct TxCal {
     pa: [[[u8; 16]; 4]; 3],
     hf: [[u8; 16]; 3],
+    /// CAL-21.3: the RM-08's chip gain rows (none on the RT-950 Pro).
+    gain: [[[u8; 16]; 4]; GAIN_LEVELS],
     /// The enabled TX windows, low and high edge in MHz; (0, 0) for a window that is off.
     win: [(u16, u16); 4],
     /// TONE-1: the sub-tone deviation bytes, CTCSS (0xF210 byte 1) and DCS (byte 2).
@@ -174,7 +186,21 @@ impl TxCal {
         if tone.iter().any(|&g| g > 0x7F) {
             return Err(Fault::ToneGain);
         }
-        let mut c = TxCal { pa: [[[0; 16]; 4]; 3], hf: [[0; 16]; 3], win: [(0, 0); 4], tone, trim: valid_trim(b), bad: 0 };
+        let mut c = TxCal {
+            pa: [[[0; 16]; 4]; 3],
+            hf: [[0; 16]; 3],
+            gain: [[[0; 16]; 4]; GAIN_LEVELS],
+            win: [(0, 0); 4],
+            tone,
+            trim: valid_trim(b),
+            bad: 0,
+        };
+        for (l, level) in c.gain.iter_mut().enumerate() {
+            for (r, row) in level.iter_mut().enumerate() {
+                let at = GAIN_AT + 0x40 * l + 0x10 * r;
+                row.copy_from_slice(&b[at..at + 16]);
+            }
+        }
         for (l, level) in c.pa.iter_mut().enumerate() {
             for (r, row) in level.iter_mut().enumerate() {
                 let at = 0x40 * l + 0x10 * r;
@@ -334,6 +360,31 @@ impl TxCal {
     }
 }
 
+impl TxCal {
+    /// TX-7, CAL-21.3: REG_36 (the chip's PA gain) for transmitting on `f` at Ferrite's `power` (0 Low, 1 Mid, 2 High).
+    /// The RT-950 Pro: its stock's 0x7F on High, 0x57 below. The RM-08: its own gain rows as stock RM-08 reads them
+    /// (0x0801F640), the row and entry the PA drive takes ([`TxCal::dac`]'s lookup; HF the VHF row at the HF entry),
+    /// [`GAIN_STEPS`]\[min(step, 11)\] with bit 6: a step of 0, as Alex's unit has on VHF and UHF, is 0x7F at every
+    /// level. It was the RT-950's values there, which cut Mid and Low's drive below stock's.
+    pub fn bias(&self, f: Freq10, power: u8) -> u8 {
+        if GAIN_LEVELS == 0 {
+            return if power == 2 { 0x7F } else { 0x57 };
+        }
+        let level = 2 - band_power(f, power).min(2) as usize;
+        let Some(g) = self.gain.get(level) else { return 0x7F };
+        let mhz = f / 100_000;
+        let step = match mhz {
+            400.. => g[UHF][(((mhz - 400) / 10) as usize).min(15)],
+            350..=399 => g[R350][((mhz - 350) / 5) as usize],
+            300..=349 => g[R350][0],
+            200..=299 => g[R200][(((mhz - 200) / 5) as usize).min(15)],
+            130..=199 => g[VHF][(((mhz - 130) / 3) as usize).min(15)],
+            _ => g[VHF][((mhz.saturating_sub(15) / 5) as usize).min(11)],
+        };
+        GAIN_STEPS[(step as usize).min(11)] | 0x40
+    }
+}
+
 /// TX-9: the level that actually keys on `f` for the chosen `power` (0 Low, 1 Mid, 2 High). On the 1.25 m PA path
 /// (200-300 MHz, 243.0 MHz included) it is always Low: Mid and High draw more current there for no more RF out, and
 /// only stress the finals (decision 260). Every other band keys at the chosen level.
@@ -469,6 +520,33 @@ mod tests {
     }
 
     /// SAT-8.1: every power level has its row on 70 cm: the retune is checked at the key-up's level, whichever.
+    #[test]
+    fn the_chip_gain_by_radio() {
+        let mut b = sector(GAUGE_DEFAULT);
+        if GAIN_LEVELS == 0 {
+            // The RT-950 Pro: stock's 0x7F on High, 0x57 on Mid and Low, whatever the sector holds.
+            let c = TxCal::read(&b).expect("valid");
+            assert_eq!([0, 1, 2].map(|p| c.bias(mhz(146), p)), [0x57, 0x57, 0x7F]);
+            return;
+        }
+        // CAL-21.3, the RM-08: Alex's unit has steps of 0 on VHF and UHF, full gain (0x7F) at every level.
+        for at in GAIN_AT..GAIN_AT + 0xC0 {
+            b[at] = 0;
+        }
+        let c = TxCal::read(&b).expect("valid");
+        assert_eq!([0, 1, 2].map(|p| c.bias(mhz(146) + 52_000, p)), [0x7F; 3]);
+        assert_eq!([0, 1, 2].map(|p| c.bias(mhz(446), p)), [0x7F; 3]);
+        // The row and entry the PA drive takes: Low (stock's level 2) VHF entry (146-130)/3 = 5, Mid UHF entry 4.
+        b[GAIN_AT + 0x80 + 0x10 * VHF + 5] = 3;
+        b[GAIN_AT + 0x40 + 0x10 * UHF + 4] = 7;
+        b[GAIN_AT + 0x10 * UHF + 4] = 200; // over 11: the table's last
+        let c = TxCal::read(&b).expect("valid");
+        assert_eq!(c.bias(mhz(146) + 52_000, 0), 0x24 | 0x40);
+        assert_eq!(c.bias(mhz(146) + 52_000, 2), 0x7F, "High's own row");
+        assert_eq!(c.bias(mhz(446), 1), 0x40);
+        assert_eq!(c.bias(mhz(446), 2), 0x48);
+    }
+
     #[test]
     fn a_keyed_retune_at_every_power_level() {
         use crate::txplan::Region;

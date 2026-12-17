@@ -1447,7 +1447,7 @@ impl Hw for SimHw<'_> {
         let mut bk = self.bk(n);
         let reg3b = bk.read(0x3B);
         let freq = bk.read(0x38) as u32 | (bk.read(0x39) as u32) << 16;
-        chip::key_mic(&mut bk, true, &TxExpect { freq, reg3b, narrow: false }).is_ok()
+        chip::key_mic(&mut bk, true, None, &TxExpect { freq, reg3b, narrow: false }).is_ok()
     }
     fn chip_fault(&mut self, _n: u8) {
         self.fault = true;

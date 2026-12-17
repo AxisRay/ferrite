@@ -603,7 +603,7 @@ fn same_modem_setup() {
 fn key_reads_back_before_the_pa() {
     for (high, r36) in [(true, 0x7F), (false, 0x57)] {
         let (mut b, want) = keyed_ready();
-        assert_eq!(chip::key_mic(&mut b, high, &want), Ok(()));
+        assert_eq!(chip::key_mic(&mut b, high, None, &want), Ok(()));
         let bus = b.release();
         assert_eq!(bus.last(reg::POWER), Some(chip::REG30_TX_MIC));
         assert_eq!(bus.last(reg::PA), Some(r36));
@@ -903,19 +903,19 @@ fn any_wrong_read_back_refuses() {
         (Bk4829::new(bus), want)
     };
     let (mut b, want) = stuck(reg::POWER, 0x0200);
-    assert_eq!(chip::key_mic(&mut b, true, &want), Err(ReadBack::Power));
+    assert_eq!(chip::key_mic(&mut b, true, None, &want), Err(ReadBack::Power));
     assert!(b.release().last(reg::PA).is_none(), "no REG_36 after a failed read-back");
     let (mut b, want) = stuck(reg::FREQ_LO, 0x0001);
-    assert_eq!(chip::key_mic(&mut b, true, &want), Err(ReadBack::Freq));
+    assert_eq!(chip::key_mic(&mut b, true, None, &want), Err(ReadBack::Freq));
     assert!(b.release().last(reg::PA).is_none());
     let (mut b, mut want) = keyed_ready();
     want.freq += 1; // the word in the chip isn't the one asked for
-    assert_eq!(chip::key_mic(&mut b, true, &want), Err(ReadBack::Freq));
+    assert_eq!(chip::key_mic(&mut b, true, None, &want), Err(ReadBack::Freq));
     let (mut b, want) = stuck(0x3B, 0x1235);
-    assert_eq!(chip::key_mic(&mut b, true, &want), Err(ReadBack::Xtal));
+    assert_eq!(chip::key_mic(&mut b, true, None, &want), Err(ReadBack::Xtal));
     assert!(b.release().last(reg::PA).is_none());
     let (mut b, want) = stuck(reg::PA, 0x0000);
-    assert_eq!(chip::key_mic(&mut b, false, &want), Err(ReadBack::Bias));
+    assert_eq!(chip::key_mic(&mut b, false, None, &want), Err(ReadBack::Bias));
 }
 
 /// TONE-13, TONE-19.1, TONE-19.3, DTMF-7, DTMF-8, DTMF-11: while keyed a tone burst or a DTMF symbol (A-D too) switches
@@ -1604,7 +1604,7 @@ impl crate::run::Hw for DryRig {
         let freq = self.freq;
         let mut b = self.chip(n);
         chip::tx_setup(&mut b, &setup(freq, false, 885));
-        let ok = chip::key_mic(&mut b, true, &chip::TxExpect { freq, reg3b: 0, narrow: false }).is_ok();
+        let ok = chip::key_mic(&mut b, true, None, &chip::TxExpect { freq, reg3b: 0, narrow: false }).is_ok();
         self.hw.key_ok = ok;
         self.keyed = n;
         self.hw.key_chip(n)
