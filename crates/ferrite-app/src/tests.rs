@@ -182,10 +182,11 @@ fn ram_is_small() {
     // pages counted once per data version (INBOX-6.2: 8 bytes), to 2512; the APRS settings' 70 cm frequency
     // (APRS-15.4: 2 bytes) and smart beaconing's preset and values (APRS-24.2: 8 bytes), 16 with padding, to 2528;
     // 0 7 3 5's Auto (the RM-08's drive view: moving or not, and since when, 4 bytes) and Speaker mic gain in the
-    // settings (VOX-15.4: 1 byte), 8 with padding, to 2536
+    // settings (VOX-15.4: 1 byte), 8 with padding, to 2536; the help card's page in a split help (HELP-3: Ferrite
+    // XL's 16 px help over pages, 1 byte), 8 with padding, to 2544
     // The RM-08's Bluetooth group (`bt-audio`): the module's state and the ten devices a search found (352 bytes).
     // The RM-08's keys: when home was last left, for short EXIT's A/B on a settled home (4 bytes), 8 with padding.
-    let most = 2536 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
+    let most = 2544 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
     assert!(n <= most, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
