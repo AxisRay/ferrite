@@ -164,7 +164,7 @@ fn a_zone_scan_stops_only_on_its_tone() {
 #[test]
 fn scope_screen_and_go() {
     let mut r = Radio::new();
-    r.run("hold 1; expect screen \"Scope\"; expect text \"VHF\"; expect text \"centre\"; expect text \"Marker\"");
+    r.run("hold 1; expect screen \"Scope\"; expect text \"VHF\"; expect text \" dBm\"; expect text \"Marker\"");
     let texts = r.sim.screen_texts();
     let labels = texts.iter().filter(|t| t.y0 > 200 && t.y1 < 300 && t.s.contains('.')).count();
     assert!(labels >= 2, "MHz labels under the graph");

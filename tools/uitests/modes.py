@@ -532,6 +532,37 @@ def scope_pauses_watch_and_scan(t):
     u = t.wait(lambda u: u.bar["watch"] == w0, timeout=5, what="home: watch resumes")
 
 
+@test("SCOPE-3", "SCOPE-8", "SCOPE-15", pages=("Home", "Scope"))
+def scope_gain_and_setting_keys(t):
+    """On the scope: up lowers the scale 5 dB by hand (manual=1, the readout's two ends 5 dB down), 9 is autogain
+    again; 1 steps Bars (60 to 120) and 3 steps Step (25 to 50 kHz), each with its popup; 0 opens an empty centre
+    entry."""
+    t.need(t.get("0 3 1 1") == "60" and t.get("0 3 1 2") == "25 kHz", "the scope's default 60 bars of 25 kHz")
+    try:
+        t.home()
+        t.press("1", long=True)
+        u = t.wait(lambda u: scope_line(u).get("sweeps", 0) >= 1, timeout=10, what="a sweep")
+        t.eq(scope_line(u).get("manual"), 0, "autogain at first")
+        u = t.keys("UP")
+        s = scope_line(u)
+        t.eq(s.get("manual"), 1, "up: manual gain")
+        lo, hi = (int(x) for x in s["scale"].split()[0].split("/"))
+        t.eq(hi - lo, 56, "autogain's 56 dB span kept")
+        u = t.keys("9")
+        t.eq(scope_line(u).get("manual"), 0, "9: autogain again")
+        u = t.keys("1")
+        t.eq(scope_line(u).get("bars"), 120, "1: the next Bars")
+        t.check(u.toast and u.toast["head"] == "Bars", "the Bars popup", u.toast)
+        u = t.keys("3")
+        t.eq(scope_line(u).get("step"), 50000, "3: the next Step")
+        u = t.keys("0")
+        t.eq((u.id, u["entry"]["args"][0]), ("Entry", ""), "0: the centre's entry, empty")
+    finally:
+        t.home()
+        t.set("0 3 1 1", "60")
+        t.set("0 3 1 2", "25 kHz")
+
+
 # ---- The crossband repeater's start page ----
 
 def xb_checks(u):

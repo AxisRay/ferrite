@@ -360,6 +360,7 @@ fn scope_line_counts_the_sweep() {
     t.live.mode = ModeLive::Scope { centre: t.app.radio.centre, bars, n: 4, sweeps: 2, listen: 0, open: false };
     let l = find(&ui(&t), "scope centre=").to_owned();
     assert!(l.contains(" swept=4 blank=2 sweeps=2"), "{l}");
+    assert!(l.contains(" scale=\"-148/-92 dBm\" manual=0"), "SCOPE-15: autogain's scale from the floor: {l}");
 }
 
 /// LINK-19, TX-20: transmit refused names the slot, why, the beeps and the fix's menu path.
