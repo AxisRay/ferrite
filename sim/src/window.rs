@@ -9,6 +9,11 @@
 //!   radio's display bus;
 //! - F12 saves a screenshot of the whole window to `target/sim/`.
 //!
+//! On macOS the menu bar has Radio and View menus with the event keys and the tools above ([`crate::menus`]), and
+//! a Terminal menu for the radio's terminal ([`crate::termmenu`]): show or hide it in
+//! Terminal.app, copy its connect command, export and import the settings (`dump` and `load`) as files, and record
+//! what it showed, to export as plain text.
+//!
 //! The window is a thin shell over [`ferrite_sim::simcore::SimCore`], which the web page (`sim-web`) shares.
 //!
 //! The front panel ([`ferrite_sim::face`]) is clickable: mouse down and up are key down and up, so holds and long
@@ -163,6 +168,15 @@ mod macos {
     }
 }
 
+/// F12: the whole window to `target/sim/shot-N.png`.
+fn screenshot(sim: &mut SimCore, show_flash: bool, repo: &Path, shot: &mut usize) -> PathBuf {
+    let p = repo.join(format!("target/sim/shot-{shot}.png"));
+    let (w, h) = sim.size();
+    ferrite_sim::save_rgb(sim.compose(show_flash, None), w, h, &p);
+    *shot += 1;
+    p
+}
+
 /// `scale` is the whole scale the panel is drawn at (2 by default, the most detail); the window then stretches it
 /// to whatever size the window is dragged to, keeping its shape (nearest pixel: sharp, not blurred). The window's
 /// size is kept in `target/sim/window.txt` between runs.
@@ -214,6 +228,12 @@ pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Opti
         Ok(c) => println!("{}", c.describe()),
         Err(e) => println!("Terminal: no cable ({e}); try --term-tcp 7300"),
     }
+    #[cfg(target_os = "macos")]
+    let mut sim_menus = crate::menus::SimMenus::new();
+    #[cfg(target_os = "macos")]
+    let mut term_menu = crate::termmenu::TermMenu::new(cable.as_ref().ok(), &repo.join("target/sim"));
+    #[cfg(target_os = "macos")]
+    crate::macmenu::add_window_menu();
 
     let start = Instant::now();
     let ms = || start.elapsed().as_millis() as u32;
@@ -234,10 +254,7 @@ pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Opti
                 K::F2 => show_flash = !show_flash,
                 K::F3 => overlay = !overlay,
                 K::F12 => {
-                    let p: PathBuf = repo.join(format!("target/sim/shot-{shot}.png"));
-                    let (w, h) = sim.size();
-                    ferrite_sim::save_rgb(sim.compose(show_flash, None), w, h, &p);
-                    shot += 1;
+                    screenshot(&mut sim, show_flash, &repo, &mut shot);
                 }
                 _ => {
                     if let Some(e) = map_event(k) {
@@ -276,7 +293,27 @@ pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Opti
         }
         sim.step(now);
         if let Ok(c) = &mut cable {
+            #[cfg(target_os = "macos")]
+            c.pump_tap(&mut sim, &mut |b| term_menu.record(b));
+            #[cfg(not(target_os = "macos"))]
             c.pump(&mut sim);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            use crate::menus::Action;
+            match win.is_menu_pressed().map(|id| (id, sim_menus.action(id))) {
+                Some((_, Some(Action::Event(e)))) => sim.event(e),
+                Some((_, Some(Action::Flash))) => show_flash = !show_flash,
+                Some((_, Some(Action::Overlay))) => overlay = !overlay,
+                Some((_, Some(Action::Screenshot))) => {
+                    let p = screenshot(&mut sim, show_flash, &repo, &mut shot);
+                    let _ = std::process::Command::new("open").arg("-R").arg(p).spawn();
+                }
+                Some((id, None)) => term_menu.handle(id, &mut sim),
+                None => {}
+            }
+            sim_menus.sync(show_flash, overlay);
+            term_menu.tick(&mut sim);
         }
 
         if last_present.elapsed() < Duration::from_millis(16) {

@@ -17,6 +17,12 @@ use ferrite_sim::fake;
 mod shots_aprs;
 mod shots_d;
 mod shots_sat;
+#[cfg(target_os = "macos")]
+mod macmenu;
+#[cfg(target_os = "macos")]
+mod menus;
+#[cfg(target_os = "macos")]
+mod termmenu;
 mod termport;
 mod window;
 
