@@ -1,5 +1,5 @@
 //! The quick screen's drawing in Ferrite XL (`ui-rt950xl`): the RT-950's ten rows in the 16 px roles. The slot line
-//! is XL's own (`screens::xl::slot_line`), the rows keep their 22 px (the menus' text, decision 372) and scroll, six
+//! is XL's own (`screens::xl::slot_line`), the rows keep their 22 px (the menus' text, decision 372) and scroll, seven
 //! showing, so the help box holds the whole help above the taller hint bar.
 
 use crate::screens::quick::*;
@@ -31,6 +31,8 @@ const FM_ROWS_Y: i32 = RULE + 22;
 pub(super) fn render(this: Quick, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     let row = this.row;
     if bcast(app) {
+        // (the ten settings' cue gone first, so FM's rows draw without it)
+        app.scroll_cue(lcd, (0, 0), ROWS_Y, SHOWN as i32 * 22, false, 0, SHOWN as u32, QUICK.len() as u32);
         return render_fm(app, lcd, cx, row);
     }
     let a = app.active;
@@ -65,6 +67,8 @@ pub(super) fn render(this: Quick, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         };
         app.menu_row(lcd, k, ROWS_Y + 22 * k as i32, 22, &r); // 22 px, the menus' text (decision 372); they scroll
     }
+    // DISP-24: the cue at the right while rows are out of sight
+    app.scroll_cue(lcd, (0, SHOWN), ROWS_Y, SHOWN as i32 * 22, QUICK.len() > SHOWN, top as u32, SHOWN as u32, QUICK.len() as u32);
     let item = QUICK[row as usize];
     let why = app.greyed(item);
     let mut p = Buf::<16>::new();

@@ -21,8 +21,9 @@ pub(crate) fn menu_top(sel: usize, total: usize, shown: usize) -> usize {
     if total <= shown { 0 } else { sel.saturating_sub(shown - 2).min(total - shown) }
 }
 
-/// The help box's lines under a scrolled menu: five of the 16 px text, the whole help with its path.
-pub(crate) const HELP_LINES: i32 = 5;
+/// The help box's lines under a scrolled menu: four of the 16 px text, the help with its path (five left a line
+/// empty under most; the user, Dec 16, 2026: a row or two more).
+pub(crate) const HELP_LINES: i32 = 4;
 /// The help box's height for [`HELP_LINES`] (help_box_large's own sum).
 pub(crate) const HELP_H: i32 = 4 + (BODY_LINE - BODY_ASC) + HELP_LINES * BODY_STEP;
 

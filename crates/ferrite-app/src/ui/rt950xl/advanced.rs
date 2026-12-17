@@ -56,6 +56,8 @@ pub(super) fn render(this: Advanced, app: &mut App, lcd: &mut impl Panel, cx: &C
         let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i as u8 == row, grey: false };
         app.menu_row(lcd, k, ROWS_Y + ROW_H * k as i32, ROW_H, &r);
     }
+    // DISP-24: the cue at the right while groups are out of sight
+    app.scroll_cue(lcd, (0, SHOWN), ROWS_Y, SHOWN as i32 * ROW_H, GROUPS.len() > SHOWN, top as u32, SHOWN as u32, GROUPS.len() as u32);
     let mut p = Buf::<16>::new();
     let h = w::HINT_Y - 2 - HELP_Y;
     match recent[sel.unwrap_or(0)].filter(|_| sel.is_some()) {

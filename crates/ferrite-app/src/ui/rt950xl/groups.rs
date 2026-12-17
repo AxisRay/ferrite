@@ -1,5 +1,5 @@
 //! The menu groups' drawing in Ferrite XL (`ui-rt950xl`): a group's numbered rows 22 px apart (as quick settings'),
-//! as many as leave the help note under them five lines of the 16 px text; the rows scroll.
+//! as many as leave the help note under them four lines of the 16 px text; the rows scroll.
 
 use crate::screens::groups::*;
 use crate::chan::ChannelStore;
@@ -22,6 +22,8 @@ pub(super) fn draw(this: Group, app: &mut App, lcd: &mut impl Panel, cx: &Cx<imp
         let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot, selected: i as u8 == this.row, grey };
         app.menu_row(lcd, k, ROWS_Y + 22 * k as i32, 22, &r);
     }
+    // DISP-24: the cue at the right when rows are out of sight
+    app.scroll_cue(lcd, (0, SHOWN), ROWS_Y, SHOWN as i32 * 22, n > SHOWN, top as u32, SHOWN as u32, n as u32);
     let (path, help) = this.help(app);
     let h = w::HINT_Y - 2 - HELP_Y;
     if gone.is_empty() {
