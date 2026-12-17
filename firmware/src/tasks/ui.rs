@@ -681,6 +681,9 @@ pub async fn task() {
     // by a port still sending, last seen.
     let mut slow_at: Option<u32> = None;
     let mut flush_timeouts = 0u32;
+    // Ferrite XL: the screen last drawn, so a new one with no key behind it (a menu's timeout back to home) is drawn
+    // at full speed too (its 16 px text took visibly long at 24 MHz on black, Dec 16, 2026)
+    let mut drawn_screen = core::mem::discriminant(&app.screen());
     // SAT-6: a prediction under way: when it started (ms) and the slices' time so far (us), for its log line.
     let mut predict_at: Option<(u32, u64)> = None;
     // LINK-13.4: the DSP task codes receive audio for the PC (the cable's session listens).
@@ -1254,6 +1257,10 @@ pub async fn task() {
         if !panel_asleep && now_ms().wrapping_sub(panel_at) < WAKE_FAST_MS {
             why |= ferrite_core::clocktree::why::INPUT;
         }
+        // Ferrite XL: a new screen (a timeout, a signal's screen): its whole redraw at full speed, as a key's
+        if ferrite_ui::fonts::LARGE && core::mem::discriminant(&app.screen()) != drawn_screen {
+            why |= ferrite_core::clocktree::why::INPUT;
+        }
         // SAFE-8.4 (#559): a redraw at 24 MHz over half a second raises the clock for the next ones
         if slow_at.is_some_and(|t| ferrite_core::clocktree::slow_holds(now.wrapping_sub(t))) {
             why |= ferrite_core::clocktree::why::SLOW;
@@ -1366,6 +1373,7 @@ pub async fn task() {
                 }
             }
             (last_draw, urgent) = (now_ms(), false);
+            drawn_screen = core::mem::discriminant(&app.screen());
             // SAFE-8.4 (#559): a slow redraw at 24 MHz
             if ferrite_core::clocktree::slow_draw(low, last_draw.wrapping_sub(r0)) {
                 slow_at = Some(last_draw);
