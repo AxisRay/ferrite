@@ -231,4 +231,5 @@ fn info_line_large(lcd: &mut impl Panel, t: &[u8]) {
 }
 
 /// The scale readout says dBm (SCOPE-15).
+#[cfg(test)]
 pub(crate) const SCALE_UNIT: bool = true;

@@ -207,4 +207,5 @@ pub(crate) const WF_ROW: i32 = 3;
 pub(crate) const BASE: i32 = w::HINT_Y - 138;
 
 /// The scale readout says dBm (SCOPE-15).
+#[cfg(test)]
 pub(crate) const SCALE_UNIT: bool = true;

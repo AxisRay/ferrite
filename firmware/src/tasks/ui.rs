@@ -204,7 +204,18 @@ fn read_calibration(store: &store::Store, flash: bool, cal_ok: bool, mcu_ok: boo
     {
         use ferrite_core::txcal::{gate, Fault, TxCal};
         // TX-13 to TX-15 (TX audit F8): the MCU check, the CRC since install, then the sector itself.
-        let tx = gate(if read && cal_ok { TxCal::read(&b) } else { Err(Fault::Blank) }, mcu_ok, cal_crc);
+        let mut tx = gate(if read && cal_ok { TxCal::read(&b) } else { Err(Fault::Blank) }, mcu_ok, cal_crc);
+        // CAL-21.3: the RM-08's chip gain rows, a level at a time (a small buffer: the store path's stack)
+        if let (true, Ok(c)) = (ferrite_core::txcal::OWN_GAIN, tx.as_mut()) {
+            use ferrite_core::txcal::{GAIN_AT, GAIN_LEVEL_LEN};
+            for l in 0..3 {
+                let mut rows = [0u8; GAIN_LEVEL_LEN];
+                let at = ferrite_core::layout::CALIBRATION.start + GAIN_AT + (l * GAIN_LEVEL_LEN) as u32;
+                if ferrite_store::Nor::read(&mut *store.nor(), at, &mut rows).is_ok() {
+                    c.set_gain(l, &rows);
+                }
+            }
+        }
         if let Err(f) = tx {
             bringup::line(match f {
                 Fault::Blank => b"tx calibration: locked, sector blank or unread",
