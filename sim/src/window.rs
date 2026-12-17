@@ -177,6 +177,11 @@ fn screenshot(sim: &mut SimCore, show_flash: bool, repo: &Path, shot: &mut usize
     p
 }
 
+/// The Bluetooth link for a phone: the radio's Bluetooth serial side (what the BT513 module passes between a phone
+/// and the radio) on this TCP port on localhost, for a helper that stands in for the module. On or off from the Radio
+/// menu, remembered in `target/sim/bt-link.txt`. The radio answers only with its own Bluetooth on (0 9 2 1).
+pub const BT_PORT: u16 = 7301;
+
 /// `scale` is the whole scale the panel is drawn at (2 by default, the most detail); the window then stretches it
 /// to whatever size the window is dragged to, keeping its shape (nearest pixel: sharp, not blurred). The window's
 /// size is kept in `target/sim/window.txt` between runs.
@@ -228,12 +233,17 @@ pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Opti
         Ok(c) => println!("{}", c.describe()),
         Err(e) => println!("Terminal: no cable ({e}); try --term-tcp 7300"),
     }
+    // The Bluetooth link for a phone, and what Ferrite Sim Bar (the menu-bar app) sees and asks (simbar.rs).
+    let mut outside = crate::simbar::Outside::new(&repo.join("target/sim"));
+    let mut bt = None;
+    let _ = outside.apply(&mut bt);
     #[cfg(target_os = "macos")]
     let mut sim_menus = crate::menus::SimMenus::new();
     #[cfg(target_os = "macos")]
     let mut term_menu = crate::termmenu::TermMenu::new(cable.as_ref().ok(), &repo.join("target/sim"));
     #[cfg(target_os = "macos")]
     crate::macmenu::add_window_menu();
+    let mut quit = false; // Ferrite Sim Bar's Quit Sim closes the window
 
     let start = Instant::now();
     let ms = || start.elapsed().as_millis() as u32;
@@ -246,7 +256,7 @@ pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Opti
         let _ = std::fs::write(&size_path, format!("{} {}\n", s.0, s.1));
     };
 
-    while win.is_open() && !(win.is_key_down(K::LeftCtrl) && win.is_key_down(K::Q)) {
+    while win.is_open() && !quit && !(win.is_key_down(K::LeftCtrl) && win.is_key_down(K::Q)) {
         let now = ms();
         // Keys: down and up go to the app, which makes short, long and repeat presses of them (KEY-3, KEY-4).
         for k in win.get_keys_pressed(KeyRepeat::No) {
@@ -298,6 +308,12 @@ pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Opti
             #[cfg(not(target_os = "macos"))]
             c.pump(&mut sim);
         }
+        if let Some(b) = &mut bt {
+            b.pump(&mut sim);
+        }
+        if outside.poll(&mut bt) {
+            quit = true;
+        }
         #[cfg(target_os = "macos")]
         {
             use crate::menus::Action;
@@ -309,10 +325,16 @@ pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Opti
                     let p = screenshot(&mut sim, show_flash, &repo, &mut shot);
                     let _ = std::process::Command::new("open").arg("-R").arg(p).spawn();
                 }
+                Some((_, Some(Action::BluetoothLink))) => {
+                    let on = bt.is_none();
+                    if let Err(e) = outside.set_link(&mut bt, on) {
+                        crate::termmenu::alert(&e);
+                    }
+                }
                 Some((id, None)) => term_menu.handle(id, &mut sim),
                 None => {}
             }
-            sim_menus.sync(show_flash, overlay);
+            sim_menus.sync(show_flash, overlay, bt.is_some());
             term_menu.tick(&mut sim);
         }
 
@@ -337,10 +359,11 @@ pub fn run(scale: usize, bus_mbps: Option<f64>, owner_card: bool, term_tcp: Opti
         };
         let bus = bus_mbps.map(|m| format!(" ≈ {:.1} ms", sim.last_px() as f64 * 2.0 / (m * 1e6) * 1e3)).unwrap_or_default();
         let title = format!(
-            "Ferrite sim · {}{bus}{}{}",
+            "Ferrite sim · {}{bus}{}{}{}",
             sim.status(),
             if show_flash { " · F2" } else { "" },
-            if overlay { " · F3 mock-up" } else { "" }
+            if overlay { " · F3 mock-up" } else { "" },
+            if bt.is_some() { " · BT link" } else { "" }
         );
         win.update_with_buffer(sim.compose(show_flash, mockup), ww, wh).expect("draw");
         win.set_title(&title);

@@ -228,7 +228,7 @@ fn copy(text: &str) {
 }
 
 /// A small dialog, without stopping the window.
-fn alert(msg: &str) {
+pub(crate) fn alert(msg: &str) {
     let msg = msg.trim_end().replace('\\', "\\\\").replace('"', "\\\"");
     let script = format!("display dialog \"{msg}\" with title \"Ferrite sim\" buttons {{\"OK\"}} default button 1");
     let _ = Command::new("osascript").arg("-e").arg(script).stdout(Stdio::null()).spawn();

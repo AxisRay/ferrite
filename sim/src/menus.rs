@@ -31,12 +31,15 @@ const RADIO: &[Option<(&str, Event)>] = &[
 /// Menu ids: the Radio menu's from here (its index in [`RADIO`]), the View menu's after; the Terminal menu's are
 /// below 100.
 const RADIO_ID: usize = 100;
+const BT_LINK: usize = 150;
 const FLASH: usize = 200;
 const OVERLAY: usize = 201;
 const SHOT: usize = 202;
 
 pub enum Action {
     Event(Event),
+    /// The Bluetooth link for a phone (window.rs `BT_PORT`), on or off.
+    BluetoothLink,
     /// F2: flash each region as it is redrawn.
     Flash,
     /// F3: the screen's mock-up over it.
@@ -48,13 +51,16 @@ pub enum Action {
 pub struct SimMenus {
     flash_item: Option<Item>,
     overlay_item: Option<Item>,
-    shown: (bool, bool),
+    bt_item: Option<Item>,
+    shown: (bool, bool, bool),
 }
 
 impl SimMenus {
     /// Adds Radio and View to the menu bar.
     pub fn new() -> SimMenus {
         let mut radio = MacMenu::new("Radio");
+        let bt_item = Some(radio.item(&bt_title(false), BT_LINK, true));
+        radio.separator();
         for (i, item) in RADIO.iter().enumerate() {
             match item {
                 Some((name, _)) => {
@@ -70,7 +76,7 @@ impl SimMenus {
         view.separator();
         view.item("Save Screenshot (F12)", SHOT, true);
         view.add_to_bar();
-        SimMenus { flash_item, overlay_item, shown: (false, false) }
+        SimMenus { flash_item, overlay_item, bt_item, shown: (false, false, false) }
     }
 
     /// What a chosen item does, or None: not one of these menus' (the Terminal menu's).
@@ -79,12 +85,18 @@ impl SimMenus {
             FLASH => Action::Flash,
             OVERLAY => Action::Overlay,
             SHOT => Action::Screenshot,
+            BT_LINK => Action::BluetoothLink,
             _ => Action::Event(RADIO.get(id.checked_sub(RADIO_ID)?).copied().flatten()?.1),
         })
     }
 
     /// The View items say what choosing them does now (F2 and F3 switch them too).
-    pub fn sync(&mut self, flash: bool, overlay: bool) {
+    pub fn sync(&mut self, flash: bool, overlay: bool, bt: bool) {
+        if self.shown.2 != bt {
+            if let Some(item) = self.bt_item {
+                item.set_title(&bt_title(bt));
+            }
+        }
         if self.shown.0 != flash {
             if let Some(item) = self.flash_item {
                 item.set_title(&flash_title(flash));
@@ -95,7 +107,15 @@ impl SimMenus {
                 item.set_title(&overlay_title(overlay));
             }
         }
-        self.shown = (flash, overlay);
+        self.shown = (flash, overlay, bt);
+    }
+}
+
+fn bt_title(on: bool) -> String {
+    if on {
+        format!("Turn Off Bluetooth Link for a Phone (port {})", crate::window::BT_PORT)
+    } else {
+        "Turn On Bluetooth Link for a Phone".into()
     }
 }
 
@@ -113,7 +133,7 @@ mod tests {
 
     #[test]
     fn every_item_finds_its_action() {
-        let m = SimMenus { flash_item: None, overlay_item: None, shown: (false, false) };
+        let m = SimMenus { flash_item: None, overlay_item: None, bt_item: None, shown: (false, false, false) };
         for (i, item) in RADIO.iter().enumerate() {
             match (item, m.action(RADIO_ID + i)) {
                 (Some((_, e)), Some(Action::Event(got))) => assert_eq!(*e, got),
@@ -124,5 +144,6 @@ mod tests {
         // the Terminal menu's ids are left to it
         assert!((1..=7).all(|id| m.action(id).is_none()));
         assert!(matches!(m.action(SHOT), Some(Action::Screenshot)));
+        assert!(matches!(m.action(BT_LINK), Some(Action::BluetoothLink)));
     }
 }
