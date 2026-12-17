@@ -1735,16 +1735,16 @@ def run(link, a):
         listening, hz, n, ver = head(link.ok(ACARS))
         print(f"{'listening' if listening else 'not listening'} on {hz / 1e6:.3f} MHz, {n} messages (version {ver})")
         for i in range(n):
-            text, fields = b"", None
+            body, fields = b"", None
             while True:
-                r = link.ok(ACARS, struct.pack("<BH", i, len(text)))[10:]
+                r = link.ok(ACARS, struct.pack("<BH", i, len(body)))[10:]
                 ago, fl = struct.unpack_from("<IB", r)
                 label, freq = r[5:7], struct.unpack_from("<I", r, 13)[0]
                 reg, flight, msgno = (r[17:24], r[24:30], r[30:34])
                 total = struct.unpack_from("<H", r, 34)[0]
                 fields = fields or (ago, fl, label, freq, reg, flight, msgno)
-                text += r[36:]
-                if len(text) >= total or len(r) == 36:
+                body += r[36:]
+                if len(body) >= total or len(r) == 36:
                     break
             ago, fl, label, freq, reg, flight, msgno = fields
             way = "up" if fl & 2 else "down"
@@ -1752,8 +1752,8 @@ def run(link, a):
             name = lambda b: b.decode("ascii", "replace").strip(". \x00")
             print(f"{i:2} {ago:5}s ago {freq * 10 / 1e6:.3f} {way:4} {label.decode('ascii', 'replace')} "
                   f"{name(reg):8} {name(flight):7} {name(msgno):4}{marks}")
-            if text:
-                print("     " + text.decode("ascii", "replace").replace("\r\n", "\n     ").replace("\n", "\n     "))
+            if body:
+                print("     " + body.decode("ascii", "replace").replace("\r\n", "\n     ").replace("\n", "\n     "))
     elif a.cmd == "subscribe":
         what = (a.args[0] if a.args else "heard,msgs,ui").split(",")
         return subscribe(link, what, a.seconds if a.seconds != 5.0 else 3600, a.screen)
