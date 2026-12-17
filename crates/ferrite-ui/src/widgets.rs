@@ -1894,8 +1894,11 @@ impl StatusBar {
     fn draw_right_land(&self, lcd: &mut impl Panel) {
         let x0 = LCLOCK.0 + LCLOCK.1;
         lcd.fill(x0, 0, W - x0, SBAR_H - 1, BG);
-        let mut x = if self.battery == ferrite_core::model::DV_ABOVE {
-            // above the supply sense's range (about 12.3 V: ferrite_core::model::SUPPLY_ABOVE): its icon, no number
+        // SBAR-9.3: a fixed supply that's fine shows its icon, no number: above the sense's range (about 12.3 V,
+        // ferrite_core::model::SUPPLY_ABOVE) or above its amber level. The volts appear only when the supply is low
+        // (amber or red), so a reading that dips while keyed (the RM-08's sense drops under transmit current, the
+        // supply itself doesn't: Dec 17, 2026) never shows as a number. The Status page keeps the volts.
+        let mut x = if self.battery == ferrite_core::model::DV_ABOVE || self.battery_tier == 0 {
             supply_icon(lcd, W - 8 - 19, 4 + LD);
             W - 8 - 19
         } else {
@@ -2386,7 +2389,9 @@ mod tests {
 
     /// Where the battery (the RT-950) or the supply's volts (the RM-08) start: the icons to their left end there.
     fn right_icons(s: &StatusBar) -> i32 {
-        if ferrite_core::model::FIXED_SUPPLY {
+        if ferrite_core::model::FIXED_SUPPLY && W > H && (s.battery == ferrite_core::model::DV_ABOVE || s.battery_tier == 0) {
+            W - 8 - 19 // SBAR-9.3: a fine supply's icon
+        } else if ferrite_core::model::FIXED_SUPPLY {
             let mut b = Buf::<8>::new();
             let _ = ufmt::uwrite!(b, "{}.{}V", s.battery / 10, s.battery % 10);
             let f = if W > H { &UI_16B } else { &BODY_B };
@@ -2396,8 +2401,8 @@ mod tests {
         }
     }
 
-    /// A fixed supply (the RM-08): its volts at the right edge where the battery is, `12.2V`, in the normal colour,
-    /// amber at or below 11.7 V, red under 10.6 V; no battery icon; above its sense's range (about 12.3 V) its icon.
+    /// A fixed supply (the RM-08): its icon at the right edge while fine (SBAR-9.3), its volts only when low, amber at
+    /// or below 11.7 V, red under 10.6 V; above its sense's range (about 12.3 V) the icon too.
     #[test]
     fn status_bar_supply_volts() {
         if !ferrite_core::model::FIXED_SUPPLY {
@@ -2413,13 +2418,16 @@ mod tests {
             let inks: std::vec::Vec<u16> = (0..SBAR_H - 1).flat_map(|y| (x0..W).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).filter(|&c| c != BG).collect();
             (x0, inks)
         };
+        // SBAR-9.3: fine (above the amber level): the icon, no number, whatever the volts
         let (x0, ink) = bar(12_200);
         assert!(x0 > W - if W > H { 70 } else { 50 } && x0 < W - 20, "at the right edge: {x0}");
-        assert!(ink.contains(&TEXT) && !ink.contains(&AMBER) && !ink.contains(&RED), "12.2 V: the normal colour");
-        assert!(!ink.contains(&BATT), "no battery icon");
-        assert!(bar(11_500).1.contains(&AMBER) && !bar(11_500).1.contains(&TEXT), "11.5 V: amber");
+        assert!(ink.contains(&crate::theme::map(BATT)) && !ink.contains(&TEXT), "12.2 V: the icon alone");
+        assert_eq!(bar(12_200).1, bar(11_900).1, "no number while fine");
+        let (x1, low) = bar(11_500);
+        assert!(x1 > W - if W > H { 70 } else { 50 } && x1 < W - 20, "at the right edge: {x1}");
+        assert!(low.contains(&AMBER) && !low.contains(&TEXT), "11.5 V: the volts, amber");
         assert!(bar(10_400).1.contains(&RED) && !bar(10_400).1.contains(&AMBER), "10.4 V: red");
-        assert_ne!(bar(12_200).1, bar(11_900).1, "the volts change");
+        assert_ne!(bar(11_500).1, bar(11_000).1, "low: the volts change");
         // above the supply sense's range (about 12.3 V): the supply's icon, green, no number
         let above = bar(ferrite_core::model::SUPPLY_ABOVE).1;
         assert!(above.contains(&crate::theme::map(BATT)) && !above.contains(&TEXT), "above the range: the icon alone");
