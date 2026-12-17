@@ -72,8 +72,10 @@ def layouts_keep_the_keys(t):
         t.home()
         u = t.keys("SLOT")
         t.eq(u.state["active"], "B", f"{lay}: SLOT")
-        u = t.keys("SLOT SLOT")
-        t.eq(u.state["active"], "A", f"{lay}: SLOT twice more")
+        # back to A for the next layout: SLOT twice more (A, B, C); once on the RM-08, whose A/B toggles A and B
+        # (C is its data receiver)
+        u = t.keys("SLOT" if t.radio == "rm08" else "SLOT SLOT")
+        t.eq(u.state["active"], "A", f"{lay}: SLOT back to A")
 
 
 @test("HOME-5", "SBAR-16", pages=("Quick", "Status"))
@@ -185,7 +187,8 @@ def slot_cycles_cards_stay(t):
         seen.append(u.state["active"])
         t.eq([c["slot"] for c in u.d["cards"]], ["A", "B", "C"], "the order")
         t.eq([c["slot"] for c in u.d["cards"] if c["active"]], [u.state["active"]], "one active card")
-    t.eq(seen, ["B", "C", "A"], "SLOT order")
+    # the RM-08: A/B toggles A and B, C is its data receiver (APRS, the pager), never the active slot
+    t.eq(seen, ["B", "A", "B"] if t.radio == "rm08" else ["B", "C", "A"], "SLOT order")
 
 
 @test("HOME-15", "HOME-15.1", "KEY-18", pages=("Home",))

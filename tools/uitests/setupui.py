@@ -72,7 +72,10 @@ def setup_again_ok_through(t):
          "the summary's rows")
     t.eq(rows["Region"], region, "the region")
     note = " ".join((u["help"] or {}).get("args", [])[1:])
-    t.check("Add channels" in note and "MENU 0 9 7 1" in note, "how to add channels, and how to run it again", note)
+    if t.radio == "rm08":  # its 16 px summary has room for how to add channels only
+        t.check("Add channels" in note, "how to add channels", note)
+    else:
+        t.check("Add channels" in note and "MENU 0 9 7 1" in note, "how to add channels, and how to run it again", note)
     if rows["Callsign"] == "none":
         t.check("No callsign" in note, "no callsign: automatic transmissions stay off", note)
     u = t.keys("OK")

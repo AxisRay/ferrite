@@ -259,7 +259,7 @@ def hold_slot_edits_in_place(t):
     u = t.press("SLOT", long=True)
     t.eq((u.id, u.title), ("Edit", "EDIT A"), "hold SLOT")
     # "* Undo" takes Pick's place for 5 s after a change (the runner's restore counts as one).
-    t.check(("Knob", "Change") in u.hints and (("<^v>", "Pick") in u.hints or ("*", "Undo") in u.hints),
+    t.check(("Knob", "Change") in u.hints and ((t.hk("PICK"), "Pick") in u.hints or ("*", "Undo") in u.hints),
             "the hint bar: Pick, Knob Change", u.hints)
     t.eq(u.hints[-1], (t.hk("BACK"), "Done"), "BACK Done")
     u = t.keys("BACK")

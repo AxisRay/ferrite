@@ -11,6 +11,12 @@ GROUPS = ["Watch and scan", "Channels", "Tools", "Decoders and alerts", "APRS", 
 CHIP_WORDS = re.compile(r"BK4829|SI4732|BT513|W25Q|AT32|ST7789", re.I)
 
 
+
+def live_row(t):
+    """A number setting to turn in a group: its path, its name and the row above it. Brightness on the RT-950; the
+    RM-08's is greyed (its screen light is full or off), so the speaker mic's gain there."""
+    return ("0 8 3 2", "Speaker mic", "Radio mic") if t.radio == "rm08" else ("0 7 4 2", "Brightness", "Timeout")
+
 @test("MENU-1", "MENU-12", "KEY-9", smoke=True, pages=("More", "Quick"))
 def quick_settings_rows(t):
     """MENU on home: quick settings, nine fixed rows for the active slot then 0 More; numbers 1-9, 0."""
@@ -164,13 +170,14 @@ def step_greyed_on_a_channel(t):
 @test("MENU-16", "KEY-19", pages=("Group",))
 def knob_and_arrows_change_live(t):
     """In a group: ▲▼ move, the knob changes the value at once, ◀▶ one step each way; hints name the knob."""
-    u = t.keys("OK 0 7 4 2")
-    t.eq(u.sel and u.sel["name"], "Brightness", "MENU 0 7 4 2")
+    path, name, above = live_row(t)
+    u = t.keys("OK " + path)
+    t.eq(u.sel and u.sel["name"], name, "MENU " + path)
     t.eq(u.hint("Knob"), "Change", "the hint bar names the knob")
     v0 = int(u.sel["value"])
     u = t.knob(-1)
     t.eq(int(u.sel["value"]), v0 - 1, "knob -1")
-    t.eq(t.get("0 7 4 2"), str(v0 - 1), "live: the setting changed with no edit step")
+    t.eq(t.get(path), str(v0 - 1), "live: the setting changed with no edit step")
     u = t.keys("RIGHT")
     t.eq(int(u.sel["value"]), v0, "▶ one step")
     if t.can("LEFT"):
@@ -180,9 +187,9 @@ def knob_and_arrows_change_live(t):
         u = t.knob(-1)  # no ◀ on the RM-08: the knob back
         t.eq(int(u.sel["value"]), v0 - 1, "the knob one step back (no ◀)")
     u = t.keys("RIGHT UP")
-    t.eq(u.sel["name"], "Timeout", "▲ moves up")
+    t.eq(u.sel["name"], above, "▲ moves up")
     u = t.keys("DOWN")
-    t.eq(u.sel["name"], "Brightness", "▼ moves down")
+    t.eq(u.sel["name"], name, "▼ moves down")
     t.eq(int(u.sel["value"]), v0, "back as it was")
 
 
@@ -233,7 +240,8 @@ def tone_list_opens(t):
 @test("MENU-18", pages=("Group",))
 def hash_resets_to_default(t):
     """# on a highlighted row resets it to its default (the dot goes)."""
-    u = t.keys("OK 0 7 4 2")
+    path = live_row(t)[0]
+    u = t.keys("OK " + path)
     v0 = u.sel["value"]
     # Start from the default (the radio may have it set off-default, and a step could land on the default).
     if u.sel["dot"]:
@@ -242,8 +250,8 @@ def hash_resets_to_default(t):
     t.check(u.sel["dot"], "changed: the dot shows", u.sel)
     u = t.keys("HASH")
     t.check(not u.sel["dot"], "# reset it: no dot", u.sel)
-    _, _, nd = t.get_full("0 7 4 2")
-    t.check(not nd, "the setting is at its default", t.get("0 7 4 2"))
+    _, _, nd = t.get_full(path)
+    t.check(not nd, "the setting is at its default", t.get(path))
     t.note(f"was {v0}")
 
 

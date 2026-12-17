@@ -116,7 +116,10 @@ def no_volume_setting(t):
     beep volume (0 7 5 2) and the message sound's (0 7 5 6, APRS-6.2): local sounds, not the radio's audio."""
     # Every setting the menus have is in `dump` (one table: MENU-7), with its name: the run's snapshot.
     found = sorted((p, n) for p, n in t.state.names.items() if "volume" in n.lower())
-    t.eq(found, [("0 7 5 2", "Beep volume"), ("0 7 5 6", "Message volume"), ("0 7 5 8", "Permit volume")], "the only volume settings are the local sounds' (beep, message sound, talk permit)")
+    want = [("0 7 5 2", "Beep volume"), ("0 7 5 6", "Message volume"), ("0 7 5 8", "Permit volume")]
+    if t.radio == "rm08":  # its Bluetooth audio module's level (MENU 0 3 9): what a headset hears
+        want = [("0 3 9 5", "BT volume")] + want
+    t.eq(found, want, "the only volume settings are the local sounds' (beep, message sound, talk permit, BT audio)")
     for g in range(1, 10):
         t.home()
         u = t.keys(f"OK 0 {g}")

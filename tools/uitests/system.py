@@ -15,6 +15,8 @@ def bench_commands_refused_in_a_user_build(t):
     bench build has it; `help` lists them as not in this build."""
     t.need(not t.r.bench, "a bench build: its bench commands work (nothing to check here)")
     for line in BENCH:
+        if line == "bt" and t.radio == "rm08":
+            continue  # the RM-08's `bt` is its Bluetooth module's command, in every build
         ok, out = t.cmd_err(line)
         t.check(not ok, f"{line}: refused", out)
         t.check("bench" in out.lower() or "not in this build" in out.lower(), f"{line}: names the bench build", out)

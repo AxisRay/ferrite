@@ -5,7 +5,7 @@ from . import jobs
 from .core import test
 
 
-@test("PWR-24", "PWR-24.2", "PWR-24.6", "PWR-24.7", "SBAR-24", pages=("Group", "Home", "LowPower", "Status"))
+@test("PWR-24", "PWR-24.2", "PWR-24.6", "PWR-24.7", "SBAR-24", needs=("low_power",), pages=("Group", "Home", "LowPower", "Status"))
 def low_power_on_from_the_menu(t):
     """0 7 7 is a list (Battery Save, Low Power Mode, Auto below); turning 0 7 7 2 On goes home with the toast,
     LOW in the bar (`lpm=1`), Bluetooth and GPS shown off, the Status page saying so; Off puts it all back."""
@@ -35,7 +35,7 @@ def low_power_on_from_the_menu(t):
     t.check(u.toast and u.toast["body"] == "off", "the leaving toast", u.toast)
 
 
-@test("PWR-24.4", pages=("Group", "LowPower"))
+@test("PWR-24.4", needs=("low_power",), pages=("Group", "LowPower"))
 def low_power_keeps_one_vfo(t):
     """In the mode: scan (SIDE2) and FM broadcast are refused with a toast; the menus, tuning and the active slot's
     editing stay."""
@@ -53,7 +53,7 @@ def low_power_keeps_one_vfo(t):
     t.set("0 7 7 2", "Off")
 
 
-@test("PWR-24.4", pages=("Home", "LowPower"))
+@test("PWR-24.4", needs=("low_power",), pages=("Home", "LowPower"))
 def side_keys_leave_low_power(t):
     """SIDE1 + SIDE2 held 1 s leave the mode (0 7 7 2 back to Off); out of the mode the same hold does nothing
     (it never enters); half a second isn't enough."""

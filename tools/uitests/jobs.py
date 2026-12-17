@@ -65,16 +65,18 @@ TABLES = {"rt950": RT950, "rm08": RM08}
 
 # A job's key in the hint bar as the RT-950 prints it, and where a radio prints it otherwise (the readback names
 # what the screen prints).
-HINT = {"OK": "OK", "BACK": "BACK", "SLOT": "ABC", "SIDE1": "SIDE1", "SIDE2": "SIDE2", "LEFT_RIGHT": "<>",
+HINT = {"OK": "OK", "BACK": "BACK", "SLOT": "ABC", "SIDE1": "SIDE1", "SIDE2": "SIDE2", "LEFT_RIGHT": "<>", "PICK": "<^v>",
         "OPTIONS": "Hold MENU", "HOME": "Hold BACK"}
 PRINTED = {"rt950": {}, "rm08": {"OK": "Push", "BACK": "EXIT", "SLOT": "A/B", "SIDE1": "P1", "SIDE2": "P2",
-                                 "LEFT_RIGHT": "BAND", "OPTIONS": "Hold Push", "HOME": "Hold mic EXIT"}}
+                                 "LEFT_RIGHT": "BAND", "OPTIONS": "Hold Push", "HOME": "Hold mic EXIT",
+                                 "PICK": "^v"}}  # no ◀ on the RM-08: ▲▼ pick
 
 # Words the radio shows that name its own keys (the RM-08's are its own: help.rs, lpm.rs): a test expects them
 # through `t.word(key)`, so one test reads either radio's screen.
 WORDS = {
     "rt950": {"keys_page": "Side+PTT", "lpm_off": "SIDE1+2", "update_route": ("PF1 + PF2", "switching on")},
-    "rm08": {"keys_page": "Mic keys", "lpm_off": "P1+P2", "update_route": ("over USB",)},
+    # the RM-08's About leaves how to update to the manual (three lines of 16 px text): no words to find
+    "rm08": {"keys_page": "Mic keys", "lpm_off": "P1+P2", "update_route": ()},
 }
 
 # What a test may need that only some radios have (needs=("left_key",)): the radios that have it, and what it is.
@@ -84,6 +86,7 @@ FEATURES = {
     "battery": (("rt950",), "a battery (the RM-08 is a mobile on a 13.8 V supply: volts, no %)"),
     "battery_save": (("rt950",), "Battery Save, the receivers' sleep (none on the RM-08: 0 7 7 1 greyed, no quick row 9)"),
     "leds_help": (("rt950",), "the LEDs help page, HELP-6 (the RT-950's battery colours; the RM-08 has none)"),
+    "low_power": (("rt950",), "Low Power Mode (the RM-08 has none since Dec 15, 2026: 0 7 7 2 and 0 7 7 3 greyed)"),
 }
 
 

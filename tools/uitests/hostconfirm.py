@@ -142,8 +142,9 @@ def link_has_no_calibration_write(t):
     the terminal has no command that reaches SPI flash."""
     link = t.r.link
     known = []
+    built = BUILT | ({fl.SPEAKER} if t.radio == "rm08" else set())  # LINK-82: mutes the speaker; writes nothing
     for ty in range(0x00, 0x80):
-        if ty in BUILT:
+        if ty in built:
             continue
         s, _ = link.ask(ty, b"", timeout=1.0)
         if s != 2:

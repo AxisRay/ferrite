@@ -176,19 +176,21 @@ def zones_preview_with_places(t):
         t.check(n is not None, "a Nearby row with a position and positioned channels", u.lines)
         t.eq(n["value"], "N 2.3km", "Nearby: the nearest one's direction and distance only")
         t.eq(u["preview"]["args"], [ZONE.upper(), "2m · 70cm"], "the preview's header")
-        want = [(name, place[0], f"{float(mhz):.3f}") for _, name, mhz, _, place in CHANNELS[:4]]
-        t.eq([(r["name"], r["place"], r["freq"]) for r in u["pvrows"]], want, "the first four: name, place, frequency")
-        t.eq(u["pvfoot"]["args"], ["+1 more · scan off"], "the footer")
+        n = 3 if t.radio == "rm08" else 4  # the preview's rows: three in the RM-08's 16 px (PV_ROWS)
+        more = len(CHANNELS) - n
+        want = [(name, place[0], f"{float(mhz):.3f}") for _, name, mhz, _, place in CHANNELS[:n]]
+        t.eq([(r["name"], r["place"], r["freq"]) for r in u["pvrows"]], want, f"the first {n}: name, place, frequency")
+        t.eq(u["pvfoot"]["args"], [f"+{more} more · scan off"], "the footer")
         t.check(not any("+" in r["freq"] or "-" in r["freq"] for r in u["pvrows"]), "no shift signs", u["pvrows"])
         t.cmd(f'zone {f.zone} "{ZONE}" scan=on pri1=995')
         u = t.ui()
         t.eq(u["preview"]["args"], [ZONE.upper(), "scan on"], "in scan: the preview's header")
-        t.eq(u["pvfoot"]["args"], ["+1 more · ★ UITEST LONG NAME"], "in scan: the priority channel, starred")
+        t.eq(u["pvfoot"]["args"], [f"+{more} more · ★ UITEST LONG NAME"], "in scan: the priority channel, starred")
         t.cmd(f'zone {f.zone} "{ZONE}" scan=off pri1=none')
         f.located("Imperial")
         u = t.ui()
         t.eq(nearby(u)["value"], "N 1.4mi", "Nearby in miles")
-        t.eq([r["place"] for r in u["pvrows"]], [c[4][1] for c in CHANNELS[:4]], "places in miles")
+        t.eq([r["place"] for r in u["pvrows"]], [c[4][1] for c in CHANNELS[:n]], "places in miles")
     finally:
         f.close()
 

@@ -29,7 +29,8 @@ def status_page_lists_states(t):
         t.eq(u.row("Battery Save")["value"], t.get("0 7 7 1"), "Battery Save follows the setting")
     t.check(u.row("Transmit")["value"], "the transmit state in words", u.row("Transmit"))
     unit = "%" if power == "Battery" else " V"
-    t.check(u.row(power)["value"].endswith(unit), f"the {power.lower()} in {unit.strip()}", u.row(power))
+    # a supply above its sense's range reads "OK (above 12.3 V)" (SBAR-9.4), never a number then
+    t.check(u.row(power)["value"].rstrip(")").endswith(unit), f"the {power.lower()} in {unit.strip()}", u.row(power))
     if save == "Battery Save":
         t.set("0 7 7 1", "Off")
         u = t.ui()
@@ -95,18 +96,22 @@ def battery_icon_status_about(t):
         t.check(u.row("Battery")["value"].endswith("%"), "Status: %", u.row("Battery"))
     else:
         mv = u.bar.get("supply")
-        t.check(isinstance(mv, int) and 9_000 <= mv <= 16_000, "the bar always has the supply's volts", u.bar)
+        # SBAR-9.4: the bar's supply in tenths of a volt (x100 here); 25400 (254, DV_ABOVE) is above the sense's
+        # range (about 12.3 V), as a 13.8 V supply always is: the icon alone, no number
+        above = mv == 25_400
+        t.check(isinstance(mv, int) and (above or 9_000 <= mv <= 16_000), "the bar always has the supply", u.bar)
         t.check("battery" not in u.bar, "no battery in the bar", u.bar)
         if mv and mv > 11_500:
             t.eq(u.bar.get("tier"), 0, "above 11.5 V: the normal colour")
         u = t.keys("OK 0 0")
         v = u.row("Supply")["value"]
-        t.check(v.endswith(" V") and "%" not in v, "Status: volts, no %", u.row("Supply"))
+        t.check(v.rstrip(")").endswith(" V") and "%" not in v, "Status: volts, no %", u.row("Supply"))
         t.check(u.row("Battery") is None, "Status: no Battery row", u.names())
-        t.eq(v, f"{mv // 1000}.{mv % 1000 // 100} V", "Status: the bar's volts")
+        t.eq(v, "OK (above 12.3 V)" if above else f"{mv // 1000}.{mv % 1000 // 100} V", "Status: the bar's supply")
     t.home()
     u = t.keys("OK 0 9 8 RIGHT")
-    t.check(u.row("Battery")["value"].endswith("V"), "System: volts", u.row("Battery"))
+    power = "Battery" if jobs.has("battery", t.radio) else "Supply"
+    t.check(u.row(power)["value"].rstrip(")").endswith("V"), "System: volts", u.row(power))
     for path in ("OK 0 7", "OK 0 7 3"):
         t.home()
         u = t.keys(path)
@@ -151,6 +156,8 @@ def about_rows(t):
     battery, uptime."""
     u = t.keys("OK 0 9 8")
     want = ["Version", "MCU", "ID", "SPI flash", "Calibration", "Transmit", "Self-test", "SI4732", "SSB patch"]
+    if t.radio == "rm08":  # its 16 px text: the rows people read first, first (ui/rm08/info.rs ABOUT_LARGE)
+        want = ["Version", "Transmit", "Self-test", "Calibration", "ID", "MCU", "SPI flash", "SI4732", "SSB patch"]
     t.eq(u.names(), want, "the About rows")
     t.check(re.fullmatch(r"(?:[0-9A-HJKMNP-TV-Z]{5} ){3}[0-9A-HJKMNP-TV-Z]{5}|Not read", u.row("ID")["value"] or ""),
             "the unique ID, base32 on one row", u.row("ID"))
@@ -161,7 +168,8 @@ def about_rows(t):
             u.row("SI4732"))
     t.note(f"About: {[(r['name'], r['value']) for r in u.rows]}")
     u = t.keys("RIGHT")
-    t.eq(u.names(), ["CPU", "RAM", "Stack free", "MCU temp", "Battery", "Uptime", "Clock"], "the System rows")
+    power = "Battery" if jobs.has("battery", t.radio) else "Supply"  # the RM-08's supply row says Supply
+    t.eq(u.names(), ["CPU", "RAM", "Stack free", "MCU temp", power, "Uptime", "Clock"], "the System rows")
     t.note(f"System: {[(r['name'], r['value']) for r in u.rows]}")
 
 

@@ -203,7 +203,9 @@ def hf_keys(t):
         # (25 m in CW at 1 kHz on black): there ◀ stays put, ▶ goes down and ◀ comes back up.
         s0, rx = hf_line(u)["step"], hf_rx(hf_line(u))
         top = (10000, 1000, 25000)[rx]  # the largest of STEPS_AM, STEPS_SSB, STEPS_FM in screens/hf.rs
-        if step_hz(s0) >= top:
+        if not t.can("LEFT"):
+            t.note("no ◀ on this radio: the step keys not checked")
+        elif step_hz(s0) >= top:
             u = key("LEFT")
             t.eq(hf_line(u)["step"], s0, f"◀ at the largest step ({s0}): stays put")
             u = key("RIGHT")
