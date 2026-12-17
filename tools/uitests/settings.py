@@ -208,7 +208,7 @@ def talk_permit_editor(t):
     it was found."""
     on0 = t.get("0 7 5 7")
     t.home()
-    u = t.keys("MENU 0 7 5 7")
+    u = t.keys("OK 0 7 5 7")
     t.eq(u.id, "Permit", "0 7 5 7: the editor")
     t.eq([r["name"] for r in u.rows], [f"Step {i}" for i in range(1, 7)], "six steps")
     v0 = u.rows[0]["value"]
@@ -216,11 +216,11 @@ def talk_permit_editor(t):
     t.check(u.rows[0]["value"] != v0, "the knob changes step 1", u.rows[0]["value"])
     u = t.knob(-1)
     t.eq(u.rows[0]["value"], v0, "and turns back")
-    u = t.keys("MENU", settle=0.8)
+    u = t.keys("OK", settle=0.8)
     t.eq(u.id, "Permit", "OK: the preview, still in the editor")
     t.keys("HASH")
     t.home()
     t.check(t.get("0 7 5 7") != on0, "# switched it", on0)
-    t.keys("MENU 0 7 5 7 HASH")
+    t.keys("OK 0 7 5 7 HASH")
     t.home()
     t.eq(t.get("0 7 5 7"), on0, "switched back")
