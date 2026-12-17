@@ -15,10 +15,9 @@ use ferrite_ui::theme::map;
 use ferrite_ui::qr::{MANUAL_QR, MANUAL_URL, QR_SIZE};
 use ferrite_ui::widgets::hint_width;
 
-/// Where the cards take pages (Ferrite XL, help::SPLIT): past a card's parts after its first with `k`, each
-/// part's hint saying # goes to the card's next part ("More").
+/// Where the cards take pages (Ferrite XL, help::SPLIT): past a card's parts after its first with `k`.
 fn past_parts(t: &mut T, k: Key) {
-    while let Page::HelpMore(..) = page(t) {
+    while t.app.help_part > 0 {
         t.tap(k);
     }
 }
@@ -67,10 +66,8 @@ fn about_pages_go_round() {
     assert_eq!(page(&t), Page::Checks, "◀ goes back");
     t.tap(Key::Left);
     // (where the cards take pages, ◀ comes to a card's last part)
-    let leds = match crate::screens::help::parts(Help::Leds) {
-        1 => Page::Help(Help::Leds),
-        n => Page::HelpMore(Help::Leds, n - 1),
-    };
+    let leds = Page::Help(Help::Leds);
+    assert_eq!(t.app.help_part + 1, crate::screens::help::parts(Help::Leds), "◀ comes to the card's last part");
     assert_eq!(page(&t), if rm08 { Page::Help(Help::MenuNos) } else { leds }, "◀ again: the LEDs page (none on the RM-08)");
     t.tap(Key::Exit);
     assert!(!matches!(t.app.screen(), Screen::Info(_)), "BACK leaves");
@@ -206,7 +203,7 @@ fn hash_is_the_quick_help() {
     let rm08 = ferrite_core::model::MODEL.id == 2;
     for p in [Help::HomeKeys, Help::SideKeys, Help::MenuNos, Help::Leds, Help::Manual, Help::Digits].into_iter().filter(|&p| !(rm08 && p == Help::Leds)) {
         // a card's parts before its last: # says "More" and goes to its next part
-        while crate::screens::help::parts(match page(&t) { Page::Help(h) | Page::HelpMore(h, _) => h, _ => p }) > match page(&t) { Page::HelpMore(_, k) => k + 1, _ => 1 } {
+        while matches!(page(&t), Page::Help(h) if crate::screens::help::parts(h) > t.app.help_part + 1) {
             assert!(more_hint(&t), "{:?}: # says More", page(&t));
             t.tap(Key::Hash);
         }

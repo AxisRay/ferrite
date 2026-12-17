@@ -196,7 +196,7 @@ pub(crate) fn render_part(app: &mut App, lcd: &mut impl Panel, h: Help, part: u8
 
 pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, h: Help) {
     if SPLIT {
-        return render_part(app, lcd, h, 0);
+        return render_part(app, lcd, h, app.help_part);
     }
     if !app.dirty(R_TOP, Mix::new().h(&h).get()) {
         return;

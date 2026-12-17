@@ -417,6 +417,9 @@ impl View for Home {
                     // HOME-10: the quick help, its first page the holds; # goes on through the help pages,
                     // BACK home (the Status page is MENU 0 0 since decision 376)
                     app.push_back();
+                    if super::help::SPLIT {
+                        app.help_part = 0; // the holds' first part
+                    }
                     app.screen = Screen::Info(super::info::Info { page: super::info::Page::Help(super::help::Help::Digits) });
                 }
             }

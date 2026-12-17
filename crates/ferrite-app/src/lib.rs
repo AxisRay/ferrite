@@ -399,6 +399,8 @@ pub struct App {
     pub(crate) virtual_ptt: bool,
     /// CAL-20: About last drew the calibration as "Changed" (OK asks to use it as it is).
     pub(crate) cal_changed: bool,
+    /// The help page's part shown (0 the first) where the cards take pages (Ferrite XL: `screens::help::SPLIT`).
+    pub(crate) help_part: u8,
     /// LINK-19: the keys the link holds and its long press ([`remote::RemoteKeys`]); a remote key's input is being
     /// handled now (it never transmits: [`App::remote_tx_refused`]).
     pub(crate) rkeys: remote::RemoteKeys,
@@ -611,6 +613,7 @@ impl App {
             pack_notice_due: false,
             virtual_ptt: false,
             cal_changed: false,
+            help_part: 0,
             rkeys: remote::RemoteKeys::default(),
             remote_in: false,
             #[cfg(feature = "usb-head")]
