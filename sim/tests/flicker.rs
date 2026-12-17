@@ -361,6 +361,15 @@ const BUDGET_XL: &[(&str, u64)] = &[
     ("B6 Transmit", 17000),
     ("B14 Tone search", 71000),
     ("B9 Scan", 54000),
+    // the menus' rows scroll (six or seven showing, the user's pick, Dec 16, 2026: the help box under them five
+    // lines), so a step past the window redraws every row and the taller help: measured Dec 16, 2026 (Quick
+    // 102,480; More 163,920; a group 84,240 and 104,520; a list 100,560 and 84,240)
+    ("D1 Quick", 106000),
+    ("D2 More", 169000),
+    ("D3 Settings group", 87000),
+    ("D3 Settings group #2", 108000),
+    ("D3 Settings list", 104000),
+    ("D3 Settings list #2", 87000),
 ];
 
 /// DISP-25: no live update on any screen shows a pixel that is neither its old value nor its new one, and none

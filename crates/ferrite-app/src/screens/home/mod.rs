@@ -478,7 +478,7 @@ impl Home {
         } else if app.watched_rx() {
             ("#", "Pause")
         } else {
-            ("OK", "Quick")
+            ("OK", layout::OK_QUICK)
         };
         if app.aprs_slot(app.active) {
             // APRS-17 (decision 181): OK leads to the heard list, or with beacons alone to Beacon now; # pauses

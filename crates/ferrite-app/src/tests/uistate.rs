@@ -542,6 +542,9 @@ fn readback_lines_pinned() {
         PINNED
             .replace("battery=81 low=1 cutoff=0", "supply=7900 tier=2")
             .replace(r#"hints "Hold ABC" "Edit" "OK" "Quick" "<>" "Band""#, r#"hints "Hold A/B" "Edit" "Push" "Quick" "BAND" "Band""#)
+    } else if ferrite_ui::fonts::LARGE {
+        // Ferrite XL: home's OK says "Qck" (its 16 px hint bar's room)
+        PINNED.replace(r#""OK" "Quick""#, r#""OK" "Qck""#)
     } else {
         PINNED.to_owned()
     };

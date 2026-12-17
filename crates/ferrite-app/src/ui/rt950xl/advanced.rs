@@ -16,7 +16,9 @@ use ufmt::uwrite;
 const HEAD: (i32, i32, i32) = (w::SBAR_H + 1, w::SBAR_H + 23, w::SBAR_H + 18);
 const ROWS_Y: i32 = HEAD.1 + 1;
 const ROW_H: i32 = 22;
-const HELP_Y: i32 = ROWS_Y + 9 * ROW_H + 2;
+/// The groups that show (of nine; they scroll), leaving the help box five lines or more.
+const SHOWN: usize = ((w::HINT_Y - 2 - crate::screens::xl::HELP_H - 2 - ROWS_Y) / ROW_H) as usize;
+const HELP_Y: i32 = ROWS_Y + SHOWN as i32 * ROW_H + 2;
 /// Where the Recent row's chips start, right of its label.
 const CHIPS_X: i32 = 78;
 
@@ -45,13 +47,14 @@ pub(super) fn render(this: Advanced, app: &mut App, lcd: &mut impl Panel, cx: &C
         }
     }
     let mut gone = Buf::<24>::new();
-    for (i, (name, _)) in GROUPS.iter().enumerate() {
+    let top = crate::screens::xl::menu_top(if row >= RECENT { 0 } else { row as usize }, GROUPS.len(), SHOWN);
+    for (k, (i, (name, _))) in GROUPS.iter().enumerate().skip(top).take(SHOWN).enumerate() {
         let v = group_value(app, cx.store.count(), dev, i);
         if i as u8 == row && !fits(name.as_bytes(), v.as_bytes()) {
             gone.set(v.as_bytes());
         }
         let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i as u8 == row, grey: false };
-        app.menu_row(lcd, i, ROWS_Y + ROW_H * i as i32, ROW_H, &r);
+        app.menu_row(lcd, k, ROWS_Y + ROW_H * k as i32, ROW_H, &r);
     }
     let mut p = Buf::<16>::new();
     let h = w::HINT_Y - 2 - HELP_Y;

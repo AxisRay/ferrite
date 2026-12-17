@@ -876,3 +876,7 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
         }
     }
 }
+
+/// OK's hint on home: "Qck", as "Quick" didn't fit the 16 px hint bar beside the others (cut to "QUIC" on
+/// black, Dec 16, 2026; the user's short form).
+pub(crate) const OK_QUICK: &str = "Qck";

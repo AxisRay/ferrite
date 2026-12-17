@@ -809,3 +809,6 @@ mod tests {
         assert!(need <= (232 - 6 - crate::screens::home::head_right_w(true, "RX", &Buf::new()) - 26).max(140));
     }
 }
+
+/// OK's hint on home: the quick settings.
+pub(crate) const OK_QUICK: &str = "Quick";

@@ -401,6 +401,12 @@ fn quick_settings() {
         assert!(!r.sim.screen_text().contains("Battery Save"), "no Battery Save row");
         r.run("type 0; expect screen \"More\"; expect text \"1 Watch and\""); // (its value whole, the name cut)
         return;
+    } else if ferrite_ui::fonts::LARGE {
+        // (Ferrite XL: six rows show and scroll, the help under them five lines)
+        r.run("expect text \"6 Step\"; press DOWN; press DOWN; press DOWN; press DOWN; press DOWN; press DOWN; press DOWN; press DOWN");
+        r.run("expect text \"9 Battery Save\"; expect text \"0 More\"");
+        r.run("type 0; expect screen \"More\"; expect text \"1 Watch and\"");
+        return;
     } else {
         r.run("expect text \"9 Battery Save\"");
     }

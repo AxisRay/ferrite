@@ -14,6 +14,18 @@ pub(crate) const HEAD: (i32, i32, i32) = (w::SBAR_H + 1, 40, 37);
 /// Where the slot line's text starts, right of the slot letter.
 pub(crate) const HEAD_X: i32 = 30;
 
+/// The first row a menu shows when only `shown` of its `total` rows fit (the user's pick, Dec 16, 2026: fewer rows,
+/// the help box under them big enough for the whole help and its MENU path): the list scrolls to keep one row below
+/// the selection, as the scrolled tables do.
+pub(crate) fn menu_top(sel: usize, total: usize, shown: usize) -> usize {
+    if total <= shown { 0 } else { sel.saturating_sub(shown - 2).min(total - shown) }
+}
+
+/// The help box's lines under a scrolled menu: five of the 16 px text, the whole help with its path.
+pub(crate) const HELP_LINES: i32 = 5;
+/// The help box's height for [`HELP_LINES`] (help_box_large's own sum).
+pub(crate) const HELP_H: i32 = 4 + (BODY_LINE - BODY_ASC) + HELP_LINES * BODY_STEP;
+
 /// A frequency as the slot line shows it: "146.520" where its last two digits are 00, else "446.006 25"
 /// (`ferrite_core::freq::format`): the 16 px line has no room for zeros that say nothing.
 pub(crate) fn freq_short(f: Freq10, buf: &mut [u8; 16]) -> usize {

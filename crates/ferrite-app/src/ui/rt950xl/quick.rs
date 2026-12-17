@@ -1,6 +1,6 @@
 //! The quick screen's drawing in Ferrite XL (`ui-rt950xl`): the RT-950's ten rows in the 16 px roles. The slot line
-//! is XL's own (`screens::xl::slot_line`), the rows keep their 22 px (the menus' text, decision 372) and the help box
-//! holds one line above the taller hint bar.
+//! is XL's own (`screens::xl::slot_line`), the rows keep their 22 px (the menus' text, decision 372) and scroll, six
+//! showing, so the help box holds the whole help above the taller hint bar.
 
 use crate::screens::quick::*;
 use crate::screens::fm;
@@ -18,8 +18,10 @@ use ufmt::uwrite;
 const HEAD: (i32, i32, i32) = crate::screens::xl::HEAD;
 const RULE: i32 = HEAD.1;
 const ROWS_Y: i32 = RULE + 1;
-/// The help box under the rows: one line of 16 px text, 2 px clear of the hint bar.
-const HELP: (i32, i32) = (ROWS_Y + 10 * 22 + 2, w::HINT_Y - 2 - (ROWS_Y + 10 * 22 + 2));
+/// The rows that show (of ten; they scroll), and the help box under them: five lines of the 16 px text or more,
+/// 2 px clear of the hint bar.
+const SHOWN: usize = ((w::HINT_Y - 2 - crate::screens::xl::HELP_H - 2 - ROWS_Y) / 22) as usize;
+const HELP: (i32, i32) = (ROWS_Y + SHOWN as i32 * 22 + 2, w::HINT_Y - 2 - (ROWS_Y + SHOWN as i32 * 22 + 2));
 /// Where the header's text starts after the slot letter.
 const HX: i32 = crate::screens::xl::HEAD_X;
 /// FM's rows: under the frequency's line and "Broadcast FM"'s.
@@ -50,7 +52,8 @@ pub(super) fn render(this: Quick, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         // MENU-13: whose settings these are
         crate::screens::xl::slot_line(lcd, a, head.as_bytes(), f, m.as_bytes());
     }
-    for (i, item) in QUICK.into_iter().enumerate() {
+    let top = crate::screens::xl::menu_top(row as usize, QUICK.len(), SHOWN);
+    for (k, (i, item)) in QUICK.into_iter().enumerate().skip(top).take(SHOWN).enumerate() {
         let v = row_value(app, item);
         let r = Row {
             num: Some(((i + 1) % 10) as u8),
@@ -60,7 +63,7 @@ pub(super) fn render(this: Quick, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
             selected: i as u8 == row,
             grey: app.greyed(item).is_some(),
         };
-        app.menu_row(lcd, i, ROWS_Y + 22 * i as i32, 22, &r); // ten rows: 22 px, the menus' text (decision 372)
+        app.menu_row(lcd, k, ROWS_Y + 22 * k as i32, 22, &r); // 22 px, the menus' text (decision 372); they scroll
     }
     let item = QUICK[row as usize];
     let why = app.greyed(item);

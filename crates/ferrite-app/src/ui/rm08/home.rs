@@ -49,3 +49,6 @@ pub(crate) fn uncover(app: &mut App, _lcd: &mut impl Panel, (_x, y, _bw, bh): (i
     }
     land::uncover(app, (y, bh))
 }
+
+/// OK's hint on home: the quick settings.
+pub(crate) const OK_QUICK: &str = "Quick";
