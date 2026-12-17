@@ -1428,7 +1428,8 @@ fn scope_centre_on_strongest_and_typed() {
     t.tap(Key::Hash);
     let s = c - 20 * 2500;
     assert!(t.cmds().contains(&RadioCmd::Sweep { centre: s, step: 2500, on: true }));
-    for k in [Key::Digit(4), Key::Digit(4), Key::Digit(6), Key::Star, Key::Digit(0), Key::Digit(0), Key::Digit(0)] {
+    // 0 opens the centre's entry, empty (SCOPE-3), then 446.000
+    for k in [Key::Digit(0), Key::Digit(4), Key::Digit(4), Key::Digit(6), Key::Star, Key::Digit(0), Key::Digit(0), Key::Digit(0)] {
         t.tap(k);
     }
     if matches!(t.app.screen(), Screen::Entry(_)) {

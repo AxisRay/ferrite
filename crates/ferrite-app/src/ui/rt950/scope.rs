@@ -21,6 +21,7 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
     };
     let bw = (240 / n as i32).max(1);
     let (floor, pk) = floor_peak(&bars[..n]);
+    let (lo, hi) = this.scale(floor);
     let line = app.set.scope_line;
     let wf = app.set.scope_wf;
     let base = graph_base(wf);
@@ -31,12 +32,18 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
     if app.dirty(R_LAYOUT, 1 + wf as u32) && shown != 0 {
         lcd.fill(0, 41, 240, BOX_Y - 41, BG);
     }
-    // Header: band, centre; the MHz labels under the graph (SCOPE-2).
+    // Header: the scale (SCOPE-15: grey autogain, amber manual gain), the band and centre; the MHz labels under
+    // the graph (SCOPE-2).
+    let manual = this.lo != 0;
+    let sc = scale_text(lo, hi, manual);
+    if app.dirty(9, Mix::new().h(&sc.as_bytes()).h(&manual).get()) {
+        let st = if manual { const { &w::st(&UI_12, AMBER, BG, Align::Left) } } else { const { &w::st(&UI_12, SUB, BG, Align::Left) } };
+        w::field(lcd, 8, 100, 21, 39, 34, sc.as_bytes(), st);
+    }
     if app.dirty(1, Mix::new().h(&centre).h(&n).h(&step).h(&wf).get()) {
-        w::field(lcd, 8, 80, 21, 39, 34, band_name(centre).as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
         let fq = w::freq3(centre);
         let fw = text4_width(fq.as_bytes(), &UI_12B);
-        w::field(lcd, 88, 144 - fw - 4, 21, 39, 34, b"centre", const { &w::st(&UI_12, SUB, BG, Align::Right) });
+        w::field(lcd, 108, 120 - fw, 21, 39, 34, band_name(centre).as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Right) });
         w::field(lcd, 232 - fw, fw, 21, 39, 34, fq.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
         lcd.fill(0, 40, 240, 1, LINE);
         let lo = w::freq3(bar_freq(centre, step, n, 0));
@@ -70,7 +77,7 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         let r = &bars[a..b];
         let has_m = (a..b).contains(&m).then_some(m);
         let has_l = heard.filter(|&i| (a as i32..b as i32).contains(&i));
-        if !app.dirty(2 + g, Mix::new().h(&r).h(&floor).h(&line).h(&has_m).h(&has_l).h(&n).h(&gh).get()) {
+        if !app.dirty(2 + g, Mix::new().h(&r).h(&lo).h(&hi).h(&line).h(&has_m).h(&has_l).h(&n).h(&gh).get()) {
             continue;
         }
         let x0 = g as i32 * 40;
@@ -86,7 +93,7 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
                 if i == n / 2 {
                     lcd.fill(bx + bw / 2, TOP, 1, gh, BLUE);
                 }
-                let h = bar_h(v, floor);
+                let h = bar_h(v, lo, hi);
                 let c = if i == m {
                     AMBER
                 } else if has_l == Some(i as i32) {
@@ -112,13 +119,14 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
             }
         });
     }
-    // Waterfall (0 3 1 5): one row per sweep, wrapping; the next row's place shows dark. Off, its band is
+    // Waterfall (0 3 1 5): one row per sweep, wrapping, in the bars' scale as it is when the sweep comes in
+    // (SCOPE-6); the next row's place shows dark. Off, its band is
     // under the taller graph, which the layout change above already blanked.
     if wf && app.dirty(10, Mix::new().h(&sweeps).get()) {
         let row = (sweeps as i32) % WF_ROWS;
         let y = WF_Y + row * WF_ROW;
         for (i, &v) in bars[..n].iter().enumerate() {
-            lcd.fill(i as i32 * bw, y, bw, WF_ROW, heat(v));
+            lcd.fill(i as i32 * bw, y, bw, WF_ROW, heat(v, lo, hi));
         }
         let next = WF_Y + ((row + 1) % WF_ROWS) * WF_ROW;
         lcd.fill(0, next, 240, WF_ROW, BG);
@@ -130,7 +138,14 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         0 => (&b"Marker"[..], AMBER, bar_freq(centre, step, n, m as i32), bars[m]),
         _ => (&b"Listen"[..], GREEN, this.freq(app), heard.filter(|&i| (0..n as i32).contains(&i)).map_or(0, |i| bars[i as usize])),
     };
-    let st = if lv == 0 { Buf::from(b"-") } else { w::s_text(lv as i16 - 160) };
+    // SCOPE-2: the level in dBm (levels are dBm + 160).
+    let mut st = Buf::<12>::new();
+    if lv == 0 {
+        st.push(b"-");
+    } else {
+        let _ = uwrite!(st, "{}", lv as i16 - 160);
+    }
+    st.push(b" dBm");
     let mut p = Buf::<40>::new();
     if this.listen != 0 {
         p.push(if open { b"Signal" } else { b"Quiet " });
@@ -150,8 +165,8 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
             lcd.fill_r(6, y, 228, 44, 3, SURFACE);
             lcd.frame_r(6, y, 228, 44, 3, lab_c);
             lcd.text4_rows(15, y + 20, label, &UI_12, lab_c, SURFACE, y + 4, y + 24);
-            w::freq(lcd, 66, 180, y + 21, f, &DIG_17, &DIG_17, TEXT, SUB, SURFACE);
-            w::field(lcd, 180, 46, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&UI_12B, TEXT, SURFACE, Align::Right) });
+            w::freq(lcd, 66, BOX_LV, y + 21, f, &DIG_17, &DIG_17, TEXT, SUB, SURFACE);
+            w::field(lcd, BOX_LV, 226 - BOX_LV, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&UI_12B, TEXT, SURFACE, Align::Right) });
             w::field(lcd, 15, 211, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
         });
     } else if line {
@@ -181,9 +196,15 @@ pub(crate) const BASE_WF: i32 = 122;
 
 pub(crate) const BOX_Y: i32 = 224;
 
+/// Where the marker box's level ("-90 dBm") starts: the frequency ends there.
+const BOX_LV: i32 = 160;
+
 pub(super) const INFO_Y: i32 = 272;
 
 pub(crate) const WF_ROW: i32 = 3;
 
 /// (On the short screen the waterfall's rows are 2 px and the parts under the graph closer, so it keeps 60 px.)
 pub(crate) const BASE: i32 = w::HINT_Y - 138;
+
+/// The scale readout says dBm (SCOPE-15).
+pub(crate) const SCALE_UNIT: bool = true;

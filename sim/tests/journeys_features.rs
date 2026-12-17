@@ -166,7 +166,7 @@ fn a_zone_scan_stops_only_on_its_tone() {
 #[test]
 fn scope_screen_and_go() {
     let mut r = Radio::new();
-    r.run("hold 1; expect screen \"Scope\"; expect text \"VHF\"; expect text \"centre\"; expect text \"Marker\"");
+    r.run("hold 1; expect screen \"Scope\"; expect text \"VHF\"; expect text \" dBm\"; expect text \"Marker\"");
     // the shortcut's name pops up over the middle at first: on the RM-08 over the MHz labels, so they're read after
     r.run("wait 3s");
     let texts = r.sim.screen_texts();

@@ -714,7 +714,8 @@ static SETTINGS: [Setting; 113 + cfg!(feature = "bench") as usize + 3 * cfg!(fea
     field!([2, 6, 3], fm_monitor: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([2, 6, 4], fm_sleep: u8, Kind::Round(SLEEP_TIMES.len() as u8, sleep_text), Nothing),
     field!([3, 1, 1], scope_bars: u8, Kind::Round(SCOPE_BAR_COUNTS.len() as u8, bars_text), Nothing),
-    field!([3, 1, 2], scope_step: u8, Kind::Round(crate::slot::STEPS.len() as u8, scope_step_text), Nothing),
+    // SCOPE-9: no steps under 5 kHz on the scope
+    field!([3, 1, 2], scope_step: u8, Kind::Level(super::scope::STEP_MIN as u8, crate::slot::STEPS.len() as u8 - 1, 1, scope_step_text), Nothing),
     field!([3, 1, 3], special),
     field!([3, 1, 4], scope_trig: u8, pick!(SCOPE_TRIGGERS), Nothing),
     field!([3, 1, 5], scope_wf: bool, Kind::Flip(&ON_OFF), Nothing),
@@ -922,7 +923,8 @@ fn bars_text(v: u8, b: &mut Buf<24>) {
 }
 
 fn scope_step_text(v: u8, b: &mut Buf<24>) {
-    b.set(crate::slot::STEPS[v as usize % crate::slot::STEPS.len()].1.as_bytes());
+    // SCOPE-9: a saved step under 5 kHz is 5 kHz on the scope, and shows so
+    b.set(crate::slot::STEPS[(v as usize % crate::slot::STEPS.len()).max(super::scope::STEP_MIN)].1.as_bytes());
 }
 
 fn zone_text(v: u8, b: &mut Buf<24>) {

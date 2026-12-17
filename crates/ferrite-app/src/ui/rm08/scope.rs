@@ -21,6 +21,7 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
     };
     let bw = (W / n as i32).max(1);
     let (floor, pk) = floor_peak(&bars[..n]);
+    let (lo, hi) = this.scale(floor);
     let line = app.set.scope_line;
     let wf = app.set.scope_wf;
     let base = graph_base(wf);
@@ -31,21 +32,27 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
     if app.dirty(R_LAYOUT, 1 + wf as u32) && shown != 0 {
         lcd.fill(0, 41 + w::TOP_DY, W, BOX_Y - 41 - w::TOP_DY, BG);
     }
-    // Header: band, centre; the MHz labels under the graph (SCOPE-2).
+    // Header: the scale (SCOPE-15: grey autogain, amber manual gain), the band and centre; the MHz labels under
+    // the graph (SCOPE-2).
+    let manual = this.lo != 0;
+    let sc = scale_text(lo, hi, manual);
+    if app.dirty(9, Mix::new().h(&sc.as_bytes()).h(&manual).get()) {
+        let st = if manual { const { &w::st(&BODY, AMBER, BG, Align::Left) } } else { const { &w::st(&BODY, SUB, BG, Align::Left) } };
+        w::field(lcd, 8, 144, 21 + w::TOP_DY, 39 + w::TOP_DY, 34 + w::TOP_DY, sc.as_bytes(), st);
+    }
     if app.dirty(1, Mix::new().h(&centre).h(&n).h(&step).h(&wf).get()) {
-        w::field(lcd, 8, 80, 21 + w::TOP_DY, 39 + w::TOP_DY, 34 + w::TOP_DY, band_name(centre).as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
         let fq = w::freq3(centre);
         let fw = text4_width(fq.as_bytes(), &BODY_B);
-        w::field(lcd, 88, W - 96 - fw - 4, 21 + w::TOP_DY, 39 + w::TOP_DY, 34 + w::TOP_DY, b"centre", const { &w::st(&BODY, SUB, BG, Align::Right) });
+        w::field(lcd, 152, W - 8 - fw - 8 - 152, 21 + w::TOP_DY, 39 + w::TOP_DY, 34 + w::TOP_DY, band_name(centre).as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
         w::field(lcd, W - 8 - fw, fw, 21 + w::TOP_DY, 39 + w::TOP_DY, 34 + w::TOP_DY, fq.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
         lcd.fill(0, 40 + w::TOP_DY, W, 1, LINE);
         let lo = w::freq3(bar_freq(centre, step, n, 0));
         let hi = w::freq3(bar_freq(centre, step, n, n as i32 - 1));
         lcd.fill(0, base, W, 1, LINE);
         // Inside the 8 px side margins (DISP-2).
-        w::field(lcd, 8, 74, base + 2, base + 18, base + 14, lo.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
-        w::field(lcd, W / 2 - 38, 76, base + 2, base + 18, base + 14, fq.as_bytes(), const { &w::st(&BODY, BLUE, BG, Align::Center) });
-        w::field(lcd, W - 82, 74, base + 2, base + 18, base + 14, hi.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
+        w::field(lcd, 8, 96, base + 2, base + 18, base + 14, lo.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+        w::field(lcd, W / 2 - 48, 96, base + 2, base + 18, base + 14, fq.as_bytes(), const { &w::st(&BODY, BLUE, BG, Align::Center) });
+        w::field(lcd, W - 104, 96, base + 2, base + 18, base + 14, hi.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
     }
     // Bars, 40 px at a time (SCOPE-7): blank bars grey, the centre line blue, the marker amber, the bar being
     // listened to green, bars over the trigger red (SCOPE-8), the trigger line dashed red.
@@ -61,7 +68,12 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
     for g in 0..GROUPS {
         let (a, b) = (g * per, ((g + 1) * per).min(n));
         if a >= n {
-            break;
+            // a group past the last bar (fewer bars than groups hold: 120 bars of 2 px): blanked once, so a sweep
+            // of more bars before (1: Bars) leaves nothing behind there
+            if app.dirty(2 + g, 1) {
+                lcd.fill(g as i32 * GW, TOP - 8, GW, gh + 8, BG);
+            }
+            continue;
         }
         // SCOPE-14: input waiting: the rest of the redraw waits for the next pass (the groups not drawn stay
         // dirty), so the key or knob step is handled first.
@@ -71,7 +83,7 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         let r = &bars[a..b];
         let has_m = (a..b).contains(&m).then_some(m);
         let has_l = heard.filter(|&i| (a as i32..b as i32).contains(&i));
-        if !app.dirty(2 + g, Mix::new().h(&r).h(&floor).h(&line).h(&has_m).h(&has_l).h(&n).h(&gh).get()) {
+        if !app.dirty(2 + g, Mix::new().h(&r).h(&lo).h(&hi).h(&line).h(&has_m).h(&has_l).h(&n).h(&gh).get()) {
             continue;
         }
         let x0 = g as i32 * GW;
@@ -87,7 +99,7 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
                 if i == n / 2 {
                     lcd.fill(bx + bw / 2, TOP, 1, gh, BLUE);
                 }
-                let h = bar_h(v, floor);
+                let h = bar_h(v, lo, hi);
                 let c = if i == m {
                     AMBER
                 } else if has_l == Some(i as i32) {
@@ -113,13 +125,14 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
             }
         });
     }
-    // Waterfall (0 3 1 5): one row per sweep, wrapping; the next row's place shows dark. Off, its band is
+    // Waterfall (0 3 1 5): one row per sweep, wrapping, in the bars' scale as it is when the sweep comes in
+    // (SCOPE-6); the next row's place shows dark. Off, its band is
     // under the taller graph, which the layout change above already blanked.
     if wf && app.dirty(10, Mix::new().h(&sweeps).get()) {
         let row = (sweeps as i32) % WF_ROWS;
         let y = WF_Y + row * WF_ROW;
         for (i, &v) in bars[..n].iter().enumerate() {
-            lcd.fill(i as i32 * bw, y, bw, WF_ROW, heat(v));
+            lcd.fill(i as i32 * bw, y, bw, WF_ROW, heat(v, lo, hi));
         }
         let next = WF_Y + ((row + 1) % WF_ROWS) * WF_ROW;
         lcd.fill(0, next, W, WF_ROW, BG);
@@ -131,7 +144,14 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         0 => (&b"Marker"[..], AMBER, bar_freq(centre, step, n, m as i32), bars[m]),
         _ => (&b"Listen"[..], GREEN, this.freq(app), heard.filter(|&i| (0..n as i32).contains(&i)).map_or(0, |i| bars[i as usize])),
     };
-    let st = if lv == 0 { Buf::from(b"-") } else { w::s_text(lv as i16 - 160) };
+    // SCOPE-2: the level in dBm (levels are dBm + 160).
+    let mut st = Buf::<12>::new();
+    if lv == 0 {
+        st.push(b"-");
+    } else {
+        let _ = uwrite!(st, "{}", lv as i16 - 160);
+    }
+    st.push(b" dBm");
     let mut p = Buf::<40>::new();
     if this.listen != 0 {
         p.push(if open { b"Signal" } else { b"Quiet " });
@@ -152,8 +172,9 @@ pub(super) fn render(this: Scope, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
             lcd.fill_r(6, y, BOX_W, 44, 3, SURFACE);
             lcd.frame_r(6, y, BOX_W, 44, 3, lab_c);
             lcd.text4_rows(15, y + 20, label, &BODY, lab_c, SURFACE, y + 4, y + 24);
-            w::freq(lcd, 66, R - 54, y + 21, f, &DIG_17, &DIG_17, TEXT, SUB, SURFACE);
-            w::field(lcd, R - 54, 46, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&BODY_B, TEXT, SURFACE, Align::Right) });
+            // the level ("-90 dBm") from R - 88, the frequency ending there
+            w::freq(lcd, 78, R - 88, y + 21, f, &DIG_17, &DIG_17, TEXT, SUB, SURFACE);
+            w::field(lcd, R - 88, 80, y + 4, y + 24, y + 20, st.as_bytes(), const { &w::st(&BODY_B, TEXT, SURFACE, Align::Right) });
             w::field(lcd, 15, BOX_W - 17, BOX_Y + 22, BOX_Y + 39, BOX_Y + 35, p.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
         });
     } else if line {
@@ -208,3 +229,6 @@ const GW: i32 = W / GROUPS as i32;
 fn info_line_large(lcd: &mut impl Panel, t: &[u8]) {
     w::field(lcd, 8, W - 16, INFO_Y, INFO_Y + 17, INFO_Y + 13, w::fit(t, &BODY, W - 16), const { &w::st(&BODY, SUB, BG, Align::Left) });
 }
+
+/// The scale readout says dBm (SCOPE-15).
+pub(crate) const SCALE_UNIT: bool = true;

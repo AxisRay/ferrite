@@ -533,6 +533,7 @@ dependencies = [
  "libc",
  "minifb",
  "png",
+ "raw-window-handle",
 ]
 
 [[package]]

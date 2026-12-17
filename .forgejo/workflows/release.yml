@@ -51,6 +51,8 @@ jobs:
           cargo llvm-cov nextest --no-report -p uradio-bus -p bk4829 -p si4732 -p st7789 -p w25q -p keypad -p nmea \
             --all-features 2>&1 | tee target/ci/driver-tests.log
           cargo nextest run --features ferrite-app/bench,ferrite-radio/bench,ferrite-sim/bench
+          # the reader's and restorer's built-in fonts and logo (BACKUP-13.2)
+          cargo nextest run -p ferrite-ui --features name-fonts,logo-builtin
           # the update file's installer checks (UPD-20 - UPD-24)
           python3 -m unittest tools/test_ffw.py
           # the 948 KB Ferrite image limit (ferrite#523)

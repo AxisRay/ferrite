@@ -17,6 +17,13 @@ use ferrite_sim::fake;
 mod shots_aprs;
 mod shots_d;
 mod shots_sat;
+mod simbar;
+#[cfg(target_os = "macos")]
+mod macmenu;
+#[cfg(target_os = "macos")]
+mod menus;
+#[cfg(target_os = "macos")]
+mod termmenu;
 mod termport;
 mod window;
 
@@ -104,8 +111,8 @@ fn main() {
         return;
     }
     if args.iter().any(|a| a == "--window") {
-        // The window: a whole scale (default 1); resizing snaps to whole scales.
-        let scale = arg("--scale").and_then(|s| s.parse::<usize>().ok()).unwrap_or(1);
+        // The window: the panel drawn at a whole scale (default 2), stretched to the window as it is resized.
+        let scale = arg("--scale").and_then(|s| s.parse::<usize>().ok()).unwrap_or(ferrite_sim::simcore::MAX_SCALE);
         let bus = arg("--bus-mbps").and_then(|s| s.parse().ok());
         let tcp = arg("--term-tcp").and_then(|s| s.parse::<u16>().ok());
         window::run(scale, bus, args.iter().any(|a| a == "--owner-card"), tcp, args.iter().any(|a| a == "--fresh"));
