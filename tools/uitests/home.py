@@ -140,7 +140,8 @@ def hash_opens_help(t):
     want = ["Holds", "Keys", t.word("keys_page"), "Menu nos"] + (["LEDs"] if jobs.has("leds_help", t.radio) else []) + ["Manual", "Holds"]
     titles = [u.title]
     for _ in range(len(want) - 1):
-        titles.append(t.keys("HASH").title)
+        _, u = t.next_page("HASH", u)  # a page in parts (Ferrite XL) takes a press each
+        titles.append(u.title)
     t.eq(titles, want, "# goes round the help pages (HELP-6)")
     t.eq(t.keys("BACK").id, "Home", "BACK: home")
     st = t.keys("OK 0 0")

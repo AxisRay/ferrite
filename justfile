@@ -137,12 +137,13 @@ term +lines:
     {{py}} tools/ferrite_link.py {{radio}} term "$@"
 
 # The UI tests; no arguments: on simulators, in parallel (tools/uitest.py --help for the radio). A radio first
-# (`just uitest rm08`, more arguments after it) runs them on that radio's simulator; the RT-950's by default.
+# (`just uitest rm08`, `just uitest rt950xl` for Ferrite XL, more arguments after it) runs them on that radio's
+# simulator; the RT-950's by default.
 uitest *args:
     #!/usr/bin/env bash
     set -uo pipefail
     radio=()
-    case "${1:-}" in rt950|rm08) radio=(--radio "$1"); shift ;; esac
+    case "${1:-}" in rt950|rm08|rt950xl) radio=(--radio "$1"); shift ;; esac
     [ $# -gt 0 ] || set -- --sim auto -j "$( (nproc || sysctl -n hw.ncpu) 2>/dev/null)"
     set -- "${radio[@]}" "$@"
     {{py}} tools/uitest.py "$@" 2>&1 | grep -E "^ui tests:|^results:|FAIL|ERROR|^[^ ].*(error|Error)"

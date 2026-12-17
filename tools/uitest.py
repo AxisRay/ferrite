@@ -6,6 +6,8 @@ manual's rules. The tests are in tools/uitests/*.py, each tagged with the rule I
     tools/uitest.py --sim auto                          # start a headless simulator for the run, then stop it
     tools/uitest.py --radio rm08 --sim auto             # the RM-08's simulator (built with radio-rm08, target/rm08):
                                                         #   the tests press jobs (uitests/jobs.py), each radio's keys
+    tools/uitest.py --radio rt950xl --sim auto          # Ferrite XL's (ui-rt950xl, target/rt950xl); on a radio, an
+                                                        #   XL build (HELLO's flavour must be xl)
     tools/uitest.py                                     # against the radio on the cable (port from --port)
     tools/uitest.py --port ble:walkie-talkie            # over Bluetooth (bleak; 0 9 2 1 on; slower: 9600 baud)
     tools/uitest.py --list                              # the tests and their rules
@@ -566,6 +568,12 @@ def run_one(r, state, tst, sim, build, a):
 def run(a, port, sim, tests, sess_dir=None, log=say):
     r = Radio(port, pin=a.pin)
     build = r.build
+    # the keys and words by job are this radio's: refuse a run against another (an XL run on a standard build)
+    flavour = fl.hello_flavour(fl.text(r.hello[3:])[1])
+    if flavour != jobs.FLAVOUR[a.radio]:
+        r.close()
+        sys.exit(f"the radio's build is {'flavour ' + flavour if flavour else 'the standard one'}, not "
+                 f"{jobs.RADIOS[a.radio]}'s (--radio {a.radio})")
     if a.expect_build and build != a.expect_build:
         log(f"warning: the radio runs a {build} build, not {a.expect_build}")
     info = r.link.ok(fl.INFO)
@@ -773,7 +781,8 @@ def free_port():
 
 # Each radio's simulator: its cargo features and target dir, as the justfile's _radio_features and _radio_dir.
 SIM_FEATURES = {"rt950": [], "rm08": ["--features", "ferrite-core/radio-rm08,ferrite-ui/radio-rm08,"
-                                      "ferrite-app/radio-rm08,ferrite-sim/radio-rm08"]}
+                                      "ferrite-app/radio-rm08,ferrite-sim/radio-rm08"],
+                "rt950xl": ["--features", "ferrite-ui/ui-rt950xl,ferrite-sim/ui-rt950xl"]}
 
 
 def sim_target(radio):
@@ -815,9 +824,9 @@ def start_sim(radio, secs=3600, quiet=True, build=True, ports=None, extra=()):
     said = next((ln.split()[1] for ln in out.read().decode("ascii", "replace").splitlines()
                  if ln.startswith("radio ") and len(ln.split()) == 2), None)
     out.close()
-    if said != radio:
+    if said != jobs.MODEL_SLUG[radio]:
         p.terminate()
-        raise SystemExit(f"the simulator {exe} says it is {said or 'no radio'}, not {radio}")
+        raise SystemExit(f"the simulator {exe} says it is {said or 'no radio'}, not {jobs.MODEL_SLUG[radio]}")
     return p, f"tcp:127.0.0.1:{port}", f"tcp:127.0.0.1:{bt}"
 
 
@@ -991,9 +1000,10 @@ def main_args(argv=None):
                     "FERRITE_PORT, radios.toml's default, the only cable")
     ap.add_argument("--sim", metavar="tcp:HOST:PORT|auto", help="the simulator's link instead of the radio")
     ap.add_argument("--radio", choices=sorted(jobs.RADIOS), default="rt950",
-                    help="the radio the keys by job are for (tools/uitests/jobs.py): rt950 (default) or rm08; --sim "
-                    "auto builds and starts that radio's simulator and checks it says it is that radio. The link has "
-                    "no model field, so on a given port it is taken as said")
+                    help="the radio the keys by job are for (tools/uitests/jobs.py): rt950 (default), rm08, or rt950xl "
+                    "(Ferrite XL); --sim auto builds and starts that radio's simulator and checks it says it is that "
+                    "radio. The link has no model field, so on a given port the model is taken as said; HELLO's "
+                    "flavour must match (xl for rt950xl, none otherwise)")
     ap.add_argument("--pin", help="the radio's PIN (Bluetooth with a PIN lock)")
     ap.add_argument("-k", help="tests whose name has one of these (comma list)")
     ap.add_argument("--module", help="tests in these modules (comma list: menus, home, keys, ...)")

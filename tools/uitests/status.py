@@ -126,14 +126,16 @@ def about_pages_go_round(t):
     # the RM-08 has no LEDs page (jobs.FEATURES "leds_help"): ▶ passes it over
     leds = ["LEDs"] if jobs.has("leds_help", t.radio) else []
     want = ["About", "System", "Manual", "Keys", t.word("keys_page"), "Holds", "Menu nos"] + leds + ["Checks", "About"]
-    pages = [u]
+    pages, lasts = [u], []  # each page's first screen, and its last (a page in parts: Ferrite XL)
     for _ in range(len(want) - 1):
-        pages.append(t.keys("RIGHT"))
+        last, u = t.next_page("RIGHT", u)
+        lasts.append(last)
+        pages.append(u)
     titles = [p.title for p in pages]
     t.eq(titles, want, "the pages")
     t.check(all(len(x) <= 8 for x in titles), "names fit 8 characters", titles)
     odd = []
-    for cur, nxt in zip(pages, pages[1:]):
+    for cur, nxt in zip(lasts, pages[1:]):
         label = cur.hint(t.hk("LEFT_RIGHT"))
         if label is None and cur.hint("#"):
             continue  # a help page's hint names #'s next help page (HOME-10)
@@ -158,6 +160,8 @@ def about_rows(t):
     want = ["Version", "MCU", "ID", "SPI flash", "Calibration", "Transmit", "Self-test", "SI4732", "SSB patch"]
     if t.radio == "rm08":  # its 16 px text: the rows people read first, first (ui/rm08/info.rs ABOUT_LARGE)
         want = ["Version", "Transmit", "Self-test", "Calibration", "ID", "MCU", "SPI flash", "SI4732", "SSB patch"]
+    elif t.radio == "rt950xl":  # Ferrite XL's (ui/rt950xl/info.rs ABOUT_XL)
+        want = ["Version", "Transmit", "Calibration", "Self-test", "ID", "MCU", "SPI flash", "SI4732", "SSB patch"]
     t.eq(u.names(), want, "the About rows")
     t.check(re.fullmatch(r"(?:[0-9A-HJKMNP-TV-Z]{5} ){3}[0-9A-HJKMNP-TV-Z]{5}|Not read", u.row("ID")["value"] or ""),
             "the unique ID, base32 on one row", u.row("ID"))

@@ -291,6 +291,17 @@ class T:
         """A job's key in the hint bar as this radio prints it and the readback names it (jobs.PRINTED, jobs.HINT)."""
         return jobs.hint_key(job, self.radio)
 
+    def next_page(self, key, u):
+        """`key` until the title changes: (the last screen of this page, the next page's first). A page may come in
+        parts (Ferrite XL's help cards, "1/3"), each a press; nine at most."""
+        last = u
+        for _ in range(9):
+            v = self.keys(key)
+            if v.title != last.title:
+                return last, v
+            last = v
+        return last, v
+
     def knob(self, n, settle=0.12):
         self.r.knob(n)
         return self.ui(settle)

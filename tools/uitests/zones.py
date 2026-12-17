@@ -176,7 +176,7 @@ def zones_preview_with_places(t):
         t.check(n is not None, "a Nearby row with a position and positioned channels", u.lines)
         t.eq(n["value"], "N 2.3km", "Nearby: the nearest one's direction and distance only")
         t.eq(u["preview"]["args"], [ZONE.upper(), "2m · 70cm"], "the preview's header")
-        n = 3 if t.radio == "rm08" else 4  # the preview's rows: three in the RM-08's 16 px (PV_ROWS)
+        n = {"rm08": 3, "rt950xl": 2}.get(t.radio, 4)  # the preview's rows (each UI's geometry.rs PV_ROWS)
         more = len(CHANNELS) - n
         want = [(name, place[0], f"{float(mhz):.3f}") for _, name, mhz, _, place in CHANNELS[:n]]
         t.eq([(r["name"], r["place"], r["freq"]) for r in u["pvrows"]], want, f"the first {n}: name, place, frequency")

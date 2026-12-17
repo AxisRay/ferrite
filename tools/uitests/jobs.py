@@ -20,7 +20,11 @@ Hint keys: the readback (`hints "KEY" "label"`, uistate.rs) names a hint's key a
 EXIT, ...). `t.hk(job)` is that name on the radio under test: `PRINTED`'s, else `HINT`'s.
 """
 
-RADIOS = {"rt950": "RT-950 Pro", "rm08": "RM-08"}
+RADIOS = {"rt950": "RT-950 Pro", "rm08": "RM-08", "rt950xl": "RT-950 Pro, Ferrite XL"}
+# What the radio says it is: the simulator's `radio SLUG` line (the model) and HELLO's flavour (LINK-35.3). Ferrite
+# XL is the RT-950 Pro's model with the flavour "xl": the same keys, words and parts, in 16 px text.
+MODEL_SLUG = {"rt950": "rt950", "rm08": "rm08", "rt950xl": "rt950"}
+FLAVOUR = {"rt950": "", "rm08": "", "rt950xl": "xl"}
 
 DIGITS = tuple("0123456789")
 
@@ -61,13 +65,13 @@ RM08 = {
     **{d: (d, True, f"the mic's {d}") for d in DIGITS},
 }
 
-TABLES = {"rt950": RT950, "rm08": RM08}
+TABLES = {"rt950": RT950, "rm08": RM08, "rt950xl": RT950}
 
 # A job's key in the hint bar as the RT-950 prints it, and where a radio prints it otherwise (the readback names
 # what the screen prints).
 HINT = {"OK": "OK", "BACK": "BACK", "SLOT": "ABC", "SIDE1": "SIDE1", "SIDE2": "SIDE2", "LEFT_RIGHT": "<>", "PICK": "<^v>",
         "OPTIONS": "Hold MENU", "HOME": "Hold BACK"}
-PRINTED = {"rt950": {}, "rm08": {"OK": "Push", "BACK": "EXIT", "SLOT": "A/B", "SIDE1": "P1", "SIDE2": "P2",
+PRINTED = {"rt950": {}, "rt950xl": {}, "rm08": {"OK": "Push", "BACK": "EXIT", "SLOT": "A/B", "SIDE1": "P1", "SIDE2": "P2",
                                  "LEFT_RIGHT": "BAND", "OPTIONS": "Hold Push", "HOME": "Hold mic EXIT",
                                  "PICK": "^v"}}  # no ◀ on the RM-08: ▲▼ pick
 
@@ -75,18 +79,19 @@ PRINTED = {"rt950": {}, "rm08": {"OK": "Push", "BACK": "EXIT", "SLOT": "A/B", "S
 # through `t.word(key)`, so one test reads either radio's screen.
 WORDS = {
     "rt950": {"keys_page": "Side+PTT", "lpm_off": "SIDE1+2", "update_route": ("PF1 + PF2", "switching on")},
+    "rt950xl": {"keys_page": "Side+PTT", "lpm_off": "SIDE1+2", "update_route": ("PF1 + PF2", "switching on")},
     # the RM-08's About leaves how to update to the manual (three lines of 16 px text): no words to find
     "rm08": {"keys_page": "Mic keys", "lpm_off": "P1+P2", "update_route": ()},
 }
 
 # What a test may need that only some radios have (needs=("left_key",)): the radios that have it, and what it is.
 FEATURES = {
-    "left_key": (("rt950",), "a LEFT key (the RM-08's only sideways key is BAND, RIGHT)"),
-    "arrow_holds": (("rt950",), "LEFT/RIGHT held (the RM-08's BAND held is radio mode)"),
-    "battery": (("rt950",), "a battery (the RM-08 is a mobile on a 13.8 V supply: volts, no %)"),
-    "battery_save": (("rt950",), "Battery Save, the receivers' sleep (none on the RM-08: 0 7 7 1 greyed, no quick row 9)"),
-    "leds_help": (("rt950",), "the LEDs help page, HELP-6 (the RT-950's battery colours; the RM-08 has none)"),
-    "low_power": (("rt950",), "Low Power Mode (the RM-08 has none since Dec 15, 2026: 0 7 7 2 and 0 7 7 3 greyed)"),
+    "left_key": (("rt950", "rt950xl"), "a LEFT key (the RM-08's only sideways key is BAND, RIGHT)"),
+    "arrow_holds": (("rt950", "rt950xl"), "LEFT/RIGHT held (the RM-08's BAND held is radio mode)"),
+    "battery": (("rt950", "rt950xl"), "a battery (the RM-08 is a mobile on a 13.8 V supply: volts, no %)"),
+    "battery_save": (("rt950", "rt950xl"), "Battery Save, the receivers' sleep (none on the RM-08: 0 7 7 1 greyed, no quick row 9)"),
+    "leds_help": (("rt950", "rt950xl"), "the LEDs help page, HELP-6 (the RT-950's battery colours; the RM-08 has none)"),
+    "low_power": (("rt950", "rt950xl"), "Low Power Mode (the RM-08 has none since Dec 15, 2026: 0 7 7 2 and 0 7 7 3 greyed)"),
 }
 
 
