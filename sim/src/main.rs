@@ -17,6 +17,7 @@ use ferrite_sim::fake;
 mod shots_aprs;
 mod shots_d;
 mod shots_sat;
+mod simbar;
 #[cfg(target_os = "macos")]
 mod macmenu;
 #[cfg(target_os = "macos")]
