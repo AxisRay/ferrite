@@ -22,8 +22,10 @@ pub(super) fn render(this: Info, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
     let t = &cx.dev.selftest;
     app.cal_changed = t.cal == ferrite_core::msg::CalState::CrcMismatch && t.cal_fault != ferrite_core::msg::CalFault::Unchecked;
     app.new_page(lcd, Mix::new().h(&this.page).get());
-    if let Page::Help(h) = this.page {
-        return help::render(app, lcd, h);
+    match this.page {
+        Page::Help(h) => return help::render(app, lcd, h),
+        Page::HelpMore(h, k) => return help::render_part(app, lcd, h, k),
+        _ => {}
     }
     let mut b = Buf::<40>::new();
     let busy = app.transferring();
@@ -82,16 +84,20 @@ pub(crate) fn def(p: Page) -> PageDef {
             hints: hints!(LR "About", "BACK" "Back"),
         },
         // The hint bar names the page ▶ goes to.
-        Page::Help(h) => {
-            // HOME-10: # names the help page it goes to; ◀▶ still go round About's pages
-            let (title, hints) = match h {
-                Help::Digits => ("Holds", hints!("#" "Home keys", "BACK" "Back")),
-                Help::HomeKeys => ("Home keys", hints!("#" "Side keys", "BACK" "Back")),
-                Help::SideKeys => ("Side keys", hints!("#" "Menu numbers", "BACK" "Back")),
-                Help::MenuNos => ("Menu numbers", hints!("#" "LEDs", "BACK" "Back")),
-                Help::Leds => ("LEDs", hints!("#" "Manual", "BACK" "Back")),
-                Help::Manual => ("Manual", hints!("#" "Holds", "BACK" "Back")),
+        // The hint bar names the page # goes to; on a card's parts before its last, # goes to its next part
+        Page::Help(h) | Page::HelpMore(h, _) => {
+            let k = if let Page::HelpMore(_, k) = p { k } else { 0 };
+            let more = k + 1 < help::parts(h);
+            // (the page counter, "1/3", is on the page: the status bar has no room for it beside the title)
+            let (title, next) = match h {
+                Help::Digits => ("Holds", "Home keys"),
+                Help::HomeKeys => ("Home keys", "Side keys"),
+                Help::SideKeys => ("Side keys", "Menu numbers"),
+                Help::MenuNos => ("Menu numbers", "LEDs"),
+                Help::Leds => ("LEDs", "Manual"),
+                Help::Manual => ("Manual", "Holds"),
             };
+            let hints = if more { hints!("#" "More", "BACK" "Back") } else { hint_next(next) };
             PageDef { title, rows: &NONE, note: Note::None, hints }
         }
         Page::Calibration => PageDef {
@@ -132,3 +138,15 @@ pub(crate) fn def(p: Page) -> PageDef {
 /// About in Ferrite XL: what matters first (the version, whether it transmits, the calibration and self-test, the
 /// ID), the parts' rows (MCU, SPI flash, SI4732, SSB patch) after them, where the licence leaves room.
 const ABOUT_XL: [InfoRow; 9] = [ABOUT[0], ABOUT[5], ABOUT[4], ABOUT[6], ABOUT[2], ABOUT[1], ABOUT[3], ABOUT[7], ABOUT[8]];
+
+/// A help page's last part: # names the page it goes to.
+fn hint_next(next: &'static str) -> Hints {
+    match next {
+        "Home keys" => hints!("#" "Home keys", "BACK" "Back"),
+        "Side keys" => hints!("#" "Side keys", "BACK" "Back"),
+        "Menu numbers" => hints!("#" "Menu numbers", "BACK" "Back"),
+        "LEDs" => hints!("#" "LEDs", "BACK" "Back"),
+        "Manual" => hints!("#" "Manual", "BACK" "Back"),
+        _ => hints!("#" "Holds", "BACK" "Back"),
+    }
+}

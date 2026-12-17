@@ -15,6 +15,18 @@ use ferrite_ui::theme::map;
 use ferrite_ui::qr::{MANUAL_QR, MANUAL_URL, QR_SIZE};
 use ferrite_ui::widgets::hint_width;
 
+/// Where the cards take pages (Ferrite XL, help::SPLIT): past a card's parts after its first with `k`, each
+/// part's hint saying # goes to the card's next part ("More").
+fn past_parts(t: &mut T, k: Key) {
+    while let Page::HelpMore(..) = page(t) {
+        t.tap(k);
+    }
+}
+
+fn more_hint(t: &T) -> bool {
+    t.app.screen().hints(&t.app).as_slice()[0] == ("#", "More")
+}
+
 fn page(t: &T) -> Page {
     match t.app.screen() {
         Screen::Info(Info { page }) => page,
@@ -45,6 +57,7 @@ fn about_pages_go_round() {
         let h = t.app.screen().hints(&t.app);
         let (key, label) = h.as_slice()[0];
         t.tap(Key::Right);
+        past_parts(&mut t, Key::Right);
         assert_eq!(page(&t), p);
         let name = t.app.screen().name();
         // the help pages' hint names #'s next page instead (HOME-10)
@@ -53,7 +66,12 @@ fn about_pages_go_round() {
     t.tap(Key::Left);
     assert_eq!(page(&t), Page::Checks, "◀ goes back");
     t.tap(Key::Left);
-    assert_eq!(page(&t), if rm08 { Page::Help(Help::MenuNos) } else { Page::Help(Help::Leds) }, "◀ again: the LEDs page (none on the RM-08)");
+    // (where the cards take pages, ◀ comes to a card's last part)
+    let leds = match crate::screens::help::parts(Help::Leds) {
+        1 => Page::Help(Help::Leds),
+        n => Page::HelpMore(Help::Leds, n - 1),
+    };
+    assert_eq!(page(&t), if rm08 { Page::Help(Help::MenuNos) } else { leds }, "◀ again: the LEDs page (none on the RM-08)");
     t.tap(Key::Exit);
     assert!(!matches!(t.app.screen(), Screen::Info(_)), "BACK leaves");
 }
@@ -119,6 +137,16 @@ fn manual_qr_is_scannable() {
 /// HELP-3, HELP-5, HELP-6: every key card and LED row fits its columns on one line at 240 px (texts shortened, never wrapped).
 #[test]
 fn key_rows_fit_one_line() {
+    // (Ferrite XL: the 16 px card wraps its actions over the pages; its keys fit their column, every row a page)
+    if crate::screens::help::SPLIT {
+        for (key, _) in rows_of(CARD_HOME).chain(rows_of(CARD_SIDE)).chain(rows_of(MENU_NOS)).chain(rows_of(LEDS)).chain(rows_of(CARD_HOLDS)) {
+            assert!(key.is_empty() || key_w(key) <= ACTION_X - 8 - 4, "key {key:?} reaches the action column");
+        }
+        for h in [Help::HomeKeys, Help::SideKeys, Help::Digits, Help::MenuNos, Help::Leds] {
+            assert!((1..=3).contains(&crate::screens::help::parts(h)), "{h:?} in at most three pages");
+        }
+        return;
+    }
     // (the RM-08 shows its own cards and the menu numbers, in one column of 16 px text: those fit it whole)
     let rt950 = if ferrite_ui::fonts::LARGE { "" } else { HOME_KEYS };
     let rt950_side = if ferrite_ui::fonts::LARGE { "" } else { SIDE_KEYS };
@@ -142,11 +170,13 @@ fn help_digits_are_the_shortcut_table() {
     t.open(Dest::About);
     for _ in 0..5 {
         t.tap(Key::Right); // System (SELF-9), then the Help pages
+        past_parts(&mut t, Key::Right);
     }
     assert_eq!(page(&t), Page::Help(Help::Digits));
     t.render(&mut fb);
+    let split = crate::screens::help::SPLIT; // (Ferrite XL's 16 px card wraps them)
     for s in SHORTCUTS {
-        assert!(text_w(s) <= ACTION_W, "{s} fits");
+        assert!(split || text_w(s) <= ACTION_W, "{s} fits");
     }
     assert_eq!(SHORTCUTS.len(), 10);
     assert_eq!(rows_of(HOLD_KEYS).map(|r| r.0).collect::<std::vec::Vec<_>>(), ["ABC", "V/M", "MENU", "BACK", "*", "#"], "the key holds (decision 376)");
@@ -156,7 +186,7 @@ fn help_digits_are_the_shortcut_table() {
     let holds: std::vec::Vec<_> = if ferrite_core::model::MODEL.id == 2 { std::vec!["A/B", "V/M", "Push", "mic EXIT", "*", "#"] } else { rows_of(HOLD_KEYS).map(|r| r.0).collect() };
     assert_eq!(rows_of(CARD_HOLDS).map(|r| r.0).collect::<std::vec::Vec<_>>(), holds, "this radio's key holds");
     for (_, a) in rows_of(HOLD_KEYS).chain(rows_of(CARD_HOLDS)) {
-        assert!(text_w(a) <= ACTION_W, "{a} fits");
+        assert!(split || text_w(a) <= ACTION_W, "{a} fits");
     }
     assert_eq!(crate::screens::short_title("Holds"), "Holds");
 }
@@ -175,6 +205,11 @@ fn hash_is_the_quick_help() {
     // the RM-08 has no LEDs page: # goes from the menu numbers to the manual, and the hint says so
     let rm08 = ferrite_core::model::MODEL.id == 2;
     for p in [Help::HomeKeys, Help::SideKeys, Help::MenuNos, Help::Leds, Help::Manual, Help::Digits].into_iter().filter(|&p| !(rm08 && p == Help::Leds)) {
+        // a card's parts before its last: # says "More" and goes to its next part
+        while crate::screens::help::parts(match page(&t) { Page::Help(h) | Page::HelpMore(h, _) => h, _ => p }) > match page(&t) { Page::HelpMore(_, k) => k + 1, _ => 1 } {
+            assert!(more_hint(&t), "{:?}: # says More", page(&t));
+            t.tap(Key::Hash);
+        }
         let h = t.app.screen().hints(&t.app);
         assert_eq!(h.as_slice()[0].0, "#");
         let named = h.as_slice()[0].1;

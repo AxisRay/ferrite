@@ -194,6 +194,29 @@ fn no_text_is_cut_off() {
 fn help_pages_match_their_goldens() {
     let about = jump_names().position(|n| n.ends_with("About")).expect("About in the jump list");
     let mut failures = Vec::new();
+    // Ferrite XL: the key cards take pages in 16 px (◀▶ go through each card's parts): every page from System to
+    // the self-test by its title, a part after the first numbered ("help-home-keys-2")
+    if ferrite_ui::fonts::LARGE && ferrite_ui::panel::W < ferrite_ui::panel::H {
+        let mut r = Radio::new();
+        r.sim.jump(about);
+        r.wait(200);
+        let mut seen: Vec<String> = Vec::new();
+        for _ in 0..20 {
+            r.press(ferrite_core::keys::Key::Right);
+            r.wait(1000);
+            let title = r.sim.screen_name();
+            if title == "Self-test" || title.starts_with("Checks") {
+                break;
+            }
+            let slug: String = title.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+            let k = seen.iter().filter(|s| **s == slug).count();
+            seen.push(slug.clone());
+            let name = if k == 0 { format!("help-{slug}") } else { format!("help-{slug}-{}", k + 1) };
+            failures.extend(check(&name, &r.sim.screen_rgb()));
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+        return;
+    }
     let pages: &[&str] = if ferrite_core::model::MODEL.id == 2 {
         &["system", "manual", "home-keys", "side-keys", "shortcuts", "menu-numbers"]
     } else {

@@ -59,3 +59,10 @@ pub(crate) fn key_w(key: &str) -> i32 {
 pub(crate) fn text_w(s: &str) -> i32 {
     ferrite_ui::gfx::text4_width(s.as_bytes(), &ferrite_ui::fonts::BODY)
 }
+
+/// A card on one page here: no parts (Ferrite XL's help splits its cards; `screens::help::SPLIT`).
+pub(super) const SPLIT: bool = false;
+pub(super) fn parts(_head: &[u8], _rows: &[Row]) -> u8 {
+    1
+}
+pub(super) fn rows_part(_lcd: &mut impl Panel, _head: &[u8], _rows: &[Row], _part: u8) {}

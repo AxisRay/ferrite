@@ -40,9 +40,11 @@ pub enum Page {
     Mailbox,
     /// D25, UPD-16: the chip's data is another layout's, or Console is writing it raw (LINK-61).
     FinishUpdate,
+    /// A help page's next part (1, 2, ...) where the cards take pages (Ferrite XL: `help::SPLIT`).
+    HelpMore(Help, u8),
 }
 
-crate::screens::shared::mix_variants!(Page { About, System, Checks, Help(h), Calibration, AdvSquelch, SsbPatch, SsbConfirm, PowerOff, EmptyBattery, Mailbox, FinishUpdate });
+crate::screens::shared::mix_variants!(Page { About, System, Checks, Help(h), Calibration, AdvSquelch, SsbPatch, SsbConfirm, PowerOff, EmptyBattery, Mailbox, FinishUpdate, HelpMore(h, k) });
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Info {
@@ -345,6 +347,30 @@ const CYCLE: [Page; 9] = [
 /// still go through About's ring (KEY-19).
 const HELP_PAGES: [Help; 6] = [Help::Digits, Help::HomeKeys, Help::SideKeys, Help::MenuNos, Help::Leds, Help::Manual];
 
+/// Where the cards take pages (`help::SPLIT`): the page ◀ or ▶ goes to from a help page or its part, through each
+/// card's parts in order, then About's ring.
+fn split_step(p: Page, right: bool) -> Page {
+    let (h, k) = match p {
+        Page::Help(h) => (h, 0),
+        Page::HelpMore(h, k) => (h, k),
+        _ => return p,
+    };
+    let n = super::help::parts(h);
+    match (right, k) {
+        (true, k) if k + 1 < n => Page::HelpMore(h, k + 1),
+        (false, 1) => Page::Help(h),
+        (false, k) if k > 1 => Page::HelpMore(h, k - 1),
+        _ => {
+            let i = CYCLE.iter().position(|&c| c == Page::Help(h)).unwrap_or(0) as i32;
+            let next = CYCLE[(i + if right { 1 } else { -1 }).rem_euclid(CYCLE.len() as i32) as usize];
+            match next {
+                Page::Help(x) if !right && super::help::parts(x) > 1 => Page::HelpMore(x, super::help::parts(x) - 1),
+                _ => next,
+            }
+        }
+    }
+}
+
 /// The help page # goes to next.
 fn next_help(h: Help) -> Help {
     let i = HELP_PAGES.iter().position(|&x| x == h).unwrap_or(0);
@@ -441,12 +467,30 @@ impl View for Info {
             return;
         }
         match (self.page, e.key) {
+            // the cards' parts (help::SPLIT)
+            (p @ (Page::Help(_) | Page::HelpMore(..)), Key::Left | Key::Right) if super::help::SPLIT => {
+                app.screen = Screen::Info(Info { page: split_step(p, e.key == Key::Right) });
+            }
+            (Page::Help(h), Key::Hash) if super::help::SPLIT && super::help::parts(h) > 1 => {
+                app.screen = Screen::Info(Info { page: Page::HelpMore(h, 1) });
+            }
+            (Page::HelpMore(h, k), Key::Hash) => {
+                let page = if k + 1 < super::help::parts(h) { Page::HelpMore(h, k + 1) } else { Page::Help(next_help(h)) };
+                app.screen = Screen::Info(Info { page });
+            }
             (p, Key::Left | Key::Right) if CYCLE.contains(&p) => {
                 let i = CYCLE.iter().position(|&c| c == p).unwrap_or(0) as i32;
                 let d = if e.key == Key::Right { 1 } else { -1 };
                 let mut next = CYCLE[(i + d).rem_euclid(CYCLE.len() as i32) as usize];
                 if no_leds(next) {
                     next = CYCLE[(i + 2 * d).rem_euclid(CYCLE.len() as i32) as usize]; // passed over
+                }
+                // ◀ into a card over several pages: its last part (help::SPLIT)
+                if let (true, -1, Page::Help(x)) = (super::help::SPLIT, d, next) {
+                    let n = super::help::parts(x);
+                    if n > 1 {
+                        next = Page::HelpMore(x, n - 1);
+                    }
                 }
                 app.screen = Screen::Info(Info { page: next });
             }

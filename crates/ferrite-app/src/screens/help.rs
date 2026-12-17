@@ -129,7 +129,75 @@ pub enum Help {
 
 crate::screens::shared::mix_enum!(Help);
 
+/// Whether this UI's cards take pages (Ferrite XL's 16 px card: [`render_part`], [`parts`]).
+pub(crate) const SPLIT: bool = layout::SPLIT;
+
+/// A help page's rows as one list for a UI whose cards take pages: its heading, the rows, how many.
+fn table(h: Help) -> (&'static str, [Row; 17], usize) {
+    let mut all: [Row; 17] = [("", ""); 17];
+    let mut n = 0;
+    let mut put = |r: Row| {
+        if let Some(x) = all.get_mut(n) {
+            *x = r;
+            n += 1;
+        }
+    };
+    let head = match h {
+        Help::Manual => "",
+        Help::HomeKeys => {
+            rows_of(CARD_HOME).for_each(&mut put);
+            ""
+        }
+        Help::SideKeys => {
+            rows_of(CARD_SIDE).for_each(&mut put);
+            ""
+        }
+        Help::Digits => {
+            put(("", "Long press (hold)"));
+            rows_of(CARD_HOLDS).for_each(&mut put);
+            for d in 0..10 {
+                put((DIGITS.get(d..d + 1).unwrap_or(""), super::shortcut::SHORTCUTS[d]));
+            }
+            ""
+        }
+        Help::MenuNos => {
+            rows_of(MENU_NOS).for_each(&mut put);
+            "MENU, then the number"
+        }
+        Help::Leds => {
+            rows_of(LEDS).for_each(&mut put);
+            ""
+        }
+    };
+    (head, all, n)
+}
+
+/// How many pages help page `h` takes (1 where the cards don't take pages).
+pub(crate) fn parts(h: Help) -> u8 {
+    if !SPLIT || h == Help::Manual {
+        return 1;
+    }
+    let (head, all, n) = table(h);
+    layout::parts(head.as_bytes(), &all[..n])
+}
+
+/// Page `part` of help page `h`, where the cards take pages.
+pub(crate) fn render_part(app: &mut App, lcd: &mut impl Panel, h: Help, part: u8) {
+    if !app.dirty(R_TOP, Mix::new().h(&h).h(&part).get()) {
+        return;
+    }
+    lcd.fill(0, w::SBAR_H + 1, W, w::HINT_Y - w::SBAR_H - 1, BG);
+    if h == Help::Manual {
+        return layout::manual(lcd);
+    }
+    let (head, all, n) = table(h);
+    layout::rows_part(lcd, head.as_bytes(), &all[..n], part);
+}
+
 pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, h: Help) {
+    if SPLIT {
+        return render_part(app, lcd, h, 0);
+    }
     if !app.dirty(R_TOP, Mix::new().h(&h).get()) {
         return;
     }

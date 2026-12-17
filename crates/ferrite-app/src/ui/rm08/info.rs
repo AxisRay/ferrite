@@ -89,7 +89,7 @@ pub(crate) fn def(p: Page) -> PageDef {
             hints: hints!(LR "About", "BACK" "Back"),
         },
         // The hint bar names the page ▶ goes to.
-        Page::Help(h) => {
+        Page::Help(h) | Page::HelpMore(h, _) => {
             // HOME-10: # names the help page it goes to; ◀▶ still go round About's pages
             let (title, hints) = match h {
                 Help::Digits => ("Holds", hints!("#" "Home keys", "BACK" "Back")),

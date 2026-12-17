@@ -1,64 +1,24 @@
-//! The help pages' drawing in Ferrite XL (`ui-rt950xl`): the RT-950's key | action rows in its 12 px text, the
-//! only pages XL keeps small: a key card's fifteen to seventeen rows don't fit the 16 px lines without leaving rows
-//! out (the RM-08's choice) or rewording them. The rows sit under XL's taller bars, closer where a page has more
-//! rows than fit 18 px apart. The manual's QR code is the RT-950's.
+//! The help pages' drawing in Ferrite XL (`ui-rt950xl`): the key cards in the 16 px text, a key in bold and its
+//! action wrapped beside it, each card over as many pages as it takes (the user, Dec 16, 2026: pages rather than
+//! the 12 px text, for reading and for the flash). `rows` (the 12 px card on one page) stays for the contract; the
+//! help screen draws `rows_part`. The manual's QR code is the RT-950's.
 
 use crate::screens::help::*;
-use ferrite_ui::assets::*;
+use ferrite_ui::fonts::{BODY, BODY_ASC, BODY_B, BODY_STEP};
+use ferrite_ui::font4::Font4;
 use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::qr::{MANUAL_URL, QR_SIZE};
 use ferrite_ui::widgets as w;
 
-/// Where the action column starts; keys are drawn in bold from x = 8, as in the hint bar.
-pub(crate) const ACTION_X: i32 = 80;
-/// The action column's width (to an 8 px right margin).
+/// The 12 px card's action column, for the contract and its tests: XL draws its cards in 16 px ([`rows_part`]).
+#[cfg(test)]
+pub(crate) const ACTION_X: i32 = ACTION16_X;
+#[cfg(test)]
 pub(crate) const ACTION_W: i32 = W - 8 - ACTION_X;
 
-/// One key | action line at baseline `b`, or a section heading when the key is empty.
-fn row(lcd: &mut impl Panel, b: i32, (key, action): Row) {
-    if key.is_empty() {
-        w::field(lcd, 8, 224, b - 13, b + 4, b, action.as_bytes(), const { &w::st(&UI_12B, BLUE, BG, Align::Left) });
-        return;
-    }
-    key12(lcd, 8, b, key);
-    w::field(lcd, ACTION_X, ACTION_W, b - 13, b + 4, b, action.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-}
-
-/// A key in the 12 px bold, its arrows as triangles (as [`w::key_label`] draws it in the body font).
-fn key12(lcd: &mut impl Panel, x: i32, b: i32, key: &str) {
-    const ADV: i32 = 7;
-    let (y0, y1) = (b - 13, b + 4);
-    let mut px = x;
-    for part in key.as_bytes().split_inclusive(|&c| (0x18..=0x1b).contains(&c)) {
-        let (text, arrow) = match part.last() {
-            Some(&c) if (0x18..=0x1b).contains(&c) => (&part[..part.len() - 1], Some(c)),
-            _ => (part, None),
-        };
-        px += lcd.text4_rows(px, b, text, &UI_12B, KEYS, BG, y0, y1);
-        if let Some(c) = arrow {
-            lcd.fill(px, y0, ADV, y1 - y0, BG);
-            lcd.tri(px, b - ADV, ADV - 1, [0, 1, 3, 2][(c - 0x18) as usize], KEYS);
-            px += ADV;
-        }
-    }
-}
-
-/// A page of rows from the top of the content area, `h` px apart (closer where they'd reach the hint bar), with an
-/// optional heading line.
-pub(super) fn rows(lcd: &mut impl Panel, head: &[u8], rows: impl Iterator<Item = Row> + Clone, h: i32) {
-    let mut b = w::SBAR_H + 16;
-    if !head.is_empty() {
-        w::field(lcd, 8, W - 16, w::SBAR_H + 1, w::SBAR_H + 19, w::SBAR_H + 15, head, const { &w::st(&UI_12B, TEXT, BG, Align::Left) });
-        lcd.fill(0, w::SBAR_H + 20, W, 1, LINE);
-        b = w::SBAR_H + 37;
-    }
-    let n = rows.clone().count() as i32;
-    let h = if n > 1 { h.min((w::HINT_Y - 6 - b) / (n - 1)) } else { h };
-    for r in rows {
-        row(lcd, b, r);
-        b += h;
-    }
-}
+/// The contract's one-page card: never drawn in XL (its cards take pages, `screens::help::render` draws
+/// [`rows_part`]).
+pub(super) fn rows(_lcd: &mut impl Panel, _head: &[u8], _rows: impl Iterator<Item = Row> + Clone, _h: i32) {}
 
 /// Where [`manual`] draws the QR code: x, y and the pixels a module (the help tests find it there).
 #[cfg(test)]
@@ -71,16 +31,115 @@ pub(super) fn manual(lcd: &mut impl Panel) {
     let y = 30;
     w::manual_qr(lcd, (W - side) / 2, y, SCALE);
     let t = y + side + 8;
-    w::field(lcd, 8, 224, t, t + 17, t + 13, "The full manual".as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
-    w::field(lcd, 8, 224, t + 18, t + 35, t + 31, MANUAL_URL.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+    w::field(lcd, 8, 224, t, t + 22, t + 17, "The full manual".as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Center) });
+    w::field(lcd, 8, 224, t + 22, t + 44, t + 39, MANUAL_URL.strip_prefix("https://").unwrap_or(MANUAL_URL).as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
 }
 
-/// For the help tests: a key's and an action's widths as the rows draw them (in the 12 px text).
+/// For the help tests: a key's and an action's widths as the rows draw them (in the 16 px text).
 #[cfg(test)]
 pub(crate) fn key_w(key: &str) -> i32 {
-    key.bytes().map(|c| if (0x18..=0x1b).contains(&c) { 7 } else { text4_width(&[c], &UI_12B) }).sum()
+    key.bytes().map(|c| if (0x18..=0x1b).contains(&c) { ferrite_ui::fonts::BODY_ADV } else { text4_width(&[c], &BODY_B) }).sum()
 }
 #[cfg(test)]
 pub(crate) fn text_w(s: &str) -> i32 {
-    text4_width(s.as_bytes(), &UI_12)
+    text4_width(s.as_bytes(), &BODY)
+}
+
+/// Ferrite XL's cards take pages (`screens::help::SPLIT`).
+pub(super) const SPLIT: bool = true;
+/// The 16 px card's action column: right of the widest key ("Hold MENU", "PTT+SIDE2" in bold), to the margin.
+pub(crate) const ACTION16_X: i32 = 104;
+const ACTION16_W: i32 = W - 8 - ACTION16_X;
+/// The lines' pitch, a row's gap under its last line, and where a page's lines start and must end.
+const STEP: i32 = BODY_STEP;
+const GAP: i32 = 3;
+const TOP: i32 = w::SBAR_H + 4;
+const END: i32 = w::HINT_Y - 4 - STEP;
+/// The page counter's line ("1/3", right-aligned), under the rows.
+const COUNT_Y: i32 = w::HINT_Y - 2 - STEP;
+
+/// How many lines `s` takes wrapped in `wd` px of font `f` (as `w::wrap` breaks it).
+fn lines(s: &[u8], wd: i32, f: &Font4) -> i32 {
+    let (mut rest, mut n) = (s, 0);
+    while !rest.is_empty() {
+        let mut cut = rest.len();
+        if text4_width(rest, f) > wd {
+            cut = 0;
+            for (i, &c) in rest.iter().enumerate() {
+                if c == b' ' && text4_width(&rest[..i], f) <= wd {
+                    cut = i;
+                }
+            }
+            if cut == 0 {
+                cut = w::fit(rest, f, wd).len().max(1);
+            }
+        }
+        rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
+        n += 1;
+    }
+    n.max(1)
+}
+
+/// A row's height: a heading's one line, a key's action its wrapped lines; and the gap under it.
+fn row_h((key, action): Row) -> i32 {
+    let n = if key.is_empty() { lines(action.as_bytes(), W - 16, &BODY_B) } else { lines(action.as_bytes(), ACTION16_W, &BODY) };
+    n * STEP + GAP
+}
+
+/// Where each page starts: the first row of part `part` (rows.len() past the last), by filling pages in order; the
+/// heading (MENU numbers') takes its line on every page.
+fn part_start(head: &[u8], rows: &[Row], part: u8) -> usize {
+    let top = if head.is_empty() { TOP } else { TOP + STEP + GAP + 2 };
+    let (mut i, mut p) = (0, 0);
+    while p < part && i < rows.len() {
+        let mut y = top;
+        let first = i;
+        while i < rows.len() && (y + row_h(rows[i]) - GAP <= END || i == first) {
+            y += row_h(rows[i]);
+            i += 1;
+        }
+        // a heading never ends a page
+        if i < rows.len() && i > first + 1 && rows[i - 1].0.is_empty() {
+            i -= 1;
+        }
+        p += 1;
+    }
+    i
+}
+
+/// How many pages a card takes.
+pub(super) fn parts(head: &[u8], rows: &[Row]) -> u8 {
+    let mut n = 1;
+    while n < 8 && part_start(head, rows, n) < rows.len() {
+        n += 1;
+    }
+    n
+}
+
+/// Page `part` of a card: its heading, then its rows from the top, the key in bold, the action wrapped beside it.
+pub(super) fn rows_part(lcd: &mut impl Panel, head: &[u8], rows: &[Row], part: u8) {
+    let mut y = TOP;
+    if !head.is_empty() {
+        w::field(lcd, 8, W - 16, y, y + STEP, y + BODY_ASC - 1, head, const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+        lcd.fill(0, y + STEP + 1, W, 1, LINE);
+        y += STEP + GAP + 2;
+    }
+    let (from, to) = (part_start(head, rows, part), part_start(head, rows, part + 1));
+    let n = parts(head, rows);
+    if n > 1 {
+        let mut c = ferrite_ui::text::Buf::<8>::new();
+        let _ = ufmt::uwrite!(c, "{}/{}", part + 1, n);
+        w::field(lcd, 8, W - 16, COUNT_Y, COUNT_Y + STEP, COUNT_Y + BODY_ASC - 1, c.as_bytes(), const { &w::st(&BODY, DIM, BG, Align::Right) });
+    }
+    for &r in &rows[from..to.max(from)] {
+        let (key, action) = r;
+        let base = y + BODY_ASC - 1;
+        if key.is_empty() {
+            w::wrap(lcd, 8, W - 16, y, y + row_h(r) - GAP, base, STEP, action.as_bytes(), &BODY_B, BLUE, BG);
+        } else {
+            w::key_label(lcd, 8, base, key, "", BG, true);
+            w::wrap(lcd, ACTION16_X, ACTION16_W, y, y + row_h(r) - GAP, base, STEP, action.as_bytes(), &BODY, SUB, BG);
+        }
+        y += row_h(r);
+    }
 }
