@@ -80,8 +80,12 @@ pub(crate) mod radio {
         RESTORE.with(|c| c.set(Some(true)));
         AUDIO.with(|c| c.set(Some(true)));
     }
-    /// The bytes `HELLO`'s answer has after the lists generation: the model's id, on every radio but the RT-950 Pro.
-    pub const TAIL: usize = (ferrite_core::model::MODEL.id != 1) as usize;
+    /// The bytes `HELLO`'s answer has after the lists generation: the model's id, on every radio but the RT-950 Pro,
+    /// and on a flavoured build the model's id and its flavour, length-prefixed (LINK-35.3).
+    pub const TAIL: usize = {
+        let f = ferrite_ui::fonts::FLAVOUR.len();
+        if f > 0 { 2 + f } else { (ferrite_core::model::MODEL.id != 1) as usize }
+    };
     /// Back to this build's radio.
     pub fn own() {
         RESTORE.with(|c| c.set(None));
@@ -905,9 +909,15 @@ impl Session {
         layouts(st, o); // LINK-62
         o.put(&lists_gen(st).to_le_bytes()); // LINK-71
         // The radio's model after it (ferrite_core::model::MODEL.id), on every radio but the RT-950 Pro: its answer
-        // stays as it was, so no byte there means id 1.
-        if ferrite_core::model::MODEL.id != 1 {
+        // stays as it was, so no byte there means id 1. LINK-35.3: a flavoured build (ferrite_ui::fonts::FLAVOUR,
+        // Ferrite XL's "xl") names its flavour after the model byte, which it then always sends; a radio's standard
+        // build sends neither, and older Consoles read nothing past the model byte.
+        let flavour = ferrite_ui::fonts::FLAVOUR;
+        if ferrite_core::model::MODEL.id != 1 || !flavour.is_empty() {
             o.put(&[ferrite_core::model::MODEL.id]);
+        }
+        if !flavour.is_empty() {
+            o.text(flavour.as_bytes());
         }
         Status::Ok
     }

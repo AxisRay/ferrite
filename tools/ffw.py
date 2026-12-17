@@ -47,6 +47,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import struct
 import sys
 import zipfile
@@ -480,6 +481,9 @@ def check_v2(m, entries):
             continue
         seen_models.add(model)
         who = MODELS[model]["name"]
+        ui = e.get("ui")
+        if ui is not None and not (isinstance(ui, str) and re.fullmatch(r"[a-z][a-z0-9]{0,15}", ui)):
+            problems.append(f"{who}: flavour (ui) {ui!r} is not a lower-case slug (UPD-37)")
         build, layout = e.get("build"), e.get("layout")
         if not isinstance(build, str) or not 0 < len(build) <= 16:
             problems.append(f"{who}: build {build!r} is not a build ID")
@@ -679,6 +683,8 @@ def make_manifest2(radios, version, release):
         e = {"model": r["model"], "build": r["build"], "kind": r["kind"], "layout": layout,
              "min_flash": r.get("min_flash", LAYOUTS.get(layout, {}).get("min_flash", 4 << 20)), "mcu": mcu,
              "parts": [{"part": p, "file": path[sha256(b)], "addr": a, "max": most} for p, b, a, most in r.get("parts", [])]}
+        if r.get("ui"):
+            e["ui"] = r["ui"]   # UPD-37: a flavoured build's entry names its flavour; none: the standard flavour
         langs = r.get("languages") or []
         if langs:
             e["groups"] = [{"group": "language", "choose": "one",
@@ -868,7 +874,8 @@ def describe(m, signed, model=None):
         parts = ", ".join(f"{r['part']} {size[r['file']]['size']} B at 0x{r['addr']:06X}"
                           f"{' (shared)' if len(users[r['file']]) > 1 else ''}" for r in e["parts"])
         langs = [o["option"] for g in e.get("groups") or [] for o in g["options"]]
-        lines.append(f"  {MODELS[e['model']]['name']}: build {e['build']} ({e['kind']}, layout {e['layout']}, "
+        flav = f", flavour {e['ui']}" if e.get("ui") else ""
+        lines.append(f"  {MODELS[e['model']]['name']}{flav}: build {e['build']} ({e['kind']}, layout {e['layout']}, "
                      f"{e['min_flash'] >> 20} MB flash at least): {e['mcu']} {size[e['mcu']]['size']} B; "
                      f"{parts or 'no SPI parts'}" + (f"; language packs (choose one): {', '.join(langs)}" if langs else ""))
     return "\n".join(lines)
@@ -891,6 +898,7 @@ def main():
     k.add_argument("--release", required=True, help="the release's build ID (every radio's build, today)")
     k.add_argument("--version", required=True)
     k.add_argument("--languages", help="a directory of language packs (languages.json), for every radio")
+    k.add_argument("--ui", help="UPD-37: the flavour these builds are (a lower-case slug: xl); none: the standard one")
     c = sub.add_parser("check")
     c.add_argument("file")
     c.add_argument("--dev-unsigned", action="store_true", help="accept an unsigned file (a local build)")
@@ -915,7 +923,7 @@ def main():
                 sys.exit(f"unknown model {model}: {', '.join(MODELS)}")
             with open(image, "rb") as f:
                 radios.append({"model": model, "build": a.release, "kind": kind, "mcu": f.read(),
-                               "parts": read_parts_dir(parts), "languages": langs})
+                               "parts": read_parts_dir(parts), "languages": langs, "ui": a.ui})
         try:
             m = combine(a.out, radios, a.version, a.release)
         except Refused as e:

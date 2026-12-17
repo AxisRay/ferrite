@@ -198,8 +198,13 @@ fn hello_and_info_give_the_build() {
         let cmds = if cfg!(feature = "line-cmds") { ferrite_core::link::caps::LINE_CMDS } else { 0 };
         let g = super::lists_gen(&pc.st).to_le_bytes();
         let mut want = std::vec![b, ferrite_core::link::caps::AUDIO | cmds, 3, 3, g[0], g[1], g[2], g[3]];
-        if ferrite_core::model::MODEL.id != 1 {
+        let flavour = ferrite_ui::fonts::FLAVOUR;
+        if ferrite_core::model::MODEL.id != 1 || !flavour.is_empty() {
             want.push(ferrite_core::model::MODEL.id); // the model after the generation, on every radio but the RT-950 Pro
+        }
+        if !flavour.is_empty() {
+            want.push(flavour.len() as u8); // LINK-35.3: a flavoured build names its flavour after the model byte
+            want.extend_from_slice(flavour.as_bytes());
         }
         assert_eq!(a[v..], want[..], "HELLO, tx {tx} on {on} bench {bench}; LINK-35.2's caps (decision 385: no LZ, not asked; AUDIO, the cable; the line commands by build), then the layouts (LINK-62) and the lists hash (LINK-71)");
         let (_, a) = pc.ask(msg::INFO, &[]);
@@ -2435,7 +2440,11 @@ fn the_radios_own_link_facts() {
     assert_eq!(s, 0);
     let v = 4 + a[3] as usize;
     let plain = v + 1 + 1 + 2 + 4; // build, caps, layouts, the lists generation
-    if id == 1 {
+    let flavour = ferrite_ui::fonts::FLAVOUR.as_bytes();
+    if !flavour.is_empty() {
+        // LINK-35.3: a flavoured build (Ferrite XL) sends the model and its flavour, on the RT-950 Pro too
+        assert_eq!(a[plain..], [&[id, flavour.len() as u8][..], flavour].concat()[..], "the model, then the flavour");
+    } else if id == 1 {
         assert_eq!(a.len(), plain, "the RT-950 Pro's HELLO as it always was");
     } else {
         assert_eq!((a.len(), a[plain]), (plain + 1, id), "the model after the generation");

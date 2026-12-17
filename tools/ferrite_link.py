@@ -1475,6 +1475,15 @@ def hello_model(rest):
     return rest[8] if len(rest) > 8 else 1
 
 
+def hello_flavour(rest):
+    """LINK-35.3: the build's flavour from HELLO's answer after the version text: the length-prefixed slug after the
+    model byte ("xl", Ferrite XL), "" for a radio's standard build (nothing there)."""
+    if len(rest) <= 9:
+        return ""
+    n = rest[9]
+    return bytes(rest[10:10 + n]).decode("ascii", "replace")
+
+
 def build_name(rest):
     """LINK-35: the build byte after HELLO's version or INFO's callsign (absent before Oct 13, 2026): its flavour,
     bits 7 (a bench build) and 6 (unofficial, SELF-5.1) masked off; build_bench() says whether it is set. "tx+dry" (3): a full-power tx build with
@@ -1599,7 +1608,8 @@ def run(link, a):
         print(f"protocol {hello[0]}, max payload {hello[1]}, may write {bool(hello[2])}, firmware {ver}, "
               f"build {build_name(rest)}{' (bench)' if build_bench(rest) else ''}"
               f"{'' if build_official(rest) else ', unofficial'}"
-              f", radio {MODELS.get(hello_model(rest), hello_model(rest))}")
+              f", radio {MODELS.get(hello_model(rest), hello_model(rest))}"
+              f"{', flavour ' + hello_flavour(rest) if hello_flavour(rest) else ''}")
     elif a.cmd == "info":
         i = read_info(link)
         print(f"firmware {i['version']} ({i['build']}{', bench' if i['bench'] else ''}); {i['channels']} channels, "

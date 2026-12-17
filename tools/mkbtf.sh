@@ -103,8 +103,15 @@ if [ "$elf" = ferrite ]; then
     fi
     ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
     kind=${name#ferrite}; kind=${kind#-xl}; kind=${kind#-}
-    python3 tools/ffw.py pack "target/$name.ffw" --btf "target/$name.btf" --parts "target/parts/$name" \
-        --kind "${kind:-rx}" --build "$bid" --version "$ver"
+    if [ -n "${xl:-}" ]; then
+        # UPD-37: a flavour is its own format 2 file, its entry naming the flavour (ui xl); the standard file stays
+        # as every Console reads it
+        python3 tools/ffw.py combine "target/$name.ffw" --model rt950 "target/$name.btf" "target/parts/$name" \
+            "${kind:-rx}" --release "$bid" --version "$ver" --ui xl > /dev/null
+    else
+        python3 tools/ffw.py pack "target/$name.ffw" --btf "target/$name.btf" --parts "target/parts/$name" \
+            --kind "${kind:-rx}" --build "$bid" --version "$ver"
+    fi
     python3 tools/ffw.py check "target/$name.ffw" --dev-unsigned > /dev/null
 fi
 # The size against the last recorded build; on a clean main it records this one (tools/size-history.tsv).

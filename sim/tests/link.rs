@@ -26,8 +26,15 @@ fn ask(sim: &mut SimCore, t: &mut u32, ty: u8, seq: u8, payload: &[u8]) -> Vec<u
 
 /// The two layouts in `HELLO`'s answer (LINK-62): before the lists generation, and the model's byte after it on
 /// every radio but the RT-950 Pro.
+/// The bytes after HELLO's lists generation: the model's id on every radio but the RT-950 Pro, and on a flavoured
+/// build (LINK-35.3) the model's id and the flavour, length-prefixed.
+fn tail() -> usize {
+    let f = ferrite_ui::fonts::FLAVOUR.len();
+    if f > 0 { 2 + f } else { (ferrite_core::model::MODEL.id != 1) as usize }
+}
+
 fn layouts(a: &[u8]) -> &[u8] {
-    let end = a.len() - 4 - (ferrite_core::model::MODEL.id != 1) as usize;
+    let end = a.len() - 4 - tail();
     &a[end - 2..end]
 }
 
@@ -47,8 +54,8 @@ fn link_over_the_cable() {
     let id = ferrite_core::model::MODEL.id;
     // status, protocol, max payload, may go on, version text, build, caps, two layouts, the generation (u32)
     let plain = 4 + 1 + a[4] as usize + 1 + 1 + 2 + 4;
-    assert_eq!(a.len(), plain + (id != 1) as usize, "the model's byte on every radio but the RT-950 Pro");
-    if id != 1 {
+    assert_eq!(a.len(), plain + tail(), "the model's byte on every radio but the RT-950 Pro (and a flavoured build)");
+    if tail() > 0 {
         assert_eq!(a[plain], id);
     }
     let r = ask(&mut sim, &mut t, msg::READ_MANY, 2, &[what::CHANNEL, 0, 0, 1, 0]);

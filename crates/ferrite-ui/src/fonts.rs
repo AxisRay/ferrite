@@ -26,6 +26,7 @@ compile_error!("the RM-08's landscape screen takes ui-rm08");
 #[cfg(not(any(feature = "ui-rm08", feature = "ui-rt950xl")))]
 mod pick {
     pub const UI: &str = "rt950";
+    pub const FLAVOUR: &str = "";
     pub use crate::assets::{UI_12 as BODY, UI_12B as BODY_B, UI_14 as MENU, UI_15B as TITLE};
     pub const LARGE: bool = false;
     pub const TAG_EXTRA: i32 = 0;
@@ -56,6 +57,7 @@ mod pick {
 #[cfg(feature = "ui-rm08")]
 mod pick {
     pub const UI: &str = "rm08";
+    pub const FLAVOUR: &str = "";
     pub use crate::assets::{UI_16 as BODY, UI_16B as BODY_B, UI_18B as MENU, UI_20B as TITLE};
     pub const LARGE: bool = true;
     pub const TAG_EXTRA: i32 = 16;
@@ -89,6 +91,7 @@ mod pick {
 #[cfg(feature = "ui-rt950xl")]
 mod pick {
     pub const UI: &str = "rt950xl";
+    pub const FLAVOUR: &str = "xl";
     pub use crate::assets::{UI_16 as BODY, UI_16B as BODY_B, UI_18B as MENU, UI_20B as TITLE};
     pub const LARGE: bool = true;
     pub const TAG_EXTRA: i32 = 16;
@@ -132,6 +135,10 @@ pub use crate::assets::UI_12B as ICON_LABEL;
 
 /// The UI this image is built with: "rt950", "rm08" or "rt950xl" (its goldens' directory, `just test <ui>`).
 pub const UI: &str = pick::UI;
+/// The build's flavour (LINK-35.3): "" for a radio's standard UI, else a short lower-case slug (`xl`, Ferrite XL).
+/// `HELLO` names it after the model byte and the update file's entry carries it (`ui`), so Console updates a radio
+/// with the flavour it runs and can switch it to another. More flavours will follow XL; each is a UI here.
+pub const FLAVOUR: &str = pick::FLAVOUR;
 /// How much more room a header's state tag takes than in the 12 px UI (`screens::home::head_right_w`).
 pub const TAG_EXTRA: i32 = pick::TAG_EXTRA;
 /// The bigger text (the RM-08's): screens lay out for 16 px body text, with fewer details where it doesn't fit.
