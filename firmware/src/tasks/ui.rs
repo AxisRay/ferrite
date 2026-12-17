@@ -795,7 +795,7 @@ pub async fn task() {
         // (sampled every 2 s: PWR-26.15's once a second is enough; keyed always, for the hold).
         let shown = if house || live.tx.keyed { battery.update(&gauge, raw, now_ms(), live.tx.keyed) } else { None };
         if let Some(s) = shown {
-            // SBAR-9.3: a fixed supply's reading held while keyed: the RM-08's sense drops under transmit current
+            // SBAR-9.4: a fixed supply's reading held while keyed: the RM-08's sense drops under transmit current
             // (11.x V shown at 12.28 V on its input, Dec 17, 2026), the supply doesn't
             if const { ferrite_core::model::FIXED_SUPPLY } && live.tx.keyed {
             } else if const { ferrite_core::model::FIXED_SUPPLY } {

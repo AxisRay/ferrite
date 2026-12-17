@@ -1894,7 +1894,7 @@ impl StatusBar {
     fn draw_right_land(&self, lcd: &mut impl Panel) {
         let x0 = LCLOCK.0 + LCLOCK.1;
         lcd.fill(x0, 0, W - x0, SBAR_H - 1, BG);
-        // SBAR-9.3: a fixed supply that's fine shows its icon, no number: above the sense's range (about 12.3 V,
+        // SBAR-9.4: a fixed supply that's fine shows its icon, no number: above the sense's range (about 12.3 V,
         // ferrite_core::model::SUPPLY_ABOVE) or above its amber level. The volts appear only when the supply is low
         // (amber or red), so a reading that dips while keyed (the RM-08's sense drops under transmit current, the
         // supply itself doesn't: Dec 17, 2026) never shows as a number. The Status page keeps the volts.
@@ -2390,7 +2390,7 @@ mod tests {
     /// Where the battery (the RT-950) or the supply's volts (the RM-08) start: the icons to their left end there.
     fn right_icons(s: &StatusBar) -> i32 {
         if ferrite_core::model::FIXED_SUPPLY && W > H && (s.battery == ferrite_core::model::DV_ABOVE || s.battery_tier == 0) {
-            W - 8 - 19 // SBAR-9.3: a fine supply's icon
+            W - 8 - 19 // SBAR-9.4: a fine supply's icon
         } else if ferrite_core::model::FIXED_SUPPLY {
             let mut b = Buf::<8>::new();
             let _ = ufmt::uwrite!(b, "{}.{}V", s.battery / 10, s.battery % 10);
@@ -2401,7 +2401,7 @@ mod tests {
         }
     }
 
-    /// A fixed supply (the RM-08): its icon at the right edge while fine (SBAR-9.3), its volts only when low, amber at
+    /// A fixed supply (the RM-08): its icon at the right edge while fine (SBAR-9.4), its volts only when low, amber at
     /// or below 11.7 V, red under 10.6 V; above its sense's range (about 12.3 V) the icon too.
     #[test]
     fn status_bar_supply_volts() {
@@ -2418,7 +2418,7 @@ mod tests {
             let inks: std::vec::Vec<u16> = (0..SBAR_H - 1).flat_map(|y| (x0..W).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).filter(|&c| c != BG).collect();
             (x0, inks)
         };
-        // SBAR-9.3: fine (above the amber level): the icon, no number, whatever the volts
+        // SBAR-9.4: fine (above the amber level): the icon, no number, whatever the volts
         let (x0, ink) = bar(12_200);
         assert!(x0 > W - if W > H { 70 } else { 50 } && x0 < W - 20, "at the right edge: {x0}");
         assert!(ink.contains(&crate::theme::map(BATT)) && !ink.contains(&TEXT), "12.2 V: the icon alone");
