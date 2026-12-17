@@ -1373,6 +1373,10 @@ pub async fn task() {
                 }
             }
             (last_draw, urgent) = (now_ms(), false);
+            // bench builds: each screen's redraw times, for the terminal's `draws`
+            #[cfg(feature = "bench")]
+            ferrite_ui::prof::draw_note(app.screen().name(), core::mem::discriminant(&app.screen()) != drawn_screen,
+                crate::hal::time::cycles().wrapping_sub(c0) / crate::hal::clock::mhz());
             drawn_screen = core::mem::discriminant(&app.screen());
             // SAFE-8.4 (#559): a slow redraw at 24 MHz
             if ferrite_core::clocktree::slow_draw(low, last_draw.wrapping_sub(r0)) {

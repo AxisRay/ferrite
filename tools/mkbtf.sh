@@ -39,22 +39,24 @@ case "$1" in
     restorer) name=ferrite-restorer build="fw-restorer" elf=ferrite-restorer ;; # Back to stock without Ferrite (BACKUP-13)
     *) echo "usage: $0 [bringup | tx | tx-bench | reader | restorer] [clock-24 | clock-48 | clock-96 | clock-144 | clock-192 | clock-240 | bench-extra | xl]" >&2; exit 2 ;;
 esac
-case "$2" in
+for v in "${@:2}"; do
+case "$v" in
     "") ;;
     clock-24|clock-48|clock-96|clock-144|clock-192|clock-240)
-        name="$name-${2#clock-}"
-        case "$build" in *--features*) build="$build,$2" ;; *) build="$build --features $2" ;; esac ;;
+        name="$name-${v#clock-}"
+        case "$build" in *--features*) build="$build,$v" ;; *) build="$build --features $v" ;; esac ;;
     xl)
         # Ferrite XL (ui/UI-LAYERS.md): the RT-950 Pro in 16 px text, its parts (the XL text pack) built with it:
         # target/ferrite-xl-tx.btf and .ffw
-        name="ferrite-xl${name#ferrite}"
+        name="ferrite-xl${name#ferrite}" xl=1
         case "$build" in *--features*) build="$build,ui-rt950xl" ;; *) build="$build --features ui-rt950xl" ;; esac ;;
     bench-extra)
         # TERM-38.1: a bench build with the tests no tool calls (fsk, synthfsk); may not fit in 948 KB
         name="$name-extra"
         case "$build" in *--features*) build="$build,bench-extra" ;; *) build="$build --features bench-extra" ;; esac ;;
-    *) echo "unknown clock or variant: $2" >&2; exit 2 ;;
+    *) echo "unknown clock or variant: $v" >&2; exit 2 ;;
 esac
+done
 [ "$elf" != ferrite ] && [ -n "$2" ] && { echo "the reader and the restorer have no clock builds" >&2; exit 2; }
 cargo $build
 if [ "$elf" = ferrite ]; then
@@ -93,7 +95,7 @@ shasum -a 256 "target/$name.btf"
 if [ "$elf" = ferrite ]; then
     bid=$(python3 tools/ffw.py build-id "target/$name.bin")
     rm -rf "target/parts/$name"
-    if [ "$2" = xl ]; then
+    if [ -n "${xl:-}" ]; then
         # (the XL parts: its text pack's wordings; its own target directory, as `just test rt950xl`)
         CARGO_TARGET_DIR=target/rt950xl cargo run -q -p ferrite-sim --features ferrite-ui/ui-rt950xl,ferrite-sim/ui-rt950xl --bin ferrite-mkparts -- --build "$bid" "target/parts/$name" > /dev/null
     else

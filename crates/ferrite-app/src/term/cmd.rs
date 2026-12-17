@@ -1644,6 +1644,8 @@ enum C {
     Extra(u8),
     #[cfg(feature = "bench")]
     Acars,
+    #[cfg(feature = "bench")]
+    Draws,
 }
 
 /// The commands by name (TERM-12): one table, looked up once; the arguments are each command's.
@@ -1703,6 +1705,8 @@ const CMDS: &[(&str, C)] = &[
     ("dac", C::Bench(9)),
     #[cfg(feature = "bench")]
     ("acars", C::Acars),
+    #[cfg(feature = "bench")]
+    ("draws", C::Draws),
     ("load", C::Load),
     ("sat", C::Sat),
     ("clear", C::Clear),
@@ -1779,10 +1783,31 @@ fn line_run<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, loading: bool,
         C::Extra(b) => [fsk, synthfsk][b as usize](t),
         #[cfg(feature = "bench")]
         C::Acars => acars(app, st, t),
+        #[cfg(feature = "bench")]
+        C::Draws => draws(t),
         C::Load => Ok(Done::Load),
         C::Sat => sat(st, t, loading),
         C::Clear => clear(app, st, t),
     }
+}
+
+/// Bench builds: `draws N`, row N of the redraw times per screen (ferrite_ui::prof's draw table): its name, then
+/// the first redraw after a change of screen and the live ones, each as count, longest and average in ms tenths;
+/// `draws clear` empties it.
+#[cfg(feature = "bench")]
+fn draws(t: &mut Toks) -> Result<Done, No> {
+    let w = match t.next()? {
+        Some(Tok::Word(w)) => w,
+        _ => return Err(t.say("draws N, or draws clear")),
+    };
+    if same(w, b"clear") {
+        ferrite_ui::prof::draw_clear();
+        return Ok(Done::Said(msg!("cleared")));
+    }
+    let i = number(w).ok_or_else(|| t.say("draws N, or draws clear"))? as usize;
+    let Some((name, [n, l])) = ferrite_ui::prof::draw_row(i) else { return Ok(Done::Said(msg!("end"))) };
+    let avg = |r: [u32; 3]| if r[0] == 0 { 0 } else { r[2] / r[0] / 100 };
+    Ok(Done::Said(msg!("{} new {} {} {} live {} {} {}", name, n[0], n[1] / 100, avg(n), l[0], l[1] / 100, avg(l))))
 }
 
 /// `home N`, `home none`: the home channel.
