@@ -246,12 +246,19 @@ def no_pending_update_on_a_clean_radio(t):
 @test("GPS-28", where="radio", slow=True, pages=("Gps",))
 def gps_screen_keeps_the_module_running(t):
     """With the GPS position page (0 6 2) open the module keeps running: its sentences keep coming (the terminal's
-    `gps` age stays a few seconds) for two minutes; no standby while the page is open."""
+    `gps` age stays a few seconds) for two minutes; no standby while the page is open. On Auto the module may be
+    between wakes when the page opens: it gets 15 s to send its first sentence before the two minutes start."""
     t.need(t.get("0 6 1") != "Off", "GPS is off")
     import re
     import time
     u = t.keys("OK 0 6 2")
     t.eq(u.id, "Gps", "MENU 0 6 2")
+    woke = time.time() + 15
+    while time.time() < woke:
+        m = re.search(r"(\d+) s ago", t.cmd("gps"))
+        if m and int(m.group(1)) <= 5:
+            break
+        time.sleep(1)
     worst = 0
     end = time.time() + 120
     while time.time() < end:
