@@ -23,7 +23,14 @@ def hf_open(t):
     t.home()
     u = t.keys("OK 0 3 3")
     t.eq(u.id, "Hf", "MENU 0 3 3")
-    return t.wait(lambda u: "freq" in hf_line(u), timeout=20, what="HF mode loaded (the SSB patch streamed in)")
+    return t.wait(hf_ready, timeout=20, what="HF mode loaded (the SSB patch streamed in)")
+
+
+def hf_ready(u):
+    """HF mode takes keys: its `hf freq=...` line, and past the load's hints (BACK "Cancel" alone, HF-3: keys are
+    dropped then). Entering with the patch installed, the screen waits for the Radio task's first report before
+    any `hf loading=N` shows, so the frequency line alone isn't enough."""
+    return "freq" in hf_line(u) and [tuple(h) for h in u.hints] != [("BACK", "Cancel")]
 
 
 def hf_type(t, mhz):
@@ -37,7 +44,7 @@ def hf_type(t, mhz):
 def hf_loaded(t):
     """The screen once HF mode's SSB patch is in (HF-19: a change from AM to a sideband streams it, a few seconds on
     the radio; `hf loading=N` meanwhile, with no mode)."""
-    return t.wait(lambda u: "freq" in hf_line(u), timeout=20, what="HF loaded (the SSB patch streamed in)")
+    return t.wait(hf_ready, timeout=20, what="HF loaded (the SSB patch streamed in)")
 
 
 def hf_mode(t, want, tries=6):
@@ -283,18 +290,26 @@ def hf_seek(t):
 
 @test("HF-3", pages=("Group", "Hf"))
 def hf_patch_load_back_cancels(t):
-    """Opening HF mode with the SSB patch streams it in behind a progress bar (`hf loading=N`); BACK during the
-    load cancels and goes back one level (to Tools)."""
+    """Opening HF mode on a sideband with the SSB patch streams it in behind a progress bar (`hf loading=N`); BACK
+    during the load cancels and goes back one level (to Tools). Left in AM, entry streams nothing (HF-3), so the
+    VFO goes to USB first and is put back after."""
     u = t.keys("OK 0 9")
     patch = u.row("SSB patch")["value"]
     t.need(patch == "Installed", f"no SSB patch to load ({patch!r}): nothing streams in")
-    t.home()
-    t.keys("OK 0 3")
-    u = t.keys("3", settle=0.05)
-    t.check("loading" in hf_line(u), "the patch loading, with its progress", u.lines)
-    u = t.keys("BACK")
-    t.eq((u.id, u.title), ("Group", "Tools"), "BACK during the load: back one level")
-    t.eq(u.state["mode"], "off", "HF mode stopped")
+    vfo = HfVfo(t)
+    try:
+        if float(vfo.freq) >= 30:
+            hf_type(t, 14.2)
+        t.check(hf_mode(t, "USB") is not None, "USB offered (left on a sideband, entry loads the patch)")
+        t.home()
+        t.keys("OK 0 3")
+        u = t.keys("3", settle=0.05)
+        t.check("loading" in hf_line(u), "the patch loading, with its progress", u.lines)
+        u = t.keys("BACK")
+        t.eq((u.id, u.title), ("Group", "Tools"), "BACK during the load: back one level")
+        t.eq(u.state["mode"], "off", "HF mode stopped")
+    finally:
+        vfo.restore()
 
 
 @test("INST-14", pages=("Group", "Hf"), sim_args=("--no-ssb-patch",))

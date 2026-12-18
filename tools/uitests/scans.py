@@ -64,9 +64,12 @@ def range_scan_fast_pass_rate(t):
         t.keys("SIDE2")
         t.home()
         last, moved, t0 = None, 0.0, time.time()
-        stops = 0
+        stops, heard = 0, None
         while time.time() - t0 < 4:
-            f = float(t.ui(0).cards["A"]["freq"])
+            card = t.ui(0).cards["A"]
+            f = float(card["freq"])
+            if card.get("state") == "RX":
+                heard = heard or (card["freq"], card.get("s"))
             if last is not None:
                 d = f - last
                 if 0 < d < 1.0:
@@ -76,6 +79,9 @@ def range_scan_fast_pass_rate(t):
             last = f
         rate = moved * 1000 / khz / (time.time() - t0)
         t.note(f"{rate:.1f} steps a second at {step} ({stops} reads without a move)")
+        # A signal in the stretch stops the scan (as it should), and the rate measures the stop, not the stepping
+        t.need(heard is None, f"not a quiet stretch here: the scan stopped on a signal at {heard and heard[0]} MHz "
+               f"({heard and heard[1]})")
         t.check(rate >= 30, "at least 30 steps a second (nicFW's)", f"{rate:.1f}")
         del u
     finally:
