@@ -15,6 +15,7 @@ import time
 import ferrite_link as fl
 from .chips import AWAKE, QUIET_UHF, QUIET_VHF, cal_sector, quiet, samples, set_squelch, sq_regs, squelch_level
 from .core import test
+from .jobs import FLAVOUR
 from .restart import clear_pin_lock, pin_lock, set_pin_lock, the_pin  # noqa: F401 (clear_pin_lock: pin_lock's)
 
 ASLEEP_37, AWAKE_37 = 0x1D00, 0x9F1F  # PWR-5: awake and receiving, the receive set-up's (SQL-18.9)
@@ -55,7 +56,11 @@ def installed_image(t):
     if not m:
         return None
     commit = m.group(1)[:7]
+    # The flavour's own files: Ferrite XL's are ferrite-xl-*.btf (tools/mkbtf.sh), built from the same commit
+    flavour = FLAVOUR.get(t.radio, "")
     for name in ("ferrite-txbench.btf", "ferrite-txdry.btf", "ferrite-tx.btf", "ferrite.btf"):
+        if flavour:
+            name = name.replace("ferrite", f"ferrite-{flavour}", 1)
         p = os.path.join(TARGET, name)
         if os.path.exists(p):
             cand = btf.unpack(open(p, "rb").read())[0]
