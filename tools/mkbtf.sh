@@ -39,7 +39,8 @@ case "$1" in
     restorer) name=ferrite-restorer build="fw-restorer" elf=ferrite-restorer ;; # Back to stock without Ferrite (BACKUP-13)
     *) echo "usage: $0 [bringup | tx | tx-bench | reader | restorer] [clock-24 | clock-48 | clock-96 | clock-144 | clock-192 | clock-240 | bench-extra | xl]" >&2; exit 2 ;;
 esac
-for v in "${@:2}"; do
+[ $# -gt 0 ] && shift # the variants after the build (POSIX sh: CI runs it under dash)
+for v in "$@"; do
 case "$v" in
     "") ;;
     clock-24|clock-48|clock-96|clock-144|clock-192|clock-240)
@@ -57,7 +58,7 @@ case "$v" in
     *) echo "unknown clock or variant: $v" >&2; exit 2 ;;
 esac
 done
-[ "$elf" != ferrite ] && [ -n "$2" ] && { echo "the reader and the restorer have no clock builds" >&2; exit 2; }
+[ "$elf" != ferrite ] && [ -n "$1" ] && { echo "the reader and the restorer have no clock builds" >&2; exit 2; }
 cargo $build
 if [ "$elf" = ferrite ]; then
     # The fast-flash audit must pass: its last line, or the whole report and a stop when it fails.
