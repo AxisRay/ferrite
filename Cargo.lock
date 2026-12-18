@@ -18,6 +18,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "at32-usbd"
+version = "0.1.0"
+dependencies = [
+ "cortex-m",
+ "cortex-m-rt",
+ "ferrite-core",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -381,6 +390,7 @@ dependencies = [
 name = "ferrite"
 version = "0.9.15"
 dependencies = [
+ "at32-usbd",
  "bk4829",
  "cortex-m",
  "cortex-m-rt",
@@ -438,6 +448,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrite-explore"
+version = "0.9.15"
+dependencies = [
+ "at32-usbd",
+ "bk4829",
+ "cortex-m",
+ "cortex-m-rt",
+ "critical-section",
+ "ferrite-core",
+ "ferrite-ui",
+ "png",
+ "st7789",
+ "ufmt",
+ "uradio-bus",
+ "w25q",
+]
+
+[[package]]
 name = "ferrite-fuzzkit"
 version = "0.9.15"
 
@@ -456,6 +484,7 @@ dependencies = [
 name = "ferrite-reader"
 version = "0.9.15"
 dependencies = [
+ "at32-usbd",
  "cortex-m",
  "cortex-m-rt",
  "critical-section",
@@ -475,6 +504,7 @@ dependencies = [
 name = "ferrite-restorer"
 version = "0.9.15"
 dependencies = [
+ "at32-usbd",
  "cortex-m",
  "cortex-m-rt",
  "critical-section",
