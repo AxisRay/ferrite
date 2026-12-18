@@ -68,7 +68,7 @@ def range_scan_fast_pass_rate(t):
         while time.time() - t0 < 4:
             card = t.ui(0).cards["A"]
             f = float(card["freq"])
-            if card.get("state") == "RX":
+            if card.get("state", "").startswith("RX"):  # "RX", or "RX muted" (a tone that isn't its own)
                 heard = heard or (card["freq"], card.get("s"))
             if last is not None:
                 d = f - last
