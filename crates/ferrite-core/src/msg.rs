@@ -1113,6 +1113,9 @@ pub struct Device {
     /// Battery in millivolts and percent.
     pub battery_mv: u16,
     pub battery_pct: u8,
+    /// SBAR-9.3 (#658): no settled reading yet (before the first, and PWR-22.3's window after it): -- in place of
+    /// `battery_pct`, which is still climbing from the low power-up reading.
+    pub battery_settling: bool,
     /// Below the warning level / at the transmit cut-off.
     pub battery_low: bool,
     pub battery_cutoff: bool,
