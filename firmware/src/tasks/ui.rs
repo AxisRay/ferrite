@@ -809,7 +809,7 @@ pub async fn task() {
                 let mv = ferrite_core::txcal::battery_mv(raw) as i32 + dev.selftest.battery_trim as i32 * 10;
                 dev.battery_mv = mv.max(0) as u16;
                 (dev.battery_pct, dev.battery_low, dev.battery_cutoff, dev.battery_settling) = (s.pct, s.low, s.cutoff, s.settling);
-                app.battery(s.pct); // PWR-24.3: Low Power Mode's Auto
+                app.battery_shown(s.pct, s.settling); // PWR-24.3: Low Power Mode's Auto
             }
             // The cable log (TERM-28): the battery every 10 s (no charger-detect input is known on this board):
             // the reading now, the averaged one the % comes from, and the %.
