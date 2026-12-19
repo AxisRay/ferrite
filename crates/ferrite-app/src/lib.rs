@@ -595,6 +595,8 @@ pub struct App {
     /// The AX.25 frames a link session sends and hears (LINK-83), and whether it is doing APRS: 1 KB, the price
     /// of the app owning the stack (KISS-8's limit otherwise).
     pub(crate) link_frames: frames::Frames,
+    /// Fox hunt (MENU 0 4 6): the level's history and its short window.
+    pub(crate) fox: screens::fox::FoxState,
 }
 
 /// Screens remembered for BACK: menu, group, item and one more.
@@ -731,6 +733,7 @@ impl App {
             sstv: sstv::SstvState::default(),
             card: screens::msgcard::Card::NONE,
             link_frames: frames::Frames::new(),
+            fox: screens::fox::FoxState::default(),
         };
         app.region_steps(); // VFO-18: the region's step on 2 m and 1.25 m (saved slots bring their own)
         for s in 0..SLOTS as u8 {
