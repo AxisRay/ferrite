@@ -185,10 +185,11 @@ fn ram_is_small() {
     // settings (VOX-15.4: 1 byte), 8 with padding, to 2536; the help card's page in a split help (HELP-3: Ferrite
     // XL's 16 px help over pages, 1 byte), 8 with padding, to 2544; the message card's message and its wait for
     // home (APRS-6.6: the sender, 10 bytes, the text, 67, and a flag), 80 with padding, to 2624; each VFO's mode per
-    // band (VFO-1.1: 4 bytes a slot), 16 with padding, to 2640
+    // band (VFO-1.1: 4 bytes a slot), 16 with padding, to 2640; Hybrid mode's AX.25 frames (LINK-83: one frame each
+    // way, 328 bytes each, with its length and which frame it is), 680, to 3320
     // The RM-08's Bluetooth group (`bt-audio`): the module's state and the ten devices a search found (352 bytes).
     // The RM-08's keys: when home was last left, for short EXIT's A/B on a settled home (4 bytes), 8 with padding.
-    let most = 2640 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
+    let most = 2640 + 680 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
     assert!(n <= most, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");

@@ -45,6 +45,7 @@ pub mod chanscan;
 pub mod chfield;
 pub mod data;
 pub mod drive;
+pub mod frames;
 pub mod gpsdata;
 pub mod keys;
 pub mod lights;
@@ -588,6 +589,9 @@ pub struct App {
     pub sstv: sstv::SstvState,
     /// APRS-6.6: the newest message to you for the message card, and whether it waits for home.
     pub(crate) card: screens::msgcard::Card,
+    /// The AX.25 frames a link session sends and hears (LINK-78), and whether it is doing APRS: 1 KB, the price
+    /// of the app owning the stack (KISS-8's limit otherwise).
+    pub(crate) link_frames: frames::Frames,
 }
 
 /// Screens remembered for BACK: menu, group, item and one more.
@@ -722,6 +726,7 @@ impl App {
             sat: sat::SatUi::new(),
             sstv: sstv::SstvState::default(),
             card: screens::msgcard::Card::NONE,
+            link_frames: frames::Frames::new(),
         };
         app.region_steps(); // VFO-18: the region's step on 2 m and 1.25 m (saved slots bring their own)
         for s in 0..SLOTS as u8 {
