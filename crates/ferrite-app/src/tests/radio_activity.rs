@@ -1171,6 +1171,28 @@ fn squelch_global_on_a_channel() {
     let _ = &s;
 }
 
+/// APRS-19.2 (ferrite#701): the APRS slot's squelch is C's own and still changes in APRS mode (SIDE1 + knob):
+/// C left at 9 when APRS mode came on heard nothing, and nothing on the radio could lower it.
+#[test]
+fn aprs_slot_squelch_still_changes() {
+    let mut t = ready();
+    t.app.slots[2].cfg.squelch = 9;
+    t.app.set_aprs_mode(true);
+    t.app.active = 2;
+    assert!(t.app.aprs_slot(2));
+    let _ = t.cmds();
+    let s = store();
+    t.app.key_down(Key::Side(1), t.t, &s);
+    t.app.knob(-1, t.t, &s);
+    t.tap(Key::Down);
+    t.app.key_up(Key::Side(1), t.t, &s);
+    assert_eq!(t.app.sq_level(2), 7, "SIDE1 + knob and SIDE1 + down");
+    assert!(t.cmds().contains(&RadioCmd::SlotParam { slot: 2, param: Param::Squelch, value: 7 }));
+    assert_eq!(t.app.greyed(Item::Squelch), None);
+    // the rest stays held (APRS-19)
+    assert!(t.app.greyed(Item::Mode).is_some());
+}
+
 /// MENU 5's 4th choice, Split: choosing it asks for the TX frequency (BACK keeps the old shift); RX retunes
 /// leave TX where it is; reverse swaps; the TX checks and the power cap go by the TX band.
 #[test]
