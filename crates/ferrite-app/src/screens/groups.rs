@@ -196,6 +196,7 @@ const G4: Items = items!(
     "Popups|On|", txtc!("A 3 s toast for each decode."),
     "Weather alerts|On|", txtc!("SAME and your location codes."),
     "CW decode|Off|", txtc!("A repeater's Morse ID, on the slot's card. Uses more battery."),
+    "Fox hunt||", txtc!("The signal level, big, with its peak and history."),
 );
 const G5: Items = items!(
     "Heard||", txtc!("Stations heard, newest first."),
