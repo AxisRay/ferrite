@@ -282,6 +282,8 @@ pub struct Notice {
 pub struct Beacon {
     /// One is due but needs the band relay in the other state (APRS-20): it waits for the active slot.
     pub waiting: bool,
+    /// GPS-33.1: one is due and waits for a fresh fix: the GPS is kept awake for it (`gpsdata::demand`).
+    pub fix_wait: bool,
     /// Seconds to the next timed beacon.
     pub next_s: Option<u32>,
     /// APRS-36: the digipeater last heard repeating one of our frames (empty: none since power-on).

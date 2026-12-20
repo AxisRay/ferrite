@@ -1009,3 +1009,24 @@ fn heard_to_keeps_the_row_below_the_top() {
     // never past a full page
     assert_eq!(Cursor { sel: 3, top: 3 }.heard_to(4, 6, 8), Cursor { sel: 4, top: 0 });
 }
+
+/// GPS-33.1: Beacon now with no position yet waits for the GPS's fix and says so; with the GPS off (and no fixed
+/// position) there's none to wait for, so it is refused at once; with a fix it goes as before.
+#[test]
+fn beacon_now_waits_for_the_gps() {
+    let mut a = A::new();
+    a.app.set_aprs_mode(true);
+    a.tick();
+    let body = |a: &A| a.app.toast.map(|t| String::from_utf8_lossy(t.body.as_bytes()).into_owned()).unwrap_or_default();
+    a.s.fix.set(None);
+    a.app.settings_mut().fixed_on = false;
+    a.app.settings_mut().gps = crate::settings::GPS_ON;
+    assert_eq!(crate::screens::opts::send_beacon(&mut a.app, &a.s), Ok(()));
+    assert_eq!(body(&a), "waiting for GPS fix");
+    a.app.settings_mut().gps = crate::settings::GPS_OFF;
+    assert_eq!(crate::screens::opts::send_beacon(&mut a.app, &a.s), Err(("Not sent", "no position")));
+    a.app.settings_mut().gps = crate::settings::GPS_ON;
+    a.s.fix.set(Some(crate::data::Fix { pos: crate::sample::HERE, three_d: true, alt_m: 0, speed_kmh: 0, heading: 0, hdop_x10: 9, used: 9, age_s: 1, utc_s: 0, phone: false, phone_send: false }));
+    assert_eq!(crate::screens::opts::send_beacon(&mut a.app, &a.s), Ok(()));
+    assert_eq!(body(&a), "done");
+}
