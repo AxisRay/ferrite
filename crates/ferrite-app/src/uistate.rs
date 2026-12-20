@@ -1168,6 +1168,10 @@ fn sat_lines(app: &App, s: &screens::sat::SatScr, d: &mut Desc) {
         kn(l, "hd", pr.hd as u32);
         let _ = uwrite!(l, " trim={}", pr.trim as i32 * 10);
         kns(l, "tp power uhf_only up_now max", &[pr.tp as u32 + 1, pr.power as u32, pr.uhf_only as u32, p.up(now) as u32, p.max_el as u32]);
+        // SAT-14.1: the downlink decoder running, if any
+        if let Some(dc) = app.sat_decoder() {
+            l.push(if dc == ferrite_core::sat::Decoder::Sstv { b" dec=\"SSTV\"" } else { b" dec=\"APRS\"" });
+        }
     }
 }
 

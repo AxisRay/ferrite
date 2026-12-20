@@ -631,9 +631,23 @@ impl App {
     }
 
     /// The APRS decoder runs (APRS-22): APRS mode, KISS or a channel flagged APRS; never in HF mode (HF-6.1: what
-    /// it heard there was HF mode's audio, not the APRS slot's; the Discord report, 0.9.11).
+    /// it heard there was HF mode's audio, not the APRS slot's; the Discord report, 0.9.11). SAT-14.1: and on a
+    /// satellite's APRS transponder during its pass ([`App::sat_aprs`]), whatever APRS mode is.
     pub fn aprs_decoding(&self) -> bool {
-        (self.aprs_on() || self.kiss_on() || self.aprs_flag_decode()) && !crate::screens::hf::in_hf(self)
+        (self.aprs_on() || self.kiss_on() || self.aprs_flag_decode()) && !crate::screens::hf::in_hf(self) || self.sat_aprs()
+    }
+
+    /// SAT-14.1, SAT-14.3: the APRS decoder is on a satellite's downlink: what it hears is taken as with no callsign
+    /// set (APRS-8), so nothing heard through a satellite is acked, answered, digipeated or replied to.
+    pub fn sat_aprs(&self) -> bool {
+        self.sat_decoder() == Some(ferrite_core::sat::Decoder::Aprs)
+    }
+
+    /// The callsign a frame heard now is read against ([`crate::aprs_live::AprsLive::receive`]'s `me`): ours with
+    /// its SSID (APRS-30), or none through a satellite (SAT-14.3: as APRS-8 with no callsign, nothing acked,
+    /// answered, digipeated or replied to).
+    pub fn aprs_rx_call(&self) -> Buf<10> {
+        if self.sat_aprs() { Buf::new() } else { self.aprs_call() }
     }
 
     /// Automatic beacons are on (0 5 6 1 timed or smart; APRS-24), and only with 0 5 3 on On or Tracker: 0 5 3 is
