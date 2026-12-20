@@ -754,7 +754,7 @@ impl App {
     pub(crate) fn c_follow(&mut self) {
         self.c_settled();
         if self.aprs_c() && self.off & 1 << APRS_SLOT != 0 {
-            self.off &= !(1 << APRS_SLOT); // HOME-15.1: the APRS slot is never off
+            self.off &= !(1 << APRS_SLOT); // HOME-15.3: APRS taking C (or its holder changing) turns it on
             self.out.push(RadioCmd::SlotOff(self.off));
         }
         if self.scan_mask & 1 << APRS_SLOT != 0 {
