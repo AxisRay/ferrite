@@ -212,7 +212,8 @@ impl Aprs {
                     (d.frame, Some(d.corrected))
                 }
             };
-            if kiss_on {
+            if app.kiss_hears() {
+                // KISS-4; SAT-14.3: never a frame heard through a satellite
                 extra.kiss_heard(); // APRS-17.2: the KISS card's count
                 let out = if kiss_cable { &crate::chan::TERM_OUT } else { &crate::chan::BT_OUT };
                 // decision 290: held against the DSP task's audio frames, as every thread-mode writer of TERM_OUT
@@ -226,13 +227,13 @@ impl Aprs {
                 }
                 crate::chan::TERM_WAKE.signal(());
             }
-            if app_q {
-                // LINK-83: the app hears every frame the radio does, for its session to pass on. The UI task
-                // polls the link after this: wake it now, as the KISS branch does, or the first part waits a pass.
-                app.frame_heard(f);
+            // LINK-83: the app hears every frame the radio does (SAT-14.3: none through a satellite), for its
+            // session to pass on. The UI task polls the link after this: wake it now, as the KISS branch does, or
+            // the first part waits a pass.
+            if app_q && app.frame_heard(f) {
                 crate::chan::TERM_WAKE.signal(());
             }
-                        // SAT-14.3: heard through a satellite, as with no callsign set (APRS-8): heard and in Traffic, never acked,
+            // SAT-14.3: heard through a satellite, as with no callsign set (APRS-8): heard and in Traffic, never acked,
             // answered, digipeated or replied to (nothing heard there keys the radio later on the APRS frequency)
             let rx = extra.aprs.receive(f, now_s, app.aprs_rx_call().as_bytes(), &extra.cfg());
             if let Some(n) = fx {

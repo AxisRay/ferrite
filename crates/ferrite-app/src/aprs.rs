@@ -628,9 +628,16 @@ impl App {
         self.link_frames.on() && !self.low_power() && !self.set.kiss_on()
     }
 
-    /// LINK-83: a frame the radio heard, for every session subscribed to frames.
+    /// LINK-83: a frame the radio heard, for the session subscribed to frames. SAT-14.3: never one heard through a
+    /// satellite (false, nothing held): an app may not ack or digipeat through it, as the radio may not.
     pub fn frame_heard(&mut self, frame: &[u8]) -> bool {
-        self.link_frames.push_rx(frame)
+        !self.sat_aprs() && self.link_frames.push_rx(frame)
+    }
+
+    /// KISS-4, SAT-14.3: a frame the decoder ends now goes to the KISS client: KISS on, and not heard through a
+    /// satellite (the pass page still shows it; no app acks or digipeats through a satellite).
+    pub fn kiss_hears(&self) -> bool {
+        self.kiss_on() && !self.sat_aprs()
     }
 
     /// LINK-83: the whole frame the app asked the radio to send, waiting for the APRS task; it calls
