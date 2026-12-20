@@ -390,6 +390,17 @@ pub trait View: Copy {
     fn hints(self, app: &App) -> Hints;
 }
 
+/// KEY-19, KEY-24: the knob on a list moves its selection as ▲▼ do, a ▼ press per click clockwise (the next row),
+/// a ▲ per click back, through the screen's own ▲▼ code. For the lists whose keys are ▲▼ alone.
+#[inline(never)]
+pub(crate) fn knob_rows(app: &mut App, d: i32, store: &impl ChannelStore) {
+    let key = if d > 0 { ferrite_core::keys::Key::Down } else { ferrite_core::keys::Key::Up };
+    for _ in 0..d.unsigned_abs().min(5) {
+        let s = app.screen;
+        s.key(app, KeyEvent { key, press: crate::keys::Press::Short }, store);
+    }
+}
+
 impl Screen {
     pub fn name(self) -> &'static str {
         each!(self, s => s.name())

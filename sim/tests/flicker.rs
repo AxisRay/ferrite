@@ -223,14 +223,15 @@ const BUDGET: &[(&str, u64)] = &[
     ("A5 Value editor", 146000),
     ("A6 Tone picker", 144000),
     ("A7 Text entry", 10000),
-    ("A8 Position entry", 49000),
+    // KEY-24 (Dec 19, 2026): the run's knob turns move the row as ▲▼ do (70,808 px measured)
+    ("A8 Position entry", 89000),
     ("A9 Save as channel", 107000),
     ("A10 Add repeater", 117000),
     ("A11 Range preset", 58000),
     ("A12 Zone editor", 58000),
-    ("A13 Location codes", 37000),
+    ("A13 Location codes", 65000), // KEY-24: the knob moves the row too (51,608 px measured Dec 19, 2026)
     ("A14 DTMF dialer", 10000),
-    ("A15 DTMF memories", 37000),
+    ("A15 DTMF memories", 65000), // KEY-24: the knob moves the row too (51,608 px measured Dec 19, 2026)
     // TONE-21: the talk permit editor (a proposed screen; the run's knob turns change a step).
     ("P1 Talk permit", 45000),
     // The address book on the empty recipient redraws when a message arrives (its Recent group; decision 226).
