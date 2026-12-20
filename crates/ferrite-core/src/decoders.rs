@@ -23,6 +23,8 @@ pub enum Decoder {
     Sstv(usstv::Decoder),
     /// ACARS (ACARS-11), while the ACARS screen is open and the radio tuned for it.
     Acars(crate::acarsrx::Demod),
+    /// CW IDs (DEC-25), on the slot heard while 0 4 6 is on and APRS doesn't want the slot.
+    Cw(udsp::cw::Decoder),
 }
 
 /// A screen that takes the slot while it's open, the other decoders waiting (SSTV-1, ACARS-11).
@@ -48,6 +50,8 @@ pub enum Found<'a> {
     SstvEnd(bool),
     /// ACARS-11: a frame's bytes after SOH, up to its CRC.
     Acars(&'a [u8]),
+    /// DEC-25: a Morse character (A-Z, 0-9, punctuation, b' ' between words).
+    Cw(u8),
 }
 
 /// The SSTV decoder's lines, to the slot's caller.
@@ -105,6 +109,14 @@ impl Decoder {
             (Claim::None, DecoderKind::Off) => {}
             (Claim::None, DecoderKind::Afsk) => set_afsk(self),
             (Claim::None, DecoderKind::Dsc) => set_dsc(self),
+            (Claim::None, DecoderKind::Cw) => set_cw(self),
+        }
+    }
+
+    /// DEC-25: the carrier gone or the slot changed: the CW character in progress out, the decoder afresh.
+    pub fn finish(&mut self, mut found: impl FnMut(Found)) {
+        if let Decoder::Cw(d) = self {
+            d.finish(&mut |c| found(Found::Cw(c)));
         }
     }
 
@@ -135,6 +147,7 @@ impl Decoder {
             Decoder::Dsc(d) => push_dsc(d, block, &mut found),
             Decoder::Sstv(d) => push_sstv(d, block, &mut found),
             Decoder::Acars(d) => push_acars(d, block, &mut found),
+            Decoder::Cw(d) => push_cw(d, block, &mut found),
         }
     }
 }
@@ -157,6 +170,16 @@ fn set_afsk(d: &mut Decoder) {
 #[inline(never)]
 fn set_dsc(d: &mut Decoder) {
     *d = Decoder::dsc();
+}
+
+#[inline(never)]
+fn set_cw(d: &mut Decoder) {
+    *d = Decoder::Cw(udsp::cw::Decoder::new(RATE_HZ));
+}
+
+#[inline(never)]
+fn push_cw<F: FnMut(Found)>(d: &mut udsp::cw::Decoder, block: &[i16], found: &mut F) {
+    d.feed(block, &mut |c| found(Found::Cw(c)));
 }
 
 #[inline(never)]
@@ -189,6 +212,19 @@ fn push_acars<F: FnMut(Found)>(d: &mut crate::acarsrx::Demod, block: &[i16], fou
 }
 
 const _: () = assert!(core::mem::size_of::<Decoder>() <= BUDGET);
+
+/// DEC-18, DEC-25.4: the decoder the slot runs when no screen claims it: what APRS wants (AFSK) first, else CW
+/// while a slot is heard for it (`cw`, [`crate::msg::CW_NONE`] for none), else none.
+pub fn wanted(aprs: crate::msg::DecoderKind, cw: u8) -> crate::msg::DecoderKind {
+    use crate::msg::DecoderKind;
+    if aprs != DecoderKind::Off {
+        aprs
+    } else if cw != crate::msg::CW_NONE {
+        DecoderKind::Cw
+    } else {
+        DecoderKind::Off
+    }
+}
 
 /// A pager message's characters kept (DEC-4.5): the event log keeps a long page in up to four records of 64.
 pub const PAGE_TEXT: usize = 240;
@@ -263,6 +299,39 @@ impl Page {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DEC-25.4, DEC-18: the slot is APRS's when it wants it, CW's only when it doesn't and a slot is heard; and
+    /// the CW decoder in the slot reads a generated ID's characters.
+    #[test]
+    fn dec_25_4_cw_yields_to_aprs() {
+        use crate::msg::{DecoderKind, CW_NONE};
+        assert_eq!(wanted(DecoderKind::Afsk, 1), DecoderKind::Afsk, "APRS first");
+        assert_eq!(wanted(DecoderKind::Off, 1), DecoderKind::Cw);
+        assert_eq!(wanted(DecoderKind::Off, CW_NONE), DecoderKind::Off, "no slot heard");
+        assert_eq!(wanted(DecoderKind::Afsk, CW_NONE), DecoderKind::Afsk);
+        let mut d = Decoder::Off;
+        d.set(Claim::None, DecoderKind::Cw);
+        assert!(matches!(d, Decoder::Cw(_)));
+        // "K7S" at 20 WPM, 800 Hz: 60 ms a dot (marks and gaps in dots)
+        extern crate std;
+        let mut x = std::vec::Vec::new();
+        let elems = [(false, 5), (true, 3), (false, 1), (true, 1), (false, 1), (true, 3), (false, 3)]
+            .into_iter()
+            .chain([(true, 3), (false, 1), (true, 3), (false, 1), (true, 1), (false, 1), (true, 1), (false, 1), (true, 1), (false, 3)])
+            .chain([(true, 1), (false, 1), (true, 1), (false, 1), (true, 1), (false, 10)]);
+        for (on, dots) in elems {
+            for i in 0..dots * 60 * 24 {
+                let t = i as f32 / 24_000.0;
+                x.push(if on { (6000.0 * (2.0 * core::f32::consts::PI * 800.0 * t).sin()) as i16 } else { 0 });
+            }
+        }
+        let mut got = std::vec::Vec::new();
+        for b in x.chunks(192) {
+            d.push(b, |f| if let Found::Cw(c) = f { got.push(c) });
+        }
+        d.finish(|f| if let Found::Cw(c) = f { got.push(c) });
+        assert_eq!(got, b"K7S");
+    }
 
     /// A page through the codec and back, as both kinds.
     #[test]

@@ -400,6 +400,9 @@ pub struct Settings {
     pub aprs_mute: bool,
     /// 0 4 3 DTMF decode (DEC-6): the digits heard on a slot's card.
     pub dtmf_rx: bool,
+    /// 0 4 6 CW decode (DEC-25): a repeater's Morse ID on the slot's card; off by default (the audio capture runs
+    /// whenever a slot is heard).
+    pub cw_rx: bool,
     /// 0 5 9 7 (WATCH-17.3, decision 295): [`APRS_SHARE`]: 0 APRS first (APRS mode's C takes long turns on a chip
     /// it shares, the other slots short looks), 1 A·B first (WATCH-17.2's turns; decision 313 renamed Voice first).
     pub aprs_share: u8,
@@ -723,6 +726,7 @@ impl Settings {
         sq_chip_old: false,
         aprs_mute: true,
         dtmf_rx: true,
+        cw_rx: false,
         aprs_share: 0,
         local: crate::local::DEFAULT_RANGE,
         sat_min_el: SAT_MIN_EL_START,

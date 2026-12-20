@@ -73,6 +73,7 @@ impl Radio {
         self.mcu_temp();
         self.seek_poll(); // HF-31: a seek runs here, never inside a command (MODE-7)
         self.fm_poll();
+        self.cw_tick(now_ms() as u32); // DEC-25: in every mode, so a mode or a key-up stops it
         self.sq_cal(); // SQL-1
         #[cfg(feature = "tx")]
         self.vox_poll();
