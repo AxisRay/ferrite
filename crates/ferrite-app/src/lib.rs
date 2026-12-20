@@ -2336,9 +2336,10 @@ impl App {
         let s = &self.slots[self.active as usize];
         match item {
             Item::BatterySave if NO_BSAVE => Some(NO_BSAVE_WHY), // the RM-08: on its supply, no receiver sleep
-            // APRS-19: nothing on the APRS slot changes but its power, which is the APRS power (APRS-19.1)
+            // APRS-19: nothing on the APRS slot changes but its power, which is the APRS power (APRS-19.1), and its
+            // squelch, which is C's own (APRS-19.2)
             Item::Watch | Item::BatterySave | Item::Channel | Item::Advanced => None,
-            Item::Power if self.aprs_slot(self.active) => None,
+            Item::Power | Item::Squelch if self.aprs_slot(self.active) => None,
             _ if self.aprs_slot(self.active) => Some(self.aprs_holds()),
             Item::Step if s.on_channel() => Some("VFO only"), // VFO-8
             Item::Power if self.rx_only(self.active) => Some(chfield::Refusal::RxOnly.why()), // CHAN-4, EDIT-7

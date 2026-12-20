@@ -342,6 +342,8 @@ impl View for Home {
                     app.show_toast(b"Hold V/M", b"to send a beacon", false);
                     return;
                 }
+                // APRS-19.2: SIDE1 + ▲▼ is C's own squelch, which still changes (below)
+                (Key::Up | Key::Down, Short | Repeat) if app.keys.is_held(Key::Side(1)) => {}
                 (Key::Up | Key::Down | Key::Left | Key::Right, Short | Repeat)
                 | (Key::Digit(_), Long)
                 | (Key::VfoMem | Key::Side(2) | Key::Digit(_), Short) => {
@@ -444,11 +446,11 @@ impl View for Home {
     }
 
     fn knob(self, app: &mut App, d: i32, store: &impl ChannelStore) {
+        if app.keys.is_held(Key::Side(1)) {
+            return super::squelch::step(app, d); // on the APRS slot too: C's own squelch (APRS-19.2)
+        }
         if app.aprs_refuse(app.active) {
             return; // APRS-19
-        }
-        if app.keys.is_held(Key::Side(1)) {
-            return super::squelch::step(app, d);
         }
         let big = app.keys.is_held(Key::Side(2));
         if big {
