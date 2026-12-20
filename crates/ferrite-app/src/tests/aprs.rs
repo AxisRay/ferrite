@@ -229,7 +229,7 @@ fn beacons_need_aprs_mode() {
     assert_eq!(a.app.aprs_holder(), Some(Holder::Kiss));
 }
 
-/// LINK-78, decision 111: the app over the link holds C as KISS does, so C's chip stays awake for its frames.
+/// LINK-83, decision 111: the app over the link holds C as KISS does, so C's chip stays awake for its frames.
 #[test]
 fn frames_keep_c_awake() {
     use crate::aprs::Holder;

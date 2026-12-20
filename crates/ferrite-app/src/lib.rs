@@ -589,7 +589,7 @@ pub struct App {
     pub sstv: sstv::SstvState,
     /// APRS-6.6: the newest message to you for the message card, and whether it waits for home.
     pub(crate) card: screens::msgcard::Card,
-    /// The AX.25 frames a link session sends and hears (LINK-78), and whether it is doing APRS: 1 KB, the price
+    /// The AX.25 frames a link session sends and hears (LINK-83), and whether it is doing APRS: 1 KB, the price
     /// of the app owning the stack (KISS-8's limit otherwise).
     pub(crate) link_frames: frames::Frames,
 }

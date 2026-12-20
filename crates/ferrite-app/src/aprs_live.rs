@@ -27,7 +27,7 @@ use uaprs::parse::{self, MessageKind, Packet};
 pub const FRAME_MAX: usize = 328;
 
 /// The shortest frame that is one: a destination's address, a source's and the control as KISS-2 has it — the same
-/// floor `FRAME` puts on a frame the link carries (LINK-78).
+/// floor `FRAME` puts on a frame the link carries (LINK-83).
 pub const FRAME_MIN: usize = 15;
 
 /// KISS-11, KISS-12: what the KISS TNC does with a frame its decoder ends: the AX.25 frame to send (port 0,

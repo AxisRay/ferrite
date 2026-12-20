@@ -219,7 +219,7 @@ impl App {
                 let _ = uwrite!(line, "Sent {} \u{b7} Heard {}", sent, heard);
             }
             Holder::Frames => {
-                // LINK-78: the app sends its own frames over the link; the radio's engine is quiet (KISS-10).
+                // LINK-83: the app sends its own frames over the link; the radio's engine is quiet (KISS-10).
                 right.set(b"Hybrid");
                 let _ = uwrite!(line, "{} heard", n);
             }

@@ -115,7 +115,7 @@ pub struct Session {
     asm: [u8; RECORD_MAX],
     asm_key: (u8, u16, u16),
     asm_len: u16,
-    /// The frame a `FRAME` is assembling (LINK-78): its total length and bytes so far.
+    /// The frame a `FRAME` is assembling (LINK-83): its total length and bytes so far.
     fasm: [u8; FRAME_MAX],
     fasm_total: u16,
     fasm_len: u16,
@@ -256,7 +256,7 @@ impl Session {
         self.lz = false; // LINK-51: the shared block goes back
         self.audio = 0; // LINK-13.5: listening ends with the connection
         self.ssb = None; // LINK-73: a patch half sent is begun again
-        self.fasm_len = 0; // LINK-78: a frame half sent is begun again
+        self.fasm_len = 0; // LINK-83: a frame half sent is begun again
         self.unsubscribe(); // LINK-46: events end with the connection
     }
 
@@ -265,7 +265,7 @@ impl Session {
         self.session || self.asm_len > 0 || self.many.is_some()
     }
 
-    /// LINK-78: this session subscribed to frames, so the app is the APRS engine.
+    /// LINK-83: this session subscribed to frames, so the app is the APRS engine.
     pub fn frames(&self) -> bool {
         self.sub.frames()
     }
@@ -1249,7 +1249,7 @@ fn remote_ptt<S: ChannelStore>(app: &mut App, st: &S, by: u8, now: u32, p: &[u8]
     }
 }
 
-/// `FRAME` (LINK-78): one AX.25 frame for the radio to send, in parts as `WRITE` sends a record (total, offset,
+/// `FRAME` (LINK-83): one AX.25 frame for the radio to send, in parts as `WRITE` sends a record (total, offset,
 /// bytes), queued when the last arrives. It is refused until the session subscribed to frames (`SUBSCRIBE`): the
 /// radio's own engine is quiet only once the app says it is the one sending (KISS-10's reason: never two engines).
 fn frame(app: &mut App, s: &mut Session, p: &[u8], o: &mut Out) -> Status {

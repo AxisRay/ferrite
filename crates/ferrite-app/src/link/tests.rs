@@ -808,9 +808,9 @@ fn remote_ptt_needs_the_pin_on_bluetooth() {
     assert!(keyed(&bt.cmds()));
 }
 
-// ---- FRAME (LINK-78) ----
+// ---- FRAME (LINK-83) ----
 
-/// LINK-78: `FRAME` hands the radio one AX.25 frame to send, in parts as `WRITE` sends a record: a part out of
+/// LINK-83: `FRAME` hands the radio one AX.25 frame to send, in parts as `WRITE` sends a record: a part out of
 /// order, or a total that is no frame's length, is a bad argument; a frame queued before this one has gone is
 /// `busy`; and without the frames subscription the radio's own engine is still the one sending, so it is refused.
 #[test]
@@ -888,7 +888,7 @@ fn frame_sent_in_parts() {
     pc.app.set.kiss_port = 0;
 }
 
-/// LINK-78, PWR-24: a frame is refused in Low Power Mode rather than held until the mode ends and sent on waking
+/// LINK-83, PWR-24: a frame is refused in Low Power Mode rather than held until the mode ends and sent on waking
 /// (the APRS task drops one that was queued before it, as it drops KISS's).
 #[test]
 fn frame_refused_in_low_power() {
@@ -912,7 +912,7 @@ fn frame_refused_in_low_power() {
     assert!(pc.app.take_frame(&mut b).is_none(), "nothing queued");
 }
 
-/// LINK-78, KISS-10: the frames are one engine's. A second session asking for them is refused, and has them once
+/// LINK-83, KISS-10: the frames are one engine's. A second session asking for them is refused, and has them once
 /// the first lets go.
 #[test]
 fn frames_are_one_sessions() {

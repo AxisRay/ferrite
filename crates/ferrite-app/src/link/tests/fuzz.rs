@@ -293,7 +293,7 @@ fn request(r: &mut Rng) -> (u8, Vec<u8>) {
             p
         }
         msg::ACARS => {
-            // LINK-78: empty, an index and an offset near and past the list's and its text's ends, or a wrong length
+            // LINK-83: empty, an index and an offset near and past the list's and its text's ends, or a wrong length
             match r.below(4) {
                 0 => Vec::new(),
                 1 | 2 => {

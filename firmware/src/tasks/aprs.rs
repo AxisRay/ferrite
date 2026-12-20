@@ -62,7 +62,7 @@ pub struct Aprs {
     params: kiss::Params,
     kiss_q: KissQueue,
     /// The engine `kiss_q` belongs to, last pass: KISS on, or the link's app subscribed (App::frames_on). One at a
-    /// time (LINK-77), and when it changes the last one's frames are dropped (KISS-13).
+    /// time (LINK-83), and when it changes the last one's frames are dropped (KISS-13).
     was: (bool, bool),
     /// KISS-13: since when the front frame has waited for a clear moment (its 5 s), once it is the one being tried.
     kiss_at: Option<u32>,
@@ -138,12 +138,12 @@ impl Aprs {
         // KISS-6: the cable (0 9 2 3 on KISS, or 0 5 8 on Cable) or Bluetooth (0 5 8, with Bluetooth on).
         let kiss_cable = app.settings().kiss_on_cable();
         let kiss_on = app.kiss_on(); // PWR-24: none in Low Power Mode. KISS-9: C is the APRS slot meanwhile (`App::aprs_c`)
-        // LINK-77: an app subscribed to frames over the link sends through the same queue, with the same access.
+        // LINK-83: an app subscribed to frames over the link sends through the same queue, with the same access.
         let app_q = app.frames_on();
         let send = app.aprs_sending();
         let paused = app.auto_tx_paused(); // TX-51: HF mode, the scope, the counter, tone search, the satellite screen
-        let decode = app.aprs_decoding(); // APRS-22; HF-6.1: off in HF mode (LINK-77: the app's frames decode too)
-        // KISS-13, LINK-77: the queue belongs to one engine at a time (the app's `frames_on` is false while KISS is
+        let decode = app.aprs_decoding(); // APRS-22; HF-6.1: off in HF mode (LINK-83: the app's frames decode too)
+        // KISS-13, LINK-83: the queue belongs to one engine at a time (the app's `frames_on` is false while KISS is
         // on), and a frame doesn't outlive the engine that queued it. When the engine changes — KISS off while the
         // app is subscribed, the app gone, Low Power Mode (PWR-24) — what the last one left waiting is dropped.
         if (kiss_on, app_q) != self.was {
@@ -151,9 +151,9 @@ impl Aprs {
             self.was = (kiss_on, app_q);
         }
         if !app_q {
-            app.drop_frame(); // LINK-77: and one the app queued, which would otherwise go out on waking
+            app.drop_frame(); // LINK-83: and one the app queued, which would otherwise go out on waking
         }
-        // LINK-77: a frame the app asked for, behind any KISS has yet to send, at the same TX delay floor.
+        // LINK-83: a frame the app asked for, behind any KISS has yet to send, at the same TX delay floor.
         if app_q {
             let mut b = [0u8; FRAME_MAX];
             if let Some(n) = app.take_frame(&mut b) {
@@ -226,7 +226,7 @@ impl Aprs {
                 crate::chan::TERM_WAKE.signal(());
             }
             if app_q {
-                // LINK-77: the app hears every frame the radio does, for its session to pass on. The UI task
+                // LINK-83: the app hears every frame the radio does, for its session to pass on. The UI task
                 // polls the link after this: wake it now, as the KISS branch does, or the first part waits a pass.
                 app.frame_heard(f);
                 crate::chan::TERM_WAKE.signal(());
@@ -451,7 +451,7 @@ fn kiss_log(f: impl FnOnce(&mut Buf<96>)) {
     crate::bringup::linef(f);
 }
 
-/// LINK-77: what the screens call the frame that failed — KISS's client, or the app over the link, whose frames ride
+/// LINK-83: what the screens call the frame that failed — KISS's client, or the app over the link, whose frames ride
 /// the same queue.
 fn name(what: &'static str, app_q: bool, kiss_on: bool) -> &'static [u8] {
     if what == "KISS" && app_q && !kiss_on {
