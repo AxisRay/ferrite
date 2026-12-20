@@ -8,6 +8,7 @@ import os
 import sys
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import ferrite_link as fl  # noqa: E402
@@ -26,9 +27,8 @@ class FakeLink:
 
 class Log(unittest.TestCase):
     def test_log_prints_records(self):
-        fl.ble_fast = lambda link: None
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):
+        with mock.patch.object(fl, "ble_fast", lambda link: None), contextlib.redirect_stdout(out):
             fl.run(FakeLink(), types.SimpleNamespace(cmd="log", args=["1"], pin=None))
         self.assertIn("446.47500 MHz slot B", out.getvalue())
         self.assertIn("'VE7RVF/R'", out.getvalue())
