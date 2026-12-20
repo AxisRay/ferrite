@@ -184,10 +184,11 @@ fn ram_is_small() {
     // 0 7 3 5's Auto (the RM-08's drive view: moving or not, and since when, 4 bytes) and Speaker mic gain in the
     // settings (VOX-15.4: 1 byte), 8 with padding, to 2536; the help card's page in a split help (HELP-3: Ferrite
     // XL's 16 px help over pages, 1 byte), 8 with padding, to 2544; the message card's message and its wait for
-    // home (APRS-6.6: the sender, 10 bytes, the text, 67, and a flag), 80 with padding, to 2624
+    // home (APRS-6.6: the sender, 10 bytes, the text, 67, and a flag), 80 with padding, to 2624; each VFO's mode per
+    // band (VFO-1.1: 4 bytes a slot), 16 with padding, to 2640
     // The RM-08's Bluetooth group (`bt-audio`): the module's state and the ten devices a search found (352 bytes).
     // The RM-08's keys: when home was last left, for short EXIT's A/B on a settled home (4 bytes), 8 with padding.
-    let most = 2624 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
+    let most = 2640 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
     assert!(n <= most, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
@@ -1143,6 +1144,8 @@ mod lights;
 mod wired;
 /// Low Power Mode (PWR-24).
 mod lpm;
+/// A VFO's mode per band (VFO-1.1).
+mod vfo_band_mode;
 mod aprs;
 mod aprs_card;
 /// Narrow AM and the 8.33 kHz grid (VFO-4.2, VFO-18.1).
