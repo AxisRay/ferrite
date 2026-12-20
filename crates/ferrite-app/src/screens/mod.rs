@@ -110,6 +110,7 @@ pub mod link;
 pub(crate) mod lists;
 pub mod log;
 pub mod lowpower;
+pub mod msgcard;
 pub mod msgs;
 pub mod nav;
 pub mod opts;
@@ -201,6 +202,8 @@ pub enum Screen {
     Link(link::Link),
     Hf(hf::Hf),
     Alert(alert::Alert),
+    /// APRS-6.6: the message card over home.
+    MsgCard(msgcard::MsgCard),
     /// A screen not built yet: its name and "coming" (any [`nav::Dest`] without its own screen).
     Coming(coming::Coming),
     // Group C: lists and data
@@ -273,6 +276,7 @@ macro_rules! each {
             Screen::Link($s) => $e,
             Screen::Hf($s) => $e,
             Screen::Alert($s) => $e,
+            Screen::MsgCard($s) => $e,
             Screen::Coming($s) => $e,
             Screen::Log($s) => $e,
             Screen::Options($s) => $e,

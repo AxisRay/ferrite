@@ -219,10 +219,14 @@ fn hf_options() {
     assert!(!r.text().contains("LNA") && !r.text().contains("Fine tune"), "HF-35: hidden until SSB");
 }
 
-/// A weather alert takes the screen; a message only shows a toast (WX-9).
+/// A weather alert takes the screen; a message only shows a toast (WX-9), or with Popups on (the default) the message
+/// card over home, which BACK closes (APRS-6.6).
 #[test]
 fn alerts_take_the_screen_messages_toast() {
     let mut r = Radio::new();
+    r.event(Event::Message).expect_screen("Message");
+    r.run("press BACK").expect_screen("Home");
+    r.sim.app_mut().settings_mut().popups = false;
     r.event(Event::Message).expect_screen("Home");
     r.run("menu 0 0").event(Event::Alert);
     r.expect_screen("Alert");
