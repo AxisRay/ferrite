@@ -842,6 +842,21 @@ fn sat_pass_runs_its_downlink_decoder() {
     assert!(t.app.aprs_on() && t.app.aprs_decoding() && !t.app.sat_aprs(), "APRS mode resumes on BACK (SAT-14)");
 }
 
+/// SAT-14.1, PWR-24.4: no downlink decoder in Low Power Mode, even with the SSTV transponder's pass page up.
+#[test]
+fn sat_decoder_off_in_low_power_mode() {
+    use ferrite_core::sat::Decoder;
+    let mut t = iss_pass();
+    t.tap(Key::Digit(5));
+    t.wait(200);
+    assert_eq!(t.app.sat_decoder(), Some(Decoder::Sstv));
+    t.app.lpm = crate::lpm::LPM_ON;
+    t.wait(1100);
+    assert_eq!(t.app.sat_decoder(), None, "Low Power Mode runs no decoder");
+    t.app.sstv_sat_tick(&store());
+    assert!(!t.app.sstv_wanted());
+}
+
 /// A store whose picture writes are kept (SSTV-4), every slot blank to start.
 struct Pics {
     writes: core::cell::RefCell<Vec<(u32, Vec<u8>)>>,

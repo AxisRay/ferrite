@@ -277,9 +277,10 @@ impl App {
         self.sat.dec.filter(|_| !self.sstv.open)
     }
 
-    /// SAT-14.1: the decoder for this tick (the satellite's record read once a tick, as the retune reads it).
+    /// SAT-14.1: the decoder for this tick (the satellite's record read once a tick, as the retune reads it). None
+    /// in Low Power Mode (PWR-24.4: the decoders off; satellite mode is closed there too).
     fn sat_dec_now(&self, open: bool) -> Option<Decoder> {
-        if !open || self.radio.mode != crate::screens::activity::Mode::Sat || !self.sat_on_pass() {
+        if !open || self.low_power() || self.radio.mode != crate::screens::activity::Mode::Sat || !self.sat_on_pass() {
             return None;
         }
         let (_, s, _, pr) = self.sat_cur()?;

@@ -185,14 +185,19 @@ impl Sat {
     /// SAT-14.1: transponder 0's downlink carries SSTV; transponder k's is this bit shifted left by k (bits 2 to 6).
     /// Ferrite before 0.9.17 masks these bits off, so the same record works on any radio.
     pub const SSTV0: u8 = 4;
+    /// SAT-14.1: data.ferritefw.dev's second ISS record, "ISS SSTV": 2,000,000,000 plus the NORAD number (every
+    /// reader keys satellites by id, so it can't share 25544; Alex, Dec 20, 2026: a second ISS record for SSTV,
+    /// ferrite#623). The ISS's elements, so they age as the ISS's (SAT-9).
+    pub const ISS_SSTV: u32 = 2_000_025_544;
 
     pub fn name(&self) -> &[u8] {
         let n = self.name.iter().position(|&c| c == 0).unwrap_or(16);
         &self.name[..n]
     }
-    /// The ISS (NORAD 25544): its elements age faster (reboosts, SAT-9).
+    /// The ISS (NORAD 25544), or data.ferritefw.dev's second ISS record, its SSTV downlinks ([`Sat::ISS_SSTV`]):
+    /// its elements age faster (reboosts, SAT-9).
     pub fn iss(&self) -> bool {
-        self.id == 25_544
+        self.id == 25_544 || self.id == Sat::ISS_SSTV
     }
     /// SAT-9: 0 fresh, 1 amber (past 7 days, 3 for the ISS), 2 red (past 30 days).
     pub fn age_level(&self, now: u32) -> u8 {

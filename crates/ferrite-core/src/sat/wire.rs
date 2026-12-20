@@ -266,6 +266,19 @@ mod tests {
         assert_eq!((s.decoder(4), s.tp_name(4)), (None, "none"));
     }
 
+    /// SAT-9, SAT-14.1: the ISS's SSTV record (its own id, the ISS's elements) ages as the ISS does; the id fits the
+    /// record.
+    #[test]
+    fn iss_sstv_record_ages_as_the_iss() {
+        let mut s = so50();
+        assert!(!s.iss());
+        s.id = 25_544;
+        assert!(s.iss());
+        s.id = Sat::ISS_SSTV;
+        assert!(s.iss());
+        assert_eq!(decode(&encode(&s)).map(|d| d.id), Ok(Sat::ISS_SSTV));
+    }
+
     /// SAT-18, SAT-21: the info record; the per-satellite choices.
     #[test]
     fn info_and_prefs() {
