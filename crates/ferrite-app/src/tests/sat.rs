@@ -846,6 +846,9 @@ fn sat_pass_runs_its_downlink_decoder() {
 #[test]
 fn sat_decoder_off_in_low_power_mode() {
     use ferrite_core::sat::Decoder;
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode (13.8 V)
+    }
     let mut t = iss_pass();
     t.tap(Key::Digit(5));
     t.wait(200);
