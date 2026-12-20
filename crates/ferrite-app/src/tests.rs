@@ -183,10 +183,11 @@ fn ram_is_small() {
     // (APRS-15.4: 2 bytes) and smart beaconing's preset and values (APRS-24.2: 8 bytes), 16 with padding, to 2528;
     // 0 7 3 5's Auto (the RM-08's drive view: moving or not, and since when, 4 bytes) and Speaker mic gain in the
     // settings (VOX-15.4: 1 byte), 8 with padding, to 2536; the help card's page in a split help (HELP-3: Ferrite
-    // XL's 16 px help over pages, 1 byte), 8 with padding, to 2544
+    // XL's 16 px help over pages, 1 byte), 8 with padding, to 2544; the message card's message and its wait for
+    // home (APRS-6.6: the sender, 10 bytes, the text, 67, and a flag), 80 with padding, to 2624
     // The RM-08's Bluetooth group (`bt-audio`): the module's state and the ten devices a search found (352 bytes).
     // The RM-08's keys: when home was last left, for short EXIT's A/B on a settled home (4 bytes), 8 with padding.
-    let most = 2544 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
+    let most = 2624 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
     assert!(n <= most, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
@@ -998,6 +999,10 @@ fn fonts_have_every_character_the_ui_draws() {
         ("screens/alert.rs", include_str!("screens/alert.rs")),
         ("ui/rt950/alert.rs", include_str!("ui/rt950/alert.rs")),
         ("ui/rm08/alert.rs", include_str!("ui/rm08/alert.rs")),
+        ("screens/msgcard.rs", include_str!("screens/msgcard.rs")),
+        ("ui/rt950/msgcard.rs", include_str!("ui/rt950/msgcard.rs")),
+        ("ui/rm08/msgcard.rs", include_str!("ui/rm08/msgcard.rs")),
+        ("ui/rt950xl/msgcard.rs", include_str!("ui/rt950xl/msgcard.rs")),
         ("settings.rs", include_str!("settings.rs")),
         ("slot.rs", include_str!("slot.rs")),
         ("chan.rs", include_str!("chan.rs")),

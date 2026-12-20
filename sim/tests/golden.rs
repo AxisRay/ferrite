@@ -455,6 +455,20 @@ fn wfm_mode_and_refusal_match_their_goldens() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// APRS-6.6: the message card over home (Popups on): the sender, its distance and direction from the heard list, and
+/// a full-length message wrapped.
+#[test]
+fn message_card_matches_its_golden() {
+    let mut r = Radio::new();
+    r.home();
+    r.wait(500);
+    r.sim.app_mut().notify_message(b"VE3KPW-9", b"Are you on the net tonight? I can bring a spare mast for Field Day");
+    r.wait(1000);
+    assert_eq!(r.sim.screen_name(), "Message");
+    let failures: Vec<String> = check("msg-card", &r.sim.screen_rgb()).into_iter().collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// DEC-20.1: C's pager card, small (A active) and large (C active), after the fake system's first page; DEC-21's
 /// hint bar says "OK Pages".
 #[test]

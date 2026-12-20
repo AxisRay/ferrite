@@ -1573,6 +1573,7 @@ pub fn id(s: Screen) -> &'static str {
         Screen::Link(_) => "Link",
         Screen::Hf(_) => "Hf",
         Screen::Alert(_) => "Alert",
+        Screen::MsgCard(_) => "MsgCard",
         Screen::Coming(_) => "Coming",
         Screen::Log(_) => "Log",
         Screen::Options(_) => "Options",

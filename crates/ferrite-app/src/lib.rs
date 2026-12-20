@@ -557,6 +557,8 @@ pub struct App {
     pub(crate) sat: sat::SatUi,
     /// SSTV (chapter 27a): the screen's state and a picture coming in or going out.
     pub sstv: sstv::SstvState,
+    /// APRS-6.6: the newest message to you for the message card, and whether it waits for home.
+    pub(crate) card: screens::msgcard::Card,
 }
 
 /// Screens remembered for BACK: menu, group, item and one more.
@@ -690,6 +692,7 @@ impl App {
             satd: None,
             sat: sat::SatUi::new(),
             sstv: sstv::SstvState::default(),
+            card: screens::msgcard::Card::NONE,
         };
         app.region_steps(); // VFO-18: the region's step on 2 m and 1.25 m (saved slots bring their own)
         for s in 0..SLOTS as u8 {
@@ -1115,9 +1118,19 @@ impl App {
     }
 
     /// A message to us arrived (APRS-32): the mail badge's count (INBOX-3.1) and its log entry's, with a toast.
+    /// APRS-6.6: with Popups on (0 4 4), the message card in place of the toast, on home now or once home is back.
     pub fn notify_message(&mut self, head: &[u8], body: &[u8]) {
         self.inbox = self.inbox.saturating_add(1);
-        self.notify(head, body, false);
+        if self.set.popups {
+            self.log_unread = self.log_unread.saturating_add(1);
+            self.card.from.set(head);
+            self.card.text.set(body);
+            // a newer message replaces the one on the card (it redraws), and waits only when the card isn't up
+            self.card.wait = !matches!(self.screen, Screen::MsgCard(_));
+            self.card_tick();
+        } else {
+            self.notify(head, body, false);
+        }
         // DISP-15.7: the APRS slot's packets don't wake the screen; a message to us does, as receive would.
         if self.set.wake_on >= 1 {
             self.seen = self.now;
@@ -1152,6 +1165,15 @@ impl App {
             a.from.set(head);
             *self.alert_info = a;
             self.open_alert(); // WX-4: over any screen
+        }
+    }
+
+    /// APRS-6.6: a waiting message card opens on home, not keyed and without the quick menu up; a message that came
+    /// in a menu, an editor, another screen or while keyed waits here until then.
+    fn card_tick(&mut self) {
+        if self.card.wait && matches!(self.screen, Screen::Home) && self.qmenu.is_none() && self.radio.keyed.is_none() {
+            self.card.wait = false;
+            self.screen = Screen::MsgCard(screens::msgcard::MsgCard); // over home: BACK goes home
         }
     }
 
@@ -1643,6 +1665,7 @@ impl App {
         if self.alert & ALERT_WAIT != 0 && !screens::xb::running(self) && self.radio.keyed.is_none() {
             self.open_alert();
         }
+        self.card_tick(); // APRS-6.6
         if self.undo.is_some_and(|u| after(now, u.until)) {
             self.undo = None;
         }
