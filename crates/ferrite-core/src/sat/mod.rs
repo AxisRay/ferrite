@@ -182,6 +182,9 @@ impl Sat {
     pub const HD: u8 = 1;
     /// Doppler on the 70 cm side only (SAT-8).
     pub const UHF_ONLY: u8 = 2;
+    /// SAT-14.1: transponder 0's downlink carries SSTV; transponder k's is this bit shifted left by k (bits 2 to 6).
+    /// Ferrite before 0.9.17 masks these bits off, so the same record works on any radio.
+    pub const SSTV0: u8 = 4;
 
     pub fn name(&self) -> &[u8] {
         let n = self.name.iter().position(|&c| c == 0).unwrap_or(16);
@@ -205,6 +208,30 @@ impl Sat {
     pub fn tp(&self, i: u8) -> Option<&Transponder> {
         self.tps[..self.ntp.min(TPS as u8) as usize].get(i as usize)
     }
+    /// SAT-14.1: the downlink decoder transponder `i` carries: SSTV by its flag, else APRS by its kind.
+    pub fn decoder(&self, i: u8) -> Option<Decoder> {
+        let t = self.tp(i)?;
+        if self.flags & Sat::SSTV0 << i != 0 {
+            Some(Decoder::Sstv)
+        } else {
+            (t.kind == Kind::Aprs).then_some(Decoder::Aprs)
+        }
+    }
+    /// What the pass page calls transponder `i` (SAT-14.1: "SSTV" for one carrying SSTV, else its kind's name).
+    pub fn tp_name(&self, i: u8) -> &'static str {
+        match (self.decoder(i), self.tp(i)) {
+            (Some(Decoder::Sstv), _) => "SSTV",
+            (_, Some(t)) => t.kind.name(),
+            (_, None) => "none",
+        }
+    }
+}
+
+/// SAT-14.1: a decoder a transponder's downlink carries, run during its pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Decoder {
+    Aprs,
+    Sstv,
 }
 
 /// Where the satellites come from: the store's SPI flash region on the radio (SAT-2, written over the link or by

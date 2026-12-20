@@ -203,7 +203,9 @@ impl Aprs {
                 }
                 crate::chan::TERM_WAKE.signal(());
             }
-            let rx = extra.aprs.receive(f, now_s, me.as_bytes(), &extra.cfg());
+            // SAT-14.3: heard through a satellite, as with no callsign set (APRS-8): heard and in Traffic, never acked,
+            // answered, digipeated or replied to (nothing heard there keys the radio later on the APRS frequency)
+            let rx = extra.aprs.receive(f, now_s, app.aprs_rx_call().as_bytes(), &extra.cfg());
             if let Some(n) = fx {
                 extra.aprs.note_fx25(f, n);
             }
