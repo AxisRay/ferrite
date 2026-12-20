@@ -1084,6 +1084,27 @@ impl Pc {
     }
 }
 
+/// TX-48.2 (ferrite#644): the link turns Dry TX on in every build, the user build without the line commands
+/// included (its one line), never off; over Bluetooth only after the PIN (LINK-30).
+#[test]
+fn dry_tx_on_over_the_link_in_every_build() {
+    let mut bt = Pc::new(false);
+    (bt.app.radio.tx_built, bt.dev.tx_built) = (true, true);
+    (bt.app.set.pin, bt.app.set.pin_len, bt.app.set.pin_mode) = (1234, 4, 1);
+    assert_eq!(bt.cmd("set 0 8 8 5 On").unwrap_err().0, Status::NotAuthorised as u8, "the PIN first");
+    assert!(!bt.app.dry_tx());
+    assert_eq!(bt.ask(msg::AUTH, b"1234").0, 0);
+    let (s, why) = bt.cmd("set 0 8 8 5 Off").unwrap_err();
+    assert!(s == Status::Invalid as u8 && why.contains("Dry TX goes off only on the radio"), "{why}");
+    assert!(bt.cmd("set 0 8 8 5 On").unwrap().contains("Dry TX: On"));
+    assert!(bt.app.dry_tx(), "on from the link");
+    let (s, why) = bt.cmd("set 0 8 8 5 Off").unwrap_err();
+    assert!(s == Status::Invalid as u8 && why.contains("Dry TX goes off only on the radio"), "{why}");
+    assert!(bt.app.dry_tx(), "still on: only the radio's keys turn it off");
+    let (_, a) = bt.ask(msg::HELLO, &[PROTOCOL]);
+    assert!(ferrite_core::link::build::dry(a[4 + a[3] as usize]), "HELLO says tx+dry (LINK-35)");
+}
+
 /// LINK-34: a terminal command line over the link runs as in the terminal (TERM-12): its answer line, a list
 /// paged over as many `MORE`s as it takes in whole lines, the terminal's refusals as `invalid` with its text.
 #[cfg(feature = "line-cmds")]
