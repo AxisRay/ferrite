@@ -1828,19 +1828,19 @@ def run(link, a):
             body, fields = b"", None
             while True:
                 r = link.ok(ACARS, struct.pack("<BH", i, len(body)))[10:]
-                ago, fl = struct.unpack_from("<IB", r)
+                age, fl = struct.unpack_from("<IB", r)
                 label, freq = r[5:7], struct.unpack_from("<I", r, 13)[0]
                 reg, flight, msgno = (r[17:24], r[24:30], r[30:34])
                 total = struct.unpack_from("<H", r, 34)[0]
-                fields = fields or (ago, fl, label, freq, reg, flight, msgno)
+                fields = fields or (age, fl, label, freq, reg, flight, msgno)
                 body += r[36:]
                 if len(body) >= total or len(r) == 36:
                     break
-            ago, fl, label, freq, reg, flight, msgno = fields
+            age, fl, label, freq, reg, flight, msgno = fields
             way = "up" if fl & 2 else "down"
             marks = "".join(m for b, m in ((1, " CRC"), (4, " cut"), (8, " gaps"), (16, " data")) if fl & b)
             name = lambda b: b.decode("ascii", "replace").strip(". \x00")
-            print(f"{i:2} {ago:5}s ago {freq * 10 / 1e6:.3f} {way:4} {label.decode('ascii', 'replace')} "
+            print(f"{i:2} {age:5}s ago {freq * 10 / 1e6:.3f} {way:4} {label.decode('ascii', 'replace')} "
                   f"{name(reg):8} {name(flight):7} {name(msgno):4}{marks}")
             if body:
                 print("     " + body.decode("ascii", "replace").replace("\r\n", "\n     ").replace("\n", "\n     "))
