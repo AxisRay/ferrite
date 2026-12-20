@@ -934,6 +934,9 @@ fn frame_refused_in_low_power() {
     assert_eq!(pc.ask(msg::FRAME, &p).0, 0, "queued");
     pc.app.drop_frame(); // what the APRS task does while it is not sending
     assert!(pc.take_frame().is_none(), "dropped, not left to go out on waking");
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode (13.8 V)
+    }
     pc.app.set.lpm = 1;
     pc.app.lpm_tick();
     assert!(pc.app.low_power());
