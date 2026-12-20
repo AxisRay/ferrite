@@ -1441,7 +1441,7 @@ fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
         // the stations heard; C's own VFO (AM, say) is put aside meanwhile, so its chips would mislead.
         let data = cx.store.data();
         let mut last = Buf::<80>::new();
-        match app.aprs_card(data).filter(|k| matches!(k.holder, crate::aprs::Holder::Mode | crate::aprs::Holder::Pager)) {
+        match app.aprs_card(data).filter(|k| matches!(k.holder, crate::aprs::Holder::Mode | crate::aprs::Holder::Frames | crate::aprs::Holder::Pager)) {
             // LINK-19.4: APRS mode's bottom line as drawn (the last heard since power-on, APRS-17.2)
             Some(k) => last.push(k.line.as_bytes()),
             None => crate::aprs::last_text(data, &mut last),
@@ -1479,11 +1479,10 @@ fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
                     kq(l, "port", k.right.as_bytes());
                     kns(l, "sent frames", &[sent as u32, heard as u32]);
                 }
-                crate::aprs::Holder::Frames => {} // LINK-83: the app sends, and its counts are its own
                 crate::aprs::Holder::Beacon => kq(l, "line", k.line.as_bytes()),
                 crate::aprs::Holder::Pager => kn(l, "pages", app.pages_boot as u32), // DEC-20.2
                 // LINK-19.4: which count the small card shows now (APRS-17.2: "14 heard", 1 "3 /hr")
-                crate::aprs::Holder::Mode => kn(l, "turn", 0), // APRS-17.2.1: the small card no longer flips
+                crate::aprs::Holder::Mode | crate::aprs::Holder::Frames => kn(l, "turn", 0), // LINK-83: APRS mode's card // APRS-17.2.1: the small card no longer flips
             }
             if app.aprs_shared().is_some() {
                 // 1 APRS first, 2 A·B first (APRS-21, WATCH-17.3; the header says which, `aprs_card priority=`)

@@ -150,19 +150,20 @@ impl Aprs {
             self.kiss_q.clear();
             self.was = (kiss_on, app_q);
         }
-        if !app_q {
-            app.drop_frame(); // LINK-83: and one the app queued, which would otherwise go out on waking
-        }
-        // LINK-83: a frame the app asked for, behind any KISS has yet to send, at the same TX delay floor.
         if app_q {
-            let mut b = [0u8; FRAME_MAX];
-            if let Some(n) = app.take_frame(&mut b) {
+            // LINK-83: a frame the app asked for, behind any KISS has yet to send, at the same TX delay floor; taken
+            // straight from the App (no copy on this task's stack).
+            if let Some(f) = app.frame_to_send() {
                 let txdelay = ferrite_app::aprs_live::kiss_txdelay(self.params.tx_delay);
-                if !self.kiss_q.push(&b[..n], txdelay) {
+                let queued = self.kiss_q.push(f, txdelay);
+                app.frame_sent();
+                if !queued {
                     // A full queue (KISS-14's frames still ahead): the radio's log says so, as KISS's own drop.
-                    store.log(&log_event(app.aprs_freq(), b"App", b"not sent: queue full"));
+                    store.log(&log_event(app.aprs_freq(), b"Hybrid", b"not sent: queue full"));
                 }
             }
+        } else {
+            app.drop_frame(); // LINK-83: and one the app queued, which would otherwise go out on waking
         }
         // KISS-13, KISS-14: the front frame's 5 s start once it is the one being tried (the frames ahead have gone).
         self.kiss_at = match (self.kiss_q.is_empty(), self.kiss_at, &self.tx) {
@@ -455,7 +456,7 @@ fn kiss_log(f: impl FnOnce(&mut Buf<96>)) {
 /// the same queue.
 fn name(what: &'static str, app_q: bool, kiss_on: bool) -> &'static [u8] {
     if what == "KISS" && app_q && !kiss_on {
-        b"App"
+        b"Hybrid"
     } else {
         what.as_bytes()
     }

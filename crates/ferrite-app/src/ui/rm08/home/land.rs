@@ -1277,6 +1277,7 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
             tag = match k.holder {
                 Holder::Mode => "APRS",
                 Holder::Kiss => "KISS",
+                Holder::Frames => "Hybrid", // LINK-83
                 Holder::Beacon => "Tracker",
                 Holder::Pager => "POCSAG",
             };

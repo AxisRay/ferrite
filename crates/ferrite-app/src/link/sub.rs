@@ -157,22 +157,21 @@ fn watched(d: &dyn crate::data::Data) -> ([(u16, u8); WATCHED], u16) {
 impl Session {
     /// `SUBSCRIBE` (LINK-46): the mask, then optionally the UI's least gap (100 ms units) and flags.
     pub(super) fn subscribe<S: ChannelStore>(&mut self, app: &mut App, st: &S, now: u32, p: &[u8], o: &mut Out) -> Status {
-        let Some(&mask) = p.first().filter(|&&m| m & !(ev::SUB_HEARD | ev::SUB_MSGS | ev::SUB_UI | ev::SUB_LOG | ev::SUB_STATE | ev::SUB_LISTS | ev::SUB_ACARS | ev::SUB_FRAMES) == 0) else { return Status::BadArg };
+        // every bit of the mask is used (Hybrid mode's 128 the last, LINK-83): any byte is a mask
+        let Some(&mask) = p.first() else { return Status::BadArg };
         // LINK-80: no Live View where the screen is mirrored as pixels over USB: the answer's mask says it isn't given
         #[cfg(feature = "pixel-mirror")]
         let mask = mask & !ev::SUB_UI;
-        // KISS-10: one engine. KISS already carries the app's frames, so an app over the link waits for it to go off.
-        if mask & ev::SUB_FRAMES != 0 && app.set.kiss_on() {
-            o.put(b"KISS on: one engine at a time");
-            return Status::Invalid;
-        }
-        // LINK-83: and one app at a time, whichever port it is on (KISS-10's rule): the other session's
-        // subscription has to end first.
-        if mask & ev::SUB_FRAMES != 0 && !app.link_frames.claim(self.by) {
-            o.put(b"another session has the frames: one engine at a time");
-            return Status::Invalid;
-        }
-        if mask & ev::SUB_FRAMES == 0 {
+        // LINK-83, KISS-10: one engine. KISS already carries the app's frames, so Hybrid mode waits for it to go off,
+        // and one app at a time, whichever port it is on: the other session's subscription has to end first.
+        if mask & ev::SUB_FRAMES != 0 {
+            if app.set.kiss_on() {
+                return o.invalid(txt!("KISS on: one engine at a time"));
+            }
+            if !app.link_frames.claim(self.by) {
+                return o.invalid(txt!("Hybrid mode is on the other port"));
+            }
+        } else {
             app.link_frames.release(self.by); // it let them go: the other session may have them
         }
         let texts = p.get(2).is_some_and(|f| f & ev::TEXTS != 0);
@@ -331,7 +330,8 @@ impl Session {
     /// a call, as a frame of 328 takes two; the part waits, in order, when `out` or the rate cap has no room. A frame
     /// heard while this one is going is the one held instead: this one stops short and the next starts at offset 0,
     /// which is how the app knows to drop the half it joined.
-    fn frame_event(&mut self, app: &mut App, out: &mut dyn Sink) {
+    #[inline(never)] // its part buffer in its own frame, not in `events`
+    fn frame_event(&mut self, app: &App, out: &mut dyn Sink) {
         let Some(f) = app.link_frames.heard(self.sub.fid) else {
             // Nothing at that id: frames were missed while this one was being sent, so pick up at the newest held
             // (unless that is the one already gone).

@@ -201,7 +201,9 @@ impl App {
         let mut line = Buf::<48>::new();
         let (n, h, last) = self.heard_counts(data);
         match holder {
-            Holder::Mode => {
+            // LINK-83: Hybrid mode's card is APRS mode's (the radio still decodes, KISS-4); its header and bottom
+            // line say the app sends
+            Holder::Mode | Holder::Frames => {
                 let _ = uwrite!(right, "{} heard", n);
                 match last {
                     Some(s) => {
@@ -217,11 +219,6 @@ impl App {
                 right.set(if self.settings().kiss_on_cable() { b"Cable" } else { b"Bluetooth" });
                 let (sent, heard) = data.kiss_counts();
                 let _ = uwrite!(line, "Sent {} \u{b7} Heard {}", sent, heard);
-            }
-            Holder::Frames => {
-                // LINK-83: the app sends its own frames over the link; the radio's engine is quiet (KISS-10).
-                right.set(b"Hybrid");
-                let _ = uwrite!(line, "{} heard", n);
             }
             Holder::Pager => {
                 // DEC-20.1: the pages since power-on; the newest one (its text only on the large card: the store)
@@ -289,8 +286,8 @@ impl App {
         let mut fate_warn = large && data.beacon_sent(0).filter(|_| data.beacons_sent() > 0).is_some_and(|b| fate_text(&b, &mut fate));
         let mut bottom_warn = st.waiting;
         let mut fix_note = nofix;
-        if holder == Holder::Kiss {
-            bottom.set(b"The app sends"); // KISS-10: the radio's own beacons wait
+        if matches!(holder, Holder::Kiss | Holder::Frames) {
+            bottom.set(b"The app sends"); // KISS-10, LINK-83: the radio's own beacons wait
             (bottom_warn, fix_note) = (false, false);
         } else if !st.waiting && self.beacons_on() && nofix {
             bottom.set(b"Beacon: no fix");

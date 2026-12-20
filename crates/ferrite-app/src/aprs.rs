@@ -602,7 +602,7 @@ impl Holder {
         match self {
             Holder::Mode => "mode",
             Holder::Kiss => "kiss",
-            Holder::Frames => "frames", // LINK-83: the app sends, over the link
+            Holder::Frames => "hybrid", // LINK-83: the app sends, over the link
             Holder::Beacon => "beacon", // Tracker (APRS-29.2); the word Console's Live View reads, kept
             Holder::Pager => "pager", // DEC-20.2
         }
@@ -633,12 +633,19 @@ impl App {
         self.link_frames.push_rx(frame)
     }
 
-    /// LINK-83: the frame a session asked the radio to send, copied into `out`: how long it is.
-    pub fn take_frame(&mut self, out: &mut [u8; crate::aprs_live::FRAME_MAX]) -> Option<usize> {
-        self.link_frames.take_tx(out)
+    /// LINK-83: the whole frame the app asked the radio to send, waiting for the APRS task; it calls
+    /// [`App::frame_sent`] once the frame is in its queue.
+    pub fn frame_to_send(&self) -> Option<&[u8]> {
+        self.link_frames.to_send()
     }
 
-    /// LINK-83: the frame waiting to go is dropped, as KISS-13 drops a client's when KISS goes off (PWR-24).
+    /// LINK-83: the APRS task has the frame: the app may send the next.
+    pub fn frame_sent(&mut self) {
+        self.link_frames.sent();
+    }
+
+    /// LINK-83: the frame waiting to go (or half sent) is dropped, as KISS-13 drops a client's when KISS goes off
+    /// (PWR-24).
     pub fn drop_frame(&mut self) {
         self.link_frames.drop_tx();
     }
@@ -690,7 +697,7 @@ impl App {
         if self.set.kiss_on() {
             Some("KISS on: the app sends")
         } else {
-            self.frames_on().then_some("The app sends: frames on")
+            self.frames_on().then_some("Hybrid mode: the app sends")
         }
     }
 
