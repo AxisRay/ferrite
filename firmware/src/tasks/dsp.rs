@@ -104,6 +104,8 @@ pub struct AcarsFrame {
 pub static ACARS_RX: Channel<M, AcarsFrame, 2> = Channel::new();
 /// Pages heard, to the UI task (DEC-7): two deep, 144 B.
 pub static PAGES: Channel<M, Page, 2> = Channel::new();
+/// DEC-25: the CW decoder's characters, to the Radio task, which puts them on the slot it named ([`DspCmd::Cw`]).
+pub static CW_RX: Channel<M, u8, 16> = Channel::new();
 /// LINK-13.4: blocks made; dropped (the queue below full: the cable's ring had no room for 128 ms); and the times
 /// a block waited (the ring full, or a thread-mode writer mid-frame). The readback's `audio` line.
 pub static AUDIO_MADE: AtomicU32 = AtomicU32::new(0);
@@ -389,6 +391,7 @@ fn feed(slot: &mut Decoder, x: &[i16], level: u16, heard: &mut bool, since_cap: 
         Found::Call(_) => {} // DSC: roadmap 6c
         Found::SstvStart(_) | Found::SstvLine(..) | Found::SstvEnd(_) => sstv_found(f),
         Found::Acars(b) => acars_found(b),
+        Found::Cw(c) => cw_found(c),
     });
     let at = since_cap.map(|s| s * 1_000 / ferrite_core::decoders::RATE_HZ);
     if let Some(s) = since_cap {
@@ -403,6 +406,11 @@ fn feed(slot: &mut Decoder, x: &[i16], level: u16, heard: &mut bool, since_cap: 
         }
     }
     *heard = busy;
+}
+
+/// DEC-25: a CW character to the Radio task (dropped if 16 wait: it reads them every tick).
+fn cw_found(c: u8) {
+    let _ = CW_RX.try_send(c);
 }
 
 /// What the decoder found, to the task that takes it, each in a frame of its own (ferrite#73): built inline, the
@@ -478,6 +486,8 @@ pub async fn task() {
     let (mut aprs, mut running) = (DecoderKind::Off, DecoderKind::Off);
     // SSTV-1, ACARS-11: the SSTV or ACARS screen has the slot while it's open
     let (mut sstv, mut acars) = (false, false);
+    // DEC-25: the slot heard for the CW decoder (CW_NONE: none, or 0 4 6 off), and the one it decodes now
+    let (mut cw, mut cw_on) = (ferrite_core::msg::CW_NONE, ferrite_core::msg::CW_NONE);
     // LINK-13.4: receive audio for the PC, coded from the same samples the decoder gets (the `AUDIO` mode: 0 none, 1
     // µ-law, 2 or 3 the bench's raw stream, LINK-13.9). LINK-13.8: the listening stream's gain is its own, ahead of its
     // coder only (the decoders take the samples as they are).
@@ -514,10 +524,11 @@ pub async fn task() {
         };
         match select4(DSP.receive(), half, select(AFSK_TX.wait(), SSTV_TX.wait()), test).await {
             Either4::First(DspCmd::SstvForce(vis)) => slot.sstv_force(vis, sstv_found),
-            Either4::First(cmd @ (DspCmd::Decoder(_) | DspCmd::Audio(_) | DspCmd::Meter(_) | DspCmd::Squelch(_) | DspCmd::Sstv(_) | DspCmd::Acars(_))) => {
+            Either4::First(cmd @ (DspCmd::Decoder(_) | DspCmd::Audio(_) | DspCmd::Meter(_) | DspCmd::Squelch(_) | DspCmd::Sstv(_) | DspCmd::Acars(_) | DspCmd::Cw(_))) => {
                 match cmd {
                     DspCmd::Sstv(on) => sstv = on,
                     DspCmd::Acars(on) => acars = on,
+                    DspCmd::Cw(s) => cw = s,
                     DspCmd::Decoder(k) => aprs = k,
                     DspCmd::Audio(mode) => {
                         if mode != listen {
@@ -544,7 +555,17 @@ pub async fn task() {
                     }
                     _ => {}
                 }
-                let kind = aprs; // DEC-18: AFSK or nothing (DEC-23: the pager is the Radio task's, on the chip's modem)
+                // DEC-18: AFSK or nothing (DEC-23: the pager is the Radio task's, on the chip's modem); DEC-25.4: CW
+                // only when APRS doesn't want the slot
+                let kind = ferrite_core::decoders::wanted(aprs, cw);
+                // DEC-25: the character in progress out when CW stops or moves to another slot (decoded afresh there)
+                if running == DecoderKind::Cw && (kind != DecoderKind::Cw || cw != cw_on) {
+                    slot.finish(|f| if let Found::Cw(c) = f { cw_found(c) });
+                    if kind == DecoderKind::Cw {
+                        running = DecoderKind::Off;
+                    }
+                }
+                cw_on = cw;
                 // SSTV-1: SSTV's decoder in the slot while its screen is open; the others back after
                 // (`running` says Off meanwhile, so the decoder wanted is made again when SSTV lets go)
                 // (`Decoder::set`: never built here, or this poll's frame holds a whole decoder)

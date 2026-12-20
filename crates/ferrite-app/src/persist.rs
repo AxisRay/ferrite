@@ -182,7 +182,7 @@ macro_rules! settings_fields {
             scope_mode, spare_colour, aprs_mode, predictive, lpm, lpm_below, spare_tokens, backlight,
             keypad_light, leds, auto_off, auto_lock, dtmf_sidetone, arrival_tone,
         } bits {
-            show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, pocsag_named,
+            show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, pocsag_named, cw_rx,
         } then {
             pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms,
             dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap,

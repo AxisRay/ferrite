@@ -43,6 +43,7 @@ pub mod aprs_traffic;
 pub mod chan;
 pub mod chanscan;
 pub mod chfield;
+pub mod cw;
 pub mod data;
 pub mod drive;
 pub mod frames;
@@ -390,6 +391,8 @@ pub struct App {
     /// DEC-4.3: the pages shown lately, to hide one sent again: a hash of each (capcode, function and text) and
     /// when, in seconds (wrapping), oldest replaced first.
     pub(crate) page_seen: ([u32; crate::pager::SEEN], [u16; crate::pager::SEEN]),
+    /// DEC-25.3: the callsign last logged from CW with its frequency (a hash), and when (s of the App's clock; 0 none).
+    pub(crate) cw_logged: (u32, u32),
     /// DEC-20.1: the pages hidden since power-on (DEC-4.2, DEC-4.3), for C's pager card (RAM only).
     pub(crate) pages_hidden: u16,
     /// The event log's unread entries (INBOX-7): the log's own count, not the mail badge's (INBOX-3.1).
@@ -630,6 +633,7 @@ impl App {
             last_page: (0, 0),
             last_page_name: Buf::new(),
             page_seen: ([0; crate::pager::SEEN], [0; crate::pager::SEEN]),
+            cw_logged: (0, 0),
             pages_hidden: 0,
             log_unread: 0,
             alert: 0,
