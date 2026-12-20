@@ -699,8 +699,7 @@ pub(crate) fn group(app: &mut App, d: i32, store: &impl ChannelStore) {
         s.mem[b] = s.vfo;
         let nb = (b as i32 + d).rem_euclid(BANDS.len() as i32) as usize;
         s.vfo = s.mem[nb];
-        s.cfg.mode = crate::slot::band_mode(nb, region);
-        s.cfg.narrow = crate::slot::mode_narrow(s.cfg.mode);
+        s.band_mode_change(b, nb, region); // VFO-1.1: the mode last used there comes back
         s.cfg.step = crate::slot::band_step(nb, region);
         if s.cfg.offset != 0 && !s.cfg.split {
             s.cfg.offset = s.cfg.offset.signum() * crate::slot::shift_at(s.vfo, region); // a split's TX stays where it is

@@ -139,6 +139,11 @@ pub const PAUSE_S: u16 = 60;
 /// After a transmission, watch waits this long with the active slot quiet, or until a key (WATCH-16; nicFW's 30 s).
 pub const TX_PAUSE_S: u16 = 30;
 
+/// A band's kept mode before the VFO has left it once (VFO-1.1): its region default.
+pub const MODE_UNSET: u8 = 0xF;
+/// [`Slot::modes`] with no band left yet.
+pub const MODES_UNSET: u32 = u32::MAX;
+
 /// One slot: a VFO and a channel position; which one it is on.
 #[derive(Clone, Copy, Debug)]
 pub struct Slot {
@@ -148,6 +153,10 @@ pub struct Slot {
     pub cfg: SlotCfg,
     /// The VFO's last frequency on each band (VFO-1).
     pub mem: [Freq10; BANDS.len()],
+    /// The VFO's last mode on each band (VFO-1.1, ferrite#460), a nibble each, band 0 lowest ([`Slot::kept_mode`]);
+    /// [`MODE_UNSET`] on a band not left yet, which comes up in its region default. Nibbles keep the settings record
+    /// at six to a flash sector (decision 377).
+    pub modes: u32,
     pub zone: ZoneId,
     /// Position in the zone.
     pub pos: u16,
@@ -168,7 +177,27 @@ impl Slot {
         let b = &BANDS[band_near(f)];
         cfg.mode = b.mode;
         cfg.step = b.step;
-        Slot { vfo_mode: true, vfo: f, cfg, mem, zone: 0, pos: 0, ch: None, clar: 0 }
+        Slot { vfo_mode: true, vfo: f, cfg, mem, modes: MODES_UNSET, zone: 0, pos: 0, ch: None, clar: 0 }
+    }
+
+    /// The mode kept for band `b` (VFO-1.1): an index into [`crate::slot::MODES`], or [`MODE_UNSET`].
+    pub fn kept_mode(&self, b: usize) -> u8 {
+        (self.modes >> (4 * (b % BANDS.len()))) as u8 & 15
+    }
+
+    pub(crate) fn keep_mode(&mut self, b: usize, m: u8) {
+        let sh = 4 * (b % BANDS.len());
+        self.modes = self.modes & !(15 << sh) | (m as u32 & 15) << sh;
+    }
+
+    /// The VFO goes from band `old` to band `new` (VFO-1.1): the mode it had on `old` is kept for it, and the one
+    /// last used on `new` comes back, its region default on a first visit; the filter follows the mode (VFO-20).
+    #[inline(never)]
+    pub(crate) fn band_mode_change(&mut self, old: usize, new: usize, region: Option<ferrite_core::txplan::Region>) {
+        self.keep_mode(old, self.cfg.mode);
+        let m = self.kept_mode(new);
+        self.cfg.mode = if (m as usize) < crate::slot::MODES.len() { m } else { crate::slot::band_mode(new, region) };
+        self.cfg.narrow = crate::slot::mode_narrow(self.cfg.mode);
     }
 
     pub fn on_channel(&self) -> bool {
