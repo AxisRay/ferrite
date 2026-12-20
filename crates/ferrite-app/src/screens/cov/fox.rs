@@ -1,4 +1,4 @@
-//! Fox hunt (MENU 0 4 6): the level in big digits (read back: `fox level=`), its peak, the bar on the last few
+//! Fox hunt (MENU 0 4 7): the level in big digits (read back: `fox level=`), its peak, the bar on the last few
 //! seconds' scale, the history and its length; the display held lit and Battery Save held off.
 
 use super::*;
@@ -17,7 +17,7 @@ fn read(t: &mut T, levels: &[(i16, u32)]) {
     }
 }
 
-/// MENU 0 4 6 opens it, from the end of Decoders and alerts; nothing read yet; BACK leaves.
+/// MENU 0 4 7 opens it, from the end of Decoders and alerts; nothing read yet; BACK leaves.
 #[test]
 fn opens_from_the_menu() {
     let mut t = T::ready();
@@ -66,8 +66,7 @@ fn bar_on_the_last_seconds() {
     read(&mut t, &[(-90, 4500)]);
     assert!(line(&t).contains(r#"bar="-93,-87""#), "the weak reading gone, 6 dB around the level: {}", line(&t));
     read(&mut t, &[(-89, 300)]);
-    t.shows("-93");
-    t.shows("-87");
+    assert!(line(&t).contains(r#"level="-89" peak="-89" bar="-93,-87""#), "a dB up, on the same scale: {}", line(&t));
 }
 
 /// 1 starts everything again: the graph (its scale from the readings after), the bar and the peak.

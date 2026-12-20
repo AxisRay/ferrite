@@ -595,7 +595,7 @@ pub struct App {
     /// The AX.25 frames a link session sends and hears (LINK-83), and whether it is doing APRS: 1 KB, the price
     /// of the app owning the stack (KISS-8's limit otherwise).
     pub(crate) link_frames: frames::Frames,
-    /// Fox hunt (MENU 0 4 6): the level's history and its short window.
+    /// Fox hunt (MENU 0 4 7): the level's history and its short window.
     pub(crate) fox: screens::fox::FoxState,
 }
 

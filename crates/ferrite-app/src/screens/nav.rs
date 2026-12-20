@@ -116,7 +116,7 @@ pub enum Dest {
     Sstv,
     /// B26: ACARS messages (MENU 0 3 8; on trial).
     Acars,
-    /// Fox hunt (MENU 0 4 6): the active slot's signal level, big, with its peak and history.
+    /// Fox hunt (MENU 0 4 7): the active slot's signal level, big, with its peak and history.
     FoxHunt,
     /// B15: frequency counter (MENU 0 3 2).
     Counter,

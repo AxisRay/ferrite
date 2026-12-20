@@ -270,7 +270,8 @@ impl App {
         if live.slots.iter().any(|s| s.scanning) {
             r |= why::SCAN;
         }
-        // Fox hunt: its redraws (the big digits, the bar, the whole graph) at the build's speed
+        // Fox hunt (MENU 0 4 7) as the exclusive modes: its graph scrolls a column every 22-267 ms and redraws whole each
+        // time (a third of the screen, about 0.3 s at 24 MHz: under SAFE-8.4's 0.5 s, so the slow reason never steps in)
         if live.mode != ModeLive::Off || matches!(self.screen, Screen::Fox(_)) {
             r |= why::MODE;
         }

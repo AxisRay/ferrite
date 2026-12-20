@@ -1,14 +1,14 @@
-//! Fox hunt (MENU 0 4 6): the active slot's signal level, for finding a transmitter. The level now in home's frequency
-//! digits at twice their size, its peak, a bar scaled to the last few seconds (turning a directional antenna, a dB or two shows), and a
+//! Fox hunt (MENU 0 4 7): the active slot's signal level, for finding a transmitter. The level now in home's frequency
+//! digits, its peak, a bar scaled to the last few seconds (turning a directional antenna, a dB or two shows), and a
 //! history graph scrolling to the left (the newest on the right, scaled to the levels it shows).
 //!
 //! The level is the slot's RSSI as read (`rssi_raw`, dBm), which the Radio task polls every 50 ms while one slot
 //! listens; the screen shows it at the UI's tick, as home's meter. While this screen is up the display stays lit
-//! and Battery Save is held off, from its own tick. The receiver is left as everywhere, its AGC on: close in, the reading follows the
-//! signal up past 0 dBm.
+//! and Battery Save is held off, from its own tick; the core keeps the build's speed (`lpm.rs`, the exclusive modes'
+//! reason). The receiver is left as everywhere, its AGC on: close in, the reading follows the signal up past 0 dBm.
 //!
 //! Keys: ▲▼ the history's length (5 to 60 s), 1 starts the graph (its scale with it), the bar and the peak again, 2
-//! clears the peak. Each UI's numbers are in `ui/<ui>/geometry.rs` (`fox`); the drawing is here.
+//! clears the peak. Each UI's rows are in `ui/<ui>/geometry.rs` (`fox`); the drawing is here.
 
 use super::shared::*;
 use super::{Cx, Hints, View};
@@ -19,6 +19,7 @@ use crate::screens::geometry::fox::*;
 use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_core::msg::{LiveAll, RadioCmd};
+use ferrite_ui::assets::DIG_46;
 use ferrite_ui::fonts::{BODY, BODY_ADV, BODY_B, TITLE};
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::{Panel, W};
@@ -28,6 +29,9 @@ use ufmt::uwrite;
 
 /// The history lengths ▲▼ step through, seconds.
 pub const SPANS: [u8; 5] = [5, 10, 20, 30, 60];
+/// Each length as shown, and its column's time (ms): tables, not sums on the radio.
+const LABELS: [&[u8]; 5] = [b"5 s", b"10 s", b"20 s", b"30 s", b"60 s"];
+static COLS: [u16; 5] = [col_ms(5) as u16, col_ms(10) as u16, col_ms(20) as u16, col_ms(30) as u16, col_ms(60) as u16];
 /// The history's columns, one a pixel, centred on the screen.
 pub const GW: usize = 224;
 /// Columns in one of the graph's redraw regions (7 of them).
@@ -35,18 +39,15 @@ const GROUP: usize = 32;
 /// The graph's scale: the levels it shows, this much room above and below, at least this many dB top to bottom.
 const PAD: i32 = 2;
 const MIN_SPAN: i32 = 20;
-/// The bar's window: [`WIN_N`] slices of [`WIN_MS`] (4 s), each the weakest and strongest reading in it. Its scale is
-/// what they span, [`BAR_PAD`] dB of room, at least [`BAR_MIN`] dB: a short window, so turning an antenna shows a dB or
-/// two, where the history's scale moves too slowly to.
-const WIN_N: usize = 16;
-const WIN_MS: u32 = 250;
+/// The bar's scale: the history's last [`WIN_MS`] (4 s) and the column filling, [`BAR_PAD`] dB of room, at least
+/// [`BAR_MIN`] dB: a short window, so turning an antenna shows a dB or two, where the history's scale moves too
+/// slowly to.
+const WIN_MS: u32 = 4000;
 const BAR_PAD: i32 = 1;
 const BAR_MIN: i32 = 6;
+const BAR_H: i32 = 12;
 /// Battery Save is held off by an activity this often (it holds the receiver on for 10 s after one).
 const AWAKE_MS: u32 = 4000;
-/// The level's font: home's active frequency font, drawn at twice its size.
-use ferrite_ui::assets::DIG_46 as LEVEL;
-const END_W: i32 = 5 * BODY_ADV;
 
 /// The screen's own state (the readings are in [`FoxState`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -71,50 +72,26 @@ pub struct FoxState {
     pub peak: u8,
     /// The reading now: the big number.
     pub cur: u8,
-    /// The bar's window: each slice's weakest and strongest (255 and 0: none), the slice being filled and when it
-    /// started (app ms).
-    win_lo: [u8; WIN_N],
-    win_hi: [u8; WIN_N],
-    win_i: u8,
-    win_at: u32,
     /// The last Battery Save hold (app ms).
     awake_at: u32,
 }
 
 impl Default for FoxState {
     fn default() -> Self {
-        FoxState {
-            buf: [0; GW],
-            head: 0,
-            n: 0,
-            acc: 0,
-            at: 0,
-            peak: 0,
-            cur: 0,
-            win_lo: [255; WIN_N],
-            win_hi: [0; WIN_N],
-            win_i: 0,
-            win_at: 0,
-            awake_at: 0,
-        }
+        FoxState { buf: [0; GW], head: 0, n: 0, acc: 0, at: 0, peak: 0, cur: 0, awake_at: 0 }
     }
 }
 
 /// A column's time for a history of `span_s` seconds, ms.
-pub fn col_ms(span_s: u8) -> u32 {
-    (span_s as u32 * 1000 / GW as u32).max(1)
+pub const fn col_ms(span_s: u8) -> u32 {
+    span_s as u32 * 1000 / GW as u32
 }
 
 impl FoxState {
-    /// The history empty from `now` (a new length starts its graph again).
-    pub fn clear(&mut self, now: u32) {
-        (self.head, self.n, self.acc, self.at) = (0, 0, 0, now);
-    }
-
-    /// Everything from `now`: the history, the bar's window and the peak (key 1, and opening the screen).
+    /// Everything from `now`: the history, so the bar's window, and the peak (key 1, opening the screen, a new
+    /// length: the columns' time changes).
     pub fn reset(&mut self, now: u32) {
-        self.clear(now);
-        (self.win_lo, self.win_hi, self.win_at, self.peak) = ([255; WIN_N], [0; WIN_N], now, 0);
+        (self.head, self.n, self.acc, self.at, self.peak) = (0, 0, 0, now, 0);
     }
 
     fn push(&mut self, v: u8) {
@@ -126,32 +103,17 @@ impl FoxState {
     /// The column `age` steps back (0 the newest finished one); 0 for none.
     pub fn sample(&self, age: usize) -> u8 {
         if age >= self.n as usize {
-            0
-        } else {
-            self.buf[(self.head as usize + GW - 1 - age) % GW]
+            return 0;
         }
+        let i = self.head as usize + GW - 1 - age;
+        self.buf[if i >= GW { i - GW } else { i }]
     }
 
     /// A reading at `now`: the peak; into the column being filled (its strongest), the column finished when its time
-    /// is up, and columns at the reading now for any time a slow pass skipped (the time line kept); and the bar's
-    /// window likewise, a slice each [`WIN_MS`].
+    /// is up, and columns at the reading now for any time a slow pass skipped (the time line kept).
     pub fn feed(&mut self, now: u32, v: u8, col_ms: u32) {
         self.cur = v;
-        if v != 0 {
-            self.peak = self.peak.max(v);
-        }
-        let k = now.wrapping_sub(self.win_at) / WIN_MS;
-        for _ in 0..(k as usize).min(WIN_N) {
-            self.win_i = ((self.win_i as usize + 1) % WIN_N) as u8;
-            (self.win_lo[self.win_i as usize], self.win_hi[self.win_i as usize]) = (255, 0);
-        }
-        if k != 0 {
-            self.win_at = if k as usize >= WIN_N { now } else { self.win_at.wrapping_add(k * WIN_MS) };
-        }
-        if v != 0 {
-            let i = self.win_i as usize;
-            (self.win_lo[i], self.win_hi[i]) = (self.win_lo[i].min(v), self.win_hi[i].max(v));
-        }
+        self.peak = self.peak.max(v);
         self.acc = self.acc.max(v);
         let k = now.wrapping_sub(self.at) / col_ms;
         if k == 0 {
@@ -165,28 +127,27 @@ impl FoxState {
         self.at = if k as usize >= GW { now } else { self.at.wrapping_add(k * col_ms) };
     }
 
-    /// The graph's scale over the columns shown: (bottom, top) as levels; None with nothing to show.
-    pub fn scale(&self) -> Option<(u8, u8)> {
-        let (mut lo, mut hi) = (255u8, 0u8);
-        for age in 0..self.n as usize {
-            let v = self.sample(age);
-            if v != 0 {
-                (lo, hi) = (lo.min(v), hi.max(v));
-            }
+    /// The levels in the newest `cols` columns and the one filling: a scale around them, `pad` dB of room, at least
+    /// `min` dB; None with nothing read in them.
+    fn scale_of(&self, cols: usize, pad: i32, min: i32) -> Option<(u8, u8)> {
+        let (mut lo, mut hi) = (255u8, self.acc);
+        if hi != 0 {
+            lo = hi;
         }
-        (hi != 0).then(|| scale_around(lo, hi, PAD, MIN_SPAN))
+        for v in (0..cols.min(self.n as usize)).map(|a| self.sample(a)).filter(|&v| v != 0) {
+            (lo, hi) = (lo.min(v), hi.max(v));
+        }
+        (hi != 0).then(|| scale_around(lo, hi, pad, min))
     }
 
-    /// The bar's scale over the last few seconds: (bottom, top) as levels; None with nothing read in them.
-    pub fn bar_scale(&self) -> Option<(u8, u8)> {
-        let lo = self.win_lo.iter().copied().min().unwrap_or(255);
-        let hi = self.win_hi.iter().copied().max().unwrap_or(0);
-        (hi != 0).then(|| scale_around(lo, hi, BAR_PAD, BAR_MIN))
+    /// The graph's scale over the columns shown: (bottom, top) as levels.
+    pub fn scale(&self) -> Option<(u8, u8)> {
+        self.scale_of(GW, PAD, MIN_SPAN)
     }
 
-    /// The graph's columns, the newest on the right, 0 for none.
-    pub fn columns(&self) -> [u8; GW] {
-        core::array::from_fn(|i| self.sample(GW - 1 - i))
+    /// The bar's scale over the last few seconds (columns of `col_ms`).
+    pub fn bar_scale(&self, col_ms: u32) -> Option<(u8, u8)> {
+        self.scale_of((WIN_MS / col_ms) as usize, BAR_PAD, BAR_MIN)
     }
 }
 
@@ -211,16 +172,24 @@ pub fn on_scale(v: u8, (lo, hi): (u8, u8), len: i32) -> i32 {
     if v == 0 { 0 } else { (v.saturating_sub(lo) as i32 * len / (hi as i32 - lo as i32).max(1)).clamp(1, len) }
 }
 
-/// A level as "-87" (with `unit`, "-87 dBm"); "-" for none.
-pub fn dbm(v: u8, unit: bool) -> Buf<12> {
+/// A level as "-87"; "-" for none.
+pub fn dbm(v: u8) -> Buf<12> {
     let mut b = Buf::<12>::new();
     if v == 0 {
         b.push(b"-");
     } else {
         let _ = uwrite!(b, "{}", v as i16 - 160);
     }
-    if unit {
-        b.push(b" dBm");
+    b
+}
+
+/// A scale as "-93,-87" (`sep` between); empty for none.
+pub fn range(s: Option<(u8, u8)>, sep: &[u8]) -> Buf<24> {
+    let mut b = Buf::<24>::new();
+    if let Some((lo, hi)) = s {
+        b.push(dbm(lo).as_bytes());
+        b.push(sep);
+        b.push(dbm(hi).as_bytes());
     }
     b
 }
@@ -232,17 +201,7 @@ pub fn level(app: &App, live: &LiveAll) -> u8 {
     if s.rssi_raw == 0 && !s.carrier { 0 } else { (s.rssi_raw + 160).clamp(1, 255) as u8 }
 }
 
-/// Every tick of the screen: the display held lit, as a key would (the level is read off it), and Battery Save held
-/// off (a sleeping receiver reads nothing).
-fn keep_awake(app: &mut App) {
-    app.seen = app.now;
-    if app.now.wrapping_sub(app.fox.awake_at) >= AWAKE_MS {
-        app.fox.awake_at = app.now;
-        app.out.push(RadioCmd::Activity);
-    }
-}
-
-/// MENU 0 4 6: everything from now, 10 s of history.
+/// MENU 0 4 7: everything from now, 10 s of history.
 pub fn open(app: &mut App) -> Screen {
     let now = app.now;
     app.fox.reset(now);
@@ -251,9 +210,18 @@ pub fn open(app: &mut App) -> Screen {
 }
 
 impl Fox {
+    fn i(self) -> usize {
+        (self.span as usize).min(SPANS.len() - 1)
+    }
+
     /// The history's length, seconds.
     pub fn secs(self) -> u8 {
-        SPANS[self.span as usize % SPANS.len()]
+        SPANS[self.i()]
+    }
+
+    /// A column's time, ms.
+    pub fn col_ms(self) -> u32 {
+        COLS[self.i()] as u32
     }
 }
 
@@ -263,28 +231,37 @@ impl View for Fox {
     }
 
     fn key(self, app: &mut App, e: KeyEvent, _: &impl ChannelStore) {
-        use Press::*;
         let now = app.now;
-        match (e.key, e.press) {
-            (Key::Up | Key::Down, Short | Repeat) => {
-                let d: i32 = if e.key == Key::Up { 1 } else { -1 };
-                let span = (self.span as i32 + d).clamp(0, SPANS.len() as i32 - 1) as u8;
+        if !matches!(e.press, Press::Short | Press::Repeat) {
+            return;
+        }
+        match e.key {
+            Key::Up | Key::Down => {
+                let span = if e.key == Key::Up { (self.span + 1).min(SPANS.len() as u8 - 1) } else { self.span.saturating_sub(1) };
                 if span != self.span {
-                    app.fox.clear(now); // the columns' time changes: the graph starts again
+                    let pk = app.fox.peak;
+                    app.fox.reset(now); // the columns' time changes: the graph starts again, the peak kept
+                    app.fox.peak = pk;
                 }
                 app.screen = Screen::Fox(Fox { span });
             }
-            (Key::Digit(1), Short) => app.fox.reset(now),
-            (Key::Digit(2), Short) => app.fox.peak = 0,
-            (Key::Exit, Short) => app.back(),
+            Key::Digit(1) => app.fox.reset(now),
+            Key::Digit(2) => app.fox.peak = 0,
+            Key::Exit => app.back(),
             _ => {}
         }
     }
 
+    /// Every tick: the reading, the display held lit as a key would (the level is read off it), and Battery Save
+    /// held off (a sleeping receiver reads nothing).
     fn tick(self, app: &mut App, live: &LiveAll) {
         let (now, v) = (app.now, level(app, live));
-        app.fox.feed(now, v, col_ms(self.secs()));
-        keep_awake(app);
+        app.fox.feed(now, v, self.col_ms());
+        app.seen = now;
+        if now.wrapping_sub(app.fox.awake_at) >= AWAKE_MS {
+            app.fox.awake_at = now;
+            app.out.push(RadioCmd::Activity);
+        }
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
@@ -298,89 +275,63 @@ impl View for Fox {
             w::badge(lcd, 8, y0 + (y1 - y0 - w::BADGE) / 2, a, true, BG);
             let fx = 8 + w::BADGE + 6;
             w::field(lcd, fx, W / 2 - fx, y0, y1, base, w::freq3(f).as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
-            let mut p = Buf::<16>::new();
-            p.push(b"Peak ");
-            p.push(dbm(pk, false).as_bytes());
+            let mut p = Buf::<16>::from(&b"Peak "[..]);
+            p.push(dbm(pk).as_bytes());
             w::field(lcd, W / 2, W / 2 - 8, y0, y1, base, p.as_bytes(), const { &w::st(&BODY_B, AMBER, BG, Align::Right) });
             lcd.fill(0, y1 + 1, W, 1, LINE);
         }
-        // The level, in home's frequency font at twice its size, green while the squelch is open.
+        // The level, in home's frequency digits, green while the squelch is open; "dBm" after it.
         let (ny, nh) = NUM;
         if app.dirty(2, Mix::new().h(&v).h(&open).get()) {
-            let num = if v == 0 { Buf::<12>::from(&b"---"[..]) } else { dbm(v, false) };
-            let dh = 2 * LEVEL.glyph(b'0' as u32).map_or(34, |g| g.h as i32);
-            let nw = 2 * text4_width(num.as_bytes(), &LEVEL);
-            let x = (W - nw - UNIT_GAP - text4_width(b"dBm", &TITLE)) / 2;
-            let base = ny + (nh + dh) / 2;
-            let c = if open { GREEN } else { TEXT };
-            ferrite_ui::canvas::banded(lcd, 0, ny, W, nh, BG, |lcd| {
-                lcd.text4_x2_rows(x, base, num.as_bytes(), &LEVEL, c, BG, ny, ny + nh);
-                lcd.text4_rows(x + nw + UNIT_GAP, base, b"dBm", &TITLE, SUB, BG, ny, ny + nh);
-            });
+            let num = if v == 0 { Buf::<12>::from(&b"---"[..]) } else { dbm(v) };
+            let nw = text4_width(num.as_bytes(), &DIG_46);
+            let x = (W - nw - text4_width(b" dBm", &TITLE)) / 2 + nw;
+            let base = ny + (nh + w::digit_h(&DIG_46)) / 2;
+            let st = if open { const { &w::st(&DIG_46, GREEN, BG, Align::Right) } } else { const { &w::st(&DIG_46, TEXT, BG, Align::Right) } };
+            w::field(lcd, 0, x, ny, ny + nh, base, num.as_bytes(), st);
+            w::field(lcd, x, W - x, ny, ny + nh, base, b" dBm", const { &w::st(&TITLE, SUB, BG, Align::Left) });
         }
-        // The bar on the last few seconds' scale, its ends' levels beside it.
-        let (by0, by1, bbase) = BAR;
-        let bx = 8 + END_W + 6;
-        let bw = W - 2 * bx;
-        let bs = app.fox.bar_scale();
-        let fill = bs.map_or(0, |s| on_scale(v, s, bw - 2));
-        if app.dirty(3, Mix::new().h(&bs).h(&fill).get()) {
-            let (lo, hi) = bs.map_or((Buf::new(), Buf::new()), |(l, h)| (dbm(l, false), dbm(h, false)));
-            w::field(lcd, 8, END_W, by0, by1, bbase, lo.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Right) });
-            w::field(lcd, W - 8 - END_W, END_W, by0, by1, bbase, hi.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
-            let y = (by0 + by1 + 1 - BAR_H) / 2;
-            ferrite_ui::canvas::banded(lcd, bx, y, bw, BAR_H, BG, |lcd| {
-                lcd.fill(bx, y, bw, BAR_H, LINE);
-                lcd.fill(bx + 1, y + 1, bw - 2, BAR_H - 2, SURFACE);
-                if fill > 0 {
-                    lcd.fill(bx + 1, y + 1, fill, BAR_H - 2, BLUE);
-                }
-            });
+        // The bar on the last few seconds' scale (the readback's `bar`).
+        let (by0, by1) = BAR;
+        let fill = app.fox.bar_scale(self.col_ms()).map_or(0, |s| on_scale(v, s, 100));
+        if app.dirty(3, fill as u32) {
+            w::progress(lcd, 8, (by0 + by1 + 1 - BAR_H) / 2, W - 16, BAR_H, fill as u8, BLUE);
         }
-        // The history graph, a region of [`GROUP`] columns redrawn when its columns or the scale change.
+        // The history graph, a region of [`GROUP`] columns redrawn when its columns or the scale change: each
+        // column its bar and the background above it, so nothing is cleared first.
         let (top, gbase) = GRAPH;
         let gh = gbase - top;
         let x0 = (W - GW as i32) / 2;
         let sc = app.fox.scale();
-        let cols = app.fox.columns();
         for g in 0..GW / GROUP {
             if lcd.input_pending() {
                 return; // the rest stays dirty: the key first
             }
-            let part = &cols[g * GROUP..(g + 1) * GROUP];
+            let part: [u8; GROUP] = core::array::from_fn(|k| app.fox.sample(GW - 1 - g * GROUP - k));
             if !app.dirty(4 + g, Mix::new().h(&part).h(&sc).get()) {
                 continue;
             }
             let gx = x0 + (g * GROUP) as i32;
-            ferrite_ui::canvas::banded(lcd, gx, top, GROUP as i32, gh + 1, BG, |lcd| {
-                if let Some(sc) = sc {
-                    for (k, &cv) in part.iter().enumerate() {
-                        let h = on_scale(cv, sc, gh);
-                        if h > 0 {
-                            lcd.fill(gx + k as i32, gbase - h, 1, h, BLUE);
-                        }
-                    }
-                }
-                lcd.fill(gx, gbase, GROUP as i32, 1, LINE);
-            });
+            for (k, &cv) in part.iter().enumerate() {
+                let h = sc.map_or(0, |sc| on_scale(cv, sc, gh));
+                lcd.fill(gx + k as i32, top, 1, gh - h, BG);
+                lcd.fill(gx + k as i32, gbase - h, 1, h, BLUE);
+            }
+            lcd.fill(gx, gbase, GROUP as i32, 1, LINE);
         }
         // Under the graph: its scale and its length.
-        let mut t = Buf::<32>::new();
-        match sc {
-            Some((lo, hi)) => {
-                t.push(dbm(lo, false).as_bytes());
-                t.push(b" to ");
-                t.push(dbm(hi, true).as_bytes());
-            }
-            None => t.push(b"No reading yet"),
+        let mut t = range(sc, b" to ");
+        if sc.is_none() {
+            t.push(b"No reading yet");
+        } else {
+            t.push(b" dBm");
         }
-        let mut s = Buf::<8>::new();
-        let _ = uwrite!(s, "{} s", self.secs());
+        let s = LABELS[self.i()];
         let (fy0, fy1, fbase) = FOOT;
         let sw = 5 * BODY_ADV;
-        if app.dirty(4 + GW / GROUP, Mix::new().h(&t).h(&s).get()) {
+        if app.dirty(4 + GW / GROUP, Mix::new().h(&t).h(&self.span).get()) {
             w::field(lcd, 8, W - 16 - sw, fy0, fy1, fbase, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
-            w::field(lcd, W - 8 - sw, sw, fy0, fy1, fbase, s.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
+            w::field(lcd, W - 8 - sw, sw, fy0, fy1, fbase, s, const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
         }
     }
 
@@ -431,23 +382,25 @@ mod tests {
         assert_eq!((on_scale(0, (40, 80), 100), on_scale(40, (40, 80), 100), on_scale(60, (40, 80), 100), on_scale(90, (40, 80), 100)), (0, 1, 50, 100));
     }
 
-    /// The bar's window: the last 4 s only; older readings drop out of its scale.
+    /// The bar's window: the last 4 s of columns and the one filling; older readings drop out of its scale.
     #[test]
     fn bar_window() {
         let mut s = FoxState::default();
         s.reset(0);
-        assert_eq!(s.bar_scale(), None);
+        assert_eq!(s.bar_scale(100), None);
+        s.feed(50, 40, 100);
         s.feed(100, 40, 100);
-        for t in (200..3000).step_by(50) {
+        for t in (150..3000).step_by(50) {
             s.feed(t, 70 + (t / 50 % 3) as u8, 100);
         }
-        assert_eq!(s.bar_scale(), Some((39, 73)), "the weak reading 3 s ago still in");
+        assert_eq!(s.bar_scale(100), Some((39, 73)), "the weak reading 3 s ago still in");
         for t in (3000..4500).step_by(50) {
             s.feed(t, 70 + (t / 50 % 3) as u8, 100);
         }
-        assert_eq!(s.bar_scale(), Some((68, 74)), "4 s on: only the last readings (70-72), 6 dB at least");
+        assert_eq!(s.bar_scale(100), Some((68, 74)), "4 s on: only the last columns (each its strongest, 72), 6 dB at least");
         s.feed(60_000, 0, 100);
-        assert_eq!(s.bar_scale(), None, "nothing read for a long while");
+        s.feed(60_100, 0, 100);
+        assert_eq!(s.bar_scale(100), None, "nothing read for a long while");
     }
 
     /// Columns: the newest on the right, nothing left of the oldest.
@@ -458,9 +411,8 @@ mod tests {
         for i in 1..=50u32 {
             s.feed(i * 100, i as u8 + 10, 100);
         }
-        let c = s.columns();
-        assert_eq!(c[GW - 1], 60, "newest at the right edge");
-        assert_eq!(c[GW - 50], 11, "the oldest 50 columns in");
-        assert_eq!(c[0], 0, "before the history: nothing");
+        assert_eq!(s.sample(0), 60, "newest at the right edge");
+        assert_eq!(s.sample(49), 11, "the oldest 50 columns in");
+        assert_eq!(s.sample(50), 0, "before the history: nothing");
     }
 }

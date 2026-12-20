@@ -460,12 +460,12 @@ fn edge(sign: &str) -> String {
     format!("{sign}{}k", (ferrite_ui::panel::W - 16) / 4 / 2 * 4)
 }
 
-/// Fox hunt (MENU 0 4 6): the level in dBm with the screen's keys in the hints; ▲ lengthens the history; the screen
+/// Fox hunt (MENU 0 4 7): the level in dBm with the screen's keys in the hints; ▲ lengthens the history; the screen
 /// holds the display lit past its time and stays put (nothing moves on its own); BACK leaves.
 #[test]
 fn fox_hunt() {
     let mut r = Radio::new();
-    r.menu("0 4 6").wait(500);
+    r.menu("0 4 7").wait(500);
     r.expect_screen("Fox hunt").expect_text("dBm").expect_text("Length").expect_text("10 s");
     r.press(Key::Up).wait(200);
     r.expect_text("20 s");

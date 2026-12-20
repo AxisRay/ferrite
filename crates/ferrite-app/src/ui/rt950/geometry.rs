@@ -222,15 +222,12 @@ pub(crate) mod fox {
     // 240 x 320, 12 px text: the hint bar from row 300.
     /// The header row (the slot, its frequency, the peak): top, bottom, baseline; a rule under it.
     pub(crate) const HEAD: (i32, i32, i32) = (21, 39, 34);
-    /// Between the level's digits and its "dBm".
-    pub(crate) const UNIT_GAP: i32 = 6;
-    /// The level's band: top, height.
-    pub(crate) const NUM: (i32, i32) = (44, 82);
-    /// The bar's row (top, bottom, baseline: its range's ends beside it) and the bar's height.
-    pub(crate) const BAR: (i32, i32, i32) = (130, 148, 143);
-    pub(crate) const BAR_H: i32 = 12;
+    /// The level's band (home's frequency digits): top, height.
+    pub(crate) const NUM: (i32, i32) = (44, 56);
+    /// The bar's row: top, bottom (the bar in its middle).
+    pub(crate) const BAR: (i32, i32) = (102, 120);
     /// The history graph: its top and its base line.
-    pub(crate) const GRAPH: (i32, i32) = (156, 270);
+    pub(crate) const GRAPH: (i32, i32) = (128, 270);
     /// The row under the graph (its scale, its length): top, bottom, baseline.
     pub(crate) const FOOT: (i32, i32, i32) = (276, 294, 289);
 }

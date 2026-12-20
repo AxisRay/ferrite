@@ -844,22 +844,13 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         Screen::Fox(fx) => {
             // fox hunt: the level and peak, the bar's and the graph's scales (bottom,top), the history's length
             if let Some(l) = d.ln() {
-                use super::screens::fox::dbm;
+                use super::screens::fox::{dbm, range};
                 let st = &app.fox;
-                let range = |s: Option<(u8, u8)>| {
-                    let mut b = Buf::<16>::new();
-                    if let Some((lo, hi)) = s {
-                        b.push(dbm(lo, false).as_bytes());
-                        b.push(b",");
-                        b.push(dbm(hi, false).as_bytes());
-                    }
-                    b
-                };
                 l.push(b"fox");
-                kq(l, "level", dbm(st.cur, false).as_bytes());
-                kq(l, "peak", dbm(st.peak, false).as_bytes());
-                kq(l, "bar", range(st.bar_scale()).as_bytes());
-                kq(l, "scale", range(st.scale()).as_bytes());
+                kq(l, "level", dbm(st.cur).as_bytes());
+                kq(l, "peak", dbm(st.peak).as_bytes());
+                kq(l, "bar", range(st.bar_scale(fx.col_ms()), b",").as_bytes());
+                kq(l, "scale", range(st.scale(), b",").as_bytes());
                 kn(l, "length", fx.secs() as u32);
             }
         }

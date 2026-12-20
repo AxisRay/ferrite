@@ -236,7 +236,7 @@ pub enum Screen {
     Sstv(sstv::Sstv),
     /// ACARS messages (chapter 27b, on trial).
     Acars(acars::Acars),
-    /// Fox hunt (MENU 0 4 6): the active slot's signal level, big, with its peak and history.
+    /// Fox hunt (MENU 0 4 7): the active slot's signal level, big, with its peak and history.
     Fox(fox::Fox),
 }
 
