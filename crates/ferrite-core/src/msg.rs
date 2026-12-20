@@ -363,7 +363,8 @@ pub struct SameDecoded {
     pub freq: Freq10,
 }
 
-/// DEC-25.3: a slot's CW text once its hold is over (the Radio task to the UI task, for the event log).
+/// DEC-25.3: a slot's CW text once finished, 5 s after its last character (the Radio task to the UI task, for the
+/// event log).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CwDone {
     pub slot: u8,

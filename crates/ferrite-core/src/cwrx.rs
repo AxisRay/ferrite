@@ -1,13 +1,17 @@
 //! CW heard (DEC-25): the Morse the DSP task's decoder (`udsp::cw`) reads in a slot's audio, kept for its card,
-//! where it takes the state word's place ("CW PI3UTR"), as DTMF heard does (DEC-6.1). The text stays [`HOLD_MS`]
-//! after its last character, then clears; a cleared text that holds a callsign goes to the event log (DEC-25.3).
+//! where it takes the state word's place ("CW PI3UTR"), as DTMF heard does (DEC-6.1). [`END_MS`] after its last
+//! character the text is finished: it goes to the event log if it holds a callsign (DEC-25.3), and a character
+//! after that starts a new text. It stays on the card [`HOLD_MS`] after its last character, unless a new
+//! transmission (the squelch opening again, or a new ID) replaces it sooner (DEC-25.1).
 
 /// The characters kept: the newest, older ones dropped from the front.
 pub const MAX: usize = 10;
 /// The packed text's bytes: six bits a character.
 const BYTES: usize = (MAX * 6).div_ceil(8);
-/// Shown this long after the last character.
-pub const HOLD_MS: u32 = 5000;
+/// A text is finished this long after its last character (the decoder's string ends after as long: `udsp::cw`).
+pub const END_MS: u32 = 5000;
+/// Shown this long after the last character (Alex, Dec 20, 2026: 5 s was too short to read it).
+pub const HOLD_MS: u32 = 30_000;
 
 /// The characters a text holds, a 6-bit code each (its place here plus 1; 0 ends the text).
 static CHARS: &[u8; 44] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /?=+-.,";
@@ -102,24 +106,46 @@ impl Heard {
 pub struct Track {
     pub heard: Heard,
     at: u32,
+    /// The text is finished ([`END_MS`] passed): handed out for the log, kept for the card only.
+    ended: bool,
+    /// The slot's squelch at the last tick (a new transmission is its opening).
+    open: bool,
 }
 
 impl Track {
-    pub const NEW: Track = Track { heard: Heard::NONE, at: 0 };
+    pub const NEW: Track = Track { heard: Heard::NONE, at: 0, ended: false, open: false };
 
-    /// A character from the decoder at `now` (ms).
+    /// A character from the decoder at `now` (ms): after a finished text, the start of a new one.
     pub fn char(&mut self, c: u8, now: u32) {
+        if self.ended {
+            self.heard = Heard::NONE;
+            self.ended = false;
+        }
         self.heard.push(c);
         self.at = now;
     }
 
-    /// Every tick: [`HOLD_MS`] after the last character the text clears; the text it held is returned then (for
-    /// the event log, DEC-25.3).
-    pub fn tick(&mut self, now: u32) -> Option<Heard> {
-        if self.heard.is_empty() || now.wrapping_sub(self.at) < HOLD_MS {
-            return None;
+    /// Every tick, with the slot's squelch: [`END_MS`] after the last character the text is finished and returned
+    /// once (for the event log, DEC-25.3); it leaves the card [`HOLD_MS`] after it, or when the squelch opens again
+    /// once it is finished (a new transmission). True in the second value if the card's text changed.
+    pub fn tick(&mut self, now: u32, open: bool) -> (Option<Heard>, bool) {
+        let rise = open && !self.open;
+        self.open = open;
+        if self.heard.is_empty() {
+            return (None, false);
         }
-        Some(core::mem::replace(&mut self.heard, Heard::NONE))
+        let age = now.wrapping_sub(self.at);
+        let mut done = None;
+        if !self.ended && age >= END_MS {
+            self.ended = true;
+            done = Some(self.heard);
+        }
+        let gone = age >= HOLD_MS || self.ended && rise && done.is_none();
+        if gone {
+            self.heard = Heard::NONE;
+            self.ended = false;
+        }
+        (done, gone)
     }
 }
 
@@ -164,18 +190,48 @@ mod tests {
         assert!(heard(b"  ").is_empty());
     }
 
-    /// DEC-25.1: shown HOLD_MS after the last character, then cleared and handed back once.
-    #[test]
-    fn dec_25_1_held_then_cleared() {
-        let mut t = Track::NEW;
-        for (i, &c) in b"PI3UTR".iter().enumerate() {
-            t.char(c, 1000 + i as u32 * 300);
+    fn sent(t: &mut Track, text: &[u8], from: u32) -> u32 {
+        for (i, &c) in text.iter().enumerate() {
+            t.char(c, from + i as u32 * 300);
         }
-        let last = 1000 + 5 * 300;
-        assert_eq!(t.tick(last + HOLD_MS - 1), None);
-        assert_eq!(t.tick(last + HOLD_MS).map(|h| h.text().as_bytes().to_vec()), Some(b"PI3UTR".to_vec()));
+        from + (text.len() as u32 - 1) * 300
+    }
+
+    /// DEC-25.1, DEC-25.3: finished (handed out once, for the log) 5 s after the last character; on the card until 30
+    /// s after it: shown at 29 s, gone at 30.
+    #[test]
+    fn dec_25_1_held_30_s_and_finished_at_5() {
+        let mut t = Track::NEW;
+        let last = sent(&mut t, b"PI3UTR", 1000);
+        assert_eq!(t.tick(last + END_MS - 1, true), (None, false));
+        let (done, gone) = t.tick(last + END_MS, true);
+        assert_eq!(done.map(|h| h.text().as_bytes().to_vec()), Some(b"PI3UTR".to_vec()), "finished at 5 s");
+        assert!(!gone && !t.heard.is_empty(), "still on the card");
+        assert_eq!(t.tick(last + 29_000, false), (None, false), "shown at 29 s");
+        assert_eq!(t.heard.text().as_bytes(), b"PI3UTR");
+        assert_eq!(t.tick(last + HOLD_MS, false), (None, true), "gone at 30 s");
         assert!(t.heard.is_empty());
-        assert_eq!(t.tick(last + 2 * HOLD_MS), None, "nothing to clear");
+        assert_eq!(t.tick(last + 2 * HOLD_MS, false), (None, false), "nothing to clear");
+    }
+
+    /// DEC-25.1: a new transmission replaces a finished text before the 30 s: the squelch opening again (voice),
+    /// or a new ID's first character. Before the text is finished, neither: a flutter mid-ID keeps it.
+    #[test]
+    fn dec_25_1_a_new_transmission_replaces_it() {
+        let mut t = Track::NEW;
+        let last = sent(&mut t, b"PI3UTR", 1000);
+        t.tick(last + 100, true);
+        t.tick(last + 200, false);
+        assert_eq!(t.tick(last + 300, true), (None, false), "the squelch flutters before it is finished: kept");
+        t.tick(last + END_MS, false); // finished, the carrier gone
+        assert_eq!(t.tick(last + 8_000, true), (None, true), "a voice transmission: replaced at once");
+        assert!(t.heard.is_empty());
+
+        let last = sent(&mut t, b"PI3UTR", 20_000);
+        t.tick(last + END_MS, true);
+        let again = sent(&mut t, b"PI2NOS", last + 12_000);
+        assert_eq!(t.heard.text().as_bytes(), b"PI2NOS", "a new ID starts a new text, not \"PI3UTRPI2NOS\"");
+        assert_eq!(t.tick(again + END_MS, true).0.map(|h| h.text().as_bytes().to_vec()), Some(b"PI2NOS".to_vec()));
     }
 
     /// DEC-25.3: what counts as a callsign.

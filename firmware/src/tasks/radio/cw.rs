@@ -8,7 +8,7 @@ impl Radio {
     /// first slot whose squelch is open (the one heard, as the PC's audio, LINK-13.4) goes to the DSP task, which
     /// decodes there: not an AM slot, not while transmitting, not in a mode that has the chips (HF, satellites,
     /// ACARS, the crossband repeater, the scope, the counter, tone search). Its characters go on that slot's text
-    /// ([`ferrite_core::cwrx::Track`]), published for the card; a text cleared after its hold goes to the UI task
+    /// ([`ferrite_core::cwrx::Track`]), published for the card (30 s, or until a new transmission: DEC-25.1); a text finished 5 s after its last character goes to the UI task
     /// ([`crate::chan::CW_DONE`]), which logs a callsign (DEC-25.3).
     pub(super) fn cw_tick(&mut self, now: u32) {
         #[cfg(feature = "tx")]
@@ -33,7 +33,7 @@ impl Radio {
             }
         }
         for s in 0..SLOTS {
-            if let Some(text) = self.cw[s].tick(now) {
+            if let (Some(text), _) = self.cw[s].tick(now, self.live.slots[s].squelch_open) {
                 let _ = crate::chan::CW_DONE.try_send(ferrite_core::msg::CwDone { slot: s as u8, freq: self.live.slots[s].freq, text });
             }
             self.live.slots[s].cw = self.cw[s].heard;

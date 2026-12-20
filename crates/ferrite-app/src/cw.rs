@@ -16,9 +16,10 @@ impl App {
         self.set.cw_rx && !self.low_power() && !self.aprs_decoding() && self.aprs_holder() != Some(crate::aprs::Holder::Pager)
     }
 
-    /// DEC-25.3: a slot's CW text once its hold is over: the event log record to keep when it holds a callsign
-    /// (the callsign as the record's name, the text heard as its text), stored read (no toast, no inbox count: the
-    /// card showed it). None for no callsign, or the same one on the same frequency within [`RELOG_S`].
+    /// DEC-25.3: a slot's CW text once finished (5 s after its last character): the event log record to keep when
+    /// it holds a callsign (the callsign as the record's name, the text heard as its text), stored read (no toast, no
+    /// inbox count: the card showed it). None for no callsign, or the same one on the same frequency within
+    /// [`RELOG_S`].
     pub fn cw_done(&mut self, d: &CwDone) -> Option<Event> {
         let text = d.text.text();
         let call = ferrite_core::cwrx::callsign(text.as_bytes())?;
