@@ -516,8 +516,9 @@ impl Home {
 
 /// HOME-15, HOME-15.1: \* cycles the active slot Normal, Muted, Off, Normal. Muted: it still receives (state,
 /// S-meter, the green LED), but its audio never reaches the speaker and never holds it from a watched slot. Off: no
-/// chip listens to it at all, so its watch turns go to the other slots. The APRS slot keeps Normal and Muted. RAM
-/// only; each stays with its slot until \* again.
+/// chip listens to it at all, so its watch turns go to the other slots. The APRS slot: \* toggles Muted, \* \* from
+/// either turns it off and \* back on as it was (HOME-15.3, ferrite#691). RAM only; each stays with its slot until
+/// \* again.
 /// HOME-15.1: how quickly a second \* must follow the first to turn the slot off.
 const STAR_OFF_MS: u32 = 1000;
 
@@ -527,12 +528,15 @@ fn quick_mute(app: &mut App) {
     // HOME-15.1: \* \* within a second turns a slot off; a later \* only unmutes
     let quick = app.star_at != 0 && ((app.now as u16).wrapping_sub(app.star_at & !1) as u32) < STAR_OFF_MS;
     app.star_at = 0;
+    let aprs = app.aprs_slot(a);
     let (word, then): (&[u8], &[u8]) = if app.off & bit != 0 {
         app.off &= !bit;
         (b" on", b"")
-    } else if app.mute & bit != 0 && quick && !app.aprs_slot(a) {
-        // muted to off; a latched monitor goes with it
-        (app.mute, app.off) = (app.mute & !bit, app.off | bit);
+    } else if quick && (app.mute & bit != 0 || aprs) {
+        // muted to off; a latched monitor goes with it. HOME-15.3: the APRS slot from either, its mute back as it
+        // was before the first \*, for \* to bring it back so
+        app.mute = if aprs { app.mute ^ bit } else { app.mute & !bit };
+        app.off |= bit;
         if app.monitor & bit != 0 {
             app.monitor &= !bit;
             app.out.push(RadioCmd::Monitor { slot: a, on: false });
@@ -540,11 +544,13 @@ fn quick_mute(app: &mut App) {
         (b" off", b"* turns it back on")
     } else {
         app.mute ^= bit;
-        if app.mute & bit != 0 {
+        if app.mute & bit != 0 || aprs {
             app.star_at = app.now as u16 | 1;
-            (b" muted", if app.aprs_slot(a) { b"* again to hear it".as_slice() } else { b"* unmutes, ** off" })
+        }
+        if app.mute & bit != 0 {
+            (b" muted", b"* unmutes, ** off")
         } else {
-            (b" unmuted", b"")
+            (b" unmuted", if aprs { b"** turns it off".as_slice() } else { b"" })
         }
     };
     quiet_sent(app, a, word, then);

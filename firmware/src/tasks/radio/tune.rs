@@ -325,9 +325,9 @@ impl Radio {
     }
 
     /// The kept slots that are listened to (decision 111): their chip stays awake beside the hop's, and through
-    /// Battery Save's sleep.
+    /// Battery Save's sleep. A slot turned off with \* \* isn't kept (HOME-15.3: the APRS slot off frees its chip).
     pub(super) fn kept(&self) -> u8 {
-        self.keep & (self.watch_set | 1 << self.active) & !self.bcast_off()
+        self.keep & (self.watch_set | 1 << self.active) & !(self.bcast_off() | self.user_off)
     }
 
     /// SCAN-21: the soonest end of a fast scan step on a slot with a chip (`now_ms` time), for the main loop to
