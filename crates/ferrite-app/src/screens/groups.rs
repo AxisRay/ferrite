@@ -504,7 +504,7 @@ pub(crate) const DRY_ONLY_WHY: &str = "always on";
 pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
     match p {
         [4, 5, ..] if !app.set.wx_region() => Some("US/CA only"), // WX-3
-        [5, 6, 1] if app.set.kiss_on() => app.kiss_holds_aprs(), // KISS-10 (0 5 3 stays open: it turns KISS off)
+        [5, 6, 1] if app.kiss_holds_aprs().is_some() => app.kiss_holds_aprs(), // KISS-10, LINK-83 (0 5 3 stays open)
         [7, 7, 1] if crate::NO_BSAVE => Some(crate::NO_BSAVE_WHY), // Battery Save: the RM-08 has none (13.8 V)
         [7, 7, 2 | 3] if ferrite_core::model::NO_LPM => Some(crate::NO_BSAVE_WHY), // Low Power Mode: none on the RM-08
         [8, 8, 5] if !app.radio.tx_built => Some("not in this build"), // TX-48

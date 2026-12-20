@@ -846,6 +846,9 @@ fn sat_pass_runs_its_downlink_decoder() {
 #[test]
 fn sat_decoder_off_in_low_power_mode() {
     use ferrite_core::sat::Decoder;
+    if ferrite_core::model::NO_LPM {
+        return; // the RM-08 has no Low Power Mode (13.8 V)
+    }
     let mut t = iss_pass();
     t.tap(Key::Digit(5));
     t.wait(200);
@@ -1012,4 +1015,27 @@ fn sat_aprs_frames_are_heard_never_answered() {
     assert_eq!(t.app.aprs_rx_call(), t.app.aprs_call(), "ours, with its SSID");
     let a = AprsLive::new();
     assert!(a.receive(&f[..n], 100, t.app.aprs_rx_call().as_bytes(), &cfg).inbound.is_some());
+}
+
+/// SAT-14.3, KISS-4, LINK-83: a frame heard through a satellite reaches neither the KISS client nor Hybrid mode's
+/// app (no app may ack or digipeat through a satellite, as the radio may not); off the APRS transponder both hear
+/// as ever.
+#[test]
+fn sat_aprs_frames_never_reach_the_apps() {
+    let mut t = iss_pass();
+    t.app.set.kiss_port = 1; // KISS on the cable
+    t.wait(200);
+    assert!(!t.app.sat_aprs() && t.app.kiss_hears(), "the voice transponder: KISS hears as ever");
+    t.tap(Key::Digit(4));
+    t.wait(200);
+    assert!(t.app.sat_aprs(), "the APRS transponder's decoder");
+    assert!(!t.app.kiss_hears(), "KISS: nothing heard through the satellite");
+    t.app.set.kiss_port = 0;
+    t.app.link_frames.set_on(true); // Hybrid mode
+    assert!(t.app.frames_on());
+    assert!(!t.app.frame_heard(&[0x82; 20]), "Hybrid mode: refused");
+    assert_eq!(t.app.link_frames.latest(), 0, "nothing held for the session");
+    t.tap(Key::Digit(5)); // the SSTV transponder: no APRS through the satellite
+    t.wait(200);
+    assert!(!t.app.sat_aprs() && t.app.frame_heard(&[0x82; 20]), "off the APRS transponder the app hears again");
 }

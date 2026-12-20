@@ -338,7 +338,7 @@ impl View for Home {
                 // APRS-17.8: hold V/M on the APRS slot sends a beacon (a hold, so a bump never transmits)
                 (Key::VfoMem, Long) if !app.pager_on() => return super::opts::beacon_now(app, store),
                 // a tap says how (KISS and Pager hold C with no beacons: their refusal, below)
-                (Key::VfoMem, Short) if !matches!(app.aprs_holder(), Some(crate::aprs::Holder::Kiss | crate::aprs::Holder::Pager)) => {
+                (Key::VfoMem, Short) if !matches!(app.aprs_holder(), Some(crate::aprs::Holder::Kiss | crate::aprs::Holder::Frames | crate::aprs::Holder::Pager)) => {
                     app.show_toast(b"Hold V/M", b"to send a beacon", false);
                     return;
                 }

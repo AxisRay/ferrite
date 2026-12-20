@@ -175,6 +175,22 @@ fn aprs_card_kiss() {
     assert_eq!(a.hints()[1], ("OK", "Heard"));
 }
 
+/// LINK-83, APRS-17: Hybrid mode's card is APRS mode's (the radio still decodes, KISS-4) under "APRS Hybrid", its
+/// bottom line "The app sends" as KISS's; the readback says `holder=hybrid` and carries APRS mode's fields, so Live
+/// View draws it as the radio does.
+#[test]
+fn aprs_card_hybrid() {
+    let mut a = A::new();
+    a.app.link_frames.set_on(true);
+    a.tick();
+    let k = a.app.aprs_card(&a.s).expect("Hybrid mode holds C");
+    assert_eq!(k.holder, Holder::Frames);
+    assert!(k.right.as_bytes().ends_with(b" heard"), "APRS mode's count");
+    assert_eq!(k.bottom.as_bytes(), b"The app sends");
+    let l = a.card_line();
+    assert!(l.contains("head=\"APRS Hybrid \u{b7} VHF\"") && l.contains("holder=hybrid") && l.contains("turn=0") && l.contains("heard="), "{l}");
+}
+
 /// APRS-29.1 (decision 439): timed beacons with APRS mode off give no APRS card (C is the user's slot); with APRS
 /// mode on the card is APRS Mode's and the countdown is read back (`next=`), or why there is none.
 #[test]
@@ -457,6 +473,32 @@ fn kiss_suspends_the_radios_own_aprs() {
     a.tick();
     assert!(a.app.aprs_on() && a.app.beacons_on(), "back as they were");
     assert_eq!(a.app.aprs_holder(), Some(Holder::Mode));
+}
+
+/// LINK-83: an app subscribed to frames over the link is the engine, as KISS is: the radio's APRS mode and
+/// automatic beacons wait (kept as set) and C is the app's slot. KISS is still the one engine while it is on.
+#[test]
+fn frames_suspend_the_radios_own_aprs() {
+    let mut a = A::new();
+    a.app.set_aprs_mode(true);
+    a.app.set_aprs(AprsCfg { beacon: 5, ..*a.app.aprs_cfg() });
+    a.tick();
+    assert!(a.app.aprs_on() && a.app.beacons_on());
+    a.app.link_frames.set_on(true); // a link session subscribed (LINK-83)
+    a.tick();
+    assert!(a.app.frames_on());
+    assert!(!a.app.aprs_on() && !a.app.beacons_on(), "the app sends: the radio's engine waits");
+    assert!(a.app.set.aprs_mode && a.app.aprs_cfg().beacons_on(), "the settings kept");
+    assert_eq!(a.app.aprs_holder(), Some(Holder::Frames));
+    assert_eq!(a.app.aprs_held(), "slot C held by Hybrid mode (LINK-83)", "and the reason names Hybrid mode, not APRS mode");
+    assert_eq!(a.app.aprs_sending(), crate::aprs_live::Sending::Nothing);
+    assert_eq!(a.app.kiss_holds_aprs(), Some("Hybrid mode: the app sends"), "the screens can say why");
+    assert_eq!(crate::screens::groups::greyed(&a.app, &[5, 6, 1]), Some("Hybrid mode: the app sends"));
+    assert_eq!(crate::screens::groups::greyed(&a.app, &[5, 3]), None, "0 5 3 stays open");
+    a.app.set.kiss_port = 1; // KISS is the engine then: one engine at a time
+    a.tick();
+    assert!(!a.app.frames_on());
+    assert_eq!(a.app.aprs_holder(), Some(Holder::Kiss));
 }
 
 /// APRS-17.7, APRS-17.3, MENU-25 (decision 257): one APRS list in one order from the APRS slot and from the heard
