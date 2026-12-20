@@ -102,6 +102,8 @@ if [ "$elf" = ferrite ]; then
     if [ -n "${xl:-}" ]; then
         # (the XL parts: its text pack's wordings; its own target directory, as `just test rt950xl`)
         CARGO_TARGET_DIR=target/rt950xl cargo run -q -p ferrite-sim --features ferrite-ui/ui-rt950xl,ferrite-sim/ui-rt950xl --bin ferrite-mkparts -- --build "$bid" "target/parts/$name" > /dev/null
+        # its own boot logo (ferrite#672, UPD-37): the fatter ring with "XL" on it, only in this part
+        python3 tools/xllogo.py part "$bid" "target/parts/$name/logo.bin"
     else
         cargo run -q -p ferrite-sim --bin ferrite-mkparts -- --build "$bid" "target/parts/$name" > /dev/null
     fi

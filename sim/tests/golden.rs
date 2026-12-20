@@ -335,6 +335,23 @@ fn quick_menu_matches_its_goldens() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// BOOT-9, BOOT-18 (#672): the still logo screen, its logo the standard part's (the simulator's own). Not on
+/// Ferrite XL: its logo is only in its update file's part (tools/xllogo.py), which the simulator doesn't draw.
+#[cfg(not(feature = "ui-rt950xl"))]
+#[test]
+fn boot_screen_matches_its_golden() {
+    use ferrite_ui::boot::{draw, BootInfo, Check, State};
+    let checks = [Check { label: "MCU", value: "AT32F403A", state: State::Ok }];
+    let info = BootInfo { version: "v1.0.0", callsign: None, line: Some(b"VA7FER"), owner: None, checks: &checks, note: None };
+    let mut fb = ferrite_ui::fb::FrameBuffer::new();
+    ferrite_ui::widgets::clip_frame(); // a frame of its own: the boot screen has no hint bar
+    draw(&mut fb, &info);
+    let px: Vec<u32> = (0..H as i32).flat_map(|y| (0..W as i32).map(move |x| (x, y))).map(|(x, y)| ferrite_sim::simcore::rgb565_to_rgb(fb.at(x, y))).collect();
+    if let Some(f) = check("boot", &px) {
+        panic!("{f}");
+    }
+}
+
 /// The same screen drawn twice from scratch is the same: the goldens can only change when the code does.
 #[test]
 fn shots_are_deterministic() {
