@@ -284,3 +284,27 @@ fn spans_and_ages() {
         assert_eq!(b.as_bytes(), want.as_bytes());
     }
 }
+
+/// SCAN-1.1 (Discord, Dec 21, 2026): BACK on the scan screen goes home with the scan running, and BACK on home
+/// opens its scan screen again, the scan untouched (no stop, no restart); on another slot it is still that scan's
+/// screen. With nothing scanning, BACK on home stays on home.
+#[test]
+fn back_on_home_returns_to_the_running_scan() {
+    let mut t = T::ready();
+    t.tap(Key::Exit);
+    assert!(matches!(t.screen(), Screen::Home), "nothing scanning: BACK stays home");
+    let a = scanning(&mut t);
+    t.tap(Key::Exit);
+    assert!(matches!(t.screen(), Screen::Home), "BACK leaves the scan screen");
+    assert_ne!(t.app.scan_mask & 1 << a, 0, "the scan keeps running");
+    t.cmds();
+    t.tap(Key::Exit);
+    assert!(matches!(t.screen(), Screen::Scan(Scan { slot, list: false, .. }) if slot == a), "BACK on home: its scan screen");
+    assert_ne!(t.app.scan_mask & 1 << a, 0, "still running");
+    assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Scan { .. })), "no stop or restart sent");
+    t.tap(Key::Exit);
+    t.tap(Key::Slot);
+    assert_ne!(t.app.active, a);
+    t.tap(Key::Exit);
+    assert!(matches!(t.screen(), Screen::Scan(Scan { slot, .. }) if slot == a), "from another slot: the scan running");
+}
