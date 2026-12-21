@@ -34,6 +34,17 @@ pub struct Scan {
     pub sel: u8,
 }
 
+/// SCAN-1.1: BACK on home, while a scan runs, opens its scan screen again (BACK there left it running): the active
+/// slot's scan, else the first slot scanning. False when nothing scans (BACK on home does nothing then).
+pub fn reopen(app: &mut App) -> bool {
+    let a = app.active;
+    let Some(slot) = (app.scan_mask & 1 << a != 0).then_some(a).or_else(|| (0..3u8).find(|&s| app.scan_mask & 1 << s != 0)) else {
+        return false;
+    };
+    app.screen = crate::Screen::Scan(Scan { slot, list: false, sel: 0 });
+    true
+}
+
 /// SIDE2 on home (SCAN-1): start a scan on the active slot and show it, or stop the one running. A slot on a
 /// channel scans its zone (and the zones added with digits) in the Radio task, which asks for the channels'
 /// frequencies as it goes ([`crate::chanscan`]); a VFO scans its band, with the radio's resume rule.
