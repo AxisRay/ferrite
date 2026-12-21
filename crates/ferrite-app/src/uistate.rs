@@ -1771,3 +1771,21 @@ pub fn radio_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, i: u16, l: &
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ferrite_ui::panel::Panel;
+
+    /// SAFE-8.3: the readback's text listener is off the screen, so the regions drawn for it go straight through and
+    /// no band buffer (3.75 KB) is made under `App::render_texts`. `tools/stackcheck.py` leaves the bands out of that
+    /// path on this account (its `NOT_UNDER`): were the listener on the screen, the readback would stack a band on
+    /// the link's frames.
+    #[test]
+    fn readback_panel_is_offscreen() {
+        let mut out = Line::new();
+        let mut d = Desc { want: 0, n: 0, out: &mut out, got: false, bare: true };
+        let l = Listener { d: &mut d, k: 0, row: None, open: false, on: false, style: (0, 0, 0), win: (0, 0, 0, 0), bg: 0 };
+        assert!(l.offscreen());
+    }
+}
