@@ -297,6 +297,71 @@ static WAKES: [core::sync::atomic::AtomicU32; 4] = [const { core::sync::atomic::
 #[cfg(feature = "bench")]
 static UI_CYCLES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
+/// The Radio task's snapshots, as the UI task holds them.
+type LiveRx = embassy_sync::watch::Receiver<'static, embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex, LiveAll, 2>;
+
+/// SAFE-8.3 (Hiram's finding, Dec 2026): what woke the UI task. The snapshot itself goes straight into the task's
+/// `live`: carried in the select's result (400 B), it sized temporaries in the task's frame under every pass.
+enum Wake {
+    Input(Input),
+    Live,
+    Tick,
+    Alert,
+}
+
+/// The UI task's wait (KEY-25, PWR-26.15, SBAR-23): input first; a snapshot where only the levels moved is kept,
+/// not a pass; the timer or bytes for the terminal; an alert waiting (taken in its handler, never carried here).
+async fn wake(deadline: Instant, live_rx: &mut LiveRx, live: &mut LiveAll) -> Wake {
+    loop {
+        let wait = select(Timer::at(deadline), TERM_WAKE.wait());
+        match select4(INPUT.receive(), live_rx.changed(), wait, ALERTS.ready_to_receive()).await {
+            Either4::Second(l) => {
+                let levels = l.levels_only(live);
+                *live = l;
+                if !levels {
+                    return Wake::Live;
+                }
+            }
+            Either4::First(i) => return Wake::Input(i),
+            Either4::Third(_) => return Wake::Tick,
+            Either4::Fourth(()) => return Wake::Alert,
+        }
+    }
+}
+
+/// SAFE-8.3: a future polled from a function never inlined, so its temporaries (the wait's snapshot) live in that
+/// frame while it is polled, not in the UI task's (as the DSP task's own `OwnFrame`, which stays in fast flash).
+struct OwnFrame<F>(F);
+
+impl<F: core::future::Future> core::future::Future for OwnFrame<F> {
+    type Output = F::Output;
+    #[inline(never)]
+    fn poll(self: core::pin::Pin<&mut Self>, cx: &mut core::task::Context<'_>) -> core::task::Poll<F::Output> {
+        // SAFETY: a plain projection to the only field, which is never moved out of the pinned wrapper.
+        unsafe { self.map_unchecked_mut(|s| &mut s.0) }.poll(cx)
+    }
+}
+
+/// The latest snapshot into `live`, if there is one. SAFE-8.3: out of the UI task's frame (a 400 B temporary).
+#[inline(never)]
+fn live_now(live_rx: &mut LiveRx, live: &mut LiveAll) {
+    if let Some(l) = live_rx.try_get() {
+        *live = l;
+    }
+}
+
+/// Bring-up: the receiver on the cable log when it changed. SAFE-8.3: out of the UI task's frame, as [`live_now`].
+#[inline(never)]
+fn log_live_changed(live_rx: &mut LiveRx, logged: &mut (LiveAll, Instant)) {
+    if let Some(l) = live_rx.try_get() {
+        if l != logged.0 {
+            log_live(&l);
+            logged.0 = l;
+        }
+    }
+    logged.1 = Instant::now();
+}
+
 #[embassy_executor::task]
 pub async fn task() {
     ferrite_ui::prof::set_clock(crate::hal::time::cycles); // bench builds: the drawing profile
@@ -642,9 +707,7 @@ pub async fn task() {
     }
     let mut live_rx = LIVE.receiver().unwrap();
     let mut live = LiveAll::default();
-    if let Some(l) = live_rx.try_get() {
-        live = l;
-    }
+    live_now(&mut live_rx, &mut live);
     // GPS (roadmap 5a): the fix into the store's GPS data, the status bar's GPS and clock, the arrival alarm.
     let mut gps = crate::tasks::gps::GpsUi::new();
     // Key codes down (mapped ones only): the app is ticked often while any is held.
@@ -731,13 +794,7 @@ pub async fn task() {
             bringup::ON.store(false, Relaxed);
         }
         if bringup::ON.load(Relaxed) && logged.1.elapsed() >= Duration::from_secs(1) {
-            if let Some(l) = live_rx.try_get() {
-                if l != logged.0 {
-                    log_live(&l);
-                    logged.0 = l;
-                }
-            }
-            logged.1 = Instant::now();
+            log_live_changed(&mut live_rx, &mut logged);
         }
         // PWR-26.15: the housekeeping's turn, once a second
         let house = now_ms().wrapping_sub(house_at) >= HOUSE_MS;
@@ -1513,24 +1570,18 @@ pub async fn task() {
         // PWR-26.15: a snapshot where only the levels moved (nothing open, scanning or keyed) is kept, not a pass:
         // the levels draw on the next timed pass. Before, RSSI jitter woke 3-4 passes a second at rest.
         let deadline = Instant::now() + Duration::from_millis(period);
-        let woke = loop {
-            let wait = select(Timer::at(deadline), TERM_WAKE.wait());
-            match select4(INPUT.receive(), live_rx.changed(), wait, ALERTS.ready_to_receive()).await {
-                Either4::Second(l) if l.levels_only(&live) => live = l,
-                w => break w,
-            }
-        };
+        let woke = OwnFrame(wake(deadline, &mut live_rx, &mut live)).await;
         ui_mark(ferrite_core::hangmark::ui::INPUT);
         #[cfg(feature = "bench")]
-        WAKES[match woke { Either4::First(_) => 0, Either4::Second(_) => 1, Either4::Third(_) => 2, Either4::Fourth(_) => 3 }].fetch_add(1, Relaxed);
+        WAKES[match woke { Wake::Input(_) => 0, Wake::Live => 1, Wake::Tick => 2, Wake::Alert => 3 }].fetch_add(1, Relaxed);
         match woke {
-            Either4::Second(l) => live = l,
+            Wake::Live => {} // already in `live`
             // WX-4: a decoded SAME header opens the alert over any screen.
-            Either4::Fourth(()) => {
+            Wake::Alert => {
                 urgent = true;
                 super::decode::Decode::take_alert(app, store)
             }
-            Either4::First(Input::Key(keypad::Event::Press(code))) => {
+            Wake::Input(Input::Key(keypad::Event::Press(code))) => {
                 urgent = true;
                 log_input(&Input::Key(keypad::Event::Press(code)));
                 app.raw_key(code, true); // every code, mapped or not: the key test names them (KEY-2)
@@ -1539,7 +1590,7 @@ pub async fn task() {
                     app.key_down(k, now_ms(), store);
                 }
             }
-            Either4::First(Input::Key(keypad::Event::Release(code))) => {
+            Wake::Input(Input::Key(keypad::Event::Release(code))) => {
                 urgent = true;
                 log_input(&Input::Key(keypad::Event::Release(code)));
                 app.raw_key(code, false);
@@ -1548,13 +1599,13 @@ pub async fn task() {
                     app.key_up(k, now_ms(), store);
                 }
             }
-            Either4::First(Input::Key(_)) => {} // the sampler's own long press and repeat are off
-            Either4::First(Input::Knob(d)) => {
+            Wake::Input(Input::Key(_)) => {} // the sampler's own long press and repeat are off
+            Wake::Input(Input::Knob(d)) => {
                 urgent = true;
                 log_input(&Input::Knob(d));
                 app.knob(d, now_ms(), store)
             }
-            Either4::Third(_) => {} // the tick, or bytes for the terminal
+            Wake::Tick => {} // the tick, or bytes for the terminal
         }
         // PWR-26.11: a squelch opening or closing on any slot draws at once; at rest still at 24 MHz (receiving is
         // common, the speed costs battery): before, it waited for PWR-26.10's 250 ms cap, so RX showed late.
