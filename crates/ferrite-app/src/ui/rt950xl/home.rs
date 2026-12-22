@@ -412,13 +412,25 @@ fn aprs_card(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, s: u8, y: i32
 }
 
 /// APRS-17.2.2: a station row of the large APRS card: the call (the newest bold), its age, and at the right the
-/// distance and bearing or "via digi".
+/// distance and bearing or "via digi". The call is whole (in the RT-950's 80 px column the 16 px bold showed
+/// "VE3OTW-10" as "VE3OTW-1", another station's call), its age follows it, and the right-hand text has the room
+/// left: whole, else the distance without its bearing, else left out.
 fn station_row(lcd: &mut impl Panel, y0: i32, r: &crate::aprs_card::Row, newest: bool) {
     let (f, c) = if newest { (&BODY_B, TEXT) } else { (&BODY, SUB) };
     let b = y0 + 13;
-    w::field(lcd, 15, 85, y0, y0 + 17, b, w::fit(r.call.as_bytes(), f, 80), &w::st(f, c, SURFACE, Align::Left));
-    w::field(lcd, 100, 52, y0, y0 + 17, b, r.age.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
-    w::field(lcd, W - 88, 74, y0, y0 + 17, b, w::fit(r.right.as_bytes(), &BODY, 74), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
+    let (x0, x1) = (15, W - 14);
+    let ax = x0 + text4_width(r.call.as_bytes(), f) + 8;
+    let room = x1 - ax - text4_width(r.age.as_bytes(), &BODY) - 8;
+    let mut right = r.right.as_bytes();
+    if text4_width(right, &BODY) > room {
+        // "5.6 km NE" as "5.6 km"
+        let short = &right[..right.iter().rposition(|&c| c == b' ').unwrap_or(0)];
+        right = if short.contains(&b' ') && text4_width(short, &BODY) <= room { short } else { b"" };
+    }
+    let rx = x1 - text4_width(right, &BODY);
+    w::field(lcd, x0, ax - x0, y0, y0 + 17, b, r.call.as_bytes(), &w::st(f, c, SURFACE, Align::Left));
+    w::field(lcd, ax, rx - ax, y0, y0 + 17, b, w::fit(r.age.as_bytes(), &BODY, rx - ax), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+    w::field(lcd, rx, x1 - rx, y0, y0 + 17, b, right, const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
 }
 
 /// APRS-17.2.1, APRS-17.2.5: the large APRS card's beacon row: the beacon's state, "no fix" (amber) without a
