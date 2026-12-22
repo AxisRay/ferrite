@@ -146,7 +146,7 @@ impl NearList {
 
 /// What the Nearby answer depends on: the fix to about 100 m (0.001 degree), the records, show hidden.
 fn near_key(here: Pos, store: &impl ChannelStore, hidden: bool) -> u32 {
-    Mix::new().h(&(here.lat / 10_000)).h(&(here.lon / 10_000)).h(&(store.data().version())).h(&hidden).get()
+    Mix::new().h(&(here.lat / 10_000)).h(&(here.lon / 10_000)).h(&store.chan_version()).h(&hidden).get()
 }
 
 /// The place the zones page measures from: the fix, or the fixed position standing in (GPS-3).
@@ -164,12 +164,16 @@ fn listed(c: &Channel, hidden: bool) -> bool {
 pub(crate) fn nearest(store: &impl ChannelStore, here: Pos, hidden: bool, out: &mut [Option<Near>]) -> u16 {
     out.iter_mut().for_each(|o| *o = None);
     let mut n = 0u16;
+    let mut reach = Reach::ALL; // the farthest of `out`, once full
     store.each_located(&mut |c, p| {
         if !listed(&c, hidden) {
             return;
         }
         let num = c.num;
         n += 1;
+        if reach.past(here, p) {
+            return;
+        }
         let (m, deg) = dist_bearing(here, p);
         let new = Near { num, m, deg };
         // insert in order; a tie goes to the lower number, which came first
@@ -178,6 +182,9 @@ pub(crate) fn nearest(store: &impl ChannelStore, here: Pos, hidden: bool, out: &
                 out[j] = out[j - 1];
             }
             out[i] = Some(new);
+            if let Some(Some(l)) = out.last() {
+                reach = Reach::metres(l.m);
+            }
         }
     });
     n
@@ -544,7 +551,7 @@ impl App {
 
 /// "6 zones · 21 ch": the zones shown and every channel stored.
 pub(crate) fn head_text(store: &impl ChannelStore) -> Buf<32> {
-    let n = (0..store.zones()).filter(|&i| keep(store, false)(i)).count();
+    let n = store.zones();
     let mut l = Buf::<32>::new();
     if n == 0 {
         let _ = uwrite!(l, "No zones \u{b7} {} ch", store.count()); // CHAN-37: the implicit zone isn't counted
@@ -584,9 +591,9 @@ fn zone_n(store: &impl ChannelStore) -> u16 {
 
 /// The list's rows that exist: the stored zones (or the implicit one, CHAN-37), and Local after them when it is on
 /// (CHAN-34).
-pub(crate) fn keep(store: &impl ChannelStore, local: bool) -> impl Fn(u16) -> bool + '_ {
-    let (n, implicit) = (zone_n(store), crate::chan::implicit_zone(store));
-    move |i| if i < n { implicit || store.zone_name(i).is_some() } else { local && i == n }
+pub(crate) fn keep(store: &impl ChannelStore, local: bool) -> impl Fn(u16) -> bool {
+    let n = zone_n(store);
+    move |i| i < n || local && i == n
 }
 
 /// The list's length and whether Local is in it (after the stored zones, CHAN-34).
@@ -743,11 +750,11 @@ impl View for Zones {
                 return app.open_screen(Screen::Browse(b));
             }
             // OK on a zone: the active slot takes it and home shows it (CHAN-27, decision 178)
-            (Key::Menu, Short, None) if store.zone_name(z).is_some() || z == LOCAL || z == NO_ZONE => return accept(app, store, z),
+            (Key::Menu, Short, None) if store.has_zone(z) || z == LOCAL || z == NO_ZONE => return accept(app, store, z),
             // SLOT on Local: its setting, MENU 0 2 5 (CHAN-34: Local has no zone settings); BACK returns here
             (Key::Slot, Short, None) if z == LOCAL && !s.on_nearby() => return app.open_screen(Screen::Group(super::groups::Group { g: 2, sub: 0, row: 4 })),
             // SLOT on a zone: its editor (A12); SLOT edits, as hold SLOT on home and EDIT-6
-            (Key::Slot, Short, None) if !s.on_nearby() && store.zone_name(z).is_some() => s.mode = 2,
+            (Key::Slot, Short, None) if !s.on_nearby() && store.has_zone(z) => s.mode = 2,
             (Key::Menu, Short, Some(0)) => return super::text::open(app, super::text::TextFor::Zone(z), store), // rename (A7)
             (Key::Hash, Short, None) => {
                 if d.request(Op::NewZone) {
@@ -763,7 +770,7 @@ impl View for Zones {
                 }
             }
             // CHAN-12, MENU-23: the shared confirm asks.
-            (Key::Star, Short, None) if !s.on_nearby() && store.zone_name(z).is_some() => return super::confirm::ask(app, super::confirm::Ask::DeleteZone(z)),
+            (Key::Star, Short, None) if !s.on_nearby() && store.has_zone(z) => return super::confirm::ask(app, super::confirm::Ask::DeleteZone(z)),
             (Key::Hash, Short, Some(r)) => {
                 // MENU-18: back to the default
                 let mut c = d.zone_cfg(z);

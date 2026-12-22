@@ -156,7 +156,11 @@ fn find<S: ChannelStore>(store: &S, here: Pos, km: u16, ver: u32, old: &Local) -
     let kept = |num: u16| old.state == State::Ready && old.km == km && old.has(num);
     let mut l = Local { state: State::Ready, km, at: here, ver, ..Local::OFF };
     let mut dist = [0u32; LOCAL_MAX];
+    let reach = crate::screens::lists::Reach::metres(out);
     store.each_located(&mut |c, p| {
+        if reach.past(here, p) {
+            return;
+        }
         let num = c.num;
         let m = crate::screens::lists::dist_bearing(here, p).0;
         if m > out || m > range && !kept(num) {

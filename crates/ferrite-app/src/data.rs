@@ -809,6 +809,15 @@ pub trait Data {
     fn preset_skip(&self, _i: u8, _j: u8) -> Option<Freq10> {
         None
     }
+    /// Range preset `i`'s skipped frequencies in `out`, how many there are (LINK-58.2: the whole list for one look for
+    /// its preset; [`Self::preset_skip`] looks each time).
+    fn preset_skip_list(&self, i: u8, out: &mut [Freq10; ferrite_core::link::PRESET_SKIPS_MAX]) -> usize {
+        for (j, o) in out.iter_mut().enumerate() {
+            let Some(f) = self.preset_skip(i, j as u8) else { return j };
+            *o = f;
+        }
+        out.len()
+    }
 
     /// DTMF memory i (0-15), None when empty.
     fn dtmf(&self, _i: u8) -> Option<Dtmf> {

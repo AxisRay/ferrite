@@ -2566,6 +2566,10 @@ impl<N: Nor, D: Data> ChannelStore for FlashStore<N, D> {
         self.cver.get()
     }
 
+    fn records_version(&self) -> u32 {
+        self.ver.get()
+    }
+
     fn lists_versions(&self) -> [u32; 3] {
         self.rehash();
         let h = self.hashes.borrow();
@@ -2583,22 +2587,23 @@ impl<N: Nor, D: Data> ChannelStore for FlashStore<N, D> {
             return None;
         }
         let r = self.read_ch(num);
-        Some((ch_decode(num, &r)?, ch_position(&r)?))
+        Some((ch_decode(num, &r)?, ch_position_of_valid(&r)?))
     }
 
     fn each_located(&self, f: &mut dyn FnMut(Channel, Pos)) {
         let mut left = self.count.get();
+        let sparse = self.sparse();
         for num in 0..MAX_CHANNELS {
             if left == 0 {
                 return;
             }
-            if self.peek_empty(num) {
+            if sparse && self.peek_empty(num) {
                 continue;
             }
             let r = self.read_ch(num);
             let Some(c) = ch_decode(num, &r) else { continue };
             left -= 1;
-            if let Some(p) = ch_position(&r) {
+            if let Some(p) = ch_position_of_valid(&r) {
                 f(c, p);
             }
         }
@@ -2757,6 +2762,18 @@ impl<N: Nor, D: Data> Data for FlashStore<N, D> {
         let mut b = [0u8; 4];
         self.f.read(preset_addr(k) + 32 + 4 * j as u32, &mut b).ok()?;
         Some(u32::from_le_bytes(b))
+    }
+    fn preset_skip_list(&self, i: u8, out: &mut [Freq10; ferrite_core::link::PRESET_SKIPS_MAX]) -> usize {
+        let Some(k) = self.preset_slot(i) else { return 0 };
+        let n = self.read_preset(k).map_or(0, |p| p.skips as usize).min(out.len());
+        let mut b = [0u8; 4 * ferrite_core::link::PRESET_SKIPS_MAX];
+        if self.f.read(preset_addr(k) + 32, &mut b[..4 * n]).is_err() {
+            return 0;
+        }
+        for (o, c) in out.iter_mut().zip(b[..4 * n].as_chunks::<4>().0) {
+            *o = u32::from_le_bytes(*c);
+        }
+        n
     }
     fn skips(&self) -> u16 {
         self.extra.skips()
