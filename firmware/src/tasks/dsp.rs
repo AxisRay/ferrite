@@ -17,7 +17,6 @@
 
 use crate::chan::DSP;
 use crate::hal::{adc, audio, clock};
-use core::cell::RefCell;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use embassy_futures::select::{select, select4, Either, Either4};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex as M;

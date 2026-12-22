@@ -6,7 +6,7 @@ use crate::chan::ChannelStore;
 use crate::data::DataWrite;
 use crate::App;
 use ferrite_core::msg::RadioCmd;
-use ferrite_core::sstv::{self, Event, Header, HEADER_LEN, ROW_LEN, SLOTS, WIDTH};
+use ferrite_core::sstv::{self, Event, Header, HEADER_LEN, SLOTS, WIDTH};
 
 /// The modes a picture is sent in (SSTV-5.1), their VIS codes in the Send page's order.
 pub const SEND_MODES: [u8; 4] = [8, 44, 60, 99];
