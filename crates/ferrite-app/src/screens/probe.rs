@@ -124,7 +124,7 @@ impl Probe {
     }
 
     /// TSRCH-17: the counter's reading as measured, while one is live and the screen follows it (0: none).
-    fn raw(self, live: &LiveAll) -> Freq10 {
+    pub(crate) fn measured(self, live: &LiveAll) -> Freq10 {
         match live.mode {
             ModeLive::Probe { freq, .. } if self.count && !self.hold && countable(freq) => freq,
             _ => 0,
@@ -198,7 +198,7 @@ fn under_line(this: Probe, app: &App, live: &LiveAll) -> Buf<40> {
     if this.ask_tx {
         l.set(b"RX set. Set the TX tone too?"); // 224 px: 32 characters
     } else if this.count {
-        let raw = this.raw(live);
+        let raw = this.measured(live);
         if raw != 0 {
             let mut b = [0u8; 16];
             let n = ferrite_core::freq::format(raw, &mut b);

@@ -882,6 +882,7 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 }
                 kq(l, "tone", t.as_bytes());
                 kn(l, "ask", c.ask_tx as u32);
+                kn(l, "raw", c.measured(cx.live)); // as measured, 10 Hz units (0: nothing live, or held)
             }
         }
         Screen::Permit(p) => {

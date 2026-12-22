@@ -586,6 +586,7 @@ fn counter_copies_the_channel() {
     }
     assert_eq!((t.app.radio.hits[0].what, t.app.radio.hits[1].what), (mhz(146) + 52_000, 0), "one hit, on the channel");
     assert!(line_of(&t, "counter ").starts_with("counter freq=146.52000"));
+    assert!(line_of(&t, "counter ").ends_with(" raw=14652024"), "as measured: {}", line_of(&t, "counter "));
     t.tap(Key::Menu);
     assert_eq!(t.freq(), mhz(146) + 52_000);
 }

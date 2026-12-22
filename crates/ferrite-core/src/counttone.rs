@@ -11,6 +11,10 @@ use crate::tonesearch::Search;
 pub const NONE: u16 = 1;
 /// The longest one look for a tone takes.
 pub const LOOK_MS: u32 = 1_500;
+/// The detector goes on this long into a look, not with the tuning: switched on while the chip still settled, its first
+/// result was off and held for over half a second (88.5 Hz read as 91.5 on the bench, Dec 22, 2026). It locks about
+/// 0.3 s later.
+pub const SETTLE_MS: u32 = 250;
 /// A look ends once the squelch has been shut this long (the detectors and the squelch settle in it too).
 pub const GONE_MS: u32 = 400;
 /// Looks at one carrier before it counts as having no tone.
@@ -45,6 +49,8 @@ pub struct Look {
     pub rssi: i16,
     /// The channel tuned.
     pub ch: Freq10,
+    /// The detector is on ([`Follow::settled`]).
+    on: bool,
     from: u32,
     heard: u32,
 }
@@ -77,7 +83,7 @@ impl Follow {
         }
         self.last = Some((ch, 0, tries + 1, now));
         self.search = Search::new();
-        self.look = Some(Look { chip, raw, rssi, ch, from: now, heard: now });
+        self.look = Some(Look { chip, raw, rssi, ch, on: false, from: now, heard: now });
         self.look
     }
 
@@ -88,11 +94,26 @@ impl Follow {
         }
     }
 
+    /// True once in a look, [`SETTLE_MS`] in: switch the detector on.
+    pub fn settled(&mut self, now: u32) -> bool {
+        match &mut self.look {
+            Some(l) if !l.on && now.wrapping_sub(l.from) >= SETTLE_MS => {
+                l.on = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// One tick of the look: `carrier` the noise squelch, `word` the tone word read. True when it is over: the
     /// counter counts again.
     pub fn step(&mut self, carrier: bool, word: Option<u16>, now: u32) -> bool {
         let Some(l) = &mut self.look else { return true };
-        self.search.step(carrier, word);
+        if !l.on {
+            self.search = Search::new();
+        } else {
+            self.search.step(carrier, word);
+        }
         if carrier {
             l.heard = now;
         }
@@ -154,12 +175,26 @@ mod tests {
         let l = f.counted(F, -40, 1_000).expect("a look");
         assert_eq!((l.chip, l.ch, l.raw), (0, 14_652_000, F));
         assert_eq!(f.tone(F), 0, "not known yet");
-        assert!(!f.step(true, None, 1_010) && !f.step(true, Some(1000), 1_020), "one read isn't enough");
-        assert!(f.step(true, Some(1000), 1_030), "two agree");
+        assert!(f.settled(1_290));
+        assert!(!f.step(true, None, 1_300) && !f.step(true, Some(1000), 1_310), "one read isn't enough");
+        assert!(f.step(true, Some(1000), 1_320), "two agree");
         assert_eq!(f.tone(F), 1000);
         assert_eq!(f.counted(F - 60, -40, 2_600), None, "the same channel");
         assert_eq!(f.tone(F - 60), 1000);
         assert_eq!(f.tone(44_600_625), 0, "another frequency has its own");
+    }
+
+    /// TSRCH-18: what the detector reads as it settles isn't the tone (88.5 Hz read as 91.5 on the bench).
+    #[test]
+    fn settling_reads_dont_count() {
+        let mut f = Follow::default();
+        f.counted(F, -40, 1_000);
+        for t in (1_010..1_000 + SETTLE_MS).step_by(10) {
+            assert!(!f.settled(t) && !f.step(true, Some(915), t), "{t}");
+        }
+        assert!(f.settled(1_250) && !f.settled(1_250), "switched on once");
+        assert!(!f.step(true, Some(885), 1_250) && f.step(true, Some(885), 1_260));
+        assert_eq!(f.tone(F), 885);
     }
 
     /// TSRCH-18: no tone after two looks says so; the carrier gone 2 s and back is looked at again.

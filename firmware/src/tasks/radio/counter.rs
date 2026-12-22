@@ -135,7 +135,7 @@ impl Radio {
             }
             self.tune_chip(l.chip, Some((COUNTER_SLOT, l.ch))).await;
             self.chip(l.chip).af_out(AfOut::Mute);
-            radio_chip::tone_probe(&mut self.chip(l.chip));
+            self.chip(l.chip).subtone_off(); // on once the chip has settled (counter_look)
         }
         self.live.mode = ModeLive::Probe { freq, rssi, tone: c.tone.tone(freq) };
     }
@@ -143,6 +143,9 @@ impl Radio {
     /// A tick of the counter's look for a tone (TSRCH-18), as tone search's; over, the chips count again.
     async fn counter_look(&mut self, mut c: Counter, now: u32) {
         let Some(l) = c.tone.look() else { return };
+        if c.tone.settled(now) {
+            radio_chip::tone_probe(&mut self.chip(l.chip));
+        }
         let (open, word) = self.tone_read(l.chip, &mut c.tone.search);
         if c.tone.step(open, word, now) {
             log(b"counter tone ", c.tone.tone(l.raw) as u32);

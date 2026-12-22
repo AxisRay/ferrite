@@ -77,7 +77,7 @@ fn counter_hold() {
 fn counter_tone_drawn() {
     let mut t = T::ready();
     t.open(Dest::Counter);
-    let mut at = |t: &mut T, tone: u16| {
+    let at = |t: &mut T, tone: u16| {
         t.live.mode = ModeLive::Probe { freq: mhz(146) + 52_027, rssi: -60, tone };
         t.wait(300);
     };
