@@ -652,6 +652,26 @@ impl App {
     }
 }
 
+#[cfg(test)]
+impl App {
+    /// Host tests (`tests::contrast`): the screen as it stands drawn whole in theme `theme` (the Colour theme in
+    /// colour `color`) into `lcd`, then the app's drawing state put back, so its next render goes on from what it
+    /// drew last, as if this never happened.
+    pub(crate) fn render_in_theme(&mut self, theme: u8, color: u8, lcd: &mut impl Panel, live: &LiveAll, dev: &Device, store: &impl ChannelStore) {
+        let keep = (self.drawn, self.frames, self.drawn_at, self.tx_still, self.set.theme, self.set.theme_color);
+        let was = (ferrite_ui::theme::get(), ferrite_ui::theme::color());
+        self.set.theme = theme;
+        self.set.theme_color = color;
+        self.redraw_all();
+        self.drawn.popup_gone = false;
+        self.drawn.qmenu_gone = false;
+        self.render_all(lcd, live, dev, store);
+        (self.drawn, self.frames, self.drawn_at, self.tx_still, self.set.theme, self.set.theme_color) = keep;
+        ferrite_ui::theme::set(was.0);
+        ferrite_ui::theme::set_color(was.1);
+    }
+}
+
 /// A screen name of more than 8 characters, shortened for the status bar (SBAR-5); others as they are.
 pub(crate) fn short_title(name: &str) -> &str {
     match name {
