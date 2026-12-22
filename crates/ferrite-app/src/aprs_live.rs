@@ -1078,7 +1078,7 @@ impl AprsLive {
         }
         match parsed {
             Ok(p @ (Packet::Position { .. } | Packet::Object { .. } | Packet::Item { .. } | Packet::Status { .. })) => {
-                station_details(&p, &mut h, &mut d);
+                station_details(&p, f.info, &mut h, &mut d);
                 rx.row = self.hear(h, d);
                 rx.changed = true;
             }
@@ -1117,7 +1117,7 @@ impl AprsLive {
                     ih.pos = None;
                     ih.sym = Sym::Ht;
                     let mut id = Det { call: from, via: call, comment: Buf::new(), course: None, alt_m: None, device: None, mic_e: 0, ..d };
-                    station_details(p, &mut ih, &mut id);
+                    station_details(p, t.info, &mut ih, &mut id);
                     rx.row = self.hear(ih, id);
                 }
                 if let (Some(mine), Some(from), Ok(Packet::Message(m))) = (my, inner, ip) {
@@ -1854,9 +1854,14 @@ pub fn miss_logged(m: &ferrite_core::audio::uafsk::Miss) -> bool {
 /// What a position, object, item or status report tells about its station: into the heard entry (position,
 /// symbol) and its details (course, altitude, Mic-E, comment). Shared by a station heard on air and one inside
 /// third-party traffic (APRS-58.1).
-fn station_details(p: &Packet, h: &mut Heard, d: &mut Det) {
+fn station_details(p: &Packet, info: &[u8], h: &mut Heard, d: &mut Det) {
     match *p {
         Packet::Position { pos, comment, .. } | Packet::Object { pos, comment, .. } | Packet::Item { pos, comment, .. } => {
+            // APRS-23: the parser takes a positional weather report's fields out of the comment; the station screen
+            // reads them from it, so they go back in front: the information field from the wind after the `_` symbol.
+            let wx = matches!(*p, Packet::Position { weather: Some(_), .. })
+                .then(|| (1..info.len()).filter(|&i| info[i - 1] == b'_').map(|i| &info[i..]).find(|t| crate::aprs::wx(t).is_some()))
+                .flatten();
             (d.device, d.mic_e) = match *p {
                 Packet::Position { mic_e: Some(m), .. } => (m.device, crate::aprs::mic_e_code(m.bits, m.custom)), // APRS-5.3
                 _ => (None, 0),
@@ -1868,8 +1873,9 @@ fn station_details(p: &Packet, h: &mut Heard, d: &mut Det) {
             d.alt_m = pos.altitude.map(|ft| (ft as i64 * 3048 / 10_000) as i32);
             d.known |= DET_COURSE;
             // APRS-23: a weather report's fields stay at the start of the comment for the station screen.
-            for b in comment.bytes().take(40) {
-                d.comment.push(&[b]);
+            match wx {
+                Some(t) => d.comment.push(&t[..t.len().min(40)]),
+                None => comment.bytes().take(40).for_each(|b| d.comment.push(&[b])),
             }
             if !d.comment.is_empty() {
                 d.known |= DET_COMMENT;
@@ -1990,6 +1996,20 @@ mod tests {
         assert_eq!(a.station(0).unwrap().times, 2);
         assert!(a.station(0).unwrap().pos.is_some(), "a status keeps the last position");
         assert_eq!(a.stations(), HEARD_MAX);
+    }
+
+    /// APRS-23: a heard weather station's fields stay at the start of its comment, where the station screen reads
+    /// them (`aprs::wx`), and what follows them is the comment.
+    #[test]
+    fn weather_station_heard() {
+        let a = AprsLive::new();
+        let (f, n) = frame(b"VE3OBW", b"APRS", &[], b"!4516.67N/07546.30W_270/007g012t072r001p000P000h65b10123 Ottawa WX");
+        a.receive(&f[..n], 0, b"VE3XYZ", &AprsCfg::DEFAULT);
+        let s = a.station(0).unwrap();
+        assert!(s.comment.as_bytes().starts_with(b"270/007g012t072r001"), "{:?}", core::str::from_utf8(s.comment.as_bytes()));
+        let w = crate::aprs::wx(s.comment.as_bytes()).expect("the screen's weather");
+        assert_eq!((w.dir, w.wind, w.gust, w.temp_f, w.rain, w.hum, w.baro), (Some(270), Some(7), Some(12), Some(72), Some(1), Some(65), Some(10123)));
+        assert_eq!(s.course, None, "the wind isn't a course");
     }
 
     /// APRS-5.2: a Mic-E frame's device codes leave the heard comment and name the radio; a later frame without a
