@@ -408,6 +408,7 @@ impl<'a> Rd<'a> {
     }
 
     /// The next primitive (None at the end, or at the end of a nested region).
+    #[optimize(speed)] // a hot loop, kept out of the outliner (ferrite#765)
     fn op(&mut self) -> Option<Op<'a>> {
         if self.0.is_empty() {
             return None;
@@ -449,6 +450,7 @@ impl<'a> Rd<'a> {
 
 /// Draw a recording ([`Rec`]) into `p`. Into a band (each primitive clips to its rows) a nested region is its
 /// background and drawing, as [`banded`] draws inside a canvas; onto the panel (`bands`) it goes in bands.
+#[optimize(speed)] // a hot loop, kept out of the outliner (ferrite#765)
 fn replay(rec: &[u8], p: &mut dyn Panel, bands: bool, at: &mut RleCache) {
     // Each band replays the whole recording: anything outside its rows is skipped here, before any work (a text's
     // width, a fill's theming). Most of a SLOT redraw's 35 ms of replay went on that (Oct 23, 2026).
@@ -606,7 +608,7 @@ fn band_out(lcd: &mut dyn Panel, x: i32, y: i32, w: i32, h: i32, bg: u16, mut dr
 /// UI task's deepest point; on the RM-08, whose 96 KB leave the stack ~24 KB under the Radio and DSP tasks'
 /// interrupts, half its band (1 row of 320 at least, more for narrower regions), for more, shorter bands of the nested
 /// regions only (the sound card's stream crashed the radio there, Dec 9, 2026).
-const NESTED_PX: usize = BAND_PX / 2;
+const NESTED_PX: usize = if ferrite_core::model::SMALL_STACK { BAND_PX / 2 } else { BAND_PX };
 
 /// A recorded region onto the panel, in bands of its own.
 #[inline(never)]
@@ -639,6 +641,7 @@ fn band_hook() {
 
 /// The region in bands of `px`, each sent to `lcd` once; on the host a last pass for the text hints.
 #[allow(clippy::too_many_arguments)]
+#[optimize(speed)] // a hot loop, kept out of the outliner (ferrite#765)
 fn bands(lcd: &mut dyn Panel, px: &mut [u16], x: i32, y: i32, w: i32, h: i32, bg: u16, mut src: Src) {
     let w = w.min(px.len() as i32);
     let rows = (px.len() as i32 / w).max(1);
