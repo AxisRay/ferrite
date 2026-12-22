@@ -183,7 +183,7 @@ pub(super) fn list(app: &mut App, lcd: &mut impl Panel, s: SatScr) {
         // the name only for a row drawn (a record read from the SPI flash on the radio)
         let nm = p.map_or(Buf::new(), |p| name_of(app, p.sat));
         let low = p.is_some_and(|p| p.max_el < 10);
-        let bg = if sel { FOCUS } else if up { rgb565(0x12, 0x32, 0x1D) } else { BG };
+        let bg = if sel { FOCUS } else if up { ferrite_ui::theme::PASS_FILL } else { BG }; // a theme token, so daylight, night red and Colour map it (a raw dark green stayed dark in daylight)
         let fg = if low { DIM } else { TEXT };
         // the rows stop short of the scroll cue's column (DISP-24), which draws itself
         let rw = w::CUE_X - 2;
