@@ -199,18 +199,22 @@ fn bcast_card(app: &mut App, lcd: &mut impl Panel, live: &LiveAll, s: u8, y: i32
             canvas::banded(lcd, 14, y + 26, W - 28, 35, SURFACE, |lcd| {
                 let x2 = 15 + lcd.text4_rows(15, y + 56, fb.as_bytes(), &DIG_28, TEXT, SURFACE, y + 26, y + 61);
                 lcd.text4(x2 + 5, y + 56, b"MHz", &BODY_B, SUB, SURFACE);
+                // (the 16 px tag is 20 px tall: at the row's top, and the SNR's line under it, so neither covers
+                // the other; with no tag the SNR beside "MHz")
                 if stereo {
-                    w::tag(lcd, W - 14, y + 28, b"STEREO", SUB, SURFACE);
+                    w::tag(lcd, W - 14, y + 26, b"STEREO", SUB, SURFACE);
                 }
                 if nb.is_empty() {
-                    w::field(lcd, W - 112, 98, y + 40, y + 61, y + 57, snr_t.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
+                    let (top, base) = if stereo { (y + 27 + w::TAG_H, y + 60) } else { (y + 40, y + 57) };
+                    w::field(lcd, W - 112, 98, top, y + 61, base, snr_t.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
                 }
                 // BCR-26.9: a named channel's name takes the RDS text's first line, under the frequency (beside it the
                 // 16 px name has no room)
             });
         }
         // Three lines of RDS (two under a channel's name): the 16 px text holds 63 of its 64 characters, so a full
-        // radio text ends at its last whole word that fits (the Status screen has all of it).
+        // radio text ends at its last whole word that fits (the Status screen has all of it). A line to a 17 px
+        // row, as the APRS card's: at w::wrap's step for the 16 px text, 19 px, the meter cut through the third.
         if app.dirty(R_INFO + p, Mix::new().b(text).b(nb).n(is_rt as u32 | (tc as u32) << 1).get()) {
             canvas::banded(lcd, 14, y + 62, W - 28, 51, SURFACE, |lcd| {
                 let mut ty = y + 62;
@@ -218,12 +222,17 @@ fn bcast_card(app: &mut App, lcd: &mut impl Panel, live: &LiveAll, s: u8, y: i32
                     w::field(lcd, 15, W - 29, ty, ty + 17, ty + 14, w::fit(nb, &BODY_B, W - 29), const { &w::st(&BODY_B, TEXT, SURFACE, Align::Left) });
                     ty += 17;
                 }
-                let lines = (y + 113 - ty) / 16;
+                let lines = (y + 113 - ty) / 17;
                 if text.is_empty() {
                     w::field(lcd, 15, W - 29, ty, ty + 20, ty + 16, b"No RDS", const { &w::st(&BODY, DIM, SURFACE, Align::Left) });
                 } else if is_rt || !nb.is_empty() {
-                    let t = crate::screens::xl::wrap_prefix(text, &BODY, W - 29, lines);
-                    w::wrap(lcd, 15, W - 29, ty, y + 113, ty + 14, 16, t, &BODY, tc, SURFACE);
+                    let mut rest = text;
+                    for i in 0..lines {
+                        let l = crate::screens::xl::wrap_prefix(rest, &BODY, W - 29, 1);
+                        let r0 = ty + 17 * i;
+                        w::field(lcd, 15, W - 29, r0, r0 + 17, r0 + 13, l, &w::st(&BODY, tc, SURFACE, Align::Left));
+                        rest = rest[l.len()..].trim_ascii_start();
+                    }
                 } else {
                     w::field(lcd, 15, W - 29, ty, ty + 24, ty + 20, text, const { &w::st(&TITLE, TEXT, SURFACE, Align::Left) });
                 }
