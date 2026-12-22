@@ -183,10 +183,11 @@ pub fn outlined(c: u16) -> bool {
     matches!(c, LINE | DIM) && get() == NIGHT_RED
 }
 
-/// The alert screen's dark red ground and the crossband "passing" card's dark green fill (screens' own tints).
+/// The alert screen's dark red ground and the crossband "passing" card's dark green fill (screens' own tints; the
+/// pass list's row of a satellite that is up uses the fill too, SAT-1).
 const ALERT_BG: u16 = rgb565(0x1A, 0x0E, 0x10);
 const ALERT_TONE: u16 = rgb565(0xF2, 0x8B, 0x8E);
-const PASS_FILL: u16 = rgb565(0x10, 0x22, 0x16);
+pub const PASS_FILL: u16 = rgb565(0x10, 0x22, 0x16);
 
 /// The daylight palette: high contrast for sun, from the daylight boards.
 pub fn day(c: u16) -> u16 {
