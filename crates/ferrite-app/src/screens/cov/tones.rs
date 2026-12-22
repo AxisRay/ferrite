@@ -33,6 +33,7 @@ fn modes_and_kinds() {
     t.shows("DCS normal");
     t.tap(Key::Right); // DCS-I
     t.shows("DCS inverted");
+    t.shows("DCS-I"); // TONE-2.1: all four modes' chips
     t.wait(1600);
     t.tap(Key::Digit(8)); // not octal: nothing
     assert_eq!(tones::mode_of(tx(&t)), 3);
