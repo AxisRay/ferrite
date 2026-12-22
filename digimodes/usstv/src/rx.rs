@@ -271,7 +271,9 @@ pub struct Decoder {
     bin_len: u32,
     bin_acc: f32,
     bin_cnt: u32,
-    bins: [i16; BINS],
+    /// The last 1 ms bins' frequencies in 10 Hz steps (a byte each: half a KB less of the decoder; the VIS's
+    /// tones are 100 Hz off its threshold, and a bit is the mean of 20).
+    bins: [u8; BINS],
     nb: u32,
     low_run: u32,
     vis_at: Option<u32>,
@@ -379,9 +381,9 @@ impl Decoder {
 
     fn bin(&mut self, m: f32, sink: &mut impl Sink) {
         let b = self.nb;
-        self.bins[b as usize % BINS] = m as i16;
+        self.bins[b as usize % BINS] = (m / 10.0) as u8; // saturates: under 0 and over 2550 Hz are no VIS tone
         self.nb = b.wrapping_add(1);
-        let at = |k: u32| self.bins[k as usize % BINS] as f32;
+        let at = |k: u32| self.bins[k as usize % BINS] as f32 * 10.0 + 5.0;
         if near(m, SYNC_HZ, 120.0) {
             self.low_run += 1;
         } else {

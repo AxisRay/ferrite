@@ -877,7 +877,8 @@ impl crate::data::Data for Pics {
         }
         true
     }
-    fn picture_row(&self, _addr: u32, _row: &[u8]) -> bool {
+    fn picture_row(&self, _addr: u32, i: u8) -> bool {
+        ferrite_core::sstv::ROW_RING.free(i);
         self.rows.set(self.rows.get() + 1);
         true
     }
@@ -960,7 +961,7 @@ fn sat_sstv_picture_lands_in_the_store() {
     let ev = robot36();
     let px = [0u16; sstv::WIDTH];
     for e in &ev {
-        t.app.sstv_event(*e, &px, &st);
+        t.app.sstv_event(if let Event::Line(y, _) = *e { Event::Line(y, sstv::ROW_RING.put(&px).unwrap()) } else { *e }, &st);
     }
     let w = st.0.writes.borrow().clone();
     let slot = sstv::FIRST_RX;
@@ -976,7 +977,7 @@ fn sat_sstv_picture_lands_in_the_store() {
     st.0.writes.borrow_mut().clear();
     let n = ev.iter().position(|e| matches!(e, Event::Line(20, _))).unwrap();
     for e in &ev[..n] {
-        t.app.sstv_event(*e, &px, &st);
+        t.app.sstv_event(if let Event::Line(y, _) = *e { Event::Line(y, sstv::ROW_RING.put(&px).unwrap()) } else { *e }, &st);
     }
     assert!(t.app.sstv.rx.is_some());
     t.tap(Key::Exit);

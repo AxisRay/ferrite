@@ -121,12 +121,83 @@ pub fn next_rx(headers: &[Option<Header>; SLOTS as usize]) -> (u8, u32) {
     (slot, seq)
 }
 
+/// The one buffer of picture rows (RAM review, Dec 22, 2026): received rows from the DSP task to the store's write, and
+/// the rows of a picture being sent. A row not held belongs to the DSP task (it fills it, receiving, or keeps the
+/// sent picture's in it); a held one to thread mode (the UI task and the store's write) until it is freed. Before,
+/// three rings of four rows (2.5 KB each) each held the same rows on their way.
+pub const ROWS: usize = 4;
+
+pub struct Rows {
+    px: [core::cell::UnsafeCell<[u16; WIDTH]>; ROWS],
+    held: core::sync::atomic::AtomicU8,
+}
+
+// SAFETY: a row is touched by one side at a time, by its `held` bit (above): `put` and `sending` (the DSP task alone)
+// only while it's clear, `bytes` only while it's set, with release and acquire on the hand-over.
+unsafe impl Sync for Rows {}
+
+pub static ROW_RING: Rows = Rows::new();
+
+impl Rows {
+    pub const fn new() -> Self {
+        Rows { px: [const { core::cell::UnsafeCell::new([0; WIDTH]) }; ROWS], held: core::sync::atomic::AtomicU8::new(0) }
+    }
+
+    fn is_held(&self, i: u8) -> bool {
+        self.held.load(core::sync::atomic::Ordering::Acquire) & 1 << i != 0
+    }
+
+    /// The DSP task: a received row kept in a free place, now thread mode's; None: none free (the row is lost).
+    pub fn put(&self, px: &[u16; WIDTH]) -> Option<u8> {
+        let i = (0..ROWS as u8).find(|&i| !self.is_held(i))?;
+        // SAFETY: not held: the DSP task's (one caller, the decoder's sink).
+        unsafe { *self.px[i as usize].get() = *px };
+        self.held.fetch_or(1 << i, core::sync::atomic::Ordering::Release);
+        Some(i)
+    }
+
+    /// Thread mode: held row `i` as the bytes its slot in flash gets (little-endian, as the radio's memory).
+    pub fn bytes<R>(&self, i: u8, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
+        if i as usize >= ROWS || !self.is_held(i) {
+            return None;
+        }
+        // SAFETY: held: thread mode's until `free`; u16s read as their bytes.
+        Some(f(unsafe { core::slice::from_raw_parts(self.px[i as usize].get().cast::<u8>(), ROW_LEN) }))
+    }
+
+    /// Thread mode: done with row `i`.
+    pub fn free(&self, i: u8) {
+        if (i as usize) < ROWS {
+            self.held.fetch_and(!(1 << i), core::sync::atomic::Ordering::Release);
+        }
+    }
+
+    /// The DSP task, sending: place `k` filled by `f`; false: still held, or `f` failed.
+    pub fn sending(&self, k: usize, f: impl FnOnce(&mut [u8]) -> bool) -> bool {
+        // SAFETY: not held: the DSP task's.
+        !self.is_held(k as u8) && f(unsafe { core::slice::from_raw_parts_mut(self.px[k].get().cast::<u8>(), ROW_LEN) })
+    }
+
+    /// The DSP task, sending: a pixel of place `k` ([`Rows::sending`] filled it).
+    #[inline(always)]
+    pub fn px(&self, k: usize, x: usize) -> u16 {
+        // SAFETY: the DSP task's while it sends (nothing is received then, so no place becomes held).
+        unsafe { (*self.px[k].get())[x] }
+    }
+}
+
+impl Default for Rows {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// What the DSP task's decoder says, for the UI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     /// A picture started (its VIS code).
     Start(u8),
-    /// Line `y` is in the line ring at [`Event::Line::1`]: (y, ring index).
+    /// Line `y` is held in [`ROW_RING`] at the index given, to be freed once it is written.
     Line(u16, u8),
     /// The picture ended: whole, or the signal went.
     End(bool),
