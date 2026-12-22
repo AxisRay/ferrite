@@ -488,9 +488,18 @@ impl Decoder {
                         start = this; // a slip back: the sync is the due frame's own
                         i.frame = frame;
                     }
-                    i.fit = Fit::default();
                     i.missed = 0;
+                    // The slant fitted before the slip is kept only while it holds: a lock lost again before
+                    // its own syncs were fitted had the wrong one (a slip among a picture's first syncs reads
+                    // as slant, up to a percent; kept, it walked every new lock out of the sync window in two
+                    // frames, short of the three a fit needs, for the rest of the picture: ferrite#173).
+                    if i.fit.n < FIT_MIN {
+                        i.period = i.mode.frame_us() as f32 * self.rate as f32 / 1e6;
+                        i.per_us = self.rate as f32 / 1e6;
+                    }
                 }
+                // the sync times are counted from the new start: the points fitted before it aren't its
+                i.fit = Fit::default();
                 (i.start, i.frac, i.t0, i.hunt) = (start as u32, start - (start as u32) as f32, start as u32, None);
                 Self::layout(i);
                 self.acc.clear();
@@ -580,8 +589,9 @@ impl Decoder {
             self.emit(&i, sink);
         }
         let next = i.frame + 1;
-        // a forced mode's lock that keeps missing (Scottie's starting sync taken for a frame's): hunt again
-        if i.missed >= 3 && i.fit.n < 4.0 && next < i.mode.frames {
+        // a forced mode's lock that keeps missing (Scottie's starting sync taken for a frame's): hunt again. Its
+        // frames are counted from the first sync found, so the count goes on from here.
+        if i.forced && i.missed >= 3 && i.fit.n < 4.0 && next < i.mode.frames {
             (i.frame, i.hunt, i.missed) = (next, Some(0), 0);
             Self::layout(&mut i);
             self.acc.clear();
@@ -589,8 +599,12 @@ impl Decoder {
             return;
         }
         // SSTV-2.7: the timing known and its syncs missed: a slip (lost samples, a fade); look for the next sync
-        // anywhere instead of where the old timing says
-        if i.missed >= RESYNC_MISSES && i.fit.n >= 4.0 && next < i.mode.frames {
+        // anywhere instead of where the old timing says. The timing is known from four fitted syncs, or, before
+        // them, from the header (ferrite#173: a slip in a picture's first three frames went the forced mode's way
+        // above, which kept the fit's points from before the slip against a new origin and counted no frame for
+        // the time lost: lines many frames apart, every later line a few frames early, no end at the last line).
+        let known = i.fit.n >= 4.0 || !i.forced && i.missed >= 3;
+        if i.missed >= RESYNC_MISSES && known && next < i.mode.frames {
             let due = i.start.wrapping_add((i.frac + i.period) as u32);
             (i.lost, i.hunt, i.missed) = (Some((next, due)), Some(0), RESYNC_MISSES.max(3));
             self.acc.clear();
