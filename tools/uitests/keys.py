@@ -55,7 +55,7 @@ def back_is_one_level(t):
         u = t.keys("BACK")
         t.eq(u.id, "Home", "and then home")
     finally:
-        t.restart_scans(stopped)
+        t.put_back(stopped)  # the slots as at the start (stopping moved C to its last hit, SCAN-6), then the scans
 
 
 @test("SQL-11", "KEY-14.1", pages=("Home",))

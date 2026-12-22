@@ -148,7 +148,7 @@ def backlight_timeout_and_wake(t):
         time.sleep(13)
         t.eq(t.ui().state["dark"], 0, "Never: never dark")
     finally:
-        t.restart_scans(stopped)
+        t.put_back(stopped)  # the slots as at the start (stopping moved C to its last hit, SCAN-6), then the scans
 
 
 @test("SELF-6", pages=("Group", "Info"), sim_args=("--no-ssb-patch",))
