@@ -1669,7 +1669,8 @@ fn position_with(f: &Fix, cfg: &AprsCfg, comment: &[u8], info: &mut [u8], dest: 
         lon: f.pos.lon / 10,
         table,
         code,
-        course_speed: (f.speed_kmh > 0).then(|| (f.heading.clamp(1, 360), (f.speed_kmh as u32 * 1000 / 1852) as u16)),
+        // APRS-52.1: 360 is north and 0 unknown: the GPS's 0 (0.0 to 0.9 degrees) while moving is north
+        course_speed: (f.speed_kmh > 0).then(|| (if f.heading == 0 { 360 } else { f.heading.min(360) }, (f.speed_kmh as u32 * 1000 / 1852) as u16)),
         altitude: f.three_d.then_some(f.alt_m * 10_000 / 3048),
         messaging: true,
         timestamp: None,
@@ -3258,6 +3259,22 @@ mod tests {
         assert!(a.send(b"VE3KPW-9", b"hi"));
         let t = a.tick(2000, Sending::All, true, b"VE3XYZ-7", Some(fix()), &cfg, &mut out);
         assert_eq!((t.what, Frame::parse(&out[..t.len]).unwrap().dest.call()), ("Message", &TOCALL[..]));
+    }
+
+    /// APRS-52.1 (APRS 1.0.1 chapters 7 and 10): a moving station heading due north beacons course 360, not 001: 0 is
+    /// "unknown", and the GPS's 0.0 to 0.9 degrees is north. Both forms; any other heading goes out as it is.
+    #[test]
+    fn course_north_is_360() {
+        let mut info = [0u8; INFO_MAX];
+        let north = Fix { speed_kmh: 37, heading: 0, ..fix() };
+        let n = position_info(&north, &AprsCfg::DEFAULT, (0, None, 0), &mut info, &mut [0; 6]).unwrap();
+        assert!(info[..n].starts_with(b"=4525.51N/07541.41W[360/"), "{:?}", core::str::from_utf8(&info[..n]));
+        let n = position_info(&Fix { heading: 1, ..north }, &AprsCfg::DEFAULT, (0, None, 0), &mut info, &mut [0; 6]).unwrap();
+        assert!(info[..n].starts_with(b"=4525.51N/07541.41W[001/"));
+        let mut dest = TOCALL;
+        let n = position_info(&north, &AprsCfg { mic_e: 2, ..AprsCfg::DEFAULT }, (0, None, 0), &mut info, &mut dest).unwrap();
+        let Ok(uaprs::parse::Packet::Position { pos, .. }) = uaprs::parse::parse(&dest, &info[..n]) else { panic!() };
+        assert_eq!(pos.course, Some(360), "Mic-E");
     }
 
     /// APRS-52.3: a Mic-E comment that would read as a device type or an altitude goes out behind a space or two
