@@ -18,7 +18,7 @@
 use super::lists::*;
 use super::shared::*;
 use super::{Cx, Hints, View};
-use crate::chan::{Channel, ChannelStore, FLAG_HIDDEN, MAX_CHANNELS, NO_ZONE, ZoneId};
+use crate::chan::{Channel, ChannelStore, FLAG_HIDDEN, NO_ZONE, ZoneId};
 use crate::data::{Op, Pos, ZoneCfg};
 use crate::hints;
 use crate::keys::{KeyEvent, Press};
@@ -164,12 +164,11 @@ fn listed(c: &Channel, hidden: bool) -> bool {
 pub(crate) fn nearest(store: &impl ChannelStore, here: Pos, hidden: bool, out: &mut [Option<Near>]) -> u16 {
     out.iter_mut().for_each(|o| *o = None);
     let mut n = 0u16;
-    for num in 0..MAX_CHANNELS {
-        // one look at an empty number, one record read for a channel (decision 333: no zone map to skip by)
-        let Some((c, p)) = store.located(num) else { continue };
+    store.each_located(&mut |c, p| {
         if !listed(&c, hidden) {
-            continue;
+            return;
         }
+        let num = c.num;
         n += 1;
         let (m, deg) = dist_bearing(here, p);
         let new = Near { num, m, deg };
@@ -180,7 +179,7 @@ pub(crate) fn nearest(store: &impl ChannelStore, here: Pos, hidden: bool, out: &
             }
             out[i] = Some(new);
         }
-    }
+    });
     n
 }
 

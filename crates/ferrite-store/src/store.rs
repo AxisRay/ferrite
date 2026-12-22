@@ -2586,6 +2586,24 @@ impl<N: Nor, D: Data> ChannelStore for FlashStore<N, D> {
         Some((ch_decode(num, &r)?, ch_position(&r)?))
     }
 
+    fn each_located(&self, f: &mut dyn FnMut(Channel, Pos)) {
+        let mut left = self.count.get();
+        for num in 0..MAX_CHANNELS {
+            if left == 0 {
+                return;
+            }
+            if self.peek_empty(num) {
+                continue;
+            }
+            let r = self.read_ch(num);
+            let Some(c) = ch_decode(num, &r) else { continue };
+            left -= 1;
+            if let Some(p) = ch_position(&r) {
+                f(c, p);
+            }
+        }
+    }
+
     fn data(&self) -> &dyn Data {
         self
     }

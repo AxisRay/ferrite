@@ -848,6 +848,8 @@ struct FlashPic {
     skip: u16,
     /// The rows kept in `ferrite_core::sstv::ROW_RING` while the picture goes out (nothing is received then).
     tag: [u16; 4],
+    /// The test card's row going out, and its number.
+    card: (u16, ferrite_core::sstv::CardRow),
 }
 
 impl FlashPic {
@@ -860,7 +862,7 @@ impl FlashPic {
         }
         // SSTV-5.3: the picture's own middle (a 256-line one sent in Robot 36 loses 8 at each end; a 240-line one none).
         let skip = lines.saturating_sub(mode.lines) / 2;
-        FlashPic { src: s.src, call: s.call, lines, skip, tag: [u16::MAX; 4] }
+        FlashPic { src: s.src, call: s.call, lines, skip, tag: [u16::MAX; 4], card: (0, ferrite_core::sstv::CardRow::new(0, &s.call)) }
     }
 
     fn row_of(&self, y: usize) -> u16 {
@@ -899,7 +901,11 @@ impl FlashPic {
 impl usstv::Picture for FlashPic {
     fn rgb(&mut self, x: usize, y: usize) -> (u8, u8, u8) {
         if self.src == ferrite_core::sstv::TEST_CARD {
-            return ferrite_core::sstv::test_card(x, self.row_of(y) as usize, &self.call);
+            let r = self.row_of(y);
+            if self.card.0 != r {
+                self.card = (r, ferrite_core::sstv::CardRow::new(r as usize, &self.call));
+            }
+            return self.card.1.px(x);
         }
         let r = self.row_of(y);
         match self.tag.iter().position(|&t| t == r) {

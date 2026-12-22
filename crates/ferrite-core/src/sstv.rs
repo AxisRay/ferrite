@@ -276,19 +276,6 @@ fn glyph(c: u8) -> [u8; 7] {
     GLYPHS.iter().find(|g| g.0 == c).map_or([0; 7], |g| g.1)
 }
 
-/// Whether text at (x0, y0), `scale` pixels a dot (6 dots a character), covers (x, y).
-fn text_at(text: &[u8], x0: i32, y0: i32, scale: i32, x: i32, y: i32) -> bool {
-    let (dx, dy) = (x - x0, y - y0);
-    if dx < 0 || dy < 0 || dy >= 7 * scale {
-        return false;
-    }
-    let (ci, col) = ((dx / scale) / 6, (dx / scale) % 6);
-    if ci as usize >= text.len() || col == 5 {
-        return false;
-    }
-    glyph(text[ci as usize])[(dy / scale) as usize] >> (4 - col) & 1 != 0
-}
-
 /// The test card (SSTV-6), 320 x 256: colour bars over the top, the callsign large in white on black, "FERRITE"
 /// and a grey ramp under it. `call` is 0-padded ("NO CALL" when empty).
 /// The test card's tables: named statics, as the DSP task reads them for every sample (slowcheck).
@@ -296,31 +283,67 @@ static BARS: [(u8, u8, u8); 8] = [(255, 255, 255), (255, 255, 0), (0, 255, 255),
 static NO_CALL: [u8; 7] = *b"NO CALL";
 static FERRITE: [u8; 7] = *b"FERRITE";
 
-pub fn test_card(x: usize, y: usize, call: &[u8]) -> (u8, u8, u8) {
-    let (xi, yi) = (x as i32, y as i32);
-    match y {
-        0..=63 => BARS[x * 8 / WIDTH],
-        64..=191 => {
-            let n = call.iter().position(|&c| c == 0).unwrap_or(call.len());
-            let call: &[u8] = if n == 0 { &NO_CALL } else { &call[..n] };
+/// One row of the test card, worked out once: its text's dots here, so a pixel is only a look-up.
+#[derive(Clone, Copy)]
+pub struct CardRow {
+    y: u16,
+    /// Of the text on this row: where it starts, pixels a dot, its colour, its characters and their dots.
+    x0: i16,
+    scale: u8,
+    rgb: (u8, u8, u8),
+    n: u8,
+    bits: [u8; 10],
+}
+
+impl CardRow {
+    pub fn new(y: usize, call: &[u8]) -> CardRow {
+        let mut r = CardRow { y: y as u16, x0: 0, scale: 1, rgb: (255, 255, 255), n: 0, bits: [0; 10] };
+        let n = call.iter().position(|&c| c == 0).unwrap_or(call.len()).min(r.bits.len());
+        let call: &[u8] = if n == 0 { &NO_CALL } else { &call[..n] };
+        let (text, y0, scale) = match y {
             // as big as fits: 6 dots a character at up to 6 pixels a dot
-            let scale = (WIDTH as i32 - 16) / (6 * call.len() as i32).max(1);
-            let scale = scale.clamp(2, 6);
-            let w = call.len() as i32 * 6 * scale - scale;
-            if text_at(call, (WIDTH as i32 - w) / 2, 80, scale, xi, yi) {
-                return (255, 255, 255);
+            80..=159 => (call, 80, ((WIDTH - 16) / (6 * call.len())).clamp(2, 6)),
+            160..=191 => {
+                r.rgb = (255, 140, 0);
+                (&FERRITE[..], 160, 3)
             }
-            let f = &FERRITE;
-            if text_at(f, (WIDTH as i32 - (f.len() as i32 * 18 - 3)) / 2, 160, 3, xi, yi) {
-                return (255, 140, 0);
+            _ => return r,
+        };
+        let dy = (y - y0) / scale;
+        if dy < 7 {
+            let w = text.len() * 6 * scale - scale;
+            (r.x0, r.scale, r.n) = (((WIDTH - w) / 2) as i16, scale as u8, text.len() as u8);
+            for (b, &c) in r.bits.iter_mut().zip(text) {
+                *b = glyph(c)[dy];
             }
-            (0, 0, 0)
         }
-        _ => {
-            let v = (x * 255 / (WIDTH - 1)) as u8;
-            (v, v, v)
+        r
+    }
+
+    #[inline]
+    pub fn px(&self, x: usize) -> (u8, u8, u8) {
+        match self.y {
+            0..=63 => BARS[x * 8 / WIDTH],
+            64..=191 => {
+                let dx = x as i32 - self.x0 as i32;
+                if dx < 0 {
+                    return (0, 0, 0);
+                }
+                let dot = dx as usize / self.scale as usize;
+                let (ci, col) = (dot / 6, dot % 6);
+                if ci < self.n as usize && col < 5 && self.bits[ci] >> (4 - col) & 1 != 0 { self.rgb } else { (0, 0, 0) }
+            }
+            _ => {
+                let v = (x * 255 / (WIDTH - 1)) as u8;
+                (v, v, v)
+            }
         }
     }
+}
+
+/// One pixel of the test card; a row at a time is [`CardRow`].
+pub fn test_card(x: usize, y: usize, call: &[u8]) -> (u8, u8, u8) {
+    CardRow::new(y, call).px(x)
 }
 
 #[cfg(test)]
