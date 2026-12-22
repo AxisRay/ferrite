@@ -564,7 +564,8 @@ pub fn isqrt(v: u64) -> u64 {
 
 // ---- numbers ----
 
-/// Distance in metres and bearing in degrees from a to b (flat-earth: within 0.5 % to a few hundred km).
+/// Distance in metres and bearing in degrees from a to b (flat-earth: within 0.5 % to a few hundred km), the short
+/// way round in longitude: 179.9 E to 179.9 W is 0.2 degrees east, across the date line.
 pub fn dist_bearing(a: Pos, b: Pos) -> (u32, u16) {
     let (dx, dy) = delta(a, b);
     let d = isqrt((dx * dx) as u64 + (dy * dy) as u64);
@@ -576,11 +577,13 @@ pub fn dist_bearing(a: Pos, b: Pos) -> (u32, u16) {
 const M_NUM: u64 = 111_195;
 const M_DEN: u64 = 10_000_000;
 
-/// From a to b, east and north, in 1e-7 degree of latitude.
+/// From a to b, east and north, in 1e-7 degree of latitude, the short way round in longitude.
 fn delta(a: Pos, b: Pos) -> (i64, i64) {
     let mid = a.lat.saturating_add(b.lat) / 2_000_000; // tenths of a degree
     let dy = (b.lat as i64 - a.lat as i64).clamp(-2_000_000_000, 2_000_000_000);
-    let dx = ((b.lon as i64 - a.lon as i64) * cos10(mid) as i64 / 4096).clamp(-2_000_000_000, 2_000_000_000);
+    const TURN: i64 = 3_600_000_000;
+    let dlon = (b.lon as i64 - a.lon as i64 + TURN / 2).rem_euclid(TURN) - TURN / 2;
+    let dx = (dlon * cos10(mid) as i64 / 4096).clamp(-2_000_000_000, 2_000_000_000);
     (dx, dy)
 }
 
@@ -866,6 +869,27 @@ mod tests {
 
     use super::*;
     use crate::sample::HERE;
+
+    /// GPS-11, CHAN-28: distance and bearing across the date line take the short way round, as the APRS footprint's
+    /// distance does (APRS-35): 179.9 E and 179.9 W on the equator are 0.2 degrees apart, 22.2 km, due east one way
+    /// and due west the other; on Taveuni (Fiji, 16.8 S), which the 180th meridian crosses, 0.02 degrees is 2.1 km.
+    #[test]
+    fn geo_across_the_date_line() {
+        let (e, w) = (Pos { lat: 0, lon: 1_799_000_000 }, Pos { lat: 0, lon: -1_799_000_000 });
+        let (m, b) = dist_bearing(e, w);
+        assert!((22_100..22_400).contains(&m), "{m}");
+        assert_eq!(b, 90, "east across the line");
+        let (m, b) = dist_bearing(w, e);
+        assert!((22_100..22_400).contains(&m), "{m}");
+        assert_eq!(b, 270, "and west back");
+        let (m, b) = dist_bearing(Pos { lat: -168_000_000, lon: 1_799_900_000 }, Pos { lat: -168_000_000, lon: -1_799_900_000 });
+        assert!((2_100..2_160).contains(&m), "{m}");
+        assert_eq!(compass_name(b), "E");
+        // the line itself, written either way, is one place
+        assert_eq!(dist_bearing(Pos { lat: 0, lon: 1_800_000_000 }, Pos { lat: 0, lon: -1_800_000_000 }).0, 0);
+        // and half the way round stays half the way round
+        assert!(dist_bearing(Pos { lat: 0, lon: 0 }, Pos { lat: 0, lon: 1_799_000_000 }).0 > 19_000_000);
+    }
 
     #[test]
     fn geo() {
