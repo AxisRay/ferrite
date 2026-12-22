@@ -184,6 +184,11 @@ pub trait ChannelStore {
     fn zones(&self) -> ZoneId;
     /// A zone's name, None if it doesn't exist. By value: the firmware's store reads it from SPI flash.
     fn zone_name(&self, zone: ZoneId) -> Option<Name>;
+    /// Whether zone `zone` exists, without reading its record (CHAN-29.2): a list asks it of every zone, many times a
+    /// redraw.
+    fn has_zone(&self, zone: ZoneId) -> bool {
+        zone < self.zones()
+    }
     /// A zone's name for display: `none` for no zone, `missing` when it doesn't exist.
     fn zone_label(&self, zone: ZoneId, none: &[u8], missing: &[u8]) -> Name {
         match self.zone_name(zone) {
@@ -268,6 +273,12 @@ pub trait ChannelStore {
     /// default is [`Data::version`]; the firmware's store gives its own records' count alone, so a GPS fix or a
     /// heard station doesn't count.
     fn chan_version(&self) -> u32 {
+        self.data().version()
+    }
+    /// A number that changes whenever a stored record may have (CHAN-29.2): the lists of channels and zones redraw on
+    /// it. The default is [`Data::version`]; the firmware's store leaves out what is only in RAM (the GPS moves that
+    /// one several times a second).
+    fn records_version(&self) -> u32 {
         self.data().version()
     }
 
