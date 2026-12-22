@@ -129,19 +129,13 @@ pub enum Job {
     DataBegin(u16),
     /// SSTV-4: a write inside the picture slots (a header, Console's picture): the store's own job, no update.
     Pic(DataWrite),
-    /// SSTV-4: a received row, from the store's row ring (`i`), to `addr`.
+    /// SSTV-4: a received row, held in `ferrite_core::sstv::ROW_RING` at `i`, to `addr`; freed whatever happens.
     PicRow { addr: u32, i: u8 },
     /// SSTV-4: a picture slot's 41 sectors erased, ready for the next picture.
     PicErase(u8),
     /// LINK-73: a step of the SSB patch's write over the link, in its own region (the store's own job, no update).
     Ssb(SsbWrite),
 }
-
-/// SSTV-4: received rows waiting to be written. Robot 36, the fastest mode, gives its rows in pairs every 300 ms,
-/// and the UI task hands over every row the DSP task holds (its `SSTV_ROWS`, four) in one turn. Four rows keep
-/// every row through a settings save that erases at the datasheet's slowest (300 ms Zbit, 400 ms Winbond); two or
-/// three lose one there (ferrite#521, `tests/sstv_rows.rs`).
-const PIC_RING: usize = 4;
 
 /// The APRS record: the settings (4), the quick messages (each a length, 0xFF for the factory text, and 67
 /// bytes), then the settings added later (path, digipeater, beacon after voice with telemetry as its bit 1
@@ -239,9 +233,6 @@ pub struct FlashStore<N: Nor, D: Data> {
     /// None from a link write's begin until its finish checks (LINK-73).
     ssb: Cell<Option<ferrite_core::ssb::Patch>>,
     jobs: RefCell<[Option<Job>; QUEUE]>,
-    /// SSTV-4: received rows for [`Job::PicRow`], and the next to fill.
-    pic_rows: RefCell<[[u8; ferrite_core::sstv::ROW_LEN]; PIC_RING]>,
-    pic_next: Cell<u8>,
     head: Cell<u8>,
     queued: Cell<u8>,
     running: Cell<bool>,
@@ -333,11 +324,6 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                 ssb: Cell::new(None),
                 jobs: RefCell::new([None; QUEUE]),
                 // Zeroed (a memset), then erased: a constant of 0xFF behind the RefCell's flag would be kept in flash.
-                pic_rows => |q: *mut RefCell<[[u8; ferrite_core::sstv::ROW_LEN]; PIC_RING]>| {
-                    q.write(const { RefCell::new([[0; ferrite_core::sstv::ROW_LEN]; PIC_RING]) });
-                    (*q).get_mut().as_flattened_mut().fill(0xFF);
-                },
-                pic_next: Cell::new(0),
                 head: Cell::new(0),
                 queued: Cell::new(0),
                 running: Cell::new(false),
@@ -985,6 +971,14 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
             self.bump();
             return ok;
         }
+        if let Job::PicRow { addr, i } = job {
+            let ok = self.ok() && ferrite_core::sstv::ROW_RING.bytes(i, |b| self.f.program(addr, b).is_ok()).unwrap_or(false);
+            ferrite_core::sstv::ROW_RING.free(i);
+            if ok {
+                self.bump();
+            }
+            return ok;
+        }
         if !self.ok() {
             self.saving.set(false);
             return false;
@@ -1012,10 +1006,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                 self.write_err.set(self.write_err.get() || !ok);
                 ok
             }
-            Job::PicRow { addr, i } => {
-                let row = self.pic_rows.borrow()[i as usize % PIC_RING];
-                self.f.program(addr, &row).is_ok()
-            }
+            Job::PicRow { .. } => false, // above
             Job::Ssb(w) => self.ssb_job(w).is_ok(),
             Job::PicErase(slot) => {
                 let mut ok = slot < ferrite_core::sstv::SLOTS;
@@ -2595,6 +2586,24 @@ impl<N: Nor, D: Data> ChannelStore for FlashStore<N, D> {
         Some((ch_decode(num, &r)?, ch_position(&r)?))
     }
 
+    fn each_located(&self, f: &mut dyn FnMut(Channel, Pos)) {
+        let mut left = self.count.get();
+        for num in 0..MAX_CHANNELS {
+            if left == 0 {
+                return;
+            }
+            if self.peek_empty(num) {
+                continue;
+            }
+            let r = self.read_ch(num);
+            let Some(c) = ch_decode(num, &r) else { continue };
+            left -= 1;
+            if let Some(p) = ch_position(&r) {
+                f(c, p);
+            }
+        }
+    }
+
     fn data(&self) -> &dyn Data {
         self
     }
@@ -2868,19 +2877,8 @@ impl<N: Nor, D: Data> Data for FlashStore<N, D> {
         self.submit(Job::Ssb(w))
     }
 
-    fn picture_row(&self, addr: u32, row: &[u8]) -> bool {
-        if self.mounted.get() == Mounted::Failed || self.raw.get() || row.len() != ferrite_core::sstv::ROW_LEN {
-            return false;
-        }
-        // a ring slot no queued row still needs: at most PIC_RING rows wait
-        let waiting = self.jobs.borrow().iter().filter(|j| matches!(j, Some(Job::PicRow { .. }))).count();
-        if waiting >= PIC_RING {
-            return false;
-        }
-        let i = self.pic_next.get();
-        self.pic_rows.borrow_mut()[i as usize % PIC_RING].copy_from_slice(row);
-        self.pic_next.set((i + 1) % PIC_RING as u8);
-        self.submit(Job::PicRow { addr, i })
+    fn picture_row(&self, addr: u32, i: u8) -> bool {
+        self.mounted.get() != Mounted::Failed && !self.raw.get() && self.submit(Job::PicRow { addr, i })
     }
 
     fn picture_erase(&self, slot: u8) -> bool {

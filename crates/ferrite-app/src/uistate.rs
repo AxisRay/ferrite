@@ -44,6 +44,10 @@ use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
+/// The structured lines of the screens other than home (`row`, `sat`, `setup`, ...) are for the PC's UI tests: bench
+/// builds and the simulator have them. A user build's Live View reads the drawn texts (LINK-19.5), so it leaves them out.
+const SCREEN_LINES: bool = cfg!(any(feature = "bench", not(target_os = "none")));
+
 /// Line `i` of the description into `out`; false past the last.
 #[cfg(not(feature = "pixel-mirror"))]
 pub fn line<S: ChannelStore>(app: &App, st: &S, dev: &Device, live: &LiveAll, i: u16, out: &mut Line) -> bool {
@@ -569,7 +573,11 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         }
     }
     if !d.bare {
-        body(app, cx, d);
+        if SCREEN_LINES {
+            body(app, cx, d);
+        } else if matches!(app.screen, Screen::Home) {
+            home_lines(app, cx, d);
+        }
     }
     if let Some(l) = d.ln() {
         l.push(b"hints");
@@ -616,18 +624,20 @@ fn table<S: ChannelStore>(app: &App, cx: &Cx<S>, t: &screens::table::Table<()>, 
     }
 }
 
+fn home_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
+    for s in 0..SLOTS as u8 {
+        card(app, cx, s, d);
+        bcast_line(app, cx, s, d);
+    }
+    aprs_card_line(app, cx, d);
+    aprs_sq_line(app, cx, d);
+}
+
 /// What each screen adds: the same values its `render` draws.
 fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
     use screens::*;
     match app.screen {
-        Screen::Home => {
-            for s in 0..SLOTS as u8 {
-                card(app, cx, s, d);
-                bcast_line(app, cx, s, d);
-            }
-            aprs_card_line(app, cx, d);
-            aprs_sq_line(app, cx, d);
-        }
+        Screen::Home => home_lines(app, cx, d),
         Screen::Quick(qk) => {
             if quick::fm_rows(app) {
                 // BCR-28, BCR-31: FM's own rows, then the saved stations and More

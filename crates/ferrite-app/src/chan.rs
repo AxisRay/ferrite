@@ -291,6 +291,12 @@ pub trait ChannelStore {
         Some((self.get(num)?, p))
     }
 
+    /// Every channel with a position, in number order. A store that knows its count stops at the last channel, not
+    /// at the last number (4,000 looks, most of them at empty numbers).
+    fn each_located(&self, f: &mut dyn FnMut(Channel, Pos)) {
+        (0..MAX_CHANNELS).filter_map(|n| self.located(n)).for_each(|(c, p)| f(c, p));
+    }
+
     /// Recent (CHAN-25): the number of the r-th channel used, newest first; a store without the list has none.
     fn recent(&self, _r: u16) -> Option<u16> {
         None

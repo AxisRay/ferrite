@@ -910,9 +910,9 @@ pub trait Data {
         false
     }
 
-    /// SSTV-4: a received row (`ferrite_core::sstv::ROW_LEN` bytes) to be written at `addr` (false: the rows
-    /// waiting are full, or no flash here).
-    fn picture_row(&self, _addr: u32, _row: &[u8]) -> bool {
+    /// SSTV-4: a received row, held in `ferrite_core::sstv::ROW_RING` at `i`, to be written at `addr` and freed
+    /// then (false: not taken, still the caller's).
+    fn picture_row(&self, _addr: u32, _i: u8) -> bool {
         false
     }
 
