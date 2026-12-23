@@ -17,9 +17,9 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 static REACHED: [AtomicU32; 16] = [const { AtomicU32::new(0) }; 16];
 
 /// SplitMix64: the same sequences every run.
-struct Rng(u64);
+pub(super) struct Rng(pub(super) u64);
 impl Rng {
-    fn below(&mut self, n: u32) -> u32 {
+    pub(super) fn below(&mut self, n: u32) -> u32 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -51,7 +51,7 @@ fn shrink<E: Clone>(mut evs: Vec<E>, fails: impl Fn(&[E]) -> bool) -> Vec<E> {
     evs
 }
 
-fn check<E: Clone + core::fmt::Debug>(name: &str, base: u64, runs: u32, gen: impl Fn(&mut Rng) -> Vec<E>, run: impl Fn(&[E]) -> Result<(), String>) {
+pub(super) fn check<E: Clone + core::fmt::Debug>(name: &str, base: u64, runs: u32, gen: impl Fn(&mut Rng) -> Vec<E>, run: impl Fn(&[E]) -> Result<(), String>) {
     for i in 0..runs * scale() {
         let seed = base.wrapping_mul(1_000_003).wrapping_add(i as u64);
         let evs = gen(&mut Rng(seed));
