@@ -173,7 +173,7 @@ with every pixel's owner kept:
 - **rows:** letters without their top or bottom rows. In 16 px a line needs 13 rows over its baseline (12 for capitals)
   and 3 under it.
 - **left:** the panel isn't the screen drawn from blank: an earlier frame's pixels stayed. Compared after every key in the
-  coverage tests (`screens/cov`'s `T::draw`) and in the simulator's monkey, sweep and repaint walks (`sim/tests/crash`).
+  coverage tests (`screens/cov`'s `T::draw`) and in the simulator's monkey, sweep and repaint walks (`sim/tests/common`).
 
 Deliberate overlaps say so at the call site: `w::over_screen()` for a box or tag meant to cover what is under it,
 `w::overlap_ok()` for a drawing whose own parts overlap (what is outside the guard is still checked). Popups, toasts and

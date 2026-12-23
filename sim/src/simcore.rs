@@ -717,7 +717,7 @@ impl SimCore {
                 (l.forget)();
             }
             app.render(&mut self.lcd, &radio.live, dev, store);
-            if let Some(l) = left.filter(|l| (l.drew)() && !app.redraw_deferred()) {
+            if let Some(l) = left.filter(|l| (l.drew)() && !app.redraw_deferred() && !app.page_under_waits()) {
                 let px = |fb: &Counting| (0..H).flat_map(|y| (0..W).map(move |x| (x, y))).map(|(x, y)| fb.fb.at(x, y)).collect::<Vec<u16>>();
                 if (l.differs)(&px(&self.lcd), app.history_rows()) {
                     app.render(&mut self.lcd, &radio.live, dev, store); // some parts redraw a frame later

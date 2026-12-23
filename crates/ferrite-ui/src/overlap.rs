@@ -290,13 +290,14 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
     if AGES.with(|a| a.get()) {
         PAST.with(|p| {
             let mut p = p.borrow_mut();
-            let b = Board::painted(&rec.items).px;
-            if !p.frames.last().is_some_and(|f| f.0 == p.over && f.1 == b) {
+            // (one of the last few shown again, as the meter's: kept already)
+            if !p.frames.iter().rev().take(8).any(|f| f.0 == p.over && f.1 == px) {
+                let b = Board::painted(&rec.items).px;
                 if p.frames.len() == PAST_FRAMES {
                     p.frames.remove(0);
                 }
                 let over = p.over.clone();
-                p.frames.push((over, b));
+                p.frames.push((over, px, b));
             }
         });
     }
@@ -308,7 +309,8 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
 struct Past {
     screen: String,
     over: String,
-    frames: Vec<(String, Vec<u16>)>,
+    /// (over it, its pixels' hash, the pixels)
+    frames: Vec<(String, u64, Vec<u16>)>,
 }
 
 /// How many frames of a screen are kept.
@@ -327,7 +329,7 @@ fn waits(px: &[u16], y: i32, xs: (i32, i32)) -> bool {
     let (a, b) = ((y * W + (xs.0 - 8).max(0)) as usize, (y * W + (xs.1 + 8).min(W - 1)) as usize);
     PAST.with(|p| {
         let p = p.borrow();
-        p.frames.iter().any(|(over, f)| (*over == p.over || over.starts_with(NOTHING_OVER)) && f[a..=b] == px[a..=b])
+        p.frames.iter().any(|(over, _, f)| (*over == p.over || over.starts_with(NOTHING_OVER)) && f[a..=b] == px[a..=b])
     })
 }
 
