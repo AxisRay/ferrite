@@ -52,6 +52,55 @@ impl Radio {
         src
     }
 
+    /// The calibration from the UI task, when it has read it since the last key-up.
+    #[inline(never)]
+    pub(super) fn fresh_cal(&mut self) {
+        if let Some(c) = crate::chan::TX_CAL.try_take() {
+            (self.tx.cal, self.tx.gauge) = c;
+        }
+    }
+
+    /// The sequencer's checks on a key-up (TX-1), with the calibration's and the battery's part of the request filled
+    /// in here.
+    #[inline(never)]
+    pub(super) fn key_check(&mut self, req: &mut Req, now: u32) -> Result<(), Refusal> {
+        req.cal_ok = self.tx.cal.is_some();
+        req.cal_window = self.tx.cal.is_some_and(|c| c.in_window(req.tx));
+        req.batt_ok = self.battery_ok();
+        self.tx.seq.check(req, &self.path, now)
+    }
+
+    /// The PA drive for a key-up. TX-11 (TX audit F16): the lookup refuses outside its rows; CAL-6.1: a band whose
+    /// curves failed a check is locked.
+    #[inline(never)]
+    pub(super) fn pa_for(&self, req: &Req) -> Result<u8, Refusal> {
+        self.tx.cal.map_or(Err(Refusal::NotCalibrated), |c| c.pa(req.tx, req.power))
+    }
+
+    /// A key-up's steps carried out; false when the chip's read-back failed (TX-7): the path is back to safe then.
+    pub(super) async fn key_run(&mut self, st: &Steps) -> bool {
+        self.run(st).await;
+        if self.tx.fault {
+            let mut st = Steps::default();
+            self.tx.seq.safe(&mut self.path, now_ms() as u32, &mut st);
+            self.run(&st).await;
+        }
+        !self.tx.fault
+    }
+
+    /// The unkey's steps, with its end tone, CW ID and tail as `cfg` says.
+    pub(super) async fn release_run(&mut self, cfg: &txseq::Cfg, now: u32) {
+        let mut st = Steps::default();
+        self.tx.seq.release(cfg, &mut self.path, now, &mut st);
+        self.run(&st).await;
+    }
+
+    /// The transmitter's status from here on (the counts and the PTT inputs' as they are).
+    #[inline(never)]
+    pub(super) fn tx_shows(&mut self, keyed: bool, slot: u8, refused: Option<Refusal>, mic_src: u8) {
+        self.live.tx = TxLive { keyed, slot, mic: 0, refused, mic_src, ..self.live.tx };
+    }
+
     /// The battery for transmit (PWR-20): the PA1 reading against the calibration's gauge.
     pub(super) fn battery_ok(&mut self) -> bool {
         use crate::hal::adc;
@@ -162,8 +211,7 @@ impl Radio {
         if !on {
             self.test_audio_off(); // TERM-33: the test signal ends at the release, before the unkey's steps
             let cfg = self.tx_cfg();
-            self.tx.seq.release(&cfg, &mut self.path, now, &mut st);
-            self.run(&st).await;
+            self.release_run(&cfg, now).await;
             if self.tx.data.is_some() && self.aprs_slots & 1 << slot != 0 {
                 self.watcher.after_tx(now_ms() as u32); // APRS-21.4: listen for its digipeat or ack
             }
@@ -173,9 +221,7 @@ impl Radio {
             return;
         }
         self.tx.end_heard.key_up(); // TONE-8.1: nothing from an earlier transmission plays after this one
-        if let Some(c) = crate::chan::TX_CAL.try_take() {
-            (self.tx.cal, self.tx.gauge) = c;
-        }
+        self.fresh_cal();
         let Some((f, region, extend, confirmed)) = self.tx.plan.take() else {
             return self.refuse(slot, Refusal::Locked);
         };
@@ -202,7 +248,7 @@ impl Radio {
         // TX audit F11: the UI's refusals made again here from the Radio task's own state. HF mode: AM on chip 1
         // is receive only; the SI4732's frequencies and modes (HF-24) and HF mode already left refuse.
         let hf = if home { None } else { Some(self.hf) };
-        let req = Req {
+        let mut req = Req {
             tx: f,
             rx,
             kind: if data.is_some() || testing { TxKind::Data } else { TxKind::Voice },
@@ -215,12 +261,12 @@ impl Radio {
             si_on: self.si.mode().is_some() && self.hf.is_none(),
             region,
             extend,
-            cal_ok: self.tx.cal.is_some(),
-            cal_window: self.tx.cal.is_some_and(|c| c.in_window(f)),
-            batt_ok: self.battery_ok(),
+            cal_ok: false, // these three: `key_check`
+            cal_window: false,
+            batt_ok: false,
             power: data.unwrap_or(self.tx.power[s]).min(2),
         };
-        if let Err(r) = self.tx.seq.check(&req, &self.path, now) {
+        if let Err(r) = self.key_check(&mut req, now) {
             return self.refuse(slot, r);
         }
         // SSTV-5.6: only a key-up that passed the checks is this one's: a PTT refused during an SSTV picture had made the
@@ -228,10 +274,9 @@ impl Radio {
         self.tx.data = data;
         // TX-11 (TX audit F16): the PA lookup refuses outside its rows, before anything is touched.
         // CAL-6.1: a band whose curves failed a check is locked (the rest of the radio transmits).
-        let pa = match self.tx.cal.map(|c| c.pa(f, req.power)) {
-            Some(Ok(pa)) => pa,
-            Some(Err(why)) => return self.refuse(slot, why),
-            None => return self.refuse(slot, Refusal::NotCalibrated),
+        let pa = match self.pa_for(&req) {
+            Ok(pa) => pa,
+            Err(why) => return self.refuse(slot, why),
         };
         // The chip for the TX frequency: tuned there with the slot's tone, before the plan keys it.
         let n = Sel::tx(f).chip();
@@ -290,7 +335,7 @@ impl Radio {
         self.tx.pa = pa;
         self.tx.fault = false;
         let mic_src = self.mic_route(); // SND-12.7: the PTT pressed picks the mic
-        self.live.tx = TxLive { keyed: false, slot, mic: 0, refused: None, refusals: self.live.tx.refusals, dtmf_sent: self.live.tx.dtmf_sent, voice: self.live.tx.voice, ptt_stuck: self.live.tx.ptt_stuck, mic_src };
+        self.tx_shows(false, slot, None, mic_src);
         (self.tx.slot, self.tx.dialled) = (slot, false);
         // TONE-21.3: a talk permit for a voice key-up with a PTT held (not VOX or a remote key-up, which hold none),
         // a sequence set and no bench test on DAC1; the sequencer gates the microphone for a person's voice only.
@@ -301,11 +346,7 @@ impl Radio {
             return self.refuse(slot, r);
         }
         log(b"tx key khz ", f / 100);
-        self.run(&st).await;
-        if self.tx.fault {
-            let mut st = Steps::default();
-            self.tx.seq.safe(&mut self.path, now_ms() as u32, &mut st);
-            self.run(&st).await;
+        if !self.key_run(&st).await {
             self.unkeyed();
             return self.refuse(slot, Refusal::Locked);
         }
@@ -597,7 +638,8 @@ impl Radio {
             log(b"tx refused ", why as u32);
             return;
         }
-        self.live.tx = TxLive { keyed: false, slot, mic: 0, refused: Some(why), refusals, dtmf_sent: self.live.tx.dtmf_sent, voice: self.live.tx.voice, ptt_stuck: self.live.tx.ptt_stuck, mic_src: 0 };
+        self.live.tx.refusals = refusals;
+        self.tx_shows(false, slot, Some(why), 0);
         log(b"tx refused ", why as u32);
     }
 }

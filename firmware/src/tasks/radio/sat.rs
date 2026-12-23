@@ -194,9 +194,7 @@ impl Radio {
     /// a plain key-up; every normal check (region, calibration, battery, duty, PTT since boot: SAT-13).
     pub(super) async fn sat_key(&mut self) {
         let now = now_ms() as u32;
-        if let Some(c) = crate::chan::TX_CAL.try_take() {
-            (self.tx.cal, self.tx.gauge) = c;
-        }
+        self.fresh_cal();
         let Some(r) = self.sat else { return self.refuse(SAT_SLOT, Refusal::Locked) };
         let Some((f, region, extend, _)) = self.tx.plan.take() else {
             return self.refuse(SAT_SLOT, Refusal::Locked);
@@ -206,7 +204,7 @@ impl Radio {
         }
         let n = Sel::tx(f).chip();
         let fd = !r.hd && n != Sel::rx(r.down).chip();
-        let req = Req {
+        let mut req = Req {
             tx: f,
             rx: r.down,
             kind: TxKind::Voice,
@@ -219,19 +217,18 @@ impl Radio {
             si_on: self.si.mode().is_some(),
             region,
             extend,
-            cal_ok: self.tx.cal.is_some(),
-            cal_window: self.tx.cal.is_some_and(|c| c.in_window(f)),
-            batt_ok: self.battery_ok(),
+            cal_ok: false, // these three: `key_check`
+            cal_window: false,
+            batt_ok: false,
             power: r.power,
         };
-        if let Err(why) = self.tx.seq.check(&req, &self.path, now) {
+        if let Err(why) = self.key_check(&mut req, now) {
             return self.refuse(SAT_SLOT, why);
         }
         // CAL-6.1: a band whose curves failed a check is locked; outside every row, not calibrated
-        let pa = match self.tx.cal.map(|c| c.pa(f, r.power)) {
-            Some(Ok(pa)) => pa,
-            Some(Err(why)) => return self.refuse(SAT_SLOT, why),
-            None => return self.refuse(SAT_SLOT, Refusal::NotCalibrated),
+        let pa = match self.pa_for(&req) {
+            Ok(pa) => pa,
+            Err(why) => return self.refuse(SAT_SLOT, why),
         };
         if !self.has(n) {
             return self.refuse(SAT_SLOT, Refusal::Locked);
@@ -251,18 +248,14 @@ impl Radio {
         self.tx.fault = false;
         (self.tx.data, self.tx.slot, self.tx.dialled) = (Some(r.power), SAT_SLOT, false);
         let mic_src = self.mic_route(); // SND-12.7
-        self.live.tx = TxLive { keyed: false, slot: SAT_SLOT, mic: 0, refused: None, refusals: self.live.tx.refusals, dtmf_sent: self.live.tx.dtmf_sent, voice: self.live.tx.voice, ptt_stuck: self.live.tx.ptt_stuck, mic_src };
+        self.tx_shows(false, SAT_SLOT, None, mic_src);
         let mut st = Steps::default();
         let k = if fd { self.tx.seq.key_fd(&req, &mut self.path, now, &mut st) } else { self.tx.seq.key(&req, &mut self.path, now, &mut st) };
         if let Err(why) = k {
             self.unkeyed();
             return self.refuse(SAT_SLOT, why);
         }
-        self.run(&st).await;
-        if self.tx.fault {
-            let mut st = Steps::default();
-            self.tx.seq.safe(&mut self.path, now_ms() as u32, &mut st);
-            self.run(&st).await;
+        if !self.key_run(&st).await {
             self.unkeyed();
             return self.refuse(SAT_SLOT, Refusal::Locked);
         }
@@ -277,9 +270,7 @@ impl Radio {
         let now = now_ms() as u32;
         let mut cfg = self.tx_cfg();
         (cfg.end_tone, cfg.tail) = (false, false);
-        let mut st = Steps::default();
-        self.tx.seq.release(&cfg, &mut self.path, now, &mut st);
-        self.run(&st).await;
+        self.release_run(&cfg, now).await;
         self.tx.data = None;
         self.unkeyed();
         log(b"sat unkey", 0);
