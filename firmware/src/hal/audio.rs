@@ -237,18 +237,20 @@ pub fn dac_isr() {
     DAC_HALF.signal(if sts & half_flag(3) != 0 { 0 } else { 1 });
 }
 
+/// The longest a software conversion is waited for: it takes about 65 us (one capture sample's more).
+const READ_MS: u32 = 10;
+
 /// One conversion through the preempted group (software read while the capture runs): 12 bits, 0 if the ADC
-/// doesn't answer within about 1 s.
+/// doesn't answer within [`READ_MS`] (SAFE-8.5: was 1 s a read, and the Radio task's temperature and battery reads,
+/// eight and more in a row above thread mode, then outlasted the watchdog).
 pub fn read_preempted(chan: u32) -> u16 {
     wr(ADC_PSQ, (chan & 0x1F) << 15);
     super::modify_shared(ADC_CTRL2, 7 << 12, ADC_CTRL2_PCTESEL_SW | ADC_CTRL2_PCTEN);
     modify(ADC_STS, ADC_STS_PCCE, 0);
     super::modify_shared(ADC_CTRL2, 0, ADC_CTRL2_PCSWTRG);
-    let start = super::time::cycles();
-    while rd(ADC_STS) & ADC_STS_PCCE == 0 {
-        if super::time::cycles().wrapping_sub(start) > super::clock::sysclk_hz() {
-            return 0;
-        }
+    let budget = super::clock::sysclk_hz() / 1000 * READ_MS;
+    if !ferrite_core::clocktree::wait_cycles(&mut super::time::cycles, budget, &mut || rd(ADC_STS) & ADC_STS_PCCE != 0) {
+        return 0;
     }
     modify(ADC_STS, ADC_STS_PCCE, 0);
     (rd(ADC_PDT1) & 0xFFF) as u16
