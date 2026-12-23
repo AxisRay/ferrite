@@ -174,6 +174,10 @@ impl Session {
         } else {
             app.link_frames.release(self.by); // it let them go: the other session may have them
         }
+        if mask == 0 {
+            app.link_scope_end(self.by); // LINK-84.4: no events: the scope they were for ends too
+            self.scope.on = false;
+        }
         let texts = p.get(2).is_some_and(|f| f & ev::TEXTS != 0);
         let symbols = p.get(2).is_some_and(|f| f & ev::SYMBOLS != 0);
         let renew = p.get(2).is_some_and(|f| f & ev::RENEW != 0) && mask == self.sub.mask && texts == self.sub.texts;
@@ -219,6 +223,7 @@ impl Session {
     /// The subscription ends (a new `HELLO`, a new connection).
     pub(super) fn unsubscribe(&mut self) {
         self.sub = Sub { seq: self.sub.seq, ..Sub::new() };
+        self.scope.on = false; // LINK-84.4: the App's side ends with it (`App::link_scope_end`)
     }
 
     /// Events due, pushed into `out` (LINK-46): at most one of each kind a call, within the rate cap, only while
@@ -227,10 +232,11 @@ impl Session {
     #[allow(clippy::too_many_arguments)]
     #[inline(never)] // its buffers in its own frame, not stacked on the session's answer (SBAR-23)
     pub fn events<S: ChannelStore>(&mut self, app: &mut App, st: &S, dev: &Device, live: &LiveAll, now: u32, ui: Option<&mut Track>, out: &mut dyn Sink) {
-        if self.sub.mask == 0 {
+        if self.sub.mask == 0 && !self.scope.on {
             return;
         }
         if !self.seen || now.wrapping_sub(self.last) >= ev::QUIET_MS || !self.authorised(app) {
+            app.link_scope_end(self.by); // LINK-84.4
             self.unsubscribe(); // the PC went quiet: events stop (LINK-46)
             return;
         }
@@ -286,6 +292,9 @@ impl Session {
         }
         if self.sub.mask & ev::SUB_ACARS != 0 {
             self.acars_event(app, st, live, out);
+        }
+        if self.scope.on && self.sub.budget >= 0 {
+            self.scope_event(app, live, now, out); // LINK-84.2
         }
         #[cfg(feature = "pixel-mirror")]
         let _ = ui; // LINK-80: never subscribed (see `subscribe`)
@@ -504,7 +513,7 @@ impl Session {
         }
     }
 
-    fn emit(&mut self, payload: &[u8], out: &mut dyn Sink) -> bool {
+    pub(super) fn emit(&mut self, payload: &[u8], out: &mut dyn Sink) -> bool {
         let mut w = [0u8; MAX_WIRE];
         let Some(k) = wire::build(msg::EVENT, self.sub.seq, payload, &mut w) else { return false };
         if out.room() < k + MAX_WIRE {

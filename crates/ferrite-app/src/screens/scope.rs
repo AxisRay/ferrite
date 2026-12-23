@@ -381,7 +381,8 @@ impl View for Scope {
         sweep(app, c);
     }
 
-    /// SCOPE-12: PTT transmits only while listening, on the frequency being listened to.
+    /// SCOPE-12: PTT transmits only while listening, on the frequency being listened to; LINK-84.4: on a scope a remote
+    /// head opened, it leaves it and transmits as from home.
     fn ptt(self, app: &mut App, down: bool) {
         if !down {
             return;
@@ -389,6 +390,8 @@ impl View for Scope {
         if self.listen != 0 {
             tune(app, self.freq(app));
             app.send_slot(app.active); // the transmit's way home stops the scope (MODE-1)
+            super::nav::transmit(app);
+        } else if app.link_scope_opened() {
             super::nav::transmit(app);
         } else {
             app.toast_t(b"Listen first", txt!("SIDE1 at the marker", rm08 = "P1 at the marker"));

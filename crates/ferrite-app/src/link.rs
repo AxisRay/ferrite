@@ -148,6 +148,8 @@ pub struct Session {
     pub lz: bool,
     /// Events pushed to this session (LINK-46).
     sub: sub::Sub,
+    /// LINK-84: what it was told of the band scope it runs.
+    scope: scope::Told,
     /// LINK-13.4: the receive audio this session asked for (the cable only; never on by itself, LINK-13.5): 0 none,
     /// 1 the µ-law stream (decision 330), 2 or 3 the bench's raw stream (LINK-13.9); and the blocks' counter.
     audio: u8,
@@ -222,6 +224,7 @@ impl Session {
             lz_free: false,
             lz: false,
             sub: sub::Sub::new(),
+            scope: scope::Told { on: false, seen: 0, at: 0, sig: 0 },
             audio: 0,
             audio_seq: 0,
             ssb: None,
@@ -676,6 +679,7 @@ impl Session {
             },
             msg::FIXED_POS => fixed_pos(app, p, &mut o), // LINK-76
             msg::ACARS => acars(app, st, live, p, &mut o), // LINK-77
+            msg::SCOPE => self.scope(app, live, now, p, &mut o), // LINK-84
             msg::BEACON if !p.is_empty() => Status::BadArg,
             msg::BEACON => match crate::screens::opts::send_beacon(app, st) {
                 Ok(()) => Status::Ok,
@@ -2215,6 +2219,7 @@ fn apply<S: ChannelStore>(app: &mut App, st: &S, w: u8, idx: u16, rec: &[u8], o:
 }
 
 pub mod lists;
+mod scope;
 pub mod state;
 mod sub;
 pub mod z;

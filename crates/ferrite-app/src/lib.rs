@@ -466,6 +466,8 @@ pub struct App {
     /// TX-52: Console has a link session on the cable (the firmware sets it from the ports each turn): the radio's
     /// own PTT is refused.
     pub cable_link: bool,
+    /// LINK-84: the link session that has the band scope, and whether it opened it ([`link`]'s `scope`); 0 none.
+    pub(crate) link_scope: u8,
     /// Refusal beeps sent since power-on (SND-4), wrapping: the refused screen's readback shows it (`beeps=`), as
     /// the 80 ms beep is too short to catch with `gpio` samples over the link.
     pub(crate) refusal_beeps: u8,
@@ -682,6 +684,7 @@ impl App {
             #[cfg(feature = "usb-head")]
             speaker_off: false,
             cable_link: false,
+            link_scope: 0,
             refusal_beeps: 0,
             timeout_beep: 0,
             cw_sent: 0,
