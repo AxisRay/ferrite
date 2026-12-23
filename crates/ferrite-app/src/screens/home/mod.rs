@@ -624,8 +624,8 @@ fn quiet_sent(app: &mut App, s: u8, word: &[u8], then: &[u8]) {
     app.send_mute();
     app.out.push(RadioCmd::SlotOff(app.off));
     app.out.push(RadioCmd::Watch(app.watch_mask())); // WATCH-2.1: an off slot's turns go to the others
-    if s == crate::aprs::APRS_SLOT && app.set.aprs_mode {
-        app.set.aprs_mute = app.mute & 1 << s != 0; // APRS-2: \* on C in APRS mode is 0 5 9 6
+    if s == crate::aprs::APRS_SLOT && app.c_packets() {
+        app.set.aprs_mute = app.mute & 1 << s != 0; // APRS-2: \* on C held for packets is 0 5 9 6
     }
     let mut t = Buf::<16>::new();
     t.set(b"Slot ");
