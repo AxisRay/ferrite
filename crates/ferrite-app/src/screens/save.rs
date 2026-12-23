@@ -273,8 +273,8 @@ fn save(s: Save, app: &mut App, store: &impl ChannelStore) {
             (c.mode, c.offset, c.tx_tone, c.busy) = (mode, s.offset, s.tone, app.set.busy_default as u8); // TX-21.1
             c
         }
-        // CHAN-26: the frequency and mode; HF mode keeps its own step, bandwidth and AGC
-        Kind::Hf => SlotCfg { mode: app.set.hf.mode, narrow: false, step: BANDS[band_near(f)].step, busy: app.set.busy_default as u8, ..DEFAULT_CFG },
+        // CHAN-26: the frequency and mode (narrow FM as NFM); HF mode keeps its own step, SI4732 bandwidth and AGC
+        Kind::Hf => SlotCfg { mode: app.set.hf.full_mode(), narrow: app.set.hf.full_mode() == 1, step: BANDS[band_near(f)].step, busy: app.set.busy_default as u8, ..DEFAULT_CFG },
         Kind::Vfo => app.slots[a].cfg,
     };
     let cfg = SlotCfg { squelch: SQ_GLOBAL, ..cfg }; // a new channel follows the slot's level (CHAN-14)
