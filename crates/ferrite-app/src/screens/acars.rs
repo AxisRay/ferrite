@@ -346,7 +346,9 @@ impl View for Acars {
             app.screen = Screen::Acars(me);
             return me.render(app, lcd, cx);
         }
-        app.page(lcd, (self.detail, self.strip));
+        // DISP-31: a fresh page when * filters too: a list that fits after it has no scroll cue, and clearing the cue
+        // took the rows' last 3 px with it
+        app.page(lcd, (self.detail, self.strip, app.set.acars_text));
         if self.strip && !self.detail {
             Self::strip(app, lcd, cx.live);
         }
