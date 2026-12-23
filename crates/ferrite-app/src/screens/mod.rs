@@ -554,6 +554,7 @@ impl App {
         if before != (self.drawn.screen, self.drawn.sbar, self.drawn.hash, self.drawn.meter, self.toast.is_some()) {
             self.frames = self.frames.wrapping_add(1);
             self.drawn_at = self.now;
+            w::overlap_state(|f| write!(f, "{:?} | theme {} layout {} toast {} menu {}", self.screen, self.set.theme, self.set.layout, self.toast.map_or(0, |t| 1 + t.center as u8), self.qmenu.is_some() as u8));
             w::overlap_frame(|lcd| {
                 // host tests: the same screen from blank, checked for one thing drawn over another
                 let (drawn, qmenu, toast) = (self.drawn, self.qmenu, self.toast);

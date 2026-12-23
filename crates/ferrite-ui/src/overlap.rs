@@ -230,6 +230,25 @@ impl crate::canvas::Record for Listen {
     fn fail(&mut self) {}
 }
 
+/// `FERRITE_DRAWN=FILE`: every state the host tests draw is written there (the screen with its own state as `Debug`
+/// gives it, the theme, the layout, a toast or the quick menu over it), each once a test: what the suite never draws is
+/// what isn't in it. Whether the check is on or not.
+pub fn drawn(say: &dyn Fn(&mut dyn core::fmt::Write) -> core::fmt::Result) {
+    std::thread_local! {
+        static FILE: Option<std::ffi::OsString> = std::env::var_os("FERRITE_DRAWN");
+        static STATES: RefCell<std::collections::HashSet<String>> = RefCell::new(Default::default());
+    }
+    let Some(path) = FILE.with(|f| f.clone()) else { return };
+    let mut s = String::new();
+    let _ = say(&mut s);
+    if STATES.with(|d| d.borrow_mut().insert(s.clone())) {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = f.write_all(std::format!("{s} | {}\n", std::thread::current().name().unwrap_or("")).as_bytes());
+        }
+    }
+}
+
 /// Checks a whole screen: `draw` draws it from blank into the panel given. Nothing when the check is off
 /// ([`crate::clipcheck::start`]) or this very screen was checked already.
 pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
@@ -255,6 +274,12 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
         px
     });
     LAST.with(|l| *l.borrow_mut() = Some((rec, px)));
+}
+
+/// The last screen checked is forgotten: a panel that isn't its own is about to be drawn on ([`left`] and [`differs`]
+/// look at nothing until the next [`frame`]).
+pub fn forget() {
+    LAST.with(|l| *l.borrow_mut() = None);
 }
 
 /// A screen's pixels hashed.
