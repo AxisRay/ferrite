@@ -54,6 +54,7 @@ pub mod aprs;
 pub mod contacts;
 pub mod browse;
 pub mod chedit;
+#[cfg(not(target_os = "none"))]
 pub mod coming;
 pub mod confirm;
 pub mod dtmf;
@@ -204,7 +205,9 @@ pub enum Screen {
     Alert(alert::Alert),
     /// APRS-6.6: the message card over home.
     MsgCard(msgcard::MsgCard),
-    /// A screen not built yet: its name and "coming" (any [`nav::Dest`] without its own screen).
+    /// A screen not built yet: its name and "coming" (any [`nav::Dest`] without its own screen). Host builds only:
+    /// every destination has a screen now, and on the radio its code could never run (2.7 KB of flash, with the chapters and IDs it names).
+    #[cfg(not(target_os = "none"))]
     Coming(coming::Coming),
     // Group C: lists and data
     Log(log::Log),
@@ -278,6 +281,7 @@ macro_rules! each {
             Screen::Hf($s) => $e,
             Screen::Alert($s) => $e,
             Screen::MsgCard($s) => $e,
+            #[cfg(not(target_os = "none"))]
             Screen::Coming($s) => $e,
             Screen::Log($s) => $e,
             Screen::Options($s) => $e,

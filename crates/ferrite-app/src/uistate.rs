@@ -754,6 +754,7 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 kq(l, "kept", crate::text::load(kept).as_bytes());
             }
         }
+        #[cfg(not(target_os = "none"))]
         Screen::Coming(c) => {
             if let Some(l) = d.ln() {
                 let mut h = Buf::<32>::new();
@@ -1616,6 +1617,7 @@ pub fn id(s: Screen) -> &'static str {
         Screen::Hf(_) => "Hf",
         Screen::Alert(_) => "Alert",
         Screen::MsgCard(_) => "MsgCard",
+        #[cfg(not(target_os = "none"))]
         Screen::Coming(_) => "Coming",
         Screen::Log(_) => "Log",
         Screen::Options(_) => "Options",

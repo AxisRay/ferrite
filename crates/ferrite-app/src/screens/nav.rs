@@ -32,6 +32,7 @@
 //! Still placeholders: position entry (A8), location codes (A13), the DTMF dialer and memories (A14, A15).
 
 use super::advanced::{Advanced, GROUPS};
+#[cfg(not(target_os = "none"))]
 use super::coming::Coming;
 use super::quick::Quick;
 use super::status::Status;
@@ -228,7 +229,9 @@ impl Dest {
         if item == Item::Tones { Dest::Tones } else { Dest::Value(item) }
     }
 
-    /// Name, manual chapter and inventory ID (`docs/screens.md`).
+    /// Name, manual chapter and inventory ID (`docs/screens.md`). Inlined, so the radio, which shows only the names
+    /// ([`Self::name`]), doesn't carry the chapters and IDs.
+    #[inline(always)]
     pub fn info(self) -> (&'static str, &'static str, &'static str) {
         use Dest::*;
         match self {
@@ -312,6 +315,7 @@ impl Dest {
         }
     }
 
+    #[inline(never)]
     pub fn name(self) -> &'static str {
         self.info().0
     }
@@ -539,7 +543,9 @@ pub fn enter(dest: Dest, app: &mut App) -> Screen {
         Dest::Acars => super::acars::open(app),
         Dest::FoxHunt => super::fox::open(app),
         Dest::Alert => Screen::Alert(super::alert::Alert { silenced: false }),
-        // Every destination has its own screen now; a new one shows the placeholder until it is built.
+        // Every destination has its own screen now; a new one shows the placeholder until it is built (in the
+        // simulator: the radio's build stops here until the screen has its arm).
+        #[cfg(not(target_os = "none"))]
         #[allow(unreachable_patterns)]
         _ => Screen::Coming(Coming { dest }),
     }
