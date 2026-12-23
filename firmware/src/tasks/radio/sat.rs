@@ -154,7 +154,7 @@ impl Radio {
                     self.transmit_cut().await;
                     return self.refuse(SAT_SLOT, why);
                 }
-                let w = self.tx.cal.map_or(f, |c| c.tx_word(f));
+                let w = self.tx.cal.as_ref().map_or(f, |c| c.tx_word(f));
                 self.chip(n).set_freq(w * 10);
                 self.tuned[n as usize] = Some((SAT_SLOT, f));
             }
@@ -167,7 +167,7 @@ impl Radio {
     fn retune_ok(&self, f: Freq10) -> Result<(), Refusal> {
         let (region, extend) = self.tx.region.ok_or(Refusal::Locked)?;
         let power = self.tx.data.unwrap_or(self.tx.power[self.tx.slot as usize % 4]).min(2);
-        self.tx.cal.ok_or(Refusal::NotCalibrated)?.keyed_retune(f, region, extend, power)
+        self.tx.cal.as_ref().ok_or(Refusal::NotCalibrated)?.keyed_retune(f, region, extend, power)
     }
 
     /// SAT-10, SAT-11: the uplink's tone (keyed: on the transmitting chip now, the arming tone giving way to the

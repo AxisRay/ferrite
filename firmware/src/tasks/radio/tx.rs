@@ -65,7 +65,7 @@ impl Radio {
     #[inline(never)]
     pub(super) fn key_check(&mut self, req: &mut Req, now: u32) -> Result<(), Refusal> {
         req.cal_ok = self.tx.cal.is_some();
-        req.cal_window = self.tx.cal.is_some_and(|c| c.in_window(req.tx));
+        req.cal_window = self.tx.cal.as_ref().is_some_and(|c| c.in_window(req.tx));
         req.batt_ok = self.battery_ok();
         self.tx.seq.check(req, &self.path, now)
     }
@@ -74,7 +74,7 @@ impl Radio {
     /// curves failed a check is locked.
     #[inline(never)]
     pub(super) fn pa_for(&self, req: &Req) -> Result<u8, Refusal> {
-        self.tx.cal.map_or(Err(Refusal::NotCalibrated), |c| c.pa(req.tx, req.power))
+        self.tx.cal.as_ref().map_or(Err(Refusal::NotCalibrated), |c| c.pa(req.tx, req.power))
     }
 
     /// A key-up's steps carried out; false when the chip's read-back failed (TX-7): the path is back to safe then.
@@ -128,9 +128,9 @@ impl Radio {
         };
         let power = self.tx.data.unwrap_or(self.tx.power[self.live.tx.slot as usize % 4]);
         let high = power == 2;
-        let gain = if ferrite_core::txcal::OWN_GAIN { self.tx.cal.map(|c| c.bias(freq, power) as u16) } else { None };
+        let gain = if ferrite_core::txcal::OWN_GAIN { self.tx.cal.as_ref().map(|c| c.bias(freq, power) as u16) } else { None };
         // CAL-12, CAL-13: the chip holds the trimmed word (`tx_chip_setup`).
-        let freq = self.tx.cal.map_or(freq, |c| c.tx_word(freq));
+        let freq = self.tx.cal.as_ref().map_or(freq, |c| c.tx_word(freq));
         let want = radio_chip::TxExpect { freq, reg3b: self.tx.reg3b[n as usize], narrow: self.tx.narrow };
         match radio_chip::key_mic(&mut self.chip(n), high, gain, &want) {
             Ok(()) => true,
@@ -399,7 +399,7 @@ impl Radio {
     /// the bandwidth for the keying steps (F3). The calibration is there: `TxSeq::check` refused before this if not.
     pub(super) fn tx_chip_setup(&mut self, freq: Freq10, narrow: bool, tone: u16, data: bool) -> radio_chip::TxSetup {
         self.tx.narrow = narrow;
-        let tone_dev = self.tx.cal.map_or(0, |c| c.tone_dev(tone, self.tone_level));
+        let tone_dev = self.tx.cal.as_ref().map_or(0, |c| c.tone_dev(tone, self.tone_level));
         // VOX-15.2, VOX-15.4: a key-up on the speaker mic (its PTT, or VOX/the link with one plugged in, SND-12.7)
         // at Speaker mic gain, on the radio's own mic at Mic gain
         let spk = ferrite_radio::ptt::mic_src(acc_plugged(), ptt_pressed()) == ferrite_core::msg::MIC_SRC_SPK;
@@ -410,7 +410,7 @@ impl Radio {
             ferrite_core::vox::mic_regs(ferrite_core::vox::key_up_gain(self.tx.mic, self.tx.spk_mic, spk))
         };
         self.tx.meter_gain = (mic, pre); // TX-12.5
-        let freq = self.tx.cal.map_or(freq, |c| c.tx_word(freq)); // CAL-12: the factory crystal trim
+        let freq = self.tx.cal.as_ref().map_or(freq, |c| c.tx_word(freq)); // CAL-12: the factory crystal trim
         // SND-15.1: 0 8 8 6 and 0 8 8 7 on the mic's voice (the chip keeps the high-pass in with a sub-tone,
         // `radio_chip::tx_setup`); a data key-up keeps stock's filters
         radio_chip::TxSetup { freq, narrow, tone, tone_dev, mic, pre, voice_off: if data { 0 } else { self.tx_af_off } }
@@ -469,7 +469,7 @@ impl Radio {
     /// (0xF210 byte 1), as stock (TX audit F7).
     pub(super) async fn tail_elim(&mut self) {
         let Some(n) = self.tx.chip.filter(|&n| self.has(n)) else { return };
-        let dev = self.tx.cal.map_or(0, |c| c.tail_dev());
+        let dev = self.tx.cal.as_ref().map_or(0, |c| c.tail_dev());
         let kind = radio_chip::tail(self.tx.tone[self.tx.slot as usize % 4], self.tx.phase, dev);
         self.chip(n).tail_tx(Some(kind));
         Timer::after_millis(tonegen::TAIL_MS as u64).await;
