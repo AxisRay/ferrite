@@ -66,6 +66,7 @@ impl Zones {
 
 /// The list: one-line rows of 21 px from [`LIST_Y`], as many as fit above the preview: seven on the RT-950 (six
 /// zones under the Nearby row).
+#[allow(dead_code)] // (Ferrite XL's rows are ZH)
 pub(crate) const ZROW_H: i32 = 21;
 pub(crate) const PV_HEAD_H: i32 = 20;
 /// The preview's header band (CHAN-27, decision 178): LINE, the theme's strongest neutral fill, between the list's
@@ -327,17 +328,18 @@ pub(crate) fn zone_row(lcd: &mut impl Panel, y: i32, h: i32, r: &ZoneRow, select
         // the chips keep their room; the name is clipped to what is left
         let chips: i32 = r.chips.iter().flatten().map(|&c| chip_w(c) + 4).sum();
         let room = W - 8 - cw - 8 - 8 - chips;
-        let name = w::fit(r.name.as_bytes(), &BODY, room);
+        let name = w::fit_name(r.name.as_bytes(), &BODY, room);
         let mut x = 8 + b.text4_rows(8, base, name, &BODY, fg, bg, y, y + h) + 6;
         for &c in r.chips.iter().flatten() {
-            x += chip(b, x, y + (h - ZROW_H) / 2, c, selected, bg) + 4;
+            x += chip(b, x, base + 3 - CHIP_BOX.0 - CHIP_BOX.1, c, selected, bg) + 4; // on the name's baseline
         }
         cue.draw(b);
     });
 }
 
 /// The Nearby row (CHAN-29): the GPS mark in green, "Nearby", and only the nearest channel's place at the right.
-fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, cue: w::Cue) {
+/// Never beside the scroll cue, which starts at the zones under it: `_cue` may still be the one of before the fix came.
+fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, _cue: w::Cue) {
     // the list's column and row height (the whole width, 21 px, on the RT-950)
     const W: i32 = ZW;
     const ZROW_H: i32 = ZH;
@@ -350,7 +352,6 @@ fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, cue: w
         b.text4_rows(24, base, b"Nearby", &BODY, fg, bg, y, y + ZROW_H);
         let pw = text4_width(place, &BODY);
         b.text4_rows(W - 8 - pw, base, place, &BODY, sub, bg, y, y + ZROW_H);
-        cue.draw(b);
     });
 }
 
@@ -511,7 +512,7 @@ fn preview_local(app: &App, store: &impl ChannelStore) -> Preview {
         crate::local::State::Ready => _ = uwrite!(p.state, "within {} km", km),
         _ => {
             p.state.set(b"no position");
-            p.foot.set(b"Needs a GPS fix, or set 0 6 9");
+            p.foot.set(if ferrite_ui::fonts::UI == "rt950xl" { b"GPS fix or MENU 0 6 9" } else { b"Needs a GPS fix, or set 0 6 9".as_slice() });
             return p;
         }
     }
@@ -524,9 +525,10 @@ fn preview_local(app: &App, store: &impl ChannelStore) -> Preview {
         filled += 1;
     }
     if filled > PV_ROWS {
-        let _ = uwrite!(p.foot, "+{} more \u{b7} nearest first", filled - PV_ROWS);
+        let more = if ferrite_ui::fonts::UI == "rt950xl" { "" } else { " more" }; // (16 px: "nearest first" whole)
+        let _ = uwrite!(p.foot, "+{}{} \u{b7} nearest first", filled - PV_ROWS, more);
     } else if filled == 0 {
-        let _ = uwrite!(p.foot, "No channel with a position within {} km", km);
+        let _ = uwrite!(p.foot, "None with a position in {} km", km);
     } else {
         p.foot.set(b"nearest first");
     }

@@ -59,7 +59,7 @@ fn grid_value(c: &XbCfg, i: usize, b: &mut Buf<16>) {
         2 => {
             let _ = uwrite!(b, "{}.{} s", c.hang_ds / 10, c.hang_ds % 10);
         }
-        3 => b.set(if c.flags & XbCfg::TONE_GATE != 0 { b"On" } else { b"Off (carrier)" }),
+        3 => b.set(if c.flags & XbCfg::TONE_GATE != 0 { b"On" } else { b"Off" }),
         4 => b.set(if c.flags & XbCfg::ID != 0 { b"CW 10 m" } else { b"Off" }),
         _ => b.set(if c.flags & XbCfg::SPEAKER != 0 { b"On" } else { b"Off" }),
     }
@@ -218,15 +218,15 @@ fn checks(app: &App, batt: u8, out: &mut [(Check, Buf<40>); 4]) -> Option<usize>
     b.clear();
     if const { ferrite_core::model::FIXED_SUPPLY } {
         if batt == ferrite_core::model::DV_ABOVE {
-            b.set(b"Supply OK: runs unattended"); // above the supply sense's range: no number
+            b.set(b"Supply OK, runs unattended"); // above the supply sense's range: no number
         } else {
-            let _ = uwrite!(b, "Supply {}.{} V: runs unattended", batt / 10, batt % 10);
+            let _ = uwrite!(b, "Supply {}.{} V, unattended", batt / 10, batt % 10);
         }
         put(3, Check::Warn, b.as_bytes(), &mut fail);
         return fail;
     }
     let hours = batt as u32 * if c.power == 0 { 40 } else { 25 } / 1000;
-    let _ = uwrite!(b, "Battery {}%: about {} h at {}", batt, hours.max(1), if c.power == 0 { "Low" } else { "Mid" });
+    let _ = uwrite!(b, "Battery {}%, ~{} h at {}", batt, hours.max(1), if c.power == 0 { "Low" } else { "Mid" });
     // Always a warning: it runs unattended.
     put(3, Check::Warn, b.as_bytes(), &mut fail);
     fail
@@ -488,7 +488,9 @@ pub(crate) const CELLS: [&[u8]; 4] = [b"Passes", b"Duty, 10 min", b"Next ID", b"
 pub(crate) fn cells(c: &XbCfg, x: &XbLive) -> [Buf<16>; 4] {
     let passing = matches!(x.state, 1 | 2);
     let mut v = [Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new()];
-    let _ = uwrite!(v[0], "{} \u{b7} {} min", x.passes, x.busy_s / 60);
+    // (hours from ten of them: "65535 \u{b7} 18 h")
+    let (n, unit) = if x.busy_s < 36_000 { (x.busy_s / 60, "min") } else { (x.busy_s / 3600, "h") };
+    let _ = uwrite!(v[0], "{} \u{b7} {} {}", x.passes, n, unit);
     let _ = uwrite!(v[1], "{}% of {}%", x.duty, DUTY_LIMIT);
     if c.flags & XbCfg::ID != 0 {
         let _ = uwrite!(v[2], "CW in {} min", x.next_id_s.div_ceil(60));

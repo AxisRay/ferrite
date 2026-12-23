@@ -93,7 +93,7 @@ impl Refusal {
             Refusal::HfSimplex => "below 18 MHz a channel is simplex",
             Refusal::NotHf => "USB, LSB and CW are for HF channels",
             Refusal::Relay => "Split TX needs the HF relay: not allowed with this RX frequency",
-            Refusal::TxRange => "TX outside 64 to 1000 MHz",
+            Refusal::TxRange => "TX 64-1000 MHz only",
             Refusal::HfTxRange => "TX outside 18 to 64 MHz",
             Refusal::RxOnly => "this channel is RX only",
             Refusal::NameChars => "letters, digits and punctuation only",

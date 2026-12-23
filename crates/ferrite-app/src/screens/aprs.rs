@@ -192,7 +192,9 @@ impl Aprs {
         let data = cx.store.data();
         // Each station its own page: one with fewer rows (no Mic-E status, a shorter message) left the last one's
         // bottom rows behind (Discord report, Dec 4, 2026). The list keeps one page as it moves.
-        app.page(lcd, (self.station, if self.station { self.call } else { 0 }));
+        // Gone from the list, its rows go too: "No such station" was drawn between them.
+        let gone = self.station && data.station(self.cur.sel).is_none();
+        app.page(lcd, (self.station, if self.station { self.call } else { 0 }, gone));
         // DISP-31: a station's age and its Message line change between clock minutes with the store untouched
         // (ferrite#508), so the station page is gated on what it draws: the station, with its age as shown
         let shown = data.station(self.cur.sel).filter(|_| self.station).map(|mut s| {
@@ -268,7 +270,7 @@ impl Aprs {
         app.rows_end(lcd, rows, ROWS2, ROW2_H);
         app.list_cue(lcd, self.cur, n, ROWS2, ROW2_H, rows, &ALL);
         if n == 0 {
-            app.empty(lcd, b"No stations heard yet", b"APRS listens on the APRS frequency");
+            app.empty(lcd, b"No stations heard yet", b"Listens on the APRS frequency");
         }
     }
 
@@ -538,7 +540,7 @@ impl Traffic {
         app.rows_end(lcd, rows, ROWS2C, ROW2C_H);
         app.list_cue(lcd, self.cur, n, ROWS2C, ROW2C_H, rows, &ALL);
         if n == 0 {
-            app.empty(lcd, b"Nothing heard yet", b"Every packet shows here, RAM only");
+            app.empty(lcd, b"Nothing heard yet", b"Shows every packet, RAM only");
         }
     }
 
@@ -624,7 +626,7 @@ const ROWS: [(&str, Val<Station>); 8] = [
         }
         // APRS-44: heard last as FX.25
         if let Some(n) = s.fx25 {
-            let _ = uwrite!(b, " \u{b7} FX.25, {} fixed", n);
+            let _ = uwrite!(b, " FX.25, {} fixed", n);
         }
         TEXT
     }),

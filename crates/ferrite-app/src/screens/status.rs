@@ -77,13 +77,18 @@ const ROWS: [(&str, Val<()>); 20] = [
             return AMBER;
         }
         // Decision 63: where each scan is now.
+        let n = c.live.slots.iter().filter(|l| l.scanning).count();
         for (s, l) in c.live.slots.iter().enumerate().filter(|(_, l)| l.scanning) {
             if !b.is_empty() {
                 b.push(b", ");
             }
+            if n == 3 {
+                b.push(&w::LETTERS[s..s + 1]); // the row holds two frequencies
+                continue;
+            }
             let _ = uwrite!(b, "{}: ", w::LETTERS[s] as char);
             b.push(w::freq3(l.freq).as_bytes());
-            if c.live.slots.iter().filter(|l| l.scanning).count() == 1 {
+            if n == 1 {
                 b.push(" \u{b7} ".as_bytes());
                 b.push(band_name(l.freq).as_bytes());
             }

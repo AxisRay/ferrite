@@ -279,7 +279,7 @@ impl View for Browse {
                         // Decision 63: hidden from the lists, unless they show hidden ones.
                         let hide = c.flags & FLAG_HIDDEN == 0;
                         store.data().request(Op::Hide(c.num, hide));
-                        app.toast_t(c.name(), if hide { txt!("hidden from the lists") } else { txt!("shown in the lists") });
+                        app.toast_t(c.name(), if hide { txt!("hidden in lists") } else { txt!("shown in lists") });
                         s.mode = Mode::List;
                     }
                     _ => {
@@ -398,6 +398,15 @@ fn play(app: &mut App, c: Channel) {
     }
     app.back();
     app.show_toast(c.name(), b"", false);
+}
+
+/// The Recent list as shown, for the pages' gates (0 in another view): the front alone stayed the same when two were
+/// used between two frames.
+pub(crate) fn recent_key(store: &impl ChannelStore, view: u8) -> u32 {
+    if view != V_RECENT {
+        return 0;
+    }
+    (0..RECENT_MAX).map_while(|r| store.recent(r)).fold(Mix::new(), |m, n| m.n(n as u32)).get()
 }
 
 /// The active slot onto the channel, at its place in its zone.

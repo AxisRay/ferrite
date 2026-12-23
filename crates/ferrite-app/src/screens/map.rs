@@ -46,6 +46,12 @@ const STRIP: i32 = 24;
 const STRIPS: usize = ((w::HINT_Y - w::SBAR_H + STRIP - 1) / STRIP) as usize;
 const _: () = assert!(R_ROW + STRIPS <= R_TOP);
 
+/// The lowest row the picked one's name may take when it goes under its mark: over the texts at the map's foot.
+const BOTTOM: i32 = {
+    let foot = if TEXT_AT[T_NEXT].0 < CX { TEXT_AT[T_NEXT].2 - INK_UP } else { w::HINT_Y };
+    if foot < CY + R { foot } else { CY + R }
+};
+
 /// What the map shows: # steps through them.
 pub const BOTH: u8 = 0;
 pub const APRS: u8 = 1;
@@ -271,7 +277,7 @@ impl Map {
         let name = p.text[T_NAME];
         let (_, wd, ..) = TEXT_AT[T_NAME];
         if TEXT_AT[T_NAME2].1 > 0 && text4_width(name.as_bytes(), &NAME_FONT) > wd {
-            let first = w::fit(name.as_bytes(), &NAME_FONT, wd).len();
+            let first = w::start_of(name.as_bytes(), &NAME_FONT, wd).len();
             let cut = name.as_bytes()[..first].iter().rposition(|&c| c == b' ').unwrap_or(first);
             p.text[T_NAME].set(&name.as_bytes()[..cut]);
             p.text[T_NAME2].set(name.as_bytes()[cut..].trim_ascii_start());
@@ -381,7 +387,7 @@ impl Page {
     /// fewer of the others (over it when alike).
     pub(crate) fn label_at(&self, x: i32, y: i32, name: &[u8]) -> (i32, i32) {
         let nw = text4_width(name, &BODY_B);
-        let nx = (x - nw / 2).clamp(2, (MAP_RIGHT - nw).max(2));
+        let nx = (x - nw / 2).clamp(8, (MAP_RIGHT - nw).max(8));
         let covered = |base: i32| {
             let on = |&&(mx, my, _): &&Mark| {
                 let (mx, my) = (CX + mx as i32, CY - my as i32);
@@ -390,7 +396,7 @@ impl Page {
             self.marks[..self.n as usize].iter().filter(on).count()
         };
         let (up, down) = (y - 9 - INK_DOWN, y + 10 + INK_UP);
-        let under = up - INK_UP < MAP_TOP || (down + INK_DOWN <= CY + R && covered(down) < covered(up));
+        let under = up - INK_UP < MAP_TOP || (down + INK_DOWN <= BOTTOM && covered(down) < covered(up));
         (nx, if under { down } else { up })
     }
 
@@ -447,7 +453,10 @@ impl Page {
                 T_DIR | T_MORE => (&BODY, TEXT),
                 _ => (&BODY, SUB),
             };
-            let s = w::fit(t.as_bytes(), f, wd);
+            // the name leaves the distance beside it whole
+            let beside = i == T_NAME && base == TEXT_AT[T_DIST].2;
+            let wd = if beside { W - 8 - text4_width(self.text[T_DIST].as_bytes(), &BODY_B) - 8 - x } else { wd };
+            let s = if matches!(i, T_NAME | T_NAME2) { w::fit_name(t.as_bytes(), f, wd) } else { w::fit(t.as_bytes(), f, wd) };
             text(&mut lcd, &mut m, if right { x + wd - text4_width(s, f) } else { x }, base, s, f, c);
         }
         // the map itself: its names and distances go over its rings and marks, not over the texts beside it
@@ -457,19 +466,21 @@ impl Page {
             l.fill(CX - 4, CY, 9, 1, TEXT); // you
             l.fill(CX, CY - 4, 1, 9, TEXT);
         }
+        // (a pixel or two off the picked one's name's line: on it)
+        let on_line = |base: i32| label.map(|l| l.1).filter(|lb| (lb - base).abs() <= 2).unwrap_or(base);
         // each ring's distance on it, south-east; N on the outer one
         for k in 1..=RINGS {
             let t = self.ring_text(k);
             let d = R * k * 71 / (RINGS * 100);
             let tw = text4_width(t.as_bytes(), &BODY);
-            let (x, base) = ((CX + d - tw / 2).min(MAP_RIGHT - tw), CY + d + BODY_MID);
+            let (x, base) = ((CX + d - tw / 2).min(MAP_RIGHT - tw), on_line(CY + d + BODY_MID));
             // (left out where the picked one's name would cut it in half)
             let cut = label.is_some_and(|(lx, lb, lw)| x < lx + lw && x + tw > lx && (base - lb).abs() < INK_UP + INK_DOWN);
             if !cut {
                 text(&mut lcd, &mut m, x, base, t.as_bytes(), &BODY, SUB);
             }
         }
-        text(&mut lcd, &mut m, CX - BODY_ADV / 2, CY - R + BODY_MID, b"N", &BODY_B, SUB);
+        text(&mut lcd, &mut m, CX - BODY_ADV / 2, on_line(CY - R + BODY_MID), b"N", &BODY_B, SUB);
         for &(x, y, kind) in &self.marks[..self.n as usize] {
             let (x, y) = (CX + x as i32, CY - y as i32);
             if vis(y - 3, y + 4) {
