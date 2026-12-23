@@ -243,6 +243,7 @@ impl App {
 
     /// LINK-68: tunes slot `s` as home's keys would with it active, or refuses with the reason (nothing changed).
     /// The active slot stays as it was, except for a scan's start: the scanned slot becomes the active one.
+    #[inline(never)]
     pub fn slot_tune(&mut self, s: u8, t: Tune, store: &impl ChannelStore) -> Result<(), &'static str> {
         use crate::screens::home;
         if s as usize >= SLOTS {

@@ -334,7 +334,7 @@ impl View for Probe {
 }
 
 fn or_none(b: &Buf<16>) -> &str {
-    if b.is_empty() { "none" } else { core::str::from_utf8(b.as_bytes()).unwrap_or("") }
+    if b.is_empty() { "none" } else { ferrite_core::strtab::utf8(b.as_bytes()).unwrap_or("") }
 }
 
 /// One level back (KEY-5) with what was set, and on a channel that it wasn't saved (TSRCH-9, TSRCH-16).

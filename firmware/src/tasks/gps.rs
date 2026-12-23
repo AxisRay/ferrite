@@ -75,7 +75,7 @@ fn send(b: &[u8]) {
     let mut t = [0u8; 56];
     let n = shown(b, &mut t);
     crate::bringup::linef(|l| {
-        let _ = ufmt::uwrite!(l, "gps: > {} ({} bytes)", core::str::from_utf8(&t[..n]).unwrap_or("?"), b.len());
+        let _ = ufmt::uwrite!(l, "gps: > {} ({} bytes)", ferrite_core::strtab::utf8(&t[..n]).unwrap_or("?"), b.len());
     });
 }
 
