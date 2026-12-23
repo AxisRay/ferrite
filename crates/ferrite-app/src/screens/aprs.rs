@@ -619,7 +619,7 @@ const ROWS: [(&str, Val<Station>); 8] = [
         }
         // APRS-44: heard last as FX.25
         if let Some(n) = s.fx25 {
-            let _ = uwrite!(b, " \u{b7} FX.25, {} fixed", n);
+            let _ = uwrite!(b, " FX.25, {} fixed", n);
         }
         TEXT
     }),

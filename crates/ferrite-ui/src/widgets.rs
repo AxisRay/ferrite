@@ -65,8 +65,17 @@ pub fn fit_name<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
     let mut c = start_of(s, f, w);
     if c.len() < s.len() && s[c.len()] != b' ' {
         let half = c.len() / 2;
-        let dot = c.windows(2).rposition(|p| p == "\u{b7}".as_bytes()).filter(|&i| i >= half);
-        if let Some(i) = dot.or_else(|| c.iter().rposition(|&b| b == b' ').filter(|&i| i >= half)) {
+        // at the last dot where that leaves half, else the last space that does, else the dot ("012", never
+        // "012 \u{b7} Repeate")
+        let dot = c.windows(2).rposition(|p| p == "\u{b7}".as_bytes()).filter(|&i| i > 0);
+        let space = c.iter().rposition(|&b| b == b' ').filter(|&i| i >= half);
+        if let Some(i) = dot.filter(|&i| i >= half).or(space).or(dot) {
+            c = &c[..i];
+        }
+    }
+    // (a number whose word doesn't fit goes with it: "Calling 2" of "Calling 2 m")
+    if c.len() < s.len() && s[c.len()] == b' ' {
+        if let Some(i) = c.iter().rposition(|&b| b == b' ').filter(|&i| i >= c.len() / 2 && c[i + 1..].iter().all(|b| b.is_ascii_digit() || *b == b'.')) {
             c = &c[..i];
         }
     }
@@ -165,13 +174,15 @@ fn field_at(lcd: &mut dyn Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i32
             None => x + (w - tw) / 2,
         },
     };
-    lcd.fill(x, y0, tx - x, y1 - y0, bg);
+    // (night red draws a LINE fill as an outlined box, so the ground beside the text was two more boxes)
+    let ground = if crate::theme::outlined(bg) { BG } else { bg };
+    lcd.fill(x, y0, tx - x, y1 - y0, ground);
     lcd.text4_rows(tx, baseline, s, f, fg, bg, y0, y1);
     // the box's rows above and below the font's line box
     let top = baseline - f.ascent as i32;
-    lcd.fill(tx, y0, tw, top - y0, bg);
-    lcd.fill(tx, top + f.line_h as i32, tw, y1 - top - f.line_h as i32, bg);
-    lcd.fill(tx + tw, y0, x + w - tx - tw, y1 - y0, bg);
+    lcd.fill(tx, y0, tw, top - y0, ground);
+    lcd.fill(tx, top + f.line_h as i32, tw, y1 - top - f.line_h as i32, ground);
+    lcd.fill(tx + tw, y0, x + w - tx - tw, y1 - y0, ground);
     tw
 }
 
@@ -667,6 +678,13 @@ pub fn hint_own() -> HintOwn {
     )
 }
 
+/// [`hint_own`] for a band that starts at row `y`, a few over the hint bar's, for the rest of the frame.
+#[inline(always)]
+pub fn hint_from(_y: i32) {
+    #[cfg(feature = "clipcheck")]
+    crate::clipcheck::hint_from(_y);
+}
+
 /// A frame starts (the simulator calls it): host tests' clip check judges the hint bar's rows per frame; nothing on
 /// the radio.
 #[inline(always)]
@@ -1100,7 +1118,7 @@ fn toast_large(lcd: &mut impl Panel, head: &[u8], body: &[u8], icon: bool) {
     x += lcd.text4_rows(x, base, fit(head, &BODY_B, W - 8 - x), &BODY_B, TEXT, TOAST, HINT_Y + 1, HINT_Y + HINT_H);
     if !body.is_empty() && x < W - 15 {
         x += if head.is_empty() { 0 } else { 7 };
-        lcd.text4_rows(x, base, fit(body, &BODY, W - 8 - x), &BODY, TEXT, TOAST, HINT_Y + 1, HINT_Y + HINT_H);
+        lcd.text4_rows(x, base, fit_name(body, &BODY, W - 8 - x), &BODY, TEXT, TOAST, HINT_Y + 1, HINT_Y + HINT_H);
     }
 }
 
@@ -1212,8 +1230,7 @@ fn list_row_large(lcd: &mut impl Panel, y: i32, h: i32, r: &Row, big: bool) {
     let (nw, vw) = (text4_width(r.name, nf), text4_width(r.value, nf));
     let both = r.value.is_empty() || x + nw + dot + vw <= W - 8;
     let value: &[u8] = if both { r.value } else { b"" };
-    // (2 px of the margin too for a name alone: "Decoders and alerts" whole, its letters still 7 px in)
-    let name = fit_name(r.name, nf, W - 6 - x - if r.dot { 20 } else { 0 });
+    let name = fit_name(r.name, nf, W - 8 - x - if r.dot { 18 } else { 0 });
     let nw = field(lcd, x, text4_width(name, nf), y, y + h, base, name, &st(nf, fg, bg, Align::Left));
     let x = x + nw;
     let vw = text4_width(value, nf);
@@ -1323,7 +1340,7 @@ fn kv_now(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], valu
         // the second line from the last space, comma or dash whose rest fits on it (a position's longitude stays
         // whole: "48°59.530'N" over "123°49.249'W"), else from where the first line is full
         let brk = kv_cut(value, v.len(), vw);
-        lcd.text4_rows(vx, base + BODY_LINE, cut(value[brk..].trim_ascii_start(), &BODY, vw), &BODY, vc, bg, y, y1);
+        lcd.text4_rows(vx, base + BODY_LINE, fit_name(value[brk..].trim_ascii_start(), &BODY, vw), &BODY, vc, bg, y, y1);
         v = &value[..brk];
     }
     let x = if st.right { W - 8 - text4_width(v, &BODY) } else { vx };
@@ -1376,7 +1393,7 @@ fn kv_large(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], va
             }
             None => {
                 // no break between words leaves both lines whole: the value on the line under the label
-                let r = fit(value, &BODY, W - 32);
+                let r = fit_name(value, &BODY, W - 32);
                 let x = if st.right { W - 8 - text4_width(r, &BODY) } else { 24 };
                 lcd.text4_rows(x, base2, r, &BODY, vc, bg, y2, y1);
                 v = b"";
@@ -1547,6 +1564,9 @@ fn help_box_large(lcd: &mut impl Panel, y: i32, h: i32, text: &[u8], path: &[u8]
         }
         line += 1;
     }
+    if !rest.is_empty() {
+        clip_note(|| ("ended", text, max * lines, text4_width(text, &BODY)));
+    }
 }
 
 /// A setting in the edit grid: label above, value below; the focused one is blue with the knob mark.
@@ -1571,9 +1591,10 @@ fn edit_cell_now(lcd: &mut impl Panel, x: i32, y: i32, w: i32, h: i32, label: &[
         knob_mark(lcd, x + 6 + lw + 4, y + 4, BLUE, bg);
     }
     let v = cut(value, &BODY, w - 10);
-    lcd.text4_rows(x + 6, y + 26, v, &BODY, if grey { DIM } else { TEXT }, bg, y + 15, y0 + h - 1);
-    let y = y0;
-    lcd.frame_r(x, y, w, h, 1, border);
+    // (a "g" clear of the frame; under 29 px the lines are as close as they can be)
+    let _tight = (h < 29).then(overlap_ok);
+    lcd.text4_rows(x + 6, y + if h < 29 { 24 } else { 25 }, v, &BODY, if grey { DIM } else { TEXT }, bg, y + 15, y0 + h - 1);
+    lcd.frame_r(x, y0, w, h, 1, border);
 }
 
 /// [`edit_cell`] for the RM-08's 16 px text: the lines laid out for 40 px (19 apart), centred in a taller cell; a
@@ -1583,7 +1604,7 @@ fn edit_cell_large(lcd: &mut impl Panel, x: i32, y: i32, w: i32, h: i32, label: 
     let (bg, border, lc) = if focused { (FOCUS, BLUE, BLUE) } else { (BG, LINE, SUB) };
     lcd.fill(x, y, w, h, bg);
     let (y0, y) = (y, y + (h - 40) / 2);
-    let l = fit(label, &BODY, w - 10);
+    let l = fit_name(label, &BODY, w - 8);
     let lw = lcd.text4_rows(x + 6, y + 16, l, &BODY, lc, bg, y0 + 1, y + 20);
     if focused && lw + 14 < w - 6 {
         knob_mark(lcd, x + 6 + lw + 4, y + 6, BLUE, bg);
@@ -1724,9 +1745,9 @@ impl StatusBar {
         if !self.name.is_empty() {
             // (Ferrite XL's squeezed bar keeps the name's gap inside the left half too)
             // (Ferrite XL: the name whole, else its short form, else none, clear of the marks after it)
-            let name = if crate::fonts::SBAR_SQUEEZE { squeeze_name(self.name.as_bytes(), x_end - 8 - icons - 2 * gap) } else { fit(self.name.as_bytes(), &BODY, x_end - 8 - icons) };
-            // (Ferrite XL's squeezed bar: a name with no room left goes, its gap too)
-            if !(crate::fonts::SBAR_SQUEEZE && name.is_empty()) {
+            let name = squeeze_name(self.name.as_bytes(), x_end - 8 - icons - if crate::fonts::SBAR_SQUEEZE { 2 * gap } else { 2 });
+            // (a name with no room left goes, its gap too)
+            if !name.is_empty() {
                 x += field(lcd, x, text4_width(name, &BODY), y0, y1, base, name, const { &st(&BODY, SUB, BG, Align::Left) });
                 lcd.fill(x, y0, gap, y1, BG);
                 x += gap;
@@ -1869,7 +1890,7 @@ impl StatusBar {
     }
 }
 
-/// Ferrite XL's status bar: a screen's name in `room` px beside the marks: whole, else in four letters at most, else
+/// The status bar: a screen's name in `room` px beside the marks: whole, else in four letters at most, else
 /// nothing (never part of a word: "Squel").
 fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
     if text4_width(name, &BODY) <= room {
@@ -1998,6 +2019,7 @@ pub fn shown_key(k: &str) -> &str {
 fn rm08_key(k: &str) -> &str {
     match k {
         "OK" => "Push",
+        "*/OK" => "*/Push",
         "BACK" => "EXIT",
         "Hold MENU" => "Hold Push",
         "Hold BACK" => "Hold mic EXIT",
@@ -2084,7 +2106,7 @@ impl StatusBar {
         lcd.fill(0, y0, x_end, y1, BG);
         let mut x = 8;
         if !self.name.is_empty() {
-            let name = fit(self.name.as_bytes(), f, x_end - 8 - icons);
+            let name = fit_name(self.name.as_bytes(), f, x_end - 8 - icons);
             x += lcd.text4_rows(x, LB, name, f, SUB, BG, y0, y1) + gap;
         }
         if self.locked {

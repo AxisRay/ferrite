@@ -318,7 +318,7 @@ fn pocsag_and_popups_settings() {
 #[test]
 fn gps_position_and_status() {
     let mut r = Radio::new();
-    r.run("menu 0 6 2; expect screen \"GPS position\"; expect text \"3D fix\"; expect text \"Grid\"");
+    r.run("menu 0 6 2; expect screen \"GPS position\"; expect text \"3D\"; expect text \"Grid\"");
     r.run("event gps; menu 0 0; expect text \"GPS Searching\"");
     r.sim.app_mut().settings_mut().gps = ferrite_app::settings::GPS_OFF;
     r.run("event gps; event gps; menu 0 0; expect text \"GPS Off\"");

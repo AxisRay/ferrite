@@ -119,6 +119,7 @@ pub(crate) fn keypad(lcd: &mut impl Panel, y: i32, legend: impl Fn(u8) -> &'stat
     for (i, &k) in ORDER.iter().enumerate() {
         let (cx, cy) = (8 + (i as i32 % COLS) * PITCH, y + (i as i32 / COLS) * 24);
         ferrite_ui::canvas::banded(lcd, cx, cy, KW, 22, BG, |lcd| {
+            let _key = w::overlap_ok(); // the key and what it types: one thing
             lcd.frame_r(cx, cy, KW, 22, 1, LINE);
             let (key, text): (&[u8], &[u8]) = match k {
                 10 => (b"*", star),
@@ -126,8 +127,10 @@ pub(crate) fn keypad(lcd: &mut impl Panel, y: i32, legend: impl Fn(u8) -> &'stat
                 d => (core::slice::from_ref(&DIGITS[d as usize]), legend(d)),
             };
             let kw = lcd.text4_rows(cx + 6, cy + 16, key, &BODY_B, TEXT, BG, cy + 1, cy + 21);
-            let t = w::fit(text, &BODY, KW - 18 - kw);
-            lcd.text4_rows(cx + 12 + kw, cy + 16, t, &BODY, SUB, BG, cy + 1, cy + 21);
+            // (the 16 px text's "space" and "comma" whole)
+            const GAP: i32 = crate::screens::geometry::forms::LEGEND_GAP;
+            let t = w::fit(text, &BODY, KW - 4 - GAP - kw);
+            lcd.text4_rows(cx + GAP + kw, cy + 16, t, &BODY, SUB, BG, cy + 1, cy + 21);
         });
     }
 }

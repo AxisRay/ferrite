@@ -891,10 +891,9 @@ impl App {
         self.aprs_mute_sync();
         if on {
             let mut f = Buf::<20>::new();
-            let _ = uwrite!(f, "C on {}", Txt(crate::slot::mhz3(self.aprs_freq()).as_bytes()));
-            if self.set.aprs_mute {
-                f.push(b", muted");
-            }
+            let mhz = crate::slot::mhz3(self.aprs_freq());
+            f.push(if self.set.aprs_mute { b"C muted " } else { b"C on " });
+            f.push(mhz.as_bytes());
             self.show_toast(b"APRS mode on", f.as_bytes(), false);
         } else if let Some(h) = self.aprs_holder() {
             let mut b = Buf::<24>::new();

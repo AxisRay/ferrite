@@ -399,7 +399,11 @@ pub(crate) fn note_text(p: Page, n: Note) -> crate::text::Text {
         Note::None => crate::text::Text::EMPTY,
         Note::Fixed(s) => crate::text::Text::from_bytes(s.as_bytes()),
         Note::Txt(_) if p == Page::Checks && !crate::text::present() => {
-            crate::text::Text::from_bytes(b"Text pack missing: install this version's update file (.ffw) again with Ferrite Console or flash.py.")
+            crate::text::Text::from_bytes(if ferrite_ui::fonts::UI == "rt950xl" {
+                b"Text pack missing: install this version's .ffw with Ferrite Console."
+            } else {
+                b"Text pack missing: install this version's update file (.ffw) again with Ferrite Console or flash.py.".as_slice()
+            })
         }
         Note::Txt(t) => crate::text::load(t),
     }

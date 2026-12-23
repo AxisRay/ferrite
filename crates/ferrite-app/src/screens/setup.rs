@@ -372,7 +372,7 @@ fn summary(app: &App, n: u16) -> [Buf<32>; 7] {
     s.tz_text(&mut tz);
     v[3].set(tz.as_bytes());
     if s.clock_gps {
-        v[3].push(b", from GPS");
+        v[3].push(b", GPS");
     }
     let _ = uwrite!(v[4], "{} \u{b7} {}", LAYOUTS.at(s.layout as usize % 3), THEMES.at(s.theme as usize % THEMES.len()));
     let mut bs = Buf::<16>::new();

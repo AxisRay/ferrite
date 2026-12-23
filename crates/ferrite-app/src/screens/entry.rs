@@ -714,7 +714,7 @@ match self.to {
     /// The help paragraph at the bottom (in the text pack, UPD-22).
     pub fn tip(self) -> crate::text::Txt {
         match self.to {
-            EntryFor::Vfo => txt!("The point comes after 3 digits; * types it, * again enters (52*525*)."),
+            EntryFor::Vfo => txt!("The point comes after 3 digits; * types it, * again enters (52*525*).", xl = "The point comes by itself; * types it, * again enters."),
             EntryFor::Channel => txt!("Type the channel number, then OK.", rm08 = "Type the channel number, then Push or MENU."),
             EntryFor::OffsetAmount => txt!("The repeater offset in MHz: 7*6 is 7.6. Up makes it +, Down -; OK keeps it.", rm08 = "The repeater offset in MHz: 7*6 is 7.6. Up makes it +, Down -; Push or MENU keeps it."),
             EntryFor::SplitTx => txt!("Transmit here whatever RX is on. OK or * keeps it; BACK keeps the old shift.", rm08 = "Transmit here whatever RX is on. Push, MENU or * keeps it; EXIT keeps the old shift."),

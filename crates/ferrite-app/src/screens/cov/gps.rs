@@ -126,6 +126,6 @@ fn go_while_moving() {
     t.tap(Key::Right); // the next waypoint
     t.s.fix.set(None);
     t.draw();
-    t.shows(if ferrite_ui::fonts::LARGE { "No GPS fix" } else { "No GPS fix: no distance" });
+    t.shows(match ferrite_ui::fonts::UI { "rt950xl" => "No fix: no distance", "rm08" => "No GPS fix", _ => "No GPS fix: no distance" });
     t.shows("North up");
 }

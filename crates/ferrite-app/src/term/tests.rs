@@ -996,7 +996,7 @@ fn ch_field_rules() {
     r.cmd("ch 331 \"Hi\" 1296.0");
     assert!(r.store.by_num(330).is_some(), "receive only up there: {}", r.bottom());
     r.cmd("ch 331 offset=+5");
-    assert!(r.bottom().contains("offset: TX 64 to 1000 MHz only"), "{}", r.bottom());
+    assert!(r.bottom().contains("offset: TX 64-1000 MHz only"), "{}", r.bottom());
     r.cmd("ch 332 \"Odd\" 223.5 tx=446.0");
     r.cmd("ch 332 power high");
     assert_eq!(r.store.by_num(331).unwrap().0.cfg.power, 2, "TX on 70 cm: {}", r.bottom());

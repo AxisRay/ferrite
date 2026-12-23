@@ -202,7 +202,7 @@ fn status_line(gps: GpsState, fix: Option<Fix>, seen: u8) -> (Buf<40>, Buf<12>) 
         }
         (_, Some(f)) => {
             let m = ((f.hdop_x10 as u32 * 5 + 5) / 10).max(1);
-            let _ = uwrite!(l, "{} fix \u{b7} {}/{} sats \u{b7} \u{b1}{} m", if f.three_d { "3D" } else { "2D" }, f.used, seen, m);
+            let _ = uwrite!(l, "{} \u{b7} {}/{} sats \u{b7} \u{b1}{} m", layout::FIX[f.three_d as usize], f.used, seen, m);
             let _ = uwrite!(age, "{} s", f.age_s);
         }
     }
