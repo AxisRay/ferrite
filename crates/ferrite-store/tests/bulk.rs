@@ -1,4 +1,4 @@
-//! ferrite#780: bulk channel writes over the link on a full radio, on a simulated clock:
+//! ferrite#779, ferrite#780: bulk deletes and bulk channel writes over the link on a full radio, on a simulated clock:
 //! the chip takes the time the radio's does, and the link is polled from inside every wait for it, as the firmware's
 //! `thread_pause` polls the UI task. So a test sees what Ferrite Console sees: how long each frame takes, how long the
 //! radio says nothing, and the reads, programs and erases it all costs. Times are estimates: the read and transfer
@@ -6,21 +6,24 @@
 //! measured on the bench radio, two erases and 32 programs).
 
 use ferrite_app::chan::{channel, ChanWrite, ChannelStore, ZoneId, MAX_CHANNELS, NO_ZONE};
-use ferrite_app::data::{NoData, Pos, ZoneCfg};
+use ferrite_app::data::{Contact, Data, NoData, Op, Pos, Waypoint, WpSrc, ZoneCfg};
 use ferrite_app::link::Session;
 use ferrite_app::screens::alert::AlertInfo;
 use ferrite_app::settings::Settings;
 use ferrite_app::slot::DEFAULT_CFG;
 use ferrite_app::term::Sink;
 use ferrite_app::App;
-use ferrite_core::link::{self as wire, msg, what, Status, MAX_PAYLOAD, MAX_WIRE};
+use ferrite_core::link::{self as wire, msg, what, Status, ADD, MAX_PAYLOAD, MAX_WIRE};
 use ferrite_core::msg::{Device, LiveAll};
 use ferrite_store::sim::SimFlash;
 use ferrite_store::{FlashStore, Nor, Result};
+use ferrite_ui::text::Buf;
 use std::cell::{Cell, RefCell};
 
 const PROGRAM_US: u64 = 700;
 const ERASE_US: u64 = 75_000;
+/// A frame of 240 bytes at 230400 baud, and the PC's side.
+const WIRE_US: u64 = 13_000;
 /// What Console waits for an answer on the cable, and how long and how often it asks again while told `busy`
 /// (console `core/src/timing.rs`).
 const CONSOLE_US: u64 = 2_000_000;
@@ -29,6 +32,8 @@ const BUSY_SLEEP_US: u64 = 50_000;
 
 thread_local! {
     static CLOCK: Cell<u64> = const { Cell::new(0) };
+    /// When the radio's first answer since this was cleared went out.
+    static ANSWERED: Cell<Option<u64>> = const { Cell::new(None) };
     /// The radio polled from inside a flash wait.
     static HOOK: Cell<Option<*const Radio>> = const { Cell::new(None) };
 }
@@ -100,6 +105,7 @@ impl Sink for Out {
     }
     fn put(&mut self, b: &[u8]) {
         self.0.extend_from_slice(b);
+        ANSWERED.with(|a| a.set(a.get().or(Some(now()))));
     }
 }
 
@@ -302,6 +308,143 @@ fn show(name: &str, c: &Cost) {
     );
 }
 
+// ---- the lists: ferrite#779 ----
+
+const WPS: u16 = 1874;
+const CONTACTS: u16 = 980;
+
+fn wp(n: u32) -> Waypoint {
+    Waypoint { name: Buf::from(format!("WP{n:05}").as_bytes()), pos: Pos { lat: n as i32 * 1000, lon: -(n as i32) }, src: WpSrc::Link }
+}
+
+fn call(n: u16) -> String {
+    let l = |k: u16| (b'A' + (k % 26) as u8) as char;
+    format!("VA7{}{}{}", l(n / 676), l(n / 26), l(n))
+}
+
+/// A radio with `w` waypoints (`wp(0)` the oldest) and `c` contacts.
+fn lists(w: u16, c: u16) -> SimFlash {
+    let s: FlashStore<SimFlash, NoData> = FlashStore::mount(SimFlash::new(), NoData);
+    for n in 0..w {
+        assert!(s.add_waypoint(&wp(n as u32)));
+    }
+    for n in 0..c {
+        assert!(s.request(Op::SaveContact(Contact { call: Buf::from(call(n).as_bytes()), name: Buf::from(b"Pat") })));
+    }
+    s.into_parts().0
+}
+
+fn wps(d: &dyn Data) -> Vec<String> {
+    (0..d.waypoints()).map(|i| d.waypoint(i).map_or("?".into(), |w| String::from_utf8_lossy(w.name.as_bytes()).into())).collect()
+}
+
+fn calls(d: &dyn Data) -> Vec<String> {
+    (0..d.contacts()).map(|i| d.contact(i).map_or("?".into(), |w| String::from_utf8_lossy(w.call.as_bytes()).into())).collect()
+}
+
+fn gone(c: &str) -> Rec {
+    let mut r = vec![0u8; 23];
+    r[..c.len()].copy_from_slice(c.as_bytes());
+    r[22] = 1;
+    (ADD, r)
+}
+
+/// ferrite#779: a frame of the 79 oldest waypoints of 1,874 costs what one delete does: each sector after them written
+/// once (15: 30 erases), not once a waypoint (2,370 erases, 4 minutes); and the next frame isn't left without an answer
+/// for as long as Console waits.
+#[test]
+fn a_frame_of_waypoint_deletes_is_one_rewrite() {
+    let f = lists(WPS, 0);
+    let r = Radio::new(f.clone());
+    let one = r.write(what::WAYPOINT, vec![(WPS - 1, vec![])], WIRE_US);
+    show("1 oldest waypoint", &one);
+    let r = Radio::new(f);
+    // from the highest index down, as Console does; then an add, so a second frame waits behind the first's work
+    let mut recs: Vec<Rec> = (WPS - 79..WPS).rev().map(|i| (i, vec![])).collect();
+    let mut add = b"New".to_vec();
+    add.resize(24, 0);
+    add.push(2);
+    recs.push((ADD, add));
+    let c = r.write(what::WAYPOINT, recs, WIRE_US);
+    show("79 oldest waypoints", &c);
+    assert_eq!((c.done, c.stopped), (80, None));
+    let left = wps(&r.st);
+    assert_eq!((left.len(), left[0].as_str(), left[1].as_str()), (WPS as usize - 78, "New", "WP01873"));
+    assert_eq!(left.last().map(String::as_str), Some("WP00079"));
+    assert_eq!(wps(&FlashStore::mount(r.chip(), NoData)), left, "as stored");
+    assert!(c.all.erases <= one.all.erases, "{} erases, one delete {}", c.all.erases, one.all.erases);
+    assert!(c.silent < CONSOLE_US, "silent for {} us", c.silent);
+}
+
+/// ferrite#779: nine contacts from the start of 980 (a frame's worth): one rewrite of the 8 sectors.
+#[test]
+fn a_frame_of_contact_deletes_is_one_rewrite() {
+    let f = lists(0, CONTACTS);
+    let r = Radio::new(f.clone());
+    let one = r.write(what::CONTACT, vec![gone(&call(0))], WIRE_US);
+    show("1 first contact", &one);
+    let r = Radio::new(f);
+    let c = r.write(what::CONTACT, (0..18).map(|n| gone(&call(n))).collect(), WIRE_US);
+    show("18 first contacts", &c);
+    assert_eq!((c.done, c.stopped), (18, None));
+    let want: Vec<String> = (18..CONTACTS).map(call).collect();
+    assert_eq!(calls(&r.st), want);
+    assert_eq!(calls(&FlashStore::mount(r.chip(), NoData)), want, "as stored");
+    assert!(c.all.erases <= 2 * one.all.erases, "two frames: {} erases, one delete {}", c.all.erases, one.all.erases);
+    assert!(c.silent < CONSOLE_US, "silent for {} us", c.silent);
+}
+
+/// LINK-38.1: a request that comes just as a 3 s rewrite begins is told `busy` after 1.4 s, a `WRITE_MANY` with no record
+/// written; a `KEY` doesn't wait; a `STREAM` and a `HELLO` wait for the store, as before, and are done then.
+#[test]
+fn a_request_kept_waiting_is_told_busy() {
+    let f = lists(WPS, 0);
+    let ask = |ty: u8, p: &[u8]| {
+        let r = Radio::new(f.clone());
+        assert!(r.st.request(Op::DeleteWaypoint(WPS - 1)));
+        let mut w = [0u8; MAX_WIRE];
+        let n = wire::build(ty, 9, p, &mut w).unwrap();
+        w[..n].iter().for_each(|&b| r.ui.borrow_mut().link.feed(b, (now() / 1000) as u32));
+        let t = now();
+        ANSWERED.with(|a| a.set(None));
+        while ANSWERED.with(Cell::get).is_none() {
+            r.turn();
+        }
+        let mut a = std::mem::take(&mut r.ui.borrow_mut().out.0);
+        let k = a.iter().position(|&b| b == 0).unwrap();
+        let f = wire::parse(&mut a[..k]).unwrap();
+        (f.payload[..f.payload.len().min(2)].to_vec(), ANSWERED.with(Cell::get).unwrap() - t)
+    };
+    let busy = Status::Busy as u8;
+    let (a, us) = ask(msg::READ_MANY, &[what::WAYPOINT, 0, 0, 1, 0]);
+    assert!(a == [busy] && (1_398_000..1_600_000).contains(&us), "{a:?} after {us} us");
+    let (a, us) = ask(msg::WRITE_MANY, &[what::WAYPOINT, 0, 0, 0]);
+    assert!(a == [busy, 0] && (1_398_000..1_600_000).contains(&us), "{a:?} after {us} us");
+    for (ty, p) in [(msg::STREAM, &[msg::READ_MANY, what::WAYPOINT, 0, 0, 1, 0][..]), (msg::HELLO, b"\x01\x01test")] {
+        let (a, us) = ask(ty, p);
+        assert!(a[0] != busy && us > 2_000_000, "{ty:#x}: {a:?} after {us} us");
+    }
+    let (_, us) = ask(msg::KEY, &[1, 0]);
+    assert!(us < 100_000, "KEY after {us} us");
+}
+
+/// ferrite#779: every waypoint and every contact deleted by Console, most of them or all: nothing is left, and Console
+/// is never left waiting.
+#[test]
+fn deleting_everything() {
+    let r = Radio::new(lists(WPS, CONTACTS));
+    let c = r.write(what::WAYPOINT, (0..WPS).rev().map(|i| (i, vec![])).collect(), WIRE_US);
+    show("all 1,874 waypoints", &c);
+    assert_eq!((c.done, c.stopped, r.st.waypoints()), (WPS as usize, None, 0));
+    assert!(c.silent < CONSOLE_US, "silent for {} us", c.silent);
+    let c = r.write(what::CONTACT, (0..CONTACTS).map(|n| gone(&call(n))).collect(), WIRE_US);
+    show("all 980 contacts", &c);
+    assert_eq!((c.done, c.stopped, r.st.contacts()), (CONTACTS as usize, None, 0));
+    assert!(c.silent < CONSOLE_US, "silent for {} us", c.silent);
+    let s = FlashStore::mount(r.chip(), NoData);
+    assert_eq!((s.waypoints(), s.contacts()), (0, 0));
+}
+
 struct Rng(u64);
 impl Rng {
     fn below(&mut self, n: u64) -> u64 {
@@ -309,6 +452,65 @@ impl Rng {
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         self.0 % n.max(1)
+    }
+}
+
+/// LINK-55, APRS-42: whatever a frame holds, it leaves the list as its records applied one after another do: each index
+/// means the list as the ones before it left it, in any order; adds and replaces among the deletes; one that can't be
+/// (an index past the end by then, a callsign deleted earlier in the frame) stops it there, those before it done.
+#[test]
+fn a_frame_does_what_its_records_say_in_order() {
+    let mut r = Rng(0x0779_0001);
+    for round in 0..150 {
+        let (n, k) = (r.below(300) as u16, r.below(300) as u16);
+        let radio = Radio::new(lists(n, k));
+        let mut want = wps(&radio.st);
+        let (mut recs, mut done, mut stop) = (Vec::new(), 0, false);
+        for j in 0..1 + r.below(100) {
+            let add = r.below(12) == 0;
+            let past = (r.below(40) == 0) as u64;
+            let i = if add { ADD } else { r.below(want.len() as u64 + past) as u16 };
+            let rec = if add || r.below(12) == 0 {
+                let mut b = format!("N{round}-{j}").into_bytes();
+                b.resize(24, 0);
+                b.push(2);
+                b
+            } else {
+                vec![]
+            };
+            if !stop {
+                match (i, rec.is_empty()) {
+                    (ADD, false) => want.insert(0, format!("N{round}-{j}")),
+                    (i, _) if i as usize >= want.len() => stop = true,
+                    (i, true) => _ = want.remove(i as usize),
+                    (i, false) => want[i as usize] = format!("N{round}-{j}"),
+                }
+                done += !stop as usize;
+            }
+            recs.push((i, rec));
+        }
+        let c = radio.write(what::WAYPOINT, recs, WIRE_US);
+        assert_eq!((c.done, c.stopped.map(|s| s.0)), (done, stop.then_some(Status::NotFound as u8)), "round {round}");
+        assert_eq!(wps(&radio.st), want, "round {round}");
+        // the contacts: random ones, some twice, some not there
+        let mut want = calls(&radio.st);
+        let (mut recs, mut done, mut stop) = (Vec::new(), 0, false);
+        for _ in 0..1 + r.below(20) {
+            let c = call(r.below(k as u64 + 1) as u16);
+            if !stop {
+                match want.iter().position(|w| *w == c) {
+                    Some(i) => _ = want.remove(i),
+                    None => stop = true,
+                }
+                done += !stop as usize;
+            }
+            recs.push(gone(&c));
+        }
+        let c = radio.write(what::CONTACT, recs, WIRE_US);
+        assert_eq!((c.done, c.stopped.map(|s| s.0)), (done, stop.then_some(Status::NotFound as u8)), "round {round}");
+        assert_eq!(calls(&radio.st), want, "round {round}");
+        let s = FlashStore::mount(radio.chip(), NoData);
+        assert_eq!(calls(&s), want, "round {round}: as stored");
     }
 }
 
@@ -449,6 +651,99 @@ fn done(s: &Store) {
     while let Some(j) = s.next_job() {
         s.run(j);
     }
+}
+
+/// `op` with the power cut at every program and erase it makes (its first byte, its middle, its last), and at every one
+/// the mount after each of a few of those cuts makes: what `see` sees is always as before or as after, whole, and the
+/// store takes a write afterwards. How many cuts left it before, and after.
+fn cuts<T: PartialEq + std::fmt::Debug>(base: &SimFlash, warm: &dyn Fn(&Store), op: &dyn Fn(&Store), see: &dyn Fn(&Store) -> T) -> (u32, u32) {
+    let run = |cut: Option<u64>| {
+        let s = FlashStore::mount(Timed::new(base.clone()), NoData);
+        s.set_deferred(true);
+        warm(&s);
+        done(&s);
+        let was = see(&s);
+        let mut n = s.nor();
+        (n.marks, n.f.cut_at) = (Some(vec![n.f.ops]), cut);
+        n.f.seed(cut.unwrap_or(1) * 0x9E37_79B9);
+        drop(n);
+        op(&s);
+        done(&s);
+        let mut n = s.into_parts().0;
+        n.f.power_on();
+        (was, n.f, n.marks.unwrap())
+    };
+    // where to cut between two marks: a command's first, middle and last byte
+    let points = |m: &[u64]| -> Vec<u64> {
+        let mut p: Vec<u64> = m.windows(2).flat_map(|w| [w[0] + 1, (w[0] + w[1]).div_ceil(2), w[1]]).collect();
+        p.dedup();
+        p
+    };
+    let (before, f, marks) = run(None);
+    let after = see(&FlashStore::mount(Timed::new(f), NoData));
+    assert!(before != after);
+    let (mut old, mut new) = (0, 0);
+    let mut check = |f: SimFlash, at: &str| {
+        let got = see(&FlashStore::mount(Timed::new(f), NoData));
+        assert!(got == before || got == after, "{at}: {got:?}\nbefore {before:?}\nafter {after:?}");
+        if got == before { old += 1 } else { new += 1 }
+    };
+    for (k, cut) in points(&marks).into_iter().enumerate() {
+        let (_, f, _) = run(Some(cut));
+        check(f.clone(), &format!("cut at {cut}"));
+        if k % 9 != 0 {
+            continue;
+        }
+        // the power goes again while the mount puts it right
+        let mut t = Timed::new(f.clone());
+        t.marks = Some(vec![t.f.ops]);
+        let again = FlashStore::mount(t, NoData).into_parts().0.marks.unwrap();
+        for c in points(&again).into_iter().step_by(5) {
+            let mut t = Timed::new(f.clone());
+            t.f.cut_at = Some(c);
+            let mut t = FlashStore::mount(t, NoData).into_parts().0;
+            t.f.power_on();
+            check(t.f, &format!("cut at {cut}, then at {c} in the mount"));
+        }
+    }
+    (old, new)
+}
+
+/// ferrite#779, INBOX-13: a cut at any program or erase of several waypoints' or contacts' delete, or of the mount after
+/// one, leaves the whole list as it was or without all of them: none twice, none of the others lost. With the scratch
+/// ring wrapping in the run, a last sector left empty, and the whole list deleted.
+#[test]
+fn a_cut_leaves_all_the_deletes_or_none() {
+    let many = |contacts, at: &[u16]| {
+        let mut a = [0; ferrite_app::data::DELETE_CHUNK];
+        a[..at.len()].copy_from_slice(at);
+        Op::DeleteMany { contacts, n: at.len() as u8, at: a }
+    };
+    let base = lists(3 * 127 + 20, 2 * 127 + 9);
+    let still = |_: &Store| {};
+    // 31 rewrites before it: the run starts on the ring's last sectors
+    let warm = |s: &Store| {
+        for n in 0..31 {
+            assert!(s.request(Op::SaveContact(Contact { call: Buf::from(call(262).as_bytes()), name: Buf::from(format!("n{}", n % 2).as_bytes()) })));
+            done(s);
+        }
+    };
+    let see = |s: &Store| (wps(s), calls(s));
+    let two = |s: &Store| {
+        assert!(s.request(many(false, &[400, 390, 300, 131])) && s.request(many(false, &[130, 7, 0])));
+    };
+    let (old, new) = cuts(&base, &still, &two, &see);
+    println!("waypoints: {old} before, {new} after");
+    assert!(old > 50 && new > 50);
+    let tail: Vec<u16> = (0..24).map(|k| 250 - k * 10).collect();
+    let (old, new) = cuts(&base, &warm, &|s| assert!(s.request(many(true, &tail))), &see);
+    println!("contacts, the ring wrapping: {old} before, {new} after");
+    assert!(old > 30 && new > 30);
+    let all: Vec<u16> = (0..140u16).rev().collect();
+    let whole = |s: &Store| all.chunks(32).for_each(|c| assert!(s.request(many(false, c))));
+    let (old, new) = cuts(&lists(140, 0), &still, &whole, &see);
+    println!("all of them: {old} before, {new} after");
+    assert!(old > 2 && new > 2);
 }
 
 /// ferrite#780, CHAN-36: a cut at any program or erase of the counts' write (every zone's, all 5 sectors) loses no zone

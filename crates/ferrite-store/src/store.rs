@@ -1440,16 +1440,49 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                 }
             }
         })?;
-        // The merged ops are done: let them go from the queue's head
-        if m > 0 {
-            let mut jobs = self.jobs.borrow_mut();
-            for j in 0..m {
-                jobs[(head + j) % QUEUE] = None;
-            }
-            drop(jobs);
-            self.head.set(((head + m) % QUEUE) as u8);
-            self.queued.set(self.queued.get() - m as u8);
+        self.drop_jobs(m);
+        Ok(())
+    }
+
+    /// The `m` jobs at the queue's head went with the one running: let go.
+    fn drop_jobs(&self, m: usize) {
+        for _ in 0..m {
+            self.next_job();
         }
+    }
+
+    /// ferrite#779: contacts or waypoints deleted (`Op::DeleteMany`), the ops for the same list queued right behind it
+    /// with it: every sector from the first of them on rewritten once. They are read from the queue as it goes, as
+    /// [`FlashStore::preset_rewrite`] does: no copy of them.
+    fn delete_many(&self, contacts: bool, first: Op) -> Result {
+        let list = if contacts { &self.contacts.0 } else { &self.wps.0 };
+        let (n, head) = (list.len(), self.head.get() as usize);
+        let same = |j: usize, jobs: &[Option<Job>; QUEUE]| matches!(jobs[(head + j) % QUEUE], Some(Job::Op(Op::DeleteMany { contacts: c, .. })) if c == contacts);
+        let m = (0..self.queued.get() as usize).take_while(|&j| same(j, &self.jobs.borrow())).count();
+        // the op's slot for place `i`: the waypoints are kept oldest first and counted newest first
+        let slot = |i: u16| if contacts { i } else { n.wrapping_sub(1).wrapping_sub(i) };
+        let any = |f: &mut dyn FnMut(u16)| {
+            let jobs = self.jobs.borrow();
+            let run = |op: &Op, f: &mut dyn FnMut(u16)| {
+                if let Op::DeleteMany { n, at, .. } = op {
+                    at.iter().take(*n as usize).for_each(|&i| f(slot(i)));
+                }
+            };
+            run(&first, f);
+            for j in 0..m {
+                if let Some(Job::Op(op)) = &jobs[(head + j) % QUEUE] {
+                    run(op, f);
+                }
+            }
+        };
+        let mut low = u16::MAX;
+        any(&mut |s| low = low.min(s));
+        list.remove_all(&self.f, low, &|k| {
+            let mut hit = false;
+            any(&mut |s| hit |= s == k);
+            hit
+        })?;
+        self.drop_jobs(m);
         Ok(())
     }
 
@@ -1827,6 +1860,10 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
             Op::PagerName(i, _) => i < ferrite_app::pager::NAMES,
             Op::Wipe | Op::ReadAll | Op::ClearLog | Op::MessagesReadAll | Op::MessagesReadFrom(_) | Op::ClearMessages | Op::ClearHeard | Op::AcceptCal => true,
             Op::Quick(i, _) => (i as usize) < ferrite_app::words::QUICK,
+            Op::DeleteMany { contacts, n, at } => {
+                let len = if contacts { self.contacts.0.len() } else { self.wps.len() };
+                n > 0 && at.get(..n as usize).is_some_and(|a| a[0] < len)
+            }
             _ => return self.sat_accepts(op),
         })
     }
@@ -1890,6 +1927,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
             // LINK-58: the skip list lives in the preset's own record, after its 32 bytes, so it stays with the preset
             // whatever its index becomes; the record is rewritten whole, once per op
             Op::PresetSkips { .. } => self.preset_rewrite(op),
+            Op::DeleteMany { contacts, .. } => self.delete_many(contacts, op),
             Op::Dtmf(i, Some(m)) => self.put_rec(dtmf_addr(i), &dtmf_encode(&m)),
             Op::Dtmf(i, None) => {
                 self.clear(dtmf_addr(i), DTMF_LEN as u32)?;
@@ -2698,8 +2736,8 @@ impl<N: Nor, D: Data> Data for FlashStore<N, D> {
     fn contact(&self, i: u16) -> Option<Contact> {
         self.contacts.get(&self.f, i)
     }
-    fn contact_of(&self, call: &[u8]) -> Option<Contact> {
-        self.contacts.get(&self.f, self.contacts.find(&self.f, call).ok()?)
+    fn contact_at(&self, call: &[u8]) -> Option<u16> {
+        self.contacts.find(&self.f, call).ok()
     }
     fn waypoints(&self) -> u16 {
         self.wps.len()
