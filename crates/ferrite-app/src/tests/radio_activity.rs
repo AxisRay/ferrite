@@ -2985,7 +2985,8 @@ fn powered_up_in_kiss_c_is_muted() {
 #[test]
 fn card_shows_dtmf_heard() {
     let mut t = T::new();
-    assert!(t.app.settings().dtmf_rx && t.app.dtmf_wanted());
+    assert_eq!(t.app.settings().dtmf_rx, 1);
+    assert!(t.app.dtmf_wanted() && !t.app.mdc_wanted());
     t.live.slots[0].squelch_open = true;
     t.live.slots[0].heard_tone = 885;
     let mut d = ferrite_core::dtmfrx::Heard::NONE;
@@ -3005,6 +3006,13 @@ fn card_shows_dtmf_heard() {
 #[test]
 fn card_shows_mdc_heard() {
     let mut t = T::new();
+    assert_eq!(t.app.settings().dtmf_rx, 1);
+    assert!(t.app.dtmf_wanted() && !t.app.mdc_wanted(), "DTMF by default");
+    t.app.set.dtmf_rx = 2;
+    assert!(!t.app.dtmf_wanted() && t.app.mdc_wanted(), "MDC1200 selected");
+    t.app.set.dtmf_rx = 0;
+    assert!(!t.app.dtmf_wanted() && !t.app.mdc_wanted(), "Off selected");
+    t.app.set.dtmf_rx = 2;
     t.live.slots[0].squelch_open = true;
     t.live.slots[0].heard_tone = 885;
     t.live.slots[0].signal = ferrite_core::mdcrx::Heard::from_packet(ferrite_core::mdcrx::Packet {
