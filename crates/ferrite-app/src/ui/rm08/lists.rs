@@ -14,6 +14,9 @@ pub(crate) fn big_title(y: i32) -> (&'static ferrite_ui::font4::Font4, i32) {
 
 /// [`head_at`] in Ferrite Large: 25 rows; the right-hand text only where the left's fits whole beside it.
 pub(crate) fn head_at(lcd: &mut impl Panel, y: i32, left: &[u8], right: &[u8]) {
+    // (too long: its last " \u{b7} " part goes, as "9 with text" after a slot's frequency)
+    let dot = left.windows(2).rposition(|p| p == "\u{b7}".as_bytes()).filter(|_| text4_width(left, &BODY) > W - 16);
+    let left = dot.map_or(left, |i| left[..i].trim_ascii_end());
     let lw = text4_width(left, &BODY);
     // the right-hand text in the room the left leaves, its end fitted on purpose ("newest first · VHF")
     let room = W - 16 - lw - 12;
