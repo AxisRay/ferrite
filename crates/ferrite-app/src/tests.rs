@@ -206,7 +206,9 @@ fn ram_is_small() {
     // Fox hunt (MENU 0 4 7): its history (one byte a graph column, 224) and the rest (the column filling, the peak,
     // the level now, two times: 13): 240 with padding.
     // The nearest waypoint kept per fix (GPS-15.4: 14 bytes), 8 more with the padding there was.
-    let most = 2664 + 680 + 240 + 160 + 8 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 8 } else { 0 };
+    // The link's band scope (LINK-84.1: a head's step and bars, 4 bytes): 8 with padding on the RM-08, in what padding
+    // there was elsewhere.
+    let most = 2664 + 680 + 240 + 160 + 8 + if cfg!(feature = "bt-audio") { 352 } else { 0 } + if ferrite_core::model::MODEL.id == 2 { 16 } else { 0 };
     assert!(n <= most, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
