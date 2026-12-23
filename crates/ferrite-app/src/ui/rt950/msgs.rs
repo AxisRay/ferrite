@@ -202,13 +202,16 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
     for k in 0..LIST_VIS {
         let i = top + k as u16;
         let on = i == sel;
-        if !app.dirty(R_LIST_ROW + k, Mix::new().h(&i).h(&on).h(&ver).h(&(i < n)).get()) {
+        // (its age is in the key: a row that stays when the pick moves showed the old one)
+        let row = (i < n).then(|| b.row(d, i)).flatten();
+        let age = row.as_ref().map_or(0, |(_, _, sub)| Mix::new().h(sub).get());
+        if !app.dirty(R_LIST_ROW + k, Mix::new().h(&i).h(&on).h(&ver).h(&(i < n)).h(&age).get()) {
             continue;
         }
         let ry = y + 22 + k as i32 * 19;
         let (fg, dim, rb) = if on { (BLUE_FG, BLUE_FG, BLUE) } else { (TEXT, SUB, focus_fill()) };
         ferrite_ui::canvas::banded(lcd, 10, ry, 220, 19, focus_fill(), move |lcd| {
-            let Some((g, call, sub)) = (i < n).then(|| b.row(d, i)).flatten() else { return };
+            let Some((g, call, sub)) = row else { return };
             if on {
                 lcd.fill_r(10, ry, 220, 19, 1, BLUE);
             }

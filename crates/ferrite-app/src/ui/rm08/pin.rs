@@ -104,40 +104,39 @@ fn owner_lines_land(app: &App, lcd: &mut impl Panel) {
     let mut put = |base: i32, s: &[u8], f: &'static ferrite_ui::font4::Font4, c: u16| {
         w::field(lcd, X, CW, base - INK_UP, base + INK_DOWN, base, s, &w::st(f, c, BG, Align::Center));
     };
-    put(50, b"IF FOUND,", &BODY, SUB);
-    let mut y = if LARGE {
+    // SETUP-11 (ferrite#378): a phone number or an e-mail too long for the column goes on over more lines (at a
+    // space or the e-mail's @ where it can), never cut; the name ends at a word
+    let email = s.owner_line(2);
+    let mut lines = [b"".as_slice(); 9];
+    let mut n = 0;
+    for (k, t) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), email.as_bytes()].into_iter().enumerate() {
+        let mut rest = if k == 0 { w::fit_name(t, &BODY_B, CW) } else { t };
+        while !rest.is_empty() && n < lines.len() {
+            let end = w::start_of(rest, &BODY_B, CW).len().max(1);
+            let at = if end == rest.len() {
+                end
+            } else if let Some(i) = rest[..=end].iter().position(|&c| c == b'@').filter(|&i| i > 0) {
+                i
+            } else {
+                rest[..=end].iter().rposition(|&c| c == b' ').filter(|&i| i > 0).map_or(end, |i| i + 1)
+            };
+            let (l, r) = rest.split_at(at);
+            (lines[n], rest) = (l, r);
+            n += 1;
+        }
+    }
+    // six lines or more stand closer; from seven the heading takes one line
+    let (mut y, step) = if n > 6 {
+        put(50, b"IF FOUND:", &BODY, SUB);
+        (70, 17)
+    } else {
+        put(50, b"IF FOUND,", &BODY, SUB);
         put(69, b"PLEASE", &BODY, SUB);
         put(88, b"CONTACT", &BODY, SUB);
-        114
-    } else {
-        put(66, b"PLEASE CONTACT", &BODY, SUB);
-        96
+        (114, if n > 5 { 17 } else { 20 })
     };
-    // SETUP-11 (ferrite#378): an e-mail too long for the column takes two lines
-    let email = s.owner_line(2);
-    let ef = if text4_width(email.as_bytes(), &BODY_B) > 2 * CW { &ferrite_ui::assets::UI_12B } else { &BODY_B };
-    let (mut e1, mut e2) = w::two_lines(email.as_bytes(), ef, CW);
-    let mut e3: &[u8] = b"";
-    if e1.len() + e2.len() < email.len() {
-        // on three lines where it needs them
-        let rest;
-        (e1, rest) = email.as_bytes().split_at(w::start_of(email.as_bytes(), ef, CW).len());
-        (e2, e3) = rest.split_at(w::start_of(rest, ef, CW).len());
-    }
-    for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), e1, e2, e3].into_iter().enumerate() {
-        if line.is_empty() {
-            continue;
-        }
-        if y + 4 > w::HINT_Y {
-            break; // what would run into the hint bar is left out
-        }
-        // (the RM-08's 16 px: the name in the bold role too, 13 characters in the column)
-        let (f, step) = if k == 0 && !LARGE { (&TITLE, 24) } else { (&BODY_B, 20) };
-        // (a phone number or an e-mail longer than the column in the small bold text)
-        let f = if text4_width(line, f) > CW { &ferrite_ui::assets::UI_12B } else { f };
-        let f = if k > 2 { ef } else { f };
-        let step = if text4_width(b"0", f) < 8 { 17 } else { step };
-        put(y, w::fit(line, f, CW), f, TEXT);
+    for l in &lines[..n] {
+        put(y, l.strip_suffix(b" ").unwrap_or(l), &BODY_B, TEXT);
         y += step;
     }
 }

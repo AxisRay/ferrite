@@ -168,6 +168,14 @@ pub(crate) fn uncover(app: &mut App, lcd: &mut impl Panel, (x, y, bw, bh): (i32,
     if above < y + bh {
         lcd.fill(x, above, bw, y + bh - above, BG); // below the last card
     }
+    // (that second line's rows weren't blanked: its open corners are)
+    let (cy, ch) = card(a, a);
+    for row in [cy - 1, cy + ch] {
+        if line(app, a) != 0 && row >= y && row < y + bh {
+            lcd.fill(5, row, 3, 1, BG);
+            lcd.fill(W - 8, row, 3, 1, BG);
+        }
+    }
     // the sides of the cards (x 0-5 and W - 6..W) inside the box: background too
     for (sx, sw) in [(0, 6), (W - 6, 6)] {
         let (l, r) = (x.max(sx), (x + bw).min(sx + sw));
@@ -411,7 +419,7 @@ fn aprs_card(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, s: u8, y: i32
                 let room = W - 14 - (15 + fw + 10);
                 let rw = text4_width(k.right.as_bytes(), &BODY_B);
                 // (from the frequency on: "1 page" takes the place of "No pages yet")
-                let rf = if k.countdown { rw } else { room };
+                let rf = if k.countdown { rw + 6 } else { room };
                 w::field(lcd, W - 14 - rf, rf, y + 23, y + 43, y + 40, k.right.as_bytes(), &w::st(&BODY_B, rc, SURFACE, Align::Right));
                 if k.countdown {
                     w::field(lcd, W - 14 - room, room - rw - 6, y + 23, y + 43, y + 40, w::fit(b"Beacon in", &BODY, room - rw - 6), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });

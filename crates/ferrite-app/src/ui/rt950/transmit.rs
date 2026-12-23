@@ -231,7 +231,7 @@ pub(super) fn render_emergency(this: Emergency, app: &mut App, lcd: &mut impl Pa
     let left = app.radio.t0.wrapping_sub(app.now).min(EMERGENCY_MS);
     let s = left.div_ceil(1000);
     if app.dirty(2, Mix::new().h(&(left / 100)).get()) {
-        parts::bar(lcd, 19, y + 100, 170, 6, left, EMERGENCY_MS, AMBER, SURFACE);
+        parts::bar(lcd, 19, y + 100, 170, 6, left / 100, EMERGENCY_MS / 100, AMBER, SURFACE);
         let mut b = Buf::<8>::new();
         let _ = uwrite!(b, "{} s", s);
         w::field(lcd, 192, 30, y + 95, y + 111, y + 107, b.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });

@@ -253,7 +253,7 @@ pub(super) fn render_emergency(this: Emergency, app: &mut App, lcd: &mut impl Pa
     let s = left.div_ceil(1000);
     if app.dirty(2, Mix::new().h(&(left / 100)).get()) {
         let dy = bar_extra(if this.aprs { b"APRS frequency: data only".as_slice() } else { b"Emergency frequency" });
-        parts::bar(lcd, DLG_X, y + EM_BAR + dy, DLG_W - EM_SW - 8, 6, left, EMERGENCY_MS, AMBER, SURFACE);
+        parts::bar(lcd, DLG_X, y + EM_BAR + dy, DLG_W - EM_SW - 8, 6, left / 100, EMERGENCY_MS / 100, AMBER, SURFACE);
         let mut b = Buf::<8>::new();
         let _ = uwrite!(b, "{} s", s);
         w::field(lcd, DLG_X + DLG_W - EM_SW, EM_SW, y + EM_S0 + dy, y + EM_S1 + dy, y + EM_SB + dy, b.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });

@@ -269,7 +269,7 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | the overlap check's kinds failing on the RT-950 too (Dec 23, 2026) | tx +2,456 against main 685deb93 (768,052 to 770,508 B), XL tx +6,352 (797,500 to 803,852 B) | `fit_name` (cuts at a word) and its callers; the squelch page's taller region; `field`'s ground in night red; text rows in setup, lists, chedit, xb, transmit | the faults those kinds found, fixed: this delta changes the drawing on purpose |
 
-| the render walk's findings (Dec 23, 2026) | tx +1,128 (to 771,636 B), XL tx +1,160 (to 805,012 B); with the row above +3,584 and +7,512 against main | longer "gone" page keys, HF mode's strip under a popup, the status bar's order of marks, whole-or-nothing lines; the settings' help got shorter in the text pack | drawing changed on purpose |
+| the render walk's findings (Dec 23, 2026) | tx +1,120 (to 771,628 B), XL tx +1,272 (to 805,124 B); with the row above +3,576 and +7,624 against main | longer "gone" page keys, HF mode's strip under a popup, the status bar's order of marks, whole-or-nothing lines; the settings' help got shorter in the text pack | drawing changed on purpose |
 
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.

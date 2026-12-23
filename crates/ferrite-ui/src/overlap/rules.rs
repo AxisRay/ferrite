@@ -211,6 +211,13 @@ impl Board<'_> {
         self.items[k + 1..].iter().any(|o| matches!(o.op, Op::Rounded(_, (px, py, pw, ph), ..) if pw > w && ph > h && py < y + h && py + ph > y && px < x + w && px + pw > x))
     }
 
+    /// The text stands in a taller box drawn after box `k` and before it: a popup's own, not box `k`'s (the RM-08's
+    /// satellite page's wide strip under a popup).
+    fn in_popup(&self, k: usize, h: i32, a: &Tx) -> bool {
+        let boxes = self.items.get(k + 1..a.k).unwrap_or(&[]);
+        boxes.iter().any(|o| matches!(o.op, Op::Rounded(_, (x, y, w, ph), ..) if ph > h && a.ink.0 >= x && a.ink.2 < x + w && a.base - caps(a.f) >= y && a.base <= y + ph))
+    }
+
     /// The one text (or the texts on one line) in a chip or a box, off its middle.
     fn centre(&self, t: &[Tx]) {
         for (k, it) in self.items.iter().enumerate() {
@@ -219,7 +226,7 @@ impl Board<'_> {
             if !(10..=36).contains(&h) || w < 10 || !self.own.iter().any(|o| o.k == k) || self.popup_on(k, (x, y, w, h)) {
                 continue;
             }
-            let inside: Vec<_> = t.iter().filter(|a| a.ink.0 < x + w && a.ink.2 >= x && a.base - caps(a.f) >= y && a.base <= y + h).collect();
+            let inside: Vec<_> = t.iter().filter(|a| a.ink.0 < x + w && a.ink.2 >= x && a.base - caps(a.f) >= y && a.base <= y + h && !self.in_popup(k, h, a)).collect();
             let Some(a) = inside.first() else { continue };
             if inside.iter().all(|b| (b.base - a.base).abs() <= 1 && caps(b.f) == caps(a.f)) {
                 let d = (a.base - caps(a.f) - y) - (y + h - a.base);
