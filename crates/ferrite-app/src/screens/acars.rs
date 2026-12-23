@@ -174,6 +174,7 @@ impl Acars {
     }
 
     /// ACARS-4: the list.
+    #[inline(never)]
     fn render_list(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let st = cx.store;
         let n = count(st);

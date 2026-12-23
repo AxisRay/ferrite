@@ -114,6 +114,7 @@ pub(crate) fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix
 const SKY: (i32, i32, i32) = (120, 117, 70);
 
 /// C17: where the satellites are (a sky plot, north up) and how strong (bars), used ones coloured.
+#[inline(never)]
 pub(crate) fn satellites(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<Fix>) {
     let n = data.sats().min(12);
     let mut l = Buf::<32>::new();

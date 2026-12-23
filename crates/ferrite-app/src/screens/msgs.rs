@@ -798,6 +798,7 @@ fn accept(app: &mut App, s: &mut Compose, t: &mut Buf<67>) -> bool {
 
 impl Compose {
     /// Predictive keys on the message text (TEXT-2 to TEXT-6). True when the key was taken.
+    #[inline(never)]
     fn pred_key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) -> bool {
         use Press::*;
         let mut s = self;

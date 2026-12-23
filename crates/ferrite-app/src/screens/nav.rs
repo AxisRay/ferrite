@@ -472,6 +472,7 @@ const MENU0_PACKED: [([u8; 3], Dest); MENU0.len()] = {
 
 /// A destination's screen: built screens by their own arm, the rest as a placeholder. Adding a screen = one
 /// arm here.
+#[inline(never)]
 pub fn enter(dest: Dest, app: &mut App) -> Screen {
     use super::*;
     let a = app.active;

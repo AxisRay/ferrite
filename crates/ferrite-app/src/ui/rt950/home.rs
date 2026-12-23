@@ -90,6 +90,7 @@ pub(crate) fn uncover(app: &mut App, lcd: &mut impl Panel, (x, y, bw, bh): (i32,
 
 /// BCR-26.9 (ferrite#178): on a channel with a name (as 0 2 4 shows it), the name goes beside the frequency, at the
 /// right (the SNR's place on the large card, the stereo tag's on the small one); the frequency stays large.
+#[inline(never)]
 fn bcast_card(app: &mut App, lcd: &mut impl Panel, live: &LiveAll, s: u8, y: i32, big: bool, name: &Buf<16>) {
     let p = s as usize;
     let f = (app.tuned_freq(s) / 1000) as u16;
@@ -404,6 +405,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
 /// HOME-15.2: an off slot's card, powered down (mock-up O1): no surface, a dashed outline (dim; blue on the active
 /// card, which keeps its size so SLOT still shows where it is), the letter dim, a dim header naming what the slot is
 /// on with "Off" at its right, a big dim "OFF" in the middle and "\* turns it back on" under it.
+#[inline(never)]
 fn off_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, s: u8, y: i32, h: i32, big: bool) {
     let p = s as usize;
     let line = if big { BLUE } else { DIM };

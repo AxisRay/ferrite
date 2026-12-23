@@ -33,6 +33,7 @@ fn side_card(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, f: crate
     });
 }
 
+#[inline(never)]
 pub(super) fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, batt: u8) {
     let c = app.set.xb;
     if app.dirty(1, Mix::new().h(&c.dir()).get()) {
@@ -113,6 +114,7 @@ pub(super) fn render_start(s: Crossband, app: &mut App, lcd: &mut impl Panel, ba
     }
 }
 
+#[inline(never)]
 pub(super) fn render_running(app: &mut App, lcd: &mut impl Panel, x: &XbLive, slots: &[ferrite_core::msg::SlotLive; crate::SLOTS]) {
     let c = app.set.xb;
     let passing = matches!(x.state, 1 | 2);

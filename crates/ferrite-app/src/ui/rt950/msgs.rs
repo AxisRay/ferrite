@@ -10,6 +10,7 @@ use ferrite_ui::text::Buf;
 use ufmt::uwrite;
 
 /// [`Compose`]'s drawing.
+#[inline(never)]
 pub(super) fn render_compose(this: Compose, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     let d = cx.store.data().draft();
     let me = this.resolved(cx.store);

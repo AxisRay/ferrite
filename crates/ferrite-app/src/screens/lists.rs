@@ -306,6 +306,7 @@ pub(crate) fn row2(lcd: &mut impl Panel, y: i32, r: &Row2, cue: w::Cue) {
     });
 }
 
+#[inline(never)]
 fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
     // (a UI that draws its own: Ferrite XL's 16 px lines need the second line's room)
     if layout::OWN_ROW2 {

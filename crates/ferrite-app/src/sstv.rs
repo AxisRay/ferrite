@@ -274,6 +274,7 @@ impl App {
     }
 
     /// The DSP task's news (the UI task passes it on; a row with each [`Event::Line`], freed here or by the store once written).
+    #[inline(never)]
     pub fn sstv_event(&mut self, ev: Event, st: &impl ChannelStore) {
         match ev {
             Event::Start(vis) => {
