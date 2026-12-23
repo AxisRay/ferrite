@@ -12,13 +12,13 @@ use ufmt::uwrite;
 /// The position page's tiles: their height, the first row's top and the rows' pitch.
 const TILE_H: i32 = 41;
 const TILE_Y: i32 = 108;
-const TILE_DY: i32 = 45;
+const TILE_DY: i32 = 44;
 
 /// Tiles: two columns of three, 112 x 41 (on the RT-950); on the short screen three columns of two, 100 wide, and
 /// the nearest waypoint as one line under them.
 const TILE_W: i32 = if w::SHORT { (W - 16) / 3 } else { (W - 16) / 2 };
 
-pub(crate) const NEAR_Y: i32 = if w::SHORT { TILE_Y + 2 * TILE_DY - 2 } else { 246 };
+pub(crate) const NEAR_Y: i32 = if w::SHORT { TILE_Y + 2 * TILE_DY - 1 } else { 246 };
 
 /// A labelled value in a box: the label small, the value in 15 px bold.
 fn tile(lcd: &mut impl Panel, k: i32, label: &[u8], value: &[u8], c: u16) {
