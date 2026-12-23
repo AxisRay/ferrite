@@ -26,6 +26,9 @@ pub fn check_note<const N: usize>(b: &mut Buf<N>, label: &str) {
     let _ = ufmt::uwrite!(b, "Checking {}", label);
 }
 
+/// The status line while Back to stock writes the backup, under "Back to stock" (Ferrite XL's line holds 24 characters).
+pub const RESTORING: &[u8] = if 28 * crate::fonts::BODY_ADV > W { b"Keep the cable in" } else { b"Restoring: keep the cable in" };
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum State {
     Pending,
@@ -308,6 +311,10 @@ fn card(lcd: &mut impl Panel, b: &BootInfo, o: &Owner, done: i32, n: i32, full: 
     let _ = (done, n);
     let status: &[u8] = b.note.unwrap_or(b"");
     let right = W - 12 - crate::gfx::text4_width(status, &BODY);
+    // (Ferrite XL: the wordmark gives way too while a note doesn't fit beside it, "Checking BK4829 VHF")
+    if NOTE_OVER {
+        crate::widgets::field(lcd, 12, x - 6, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, if right < x + 8 { b"" } else { b"FERRITE" }, const { &crate::widgets::st(&BODY_B, TEXT, BG, Align::Left) });
+    }
     crate::widgets::field(lcd, x + 6, W - 18 - x, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, fit(b.version.as_bytes(), &BODY, right - x - 8), const { &crate::widgets::st(&BODY, SUB, BG, Align::Left) });
     crate::widgets::field(lcd, right, W - 12 - right, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, status, const { &crate::widgets::st(&BODY, SUB, BG, Align::Left) });
 }
@@ -316,6 +323,9 @@ fn card(lcd: &mut impl Panel, b: &BootInfo, o: &Owner, done: i32, n: i32, full: 
 /// and the step between the phone and each line of the e-mail. (The short screen's are closer, all three contact lines
 /// over the bottom line: at the tall screen's places the e-mail's second line was left out.)
 const CARD: (i32, i32, i32, i32, i32, i32) = if SHORT { (26, 57, 81, 90, 108, 20) } else { (32, 66, 93, 113, 137, 17) };
+
+/// Whether the longest note and the wordmark don't fit the card's bottom line together ([`card`] draws both then).
+const NOTE_OVER: bool = 12 + 27 * crate::fonts::BODY_ADV > W - 24;
 
 /// The card's fixed part: drawn once.
 fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
@@ -334,7 +344,7 @@ fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
         // (a screen whose column is narrower than the line, Ferrite XL's at 16 px: on two lines)
         const TWO: bool = crate::fonts::BODY_ADV * 24 > W - 24;
         let mut y = if TWO {
-            lcd.text4(12, 133, b"IF FOUND,", &BODY, SUB, BG);
+            lcd.text4(12, 132, b"IF FOUND,", &BODY, SUB, BG);
             lcd.text4(12, 152, b"PLEASE CONTACT", &BODY, SUB, BG);
             172
         } else {
@@ -347,10 +357,12 @@ fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
                 break; // it would meet the bottom line
             }
             lcd.text4(12, y, fit(line, &BODY_B, COL), &BODY_B, TEXT, BG);
-            y += if TWO { BODY_STEP } else { CARD.5 };
+            y += if TWO { 20 } else { CARD.5 };
         }
     }
-    lcd.text4(12, HINT_Y - 23, b"FERRITE", &BODY_B, TEXT, BG);
+    if !NOTE_OVER {
+        lcd.text4(12, HINT_Y - 23, b"FERRITE", &BODY_B, TEXT, BG);
+    }
     hint_bar(lcd, &[("Any key", "skip"), ("", "Set in Console")]);
 }
 
@@ -470,6 +482,7 @@ mod tests {
     /// the longest owner card: nothing cut or drawn over at any step (the drawing checks of [`crate::overlap`]), and
     /// after each step (the animation's end, a check named and done, the patch's install, a failed check, back to
     /// stock) the panel is the screen as drawn from blank.
+    #[cfg(feature = "clipcheck")] // (the workspace's tests have it on)
     #[test]
     fn every_step_draws_clean() {
         let long = Owner { name: b"Peggy Quigley-Jones, Gjoa Haven", phone: b"+1 (867) 555-0199 ext. 1234", email: b"peggy.quigley-jones@", email_more: b"gjoahaven.example" };
@@ -532,7 +545,7 @@ mod tests {
                     }
                     step(c[i].label, &b, &fb);
                 }
-                for note in [b"Restoring: keep the cable in".as_slice(), b"Done: restarting"] {
+                for note in [RESTORING, b"Done: restarting"] {
                     let b = BootInfo { callsign: None, line: Some(b"Back to stock"), owner: None, checks: &[], note: Some(note), ..base };
                     draw(&mut fb, &b);
                     step("back to stock", &b, &fb);
