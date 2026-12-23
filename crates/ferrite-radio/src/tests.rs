@@ -1855,7 +1855,7 @@ fn snd_15_1_hpf_back_in_for_a_sub_tone_while_keyed() {
     assert_eq!(b.release().first(reg::AF_FILTERS), None, "already in: no write");
 }
 
-/// HF-10 (ferrite#757): AM and FM changed in HF mode on chip 1 with the frequency the same is a new tune (it was
+/// HF-10.2 (ferrite#757): AM and FM changed in HF mode on chip 1 with the frequency the same is a new tune (it was
 /// skipped: the screen said AM, the chip demodulated FM); the same mode again, the first tune and a tune coming from
 /// the SI4732 (chip 1 slept) need nothing more.
 #[test]

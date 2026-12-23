@@ -174,7 +174,7 @@ fn speaker_mic_key_up_keeps_the_screen_still() {
     }
 }
 
-/// SAT-1.1, ACARS-11.1 (ferrite#758): with the active slot on 18-64 MHz the band relay is on the HF side and these two
+/// SAT-1.1, ACARS-11.3 (ferrite#758): with the active slot on 18-64 MHz the band relay is on the HF side and these two
 /// would hear nothing: refused, saying why, and nothing is sent. With the slot on 2 m they open; the slot going to
 /// 18-64 MHz under one closes it the same way.
 #[test]

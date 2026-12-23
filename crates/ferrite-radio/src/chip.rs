@@ -481,7 +481,7 @@ pub fn hf_keeps_speaker(si: bool, was_si: bool, up: SiUp, want_ssb: bool) -> boo
     si && was_si && up == if want_ssb { SiUp::Ssb } else { SiUp::Am }
 }
 
-/// HF-10 (ferrite#757): whether HF mode's tune on chip 1 is a whole new one though the frequency stayed: the chip was
+/// HF-10.2 (ferrite#757): whether HF mode's tune on chip 1 is a whole new one though the frequency stayed: the chip was
 /// on it already (`was`: whether HF's last tune was on the SI4732, and its mode) in another mode. The chip's tune is
 /// skipped when slot and frequency are the same, so AM and FM changed on the screen only.
 pub fn hf_mode_retunes(was: Option<(bool, u8)>, mode: u8) -> bool {

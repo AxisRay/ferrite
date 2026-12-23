@@ -321,7 +321,7 @@ impl App {
         None
     }
 
-    /// SAT-1.1, ACARS-11.1 (ferrite#758): these two listen above 64 MHz and never move the band relay (SAFE-20), which
+    /// SAT-1.1, ACARS-11.3 (ferrite#758): these two listen above 64 MHz and never move the band relay (SAFE-20), which
     /// the active slot holds on the HF side while it is on 18-64 MHz: they would hear nothing. Refused then, saying why.
     pub(crate) fn relay_refuses(&mut self, m: Mode) -> bool {
         let held = matches!(m, Mode::Sat | Mode::Acars) && crate::chanscan::relay(self);
@@ -400,7 +400,7 @@ impl App {
         if !self.screen_or_under(|s| matches!(s, Screen::Crossband(_))) {
             self.radio.xb_on = false; // left the repeater's screen: it doesn't start again on return
         }
-        // SAT-1.1, ACARS-11.1: the active slot went to 18-64 MHz under one of them (the link's SLOT, a channel): it
+        // SAT-1.1, ACARS-11.3: the active slot went to 18-64 MHz under one of them (the link's SLOT, a channel): it
         // would hear nothing from here on, so it closes, saying why
         if self.radio.keyed.is_none() && self.screen_mode().is_some_and(|m| self.relay_refuses(m)) {
             self.go_home();
