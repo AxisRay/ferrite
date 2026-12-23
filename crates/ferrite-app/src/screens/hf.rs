@@ -978,7 +978,7 @@ impl View for Hf {
                 app.screen = Screen::Save(super::save::Save::hf());
             }
             // HF-13; hold V/M too (KEY-23: no zones in HF mode)
-            (Key::Slot | Key::VfoMem, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", b"BACK leaves", false),
+            (Key::Slot | Key::VfoMem, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", by_radio!(b"BACK leaves", rm08 = b"EXIT leaves"), false),
             (Key::Exit, Short) => app.back(), // HF-4: BACK leaves HF mode, one level back
             _ => {}
         }
