@@ -51,6 +51,7 @@ pub fn slot_colour(slot: u8) -> u16 {
 /// The longest start of s (whole UTF-8 characters) that fits in w pixels. Host tests fail where the end is cut off and
 /// doesn't show elsewhere: a value, an address or a help text has its room; a name too long for its goes through
 /// [`fit_name`].
+#[cfg_attr(feature = "clipcheck", track_caller)]
 pub fn fit<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
     let c = start_of(s, f, w);
     #[cfg(feature = "clipcheck")]
@@ -61,6 +62,7 @@ pub fn fit<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
 /// A name, a message's preview or a line of parts, cut to its room on purpose: at the last " \u{b7} " or word that
 /// leaves at least half of what fits, with no loose separator at the end; a single long word where the room ends. Host
 /// tests still fail where a number, a call or a unit is cut.
+#[cfg_attr(feature = "clipcheck", track_caller)]
 pub fn fit_name<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
     let mut c = start_of(s, f, w);
     if c.len() < s.len() && s[c.len()] != b' ' {

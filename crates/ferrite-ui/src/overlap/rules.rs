@@ -251,7 +251,7 @@ impl Board<'_> {
     /// unit is cut.
     fn short(&self, t: &[Tx]) {
         CUTS.with(|c| {
-            for (whole, cut, name) in c.borrow().iter() {
+            for (whole, cut, name, by) in c.borrow().iter() {
                 let rest = &whole[cut.len()..];
                 if rest.trim_ascii().is_empty() {
                     continue;
@@ -264,7 +264,10 @@ impl Board<'_> {
                     continue; // it goes on in the next line
                 }
                 if let Some(a) = shown().next() {
-                    self.say(kind, a, std::format!("of {:?}", String::from_utf8_lossy(whole)), rest.len() as i32);
+                    // (named by who cut it, not by another text that reads the same: a card's big "443.475")
+                    let it = &self.items[a.k];
+                    let at = if by.file().ends_with("widgets.rs") || by.file().ends_with("text.rs") { it.site.or(it.at) } else { Some(*by) };
+                    crate::clipcheck::found(kind, std::format!("{} of {:?}", super::name(it), String::from_utf8_lossy(whole)), rest.len() as i32, at);
                 }
             }
         });
@@ -293,7 +296,7 @@ fn cut_value(whole: &[u8], n: usize) -> bool {
     number && [&b"MHz"[..], b"kHz", b"Hz", b"MH", b"km", b"km/h", b"mi", b"mph", b"m", b"ft", b"min", b"s", b"h", b"days", b"V", b"W", b"mA", b"dB", b"dBm", b"%"].contains(&next)
 }
 
-type Cut = (Vec<u8>, Vec<u8>, bool);
+type Cut = (Vec<u8>, Vec<u8>, bool, &'static core::panic::Location<'static>);
 
 std::thread_local! {
     /// The texts cut to their room on purpose this frame: whole, as cut, and by [`crate::widgets::fit_name`].
@@ -301,12 +304,14 @@ std::thread_local! {
 }
 
 /// A text cut to its room ([`crate::widgets::fit`]) while a frame is recorded.
+#[track_caller]
 pub(crate) fn cut(whole: &[u8], cut: &[u8], name: bool) {
+    let by = core::panic::Location::caller();
     if recording() && cut.len() < whole.len() && !cut.trim_ascii().is_empty() {
         CUTS.with(|c| {
             let mut c = c.borrow_mut();
-            if !c.iter().any(|(a, b, _)| a == whole && b == cut) {
-                c.push((whole.to_vec(), cut.to_vec(), name));
+            if !c.iter().any(|(a, b, ..)| a == whole && b == cut) {
+                c.push((whole.to_vec(), cut.to_vec(), name, by));
             }
         });
     }
