@@ -184,6 +184,10 @@ impl Aprs {
             let mut block;
             let (f, fx) = match h {
                 Heard::Frame(ref f) => (f.bytes(), None),
+                Heard::Acars(ref f) => {
+                    app.acars_heard(store, f.bytes()); // ACARS-11: into its list; `acars` has the rest of its turn
+                    continue;
+                }
                 // APRS-56: heard, not decoded; logged only with 0 5 9 8 on, read (no badge: a diagnosis, not news)
                 Heard::Miss(m, peak) => {
                     if app.settings().decode_log && ferrite_app::aprs_live::miss_logged(&m) {

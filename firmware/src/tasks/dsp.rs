@@ -67,9 +67,12 @@ pub enum Heard {
     /// APRS-56: a packet heard but not decoded (bad FCS on every slicer) and the audio's peak (0-32767) then, for
     /// the decode log.
     Miss(uafsk::Miss, u16),
+    /// ACARS-11: an ACARS frame's bytes after SOH, up to its CRC. The decoders take turns in one slot, and so here.
+    Acars(Frame),
 }
 
-/// Frames heard, to the UI task's APRS task: two deep (a second waits while the first is read; 672 B).
+const _: () = assert!(ferrite_core::acarsrx::FRAME_MAX <= FRAME_MAX);
+/// Frames heard, APRS and ACARS, to the UI task's APRS task: two deep (a second waits while the first is read; 672 B).
 pub static APRS_RX: Channel<M, Heard, 2> = Channel::new();
 /// The burst to send on the transmission the UI task just keyed: written where it is played from, so neither task's
 /// stack or future holds one (606 B each). The UI task's while `full` is false, this task's from there to the end
@@ -136,15 +139,6 @@ pub static SSTV_TX: Signal<M, ferrite_core::sstv::Send> = Signal::new();
 pub static SSTV_STOP: AtomicBool = AtomicBool::new(false);
 pub static SSTV_DONE: Signal<M, bool> = Signal::new();
 pub static SSTV_FRAME: AtomicU32 = AtomicU32::new(0);
-/// ACARS-11: a frame's bytes after SOH (up to its CRC) and how many.
-#[derive(Clone, Copy)]
-pub struct AcarsFrame {
-    pub len: u8,
-    pub b: [u8; ferrite_core::acarsrx::FRAME_MAX],
-}
-
-/// ACARS-11: frames heard, to the UI task: two deep (476 B; bursts come a few seconds apart at the most).
-pub static ACARS_RX: Channel<M, AcarsFrame, 2> = Channel::new();
 /// Pages heard, to the UI task (DEC-7): two deep, 144 B.
 pub static PAGES: Channel<M, Page, 2> = Channel::new();
 /// DEC-25: the CW decoder's characters, to the Radio task, which puts them on the slot it named ([`DspCmd::Cw`]).
@@ -462,11 +456,11 @@ pub static FIRST_DATA_MS: AtomicU32 = AtomicU32::new(0);
 #[inline(never)]
 fn feed(slot: &mut Decoder, x: &[i16], level: u16, heard: &mut bool, since_cap: &mut Option<u32>) {
     slot.push(x, |f| match f {
-        Found::Frame(b) => frame_found(b),
+        Found::Frame(b) => frame_found(b, false),
         Found::Fx25(b) => fx25_found(b),
         Found::Miss(m) => miss_found(m, level),
         Found::SstvStart(_) | Found::SstvLine(..) | Found::SstvEnd(_) => sstv_found(f),
-        Found::Acars(b) => acars_found(b),
+        Found::Acars(b) => frame_found(b, true),
         Found::Cw(c) => cw_found(c),
     });
     let at = since_cap.map(|s| s * 1_000 / ferrite_core::decoders::RATE_HZ);
@@ -493,11 +487,15 @@ fn cw_found(c: u8) {
 /// frames' copies for the queues (a frame, a block, ACARS's) all sat in `feed`'s frame on every block of audio, on
 /// the stack the DSP task's interrupt adds to whatever it preempts.
 #[inline(never)]
-fn frame_found(b: &[u8]) {
+fn frame_found(b: &[u8], acars: bool) {
     FRAMES.fetch_add(1, Relaxed);
-    let mut fr = Frame { len: b.len().min(FRAME_MAX) as u16, txdelay_10ms: 0, fx25: 0, level: 1, b: [0; FRAME_MAX] };
-    fr.b[..fr.len as usize].copy_from_slice(&b[..fr.len as usize]);
-    if APRS_RX.try_send(Heard::Frame(fr)).is_err() {
+    let empty = Frame { len: 0, txdelay_10ms: 0, fx25: 0, level: 1, b: [0; FRAME_MAX] };
+    let mut h = if acars { Heard::Acars(empty) } else { Heard::Frame(empty) };
+    if let Heard::Acars(fr) | Heard::Frame(fr) = &mut h {
+        fr.len = b.len().min(FRAME_MAX) as u16;
+        fr.b[..fr.len as usize].copy_from_slice(&b[..fr.len as usize]);
+    }
+    if APRS_RX.try_send(h).is_err() {
         DROPPED.fetch_add(1, Relaxed);
     }
 }
@@ -515,16 +513,6 @@ fn miss_found(m: &uafsk::Miss, level: u16) {
     // noise): counted apart, both logged (0 5 9 8; rare, Alex, Nov 4)
     if m.addresses { &MISSED } else { &NOISE }.fetch_add(1, Relaxed);
     let _ = APRS_RX.try_send(Heard::Miss(*m, level)); // only for the log: a full queue skips it
-}
-
-#[inline(never)]
-fn acars_found(b: &[u8]) {
-    FRAMES.fetch_add(1, Relaxed);
-    let mut fr = AcarsFrame { len: b.len().min(ferrite_core::acarsrx::FRAME_MAX) as u8, b: [0; ferrite_core::acarsrx::FRAME_MAX] };
-    fr.b[..fr.len as usize].copy_from_slice(&b[..fr.len as usize]);
-    if ACARS_RX.try_send(fr).is_err() {
-        DROPPED.fetch_add(1, Relaxed);
-    }
 }
 
 /// SSTV-2: the decoder's news to the UI task; a row into the ring first. A full queue drops it (the picture keeps
