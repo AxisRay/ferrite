@@ -107,7 +107,7 @@ pub fn path_chip(lcd: &mut impl Panel, x: i32, y: i32, s: &[u8], bg: u16) -> i32
     // 17 px tall like the chips, so the 9 px capitals centre (DISP-19)
     let wd = text4_width(s, &BODY_B) + 12;
     ferrite_ui::canvas::banded(lcd, x, y, wd, 18, bg, |lcd| {
-        w::field(lcd, x, wd, y, y + 17, y + 13, s, &w::st(&BODY_B, BLUE, bg, Align::Center));
+        w::field(lcd, x, wd, y, y + 17, y + 8 + BODY_MID, s, &w::st(&BODY_B, BLUE, bg, Align::Center));
         lcd.frame_r(x, y, wd, 17, 1, BLUE);
     });
     wd

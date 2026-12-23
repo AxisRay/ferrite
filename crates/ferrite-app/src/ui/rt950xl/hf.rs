@@ -159,9 +159,9 @@ fn patch_box(lcd: &mut impl Panel) {
     ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
-        lcd.text4(16, 140, b"Loading SSB patch", &ferrite_ui::fonts::BODY_B, TEXT, SURFACE);
+        lcd.text4_rows(16, 140, b"Loading SSB patch", &ferrite_ui::fonts::BODY_B, TEXT, SURFACE, 123, 146);
         lcd.fill_r(16, 148, W - 32 - 56, 8, 3, LINE);
-        lcd.text4(16, 175, b"For USB, LSB and CW", &ferrite_ui::fonts::BODY, SUB, SURFACE);
+        lcd.text4_rows(16, 174, b"For USB, LSB and CW", &ferrite_ui::fonts::BODY, SUB, SURFACE, 160, 179); // inside the frame
     });
 }
 

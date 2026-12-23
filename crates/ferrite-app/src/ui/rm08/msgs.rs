@@ -245,14 +245,14 @@ fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus
         if v.is_empty() {
             lcd.text4(16, base, empty, &BODY, DIM, bg);
             if focus {
-                lcd.fill(16, base - 13, 1, 16, BLUE);
+                lcd.fill(14, base - 13, 1, 16, BLUE);
             }
         } else {
-            let wv = lcd.text4(16, base - 1, v, &TITLE, TEXT, bg);
+            let wv = lcd.text4_rows(16, base - 1, v, &TITLE, TEXT, bg, y + 20, y + 17 + h); // inside the frame
             if focus {
                 if pending {
                     let lw = text4_width(&v[v.len() - 1..], &TITLE);
-                    lcd.fill(16 + wv - lw, base + 2, lw, 2, BLUE);
+                    lcd.fill(16 + wv - lw, base + 3, lw, 2, BLUE);
                 } else {
                     lcd.fill(16 + wv + 1, base - 15, 1, 18, BLUE);
                 }

@@ -136,7 +136,7 @@ pub(crate) fn kv_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, label
         let bg = if sel { BLUE } else { BG };
         let (lc, vc) = if sel { (BLUE_FG, BLUE_FG) } else { (SUB, vc) };
         lcd.fill(x, y, wd, h - 1, bg);
-        let base = y + h / 2 + BODY_MID;
+        let base = y + (h - 1) / 2 + BODY_MID; // centred over the rule: descenders clear of it
         let lw = lcd.text4_rows(x + 6, base, w::fit(label, &BODY, wd - 12), &BODY, lc, bg, y, y + h - 1);
         let v = w::fit(value, &BODY, wd - 12 - lw - 8);
         lcd.text4_rows(x + wd - 6 - text4_width(v, &BODY), base, v, &BODY, vc, bg, y, y + h - 1);
@@ -403,6 +403,7 @@ impl App {
             let (x, h) = (M_LIST_W - M_CUE + 2, M_ROW_H * shown as i32);
             lcd.fill(M_LIST_W - M_CUE, y, M_CUE, h, BG);
             if more {
+                let _cue = w::overlap_ok(); // the thumb on its track
                 lcd.fill(x, y + 2, 2, h - 4, LINE);
                 let th = ((h - 4) * shown as i32 / n as i32).max(12);
                 let ty = y + 2 + (h - 4 - th) * top as i32 / (n - shown) as i32;

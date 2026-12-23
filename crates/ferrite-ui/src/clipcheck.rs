@@ -18,7 +18,8 @@ pub struct Clip {
     /// What happened: "cut" (a field or widget's room), "lines" (a wrapped text with lines left over), "region"
     /// (past its banded region's edge), "screen" (past the screen's edge), "word" (a wrapped word split across
     /// lines: longer than its line), "hint" (a screen's drawing in the hint bar's rows), "wrap" (the app's own
-    /// wrap, `screens::parts::wrap`, with lines left over).
+    /// wrap, `screens::parts::wrap`, with lines left over); "over", "hidden", "nick", "touch" and "rows": one thing drawn over
+    /// another ([`crate::overlap`]; `width` is the pixels it spoils).
     pub kind: &'static str,
     pub text: String,
     pub room: i32,
@@ -31,7 +32,11 @@ pub struct Clip {
 
 impl fmt::Display for Clip {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{} {:?}: {} px in {} px", self.kind, self.text, self.width, self.room)?;
+        if overlap(self.kind) {
+            write!(f, "{}: {} ({} px)", self.kind, self.text, self.width)?;
+        } else {
+            write!(f, "{} {:?}: {} px in {} px", self.kind, self.text, self.width, self.room)?;
+        }
         if let Some(at) = self.at {
             write!(f, " at {}:{}", at.file(), at.line())?;
         }
@@ -40,6 +45,11 @@ impl fmt::Display for Clip {
         }
         Ok(())
     }
+}
+
+/// Whether a kind is [`crate::overlap`]'s.
+fn overlap(kind: &str) -> bool {
+    matches!(kind, "over" | "hidden" | "nick" | "touch" | "rows")
 }
 
 std::thread_local! {
@@ -55,6 +65,27 @@ pub fn start() {
     CLIPS.with(|c| c.borrow_mut().clear());
     HINT_PENDING.with(|p| p.borrow_mut().clear());
     HINT_SEEN.with(|s| s.set(false));
+}
+
+/// Whether cuts are noted on this thread.
+pub fn on() -> bool {
+    ON.with(|o| o.get())
+}
+
+/// The widget being drawn, by its call site.
+pub(crate) fn site() -> Option<&'static Location<'static>> {
+    SITE.with(|s| s.get())
+}
+
+/// Note an overlap ([`crate::overlap`]): `px` pixels of it.
+pub(crate) fn found(kind: &'static str, text: String, px: i32, at: Option<&'static Location<'static>>) {
+    let clip = Clip { kind, text, room: 0, width: px, at, context: CONTEXT.with(|c| c.borrow().clone()) };
+    CLIPS.with(|c| {
+        let mut c = c.borrow_mut();
+        if !c.iter().any(|o| o.kind == clip.kind && o.text == clip.text && o.context == clip.context) {
+            c.push(clip);
+        }
+    });
 }
 
 /// Stop noting cuts on this thread.
@@ -75,7 +106,16 @@ pub fn context(s: &str) {
 /// when the hint bar (or a toast in its place) was drawn too: a screen without one may use those rows.
 pub fn take() -> Vec<Clip> {
     frame();
-    let all = CLIPS.with(|c| core::mem::take(&mut *c.borrow_mut()));
+    let mut all = CLIPS.with(|c| core::mem::take(&mut *c.borrow_mut()));
+    // FERRITE_OVERLAP_SURVEY=<file>: the overlaps are written there, none failing, to list a whole run's at once
+    if let Some(path) = std::env::var_os("FERRITE_OVERLAP_SURVEY") {
+        use std::io::Write;
+        let found: String = all.iter().filter(|c| overlap(c.kind)).map(|c| std::format!("{c}\n")).collect();
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = f.write_all(found.as_bytes());
+        }
+        all.retain(|c| !overlap(c.kind));
+    }
     // The RT-950's UI: the newer kinds ("word", "hint") are surveyed (FERRITE_CLIP_ALL=1) and listed, not failed,
     // until its drawing is reviewed for them (its screens are upstream's: Dec 13, 2026)
     if crate::fonts::UI == "rt950" && std::env::var_os("FERRITE_CLIP_ALL").is_none() {
@@ -102,13 +142,13 @@ pub fn frame() {
 }
 
 /// The hint bar (or a toast in its place) drawing: its own writes to its rows are its, not a screen's overflow.
-pub struct HintArea;
+pub struct HintArea(#[allow(dead_code)] crate::overlap::Cover);
 
 impl HintArea {
     pub fn new() -> Self {
         HINT_OWN.with(|o| o.set(o.get() + 1));
         HINT_SEEN.with(|s| s.set(true));
-        HintArea
+        HintArea(crate::overlap::Cover::new())
     }
 }
 

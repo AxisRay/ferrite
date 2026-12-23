@@ -41,7 +41,7 @@ pub(super) fn render_transmit(this: Transmit, app: &mut App, lcd: &mut impl Pane
     let mut t = Buf::<16>::new();
     mmss(secs, &mut t);
     if app.dirty(2, Mix::new().h(&t).get()) {
-        w::field(lcd, W - 80, 66, y + 2, y + BAR_H, y + BAR_B, t.as_bytes(), const { &w::st(&BODY_B, WHITE, RED, Align::Right) });
+        w::field(lcd, W - 74, 60, y + 2, y + BAR_H, y + BAR_B, t.as_bytes(), const { &w::st(&BODY_B, WHITE, RED, Align::Right) });
     }
     // Slot, VFO/channel and band; what it receives on.
     let f = tx_freq(app, s);
@@ -214,7 +214,7 @@ pub(super) fn render_refused(this: TxRefused, app: &mut App, lcd: &mut impl Pane
     let fixes = fx.is_some();
     let pw = text4_width(path.as_bytes(), &BODY_B) + 12;
     let below = fixes && pw + 6 + text4_width(name.as_bytes(), &BODY) > DLG_W;
-    let h = 38 + DLG_STEP.0 * n + if m > 0 { DLG_STEP.1 * m + 4 } else { 0 } + if fixes { 26 } else { 0 } + if below { 20 } else { 0 };
+    let h = 38 + DLG_STEP.0 * n + if m > 0 { DLG_STEP.1 * m + 4 } else { 0 } + if fixes { 32 } else { 0 } + if below { 20 } else { 0 };
     let y = (w::SBAR_H + w::HINT_Y) / 2 - 10 - h / 2;
     parts::dialog(lcd, y, h, b"Can't transmit", RED);
     wrap(lcd, DLG_X, DLG_W, y + 45, DLG_STEP.0, n, a.as_bytes(), &BODY, TEXT, SURFACE);

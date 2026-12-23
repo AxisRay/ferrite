@@ -136,6 +136,7 @@ pub(crate) fn satellites(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, f
     if app.dirty(R_ROW, sky) {
         let (cx, cy, rr) = SKY;
         ferrite_ui::canvas::banded(lcd, 0, cy - rr - 4, 240, 2 * rr + 9, BG, |lcd| {
+            let _plot = w::overlap_ok(); // the satellites and the letters over the plot's rings
             ring(lcd, cx, cy, rr, 1, LINE);
             ring(lcd, cx, cy, rr * 2 / 3, 1, LINE);
             ring(lcd, cx, cy, rr / 3, 1, LINE);

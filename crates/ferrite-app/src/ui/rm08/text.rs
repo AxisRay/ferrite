@@ -19,7 +19,7 @@ pub(super) fn render(this: Text, app: &mut App, lcd: &mut impl Panel) {
             // TEXT-12: the cursor inside the text, where field_box draws it (8 px in, baseline 64)
             let k = t.len() - (this.tail as usize).min(t.len());
             let x = 16 + text4_width(&t.as_bytes()[..k], &BODY_B);
-            lcd.fill(x, 64 - 12, 2, 15, TEXT);
+            lcd.fill(x - 1, 64 - 12, 2, 15, TEXT); // between the letters: the next one starts at x + 1
         }
         let mut c = Buf::<16>::new();
         let _ = uwrite!(c, "{}/{}", t.len(), this.to.max());

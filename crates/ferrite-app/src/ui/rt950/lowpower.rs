@@ -209,6 +209,7 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
             let fill = (BOX.2 - 24) * p as i32 / 1000;
             if app.dirty(R_PAGE, Mix::new().h(&fill).get()) || drew {
                 let (x, y, bw, bh) = BOX;
+                let _box = w::over_screen(); // over the frequency until it goes
                 lcd.fill(x, y, bw, bh, LP_AMBER);
                 lcd.fill(x + 2, y + 2, bw - 4, bh - 4, LP_BLACK);
                 w::field(lcd, x + 12, bw - 24, y + 10, y + 36, y + 32, b"Leaving", const { &w::st(&UI_15B, LP_AMBER, LP_BLACK, Align::Left) });

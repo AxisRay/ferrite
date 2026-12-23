@@ -1290,7 +1290,9 @@ fn wrap_in(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, y_end: i32, text: &[u8
     let mut line = 0;
     while !rest.is_empty() && y + (line + 1) * 17 <= y_end {
         let cut = cut_line(rest, w_);
-        lcd.text4(x, y + 13 + line * 17, &rest[..cut], &BODY, TEXT, bg);
+        // (13 rows up and 4 down: the 16 px text's box would cut the line above, and the field's border)
+        let base = y + 13 + line * 17;
+        lcd.text4_rows(x, base, &rest[..cut], &BODY, TEXT, bg, base - 13, base + 4);
         rest = &rest[cut..];
         line += 1;
     }
@@ -1326,7 +1328,7 @@ fn caret(lcd: &mut impl Panel, text: &[u8], at: usize, x: i32, y: i32, w_: i32, 
     let lw = text4_width(last, &BODY);
     let base = y + 13 + line * 17;
     if under > 0 && !last.is_empty() {
-        lcd.fill(x + lw - under.min(lw), base + 2, under.min(lw), 2, c);
+        lcd.fill(x + lw - under.min(lw), base + BODY_MID - 3, under.min(lw), 2, c); // under the descenders
     } else {
         lcd.fill(x + lw + 1, base - 12, 1, 15, BLUE);
     }
