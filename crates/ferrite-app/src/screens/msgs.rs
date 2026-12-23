@@ -505,7 +505,7 @@ fn opened(app: &mut App, lcd: &mut impl Panel, top: &Row2, ago_s: u32, (l, v, c)
     let y = app.kv(lcd, 0, DETAIL_Y, 0, &w::KV_DETAIL, b"Age", if ago_s == crate::data::AGO_UNKNOWN { &b"Before restart"[..] } else { ferrite_ui::v!(b, "{} ago", Txt(age.as_bytes())) }, TEXT, false);
     app.kv(lcd, 1, y, 0, &w::KV_DETAIL, l, v, c, false);
     if app.dirty(R_NOTE, Mix::new().h(text).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, TEXT_Y0, W, w::HINT_Y - TEXT_Y, BG, |b| {
+        ferrite_ui::canvas::banded(lcd, 0, TEXT_Y0, W, w::HINT_Y - TEXT_Y, BG, move |b| {
             wrap(b, 8, TEXT_Y, W - 16, w::HINT_Y - 4, text.as_bytes(), TEXT);
         });
     }
@@ -1215,7 +1215,7 @@ fn quick_rows(app: &mut App, store: &impl ChannelStore, lcd: &mut impl Panel, y:
         }
         let ry = y + 2 + k as i32 * 19;
         let (fg, rb) = if on { (BLUE_FG, BLUE) } else { (TEXT, bg) };
-        ferrite_ui::canvas::banded(lcd, 10, ry, W - 20, 19, bg, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 10, ry, W - 20, 19, bg, move |lcd| {
             if on {
                 lcd.fill_r(10, ry, W - 20, 19, 1, BLUE);
             }
