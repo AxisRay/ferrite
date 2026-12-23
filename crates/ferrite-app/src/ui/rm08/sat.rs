@@ -600,7 +600,7 @@ fn pass_gone(app: &mut App, lcd: &mut impl Panel) {
 
 fn lcd_rule(app: &mut App, lcd: &mut impl Panel, y: i32) {
     if app.dirty(11, Mix::new().n(y as u32).get()) {
-        lcd.fill(0, y, W, 2, LINE);
+        lcd.fill(2, y, W - 4, 2, LINE); // inside the keyed page's red frame, which is drawn again each second
     }
 }
 

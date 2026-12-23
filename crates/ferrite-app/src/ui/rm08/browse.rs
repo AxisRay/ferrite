@@ -19,7 +19,7 @@ pub(super) fn render(this: Browse, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
     let gone = !list && view_of(store, &this, app).at(this.cur.sel).is_none();
     app.page(lcd, (this.view != PICKER, list, gone));
     // the fix only moves Nearby's rows: in another view a new fix redrew the list, and a full radio's count with it
-    if !app.gate((this, store.records_version(), data.fix().map(|f| f.pos).filter(|_| this.view == V_NEARBY))) {
+    if !app.gate((this, store.records_version(), data.fix().map(|f| f.pos).filter(|_| this.view == V_NEARBY), store.recent(0).filter(|_| this.view == V_RECENT))) {
         return;
     }
     if this.view == PICKER {

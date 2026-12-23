@@ -236,8 +236,11 @@ fn half_hit(lcd: &mut impl Panel, y: i32, a: &[u8], what: &[u8], len: &[u8], sig
     // (the RM-08's 16 px: the lines 19 apart)
     const L: (i32, i32, i32, i32) = if LARGE { (20, 16, 40, 36) } else { (15, 12, 28, 26) };
     const SW: i32 = if LARGE { 30 } else { 34 };
-    w::field(lcd, HX, CW - SW, y, y + L.0, y + L.1, w::fit(what, &BODY, CW - SW), const { &w::st(&BODY, TEXT, BG, Align::Left) });
-    w::field(lcd, W - 8 - SW, SW, y, y + L.0, y + L.1, sig, const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
+    let wd = CW - if sig.is_empty() { 0 } else { SW }; // ("None yet" has the whole line)
+    w::field(lcd, HX, wd, y, y + L.0, y + L.1, w::fit(what, &BODY, wd), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+    if !sig.is_empty() {
+        w::field(lcd, W - 8 - SW, SW, y, y + L.0, y + L.1, sig, const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
+    }
     w::field(lcd, HX, CW / 2, y + L.0, y + L.2, y + L.3, a, const { &w::st(&BODY, SUB, BG, Align::Left) });
     w::field(lcd, HX + CW / 2, CW - CW / 2, y + L.0, y + L.2, y + L.3, len, const { &w::st(&BODY, SUB, BG, Align::Right) });
 }

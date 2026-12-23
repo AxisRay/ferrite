@@ -90,9 +90,8 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
     let covered = picking || loading;
     let marker = band_i.map_or(0, |b| strip_x(h.freq, BANDS[b].lo(), BANDS[b].hi()));
     let shown = if loading { 2 } else { picking as u32 };
-    // (what isn't on the screen yet is drawn all the same, the popup over it: beside the popup it was blank)
-    let waits = |app: &App, r: usize| popup && app.drawn.hash[r] != 0;
-    if !waits(app, R_TOP) && app.dirty(R_TOP, Mix::new().h(&shown).h(&h.mode).h(&band_i.map_or(99, |b| b as u32)).h(&marker).get()) {
+    // (it changes only as a key does, under a popup too: the popup is drawn again over it)
+    if app.dirty(R_TOP, Mix::new().h(&shown).h(&h.mode).h(&band_i.map_or(99, |b| b as u32)).h(&marker).get()) {
         if loading {
             patch_box(lcd, PATCH_BAR_Y);
         } else if picking {
@@ -105,7 +104,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         }
     }
     let lit = w::meter_level(rssi);
-    if loading && !waits(app, R_SUB) && app.dirty(R_SUB, Mix::new().h(&pct).get()) {
+    if loading && !popup && app.dirty(R_SUB, Mix::new().h(&pct).get()) {
         patch_progress(lcd, PATCH_BAR_Y, pct, true); // only the bar and the percent change as it goes
     }
     if popup && !covered && app.dirty(R_SUB, 1) {

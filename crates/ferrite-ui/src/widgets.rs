@@ -207,8 +207,9 @@ pub fn chip(lcd: &mut impl Panel, x: i32, y: i32, s: &[u8], fg: u16, bg: u16) ->
 /// reversed shift) and "No TX". x..x+w, all inside 15..226.
 /// Ferrite Large's 10 px characters leave room for three: tone, shift and power; the mode chip goes (width 0).
 pub const SLOT_MODE: (i32, i32) = if crate::fonts::LARGE { (15, 0) } else { (15, 36) };
-pub const SLOT_TONE: (i32, i32) = if crate::fonts::LARGE { (15, 74) } else { (54, 57) };
-pub const SLOT_SHIFT: (i32, i32) = if crate::fonts::LARGE { (93, 74) } else { (114, 57) };
+/// (On a wide screen the tone's is 6 px wider: "T 100.0" filled it to its frame.)
+pub const SLOT_TONE: (i32, i32) = if crate::fonts::LARGE { (15, if W > 240 { 80 } else { 74 }) } else { (54, 57) };
+pub const SLOT_SHIFT: (i32, i32) = if crate::fonts::LARGE { (if W > 240 { 101 } else { 93 }, if W > 240 { 80 } else { 74 }) } else { (114, 57) };
 pub const SLOT_POWER: (i32, i32) = if crate::fonts::LARGE { (W - 70, 56) } else { (W - 64, 50) };
 
 /// A chip in a fixed slot (x, w) at y..y+17: the slot is cleared first, then a chip of the slot's full width when
@@ -2273,8 +2274,8 @@ mod tests {
     /// name gives way for it (SBAR-5).
     #[test]
     fn status_bar_spk_mark() {
-        // (Ferrite XL's left half holds fewer of its 16 px words: VOX beside SPK)
-        let off = if crate::fonts::SBAR_SQUEEZE {
+        // (the left half holds fewer of the 16 px words: VOX beside SPK)
+        let off = if crate::fonts::LARGE {
             StatusBar { vox: true, battery: 4, ..Default::default() }
         } else {
             StatusBar { scan: true, watch: 3, vox: true, inbox: 12, battery: 4, ..Default::default() }
@@ -2297,7 +2298,8 @@ mod tests {
     fn status_bar_vox_mark() {
         for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK, crate::theme::COLOR] {
             crate::theme::set(t);
-            let off = StatusBar { scan: true, watch: 3, inbox: 12, battery: 4, ..Default::default() };
+            // (the RM-08's 16 px marks that have no room are left out whole)
+            let off = StatusBar { scan: !crate::fonts::LARGE, watch: if crate::fonts::LARGE { 0 } else { 3 }, inbox: 12, battery: 4, ..Default::default() };
             let on = StatusBar { vox: true, ..off };
             let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
             off.draw(&mut a, None);

@@ -356,7 +356,11 @@ fn split_step(h: Help, k: u8, right: bool) -> (Page, u8) {
         return (Page::Help(h), k - 1);
     }
     let i = CYCLE.iter().position(|&c| c == Page::Help(h)).unwrap_or(0) as i32;
-    let next = CYCLE[(i + if right { 1 } else { -1 }).rem_euclid(CYCLE.len() as i32) as usize];
+    let d = if right { 1 } else { -1 };
+    let mut next = CYCLE[(i + d).rem_euclid(CYCLE.len() as i32) as usize];
+    if no_leds(next) {
+        next = CYCLE[(i + 2 * d).rem_euclid(CYCLE.len() as i32) as usize]; // passed over
+    }
     match next {
         Page::Help(x) if !right => (next, super::help::parts(x) - 1),
         _ => (next, 0),

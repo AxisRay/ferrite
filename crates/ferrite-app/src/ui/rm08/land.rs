@@ -161,29 +161,43 @@ pub(crate) fn choice_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, n
 }
 
 /// [`kv_in`]'s row in a column, on two lines when label and value don't fit on one: the label, then the value
-/// under it against the right. Returns the row's height: `h`, or `h2` on two lines.
+/// under it against the right, on a third what is left of it (a position's longitude). The row is [`kv2_h`] tall.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn kv2_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, h2: i32, label: &[u8], value: &[u8], vc: u16) -> i32 {
-    let one = text4_width(label, &BODY) + 8 + text4_width(value, &BODY) <= wd - 12;
-    if one {
-        kv_in(lcd, x, wd, y, h, label, value, vc, false);
-        return h;
+pub(crate) fn kv2_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, h2: i32, label: &[u8], value: &[u8], vc: u16) {
+    let all = kv2_h(wd, h, h2, label, value);
+    if all == h {
+        return kv_in(lcd, x, wd, y, h, label, value, vc, false);
     }
-    ferrite_ui::canvas::banded(lcd, x, y, wd, h2, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, x, y, wd, all, BG, |lcd| {
         // each line kept to its own rows, so the second never paints over the first's descenders
         let (base, mid) = (y + h / 2 + BODY_MID, y + h - 1);
         lcd.text4_rows(x + 6, base, w::fit(label, &BODY, wd - 12), &BODY, SUB, BG, y, mid);
         let v = fit_whole(value, &BODY, wd - 12);
         lcd.text4_rows(x + wd - 6 - text4_width(v, &BODY), base + h2 - h, v, &BODY, vc, BG, mid, y + h2 - 1);
-        lcd.fill(x, y + h2 - 1, wd, 1, LINE);
+        if all > h2 {
+            let v = fit_whole(value[v.len()..].trim_ascii_start(), &BODY, wd - 12);
+            lcd.text4_rows(x + wd - 6 - text4_width(v, &BODY), base + 2 * (h2 - h), v, &BODY, vc, BG, y + h2 - 1, y + all - 1);
+        }
+        lcd.fill(x, y + all - 1, wd, 1, LINE);
     });
-    h2
+}
+
+/// [`kv2_in`]'s row height: `h`, `h2` with the value under the label, or a line more.
+fn kv2_h(wd: i32, h: i32, h2: i32, label: &[u8], value: &[u8]) -> i32 {
+    let v = text4_width(value, &BODY);
+    if text4_width(label, &BODY) + 8 + v <= wd - 12 {
+        h
+    } else if v <= wd - 12 {
+        h2
+    } else {
+        2 * h2 - h
+    }
 }
 
 impl App {
     /// A table without a selection ([`App::table`]) in a column from x, `wd` wide: each row on one line, `h` tall, or
-    /// on two, `h2`, when its value doesn't fit beside its label. Returns where the next row would start.
+    /// on two, `h2`, or three when its value doesn't fit beside its label. Returns where the next row would start.
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
     pub(crate) fn table_in<C>(&mut self, lcd: &mut impl Panel, t: &super::table::Table<C>, live: &ferrite_core::msg::LiveAll, dev: &ferrite_core::msg::Device, cx: &C, x: i32, wd: i32, h2: i32) -> i32 {
@@ -203,8 +217,7 @@ impl App {
             if some && b.as_bytes() == b"-" {
                 continue; // `some`: a row with nothing to say is left out
             }
-            let one = text4_width(label.as_bytes(), &BODY) + 8 + text4_width(b.as_bytes(), &BODY) <= wd - 12;
-            let rh = if one { t.h as i32 } else { h2 };
+            let rh = kv2_h(wd, t.h as i32, h2, label.as_bytes(), b.as_bytes());
             if y + rh > bottom {
                 break;
             }
@@ -394,7 +407,9 @@ pub(crate) fn help_fit(text: &[u8], f: &Font4, wd: i32, lines: i32) -> Buf<160> 
         let mut b = Buf::<160>::from(&t[..end.min(157)]);
         b.push(b"...");
         let Some(sp) = t[..end].iter().rposition(|&c| c == b' ') else { return b };
-        if wrap_prefix(b.as_bytes(), f, wd, lines).len() >= b.len() {
+        // (its last word with the dots on one line: a narrow column cut "refused...")
+        let last = b.as_bytes().rsplit(|&c| c == b' ').next().unwrap_or(b"");
+        if text4_width(last, f) <= wd && wrap_prefix(b.as_bytes(), f, wd, lines).len() >= b.len() {
             return b;
         }
         end = sp;

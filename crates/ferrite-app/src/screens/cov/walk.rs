@@ -21,6 +21,8 @@ use super::*;
 use crate::chan::{ChanWrite, Channel, ChannelStore};
 use crate::screens::groups::{choices, put_choice, settable, SUBS};
 use crate::screens::nav::{ALL, MENU0};
+use crate::screens::confirm::Ask;
+use crate::screens::entry::EntryFor;
 use crate::screens::text::TextFor;
 use crate::slot::{Item, SlotCfg, DCS_FLAG, GRID, QUICK};
 use ferrite_core::freq::{mhz, Freq10};
@@ -34,6 +36,8 @@ use std::format;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Step {
     Open(Dest),
+    /// One of [`PLACES`].
+    At(&'static str),
     Tap(Key),
     Hold(Key),
     Knob(i8),
@@ -71,6 +75,88 @@ fn steps() -> impl Iterator<Item = Step> {
     let taps = KEYS.into_iter().map(Step::Tap);
     let holds = KEYS.into_iter().filter(|&k| k != Key::Exit).map(Step::Hold);
     taps.chain(holds).chain([Step::Knob(1), Step::Knob(-1), Step::Ptt])
+}
+
+/// Where the walks start besides: what a key press alone doesn't lead to (a message comes, the tone hint, the slot on a
+/// channel or on APRS), and pages so deep that the way there isn't walked. [`every_screen_and_page_is_reached`] says when
+/// one is missing.
+const PLACES: &[(&str, fn(&mut T))] = &[
+    ("an emergency frequency", |t| {
+        t.tune(mhz(121) + 50_000);
+        t.app.screen = Screen::Emergency(crate::screens::transmit::Emergency { slot: 0, aprs: false });
+        t.app.radio.t0 = t.app.now.wrapping_add(crate::screens::transmit::EMERGENCY_MS);
+    }),
+    ("the APRS frequency keyed by voice", |t| {
+        t.tune(mhz(144) + 39_000);
+        t.app.screen = Screen::Emergency(crate::screens::transmit::Emergency { slot: 0, aprs: true });
+        t.app.radio.t0 = t.app.now.wrapping_add(crate::screens::transmit::EMERGENCY_MS);
+    }),
+    ("a message card", |t| t.app.notify_message(b"VE3WWW-15", b"Going by ferry (pier 7), please bring the big jacket, gloves, qpyj")),
+    ("the APRS slot's page", |t| t.app.screen = crate::screens::qgrid::Page::Aprs.screen()),
+    ("the APRS slot's options", |t| t.app.screen = options(crate::screens::opts::Of::AprsCard)),
+    ("the pager slot's options", |t| t.app.screen = options(crate::screens::opts::Of::PagerCard)),
+    ("a message on its way", |t| t.app.screen = options(crate::screens::opts::Of::MsgSending)),
+    ("squelch held open", |t| {
+        t.down(Key::Side(1), true);
+        t.wait(700);
+        t.knob(1);
+    }),
+    ("a key held on the key test", |t| {
+        t.open(Dest::KeyTest);
+        t.down(Key::Up, true);
+        t.wait(1500);
+    }),
+    ("a split's frequency", |t| t.app.screen = Screen::Entry(crate::screens::entry::Entry::with_freq(EntryFor::SplitTx, mhz(1296) + 12_500))),
+    ("a channel's frequency", |t| {
+        t.open(Dest::ChannelEdit);
+        t.app.screen = Screen::Entry(crate::screens::entry::Entry::new(EntryFor::ChannelFreq, None));
+    }),
+    ("the tone hint's question", |t| confirm(t, Ask::ToneTx(DCS_FLAG | 0o754))),
+    ("the calibration's question", |t| confirm(t, Ask::AcceptCal)),
+    ("the recent list's question", |t| confirm(t, Ask::ClearRecent)),
+    ("the reset at power-on", |t| t.app.screen = Screen::Confirm(crate::screens::confirm::Confirm { ask: Ask::Reset { armed: false }, boot: true, since: 0 })),
+    ("a tone found", |t| {
+        t.open(Dest::ToneSearch);
+        if let Screen::Probe(p) = &mut t.app.screen {
+            (p.ask_tx, p.held, p.held_rssi, p.held_tone) = (true, mhz(1296) + 12_500, -33, DCS_FLAG | 0o754);
+        }
+    }),
+    ("a scan's hits", |t| {
+        t.open(Dest::Scan);
+        if let Screen::Scan(s) = &mut t.app.screen {
+            s.list = true;
+        }
+    }),
+    (HEARD, |t| {
+        t.open(Dest::BandScope);
+        if let Screen::Scope(s) = &mut t.app.screen {
+            (s.heard, s.listen) = (true, 3);
+        }
+    }),
+    ("the SSB patch loading", |t| {
+        t.app.radio.ssb_patch = true;
+        t.open(Dest::HfMode);
+        if let Screen::Hf(h) = &mut t.app.screen {
+            h.loaded = false;
+        }
+    }),
+    ("a channel's name", |t| text(t, TextFor::ChannelName)),
+    ("a stored channel's name", |t| text(t, TextFor::Channel(3))),
+    ("a new channel's name", |t| text(t, TextFor::SaveName)),
+    ("a contact's name", |t| text(t, TextFor::ContactName)),
+    ("who auto reply answers", |t| text(t, TextFor::ReplyTo)),
+];
+
+const HEARD: &str = "the scope's trigger heard";
+
+fn options(of: crate::screens::opts::Of) -> Screen {
+    Screen::Options(crate::screens::opts::Options { of, row: 0, confirm: false })
+}
+fn confirm(t: &mut T, a: Ask) {
+    crate::screens::confirm::ask(&mut t.app, a);
+}
+fn text(t: &mut T, f: TextFor) {
+    crate::screens::text::open(&mut t.app, f, &t.s);
 }
 
 /// Where the walks start: every destination the app lists, each once.
@@ -152,6 +238,12 @@ fn go(t: &mut T, s: Step) {
             mode(t, false);
             t.wait(100);
         }
+        Step::At(p) => {
+            PLACES.iter().find(|x| x.0 == p).unwrap().1(t);
+            t.wait(100);
+            mode(t, p == HEARD);
+            t.wait(100);
+        }
         Step::Tap(k) => t.press(k, 100),
         Step::Hold(k) => t.press(k, 800),
         Step::Knob(d) => {
@@ -229,14 +321,17 @@ impl Seen {
         let toast: String = app.toast.iter().flat_map(|t| t.head.as_bytes().iter().map(|&c| c as char)).filter(|c| !c.is_ascii_digit()).collect();
         let extra = format!("{toast}/{}", app.qmenu.is_some());
         let mut new = self.pairs.insert((v[0].clone(), String::from("toast"), extra));
+        let mut first = false; // a value not seen at all is always kept
         for (i, a) in v.iter().enumerate().skip(1) {
             for b in &v[i..] {
-                new |= self.pairs.insert((v[0].clone(), a.clone(), b.clone()));
+                let n = self.pairs.insert((v[0].clone(), a.clone(), b.clone()));
+                new |= n;
+                first |= n && a == b;
             }
         }
         let n = self.n.entry(v[0].clone()).or_default();
         *n += new as usize;
-        new && *n <= self.max
+        new && (first || *n <= self.max)
     }
 }
 
@@ -300,11 +395,11 @@ fn explore() -> Vec<State> {
     let home = keep(&t);
     let mut seen = Seen { max: env("FERRITE_WALK_STATES", MAX_STATES), ..Default::default() };
     let mut found: Vec<State> = Vec::new();
-    for d in roots() {
+    for s in roots().into_iter().map(Step::Open).chain(PLACES.iter().map(|p| Step::At(p.0))) {
         put(&mut t, &home);
-        go(&mut t, Step::Open(d));
+        go(&mut t, s);
         if seen.new_state(&t.app) {
-            found.push(State { path: std::vec![Step::Open(d)], kept: keep(&t) });
+            found.push(State { path: std::vec![s], kept: keep(&t) });
         }
     }
     let mut i = 0;
@@ -594,4 +689,132 @@ fn every_value_of_every_setting_0() {
 #[test]
 fn every_value_of_every_setting_1() {
     values_of(1, 2);
+}
+
+// ---- nothing left out ----
+
+/// What the walk's keys don't reach, each with why. An entry that is reached after all fails the test: shrink this list.
+const NOT_REACHED: &[(&str, &str)] = &[];
+
+/// The source's files without comments, tests left out.
+fn source(dir: &std::path::Path, out: &mut Vec<String>) {
+    let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    files.sort();
+    for f in files {
+        let name = f.file_name().unwrap().to_string_lossy().into_owned();
+        if f.is_dir() {
+            if name != "cov" {
+                source(&f, out);
+            }
+        } else if name.ends_with(".rs") && !name.contains("tests") {
+            let text = std::fs::read_to_string(&f).unwrap();
+            let mut s = String::new();
+            for l in text.split("#[cfg(test)]\nmod tests {").next().unwrap().lines() {
+                s.push_str(l.split("//").next().unwrap());
+                s.push('\n');
+            }
+            out.push(s);
+        }
+    }
+}
+
+/// The body of `what name {...}` in the source, its top-level items (a variant, a field), those with a `cfg` left out
+/// (another build's).
+fn items(src: &str, what: &str, name: &str) -> Option<Vec<String>> {
+    let head = format!("{what} {name}");
+    let at = src.match_indices(&head).map(|(i, _)| i + head.len()).find(|&i| src[i..].trim_start().starts_with('{'))?;
+    let mut depth = 0;
+    let (mut out, mut item) = (Vec::new(), String::new());
+    for c in src[at..].chars() {
+        match c {
+            '{' | '(' | '[' | '<' => depth += 1,
+            '}' | ')' | ']' | '>' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 || (depth == 1 && c == ',') {
+            let mut s = item.trim().trim_start_matches('{').trim();
+            let mut gated = false;
+            while let Some(r) = s.strip_prefix("#[") {
+                gated |= r.starts_with("cfg");
+                s = r[r.find("]\n").map_or(r.len(), |i| i + 1)..].trim();
+            }
+            if !s.is_empty() && !gated {
+                out.push(String::from(s));
+            }
+            item.clear();
+            if depth == 0 && c == '}' {
+                return Some(out);
+            }
+        } else {
+            item.push(c);
+        }
+    }
+    None
+}
+
+fn word(s: &str) -> &str {
+    s.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap()
+}
+
+/// Every variant of [`Screen`], and of the pages and modes in each screen's state (its fields' own enums, its flags both
+/// ways), is a state the walk draws: read from the source, so a new screen or page no key reaches fails here.
+#[test]
+fn every_screen_and_page_is_reached() {
+    let mut src = Vec::new();
+    source(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/screens"), &mut src);
+    let mut seen: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for st in explore() {
+        // SAFETY: `explore` kept a whole App there (see `keep`); its bytes are only read.
+        let app = unsafe { &*st.kept.app.as_ptr() };
+        let text = format!("{:?}", app.screen);
+        let words = text.split(|c: char| !c.is_alphanumeric() && c != '_' && c != ':').filter(|w| !w.is_empty()).map(String::from);
+        let set = seen.entry(String::from(word(&text))).or_default();
+        let mut field = String::new();
+        for w in words {
+            if let Some(f) = w.strip_suffix(':') {
+                field = String::from(f);
+            } else if w == "true" || w == "false" {
+                set.insert(format!("{field}: {w}"));
+            } else {
+                set.insert(w);
+            }
+        }
+    }
+    let mut missing = BTreeSet::new();
+    let mut all = 0;
+    let mut want = |screen: &str, what: String| {
+        all += 1;
+        if !seen.get(screen).is_some_and(|s| what.is_empty() || s.contains(&what)) {
+            missing.insert(if what.is_empty() { String::from(screen) } else { format!("{screen} {what}") });
+        }
+    };
+    let find = |what: &str, name: &str| src.iter().enumerate().find_map(|(i, s)| Some((i, items(s, what, name)?)));
+    for v in find("enum", "Screen").expect("enum Screen").1 {
+        let screen = word(&v);
+        want(screen, String::new());
+        let Some(ty) = v.split("::").last().map(word).filter(|_| v.contains('(')) else { continue };
+        // (in the file the variant's path names: `browse::Browse`; other screens have a `Page` or `Mode` too)
+        let Some((file, fields)) = find("struct", ty) else {
+            assert!(src.iter().any(|s| s.contains(&format!("struct {ty};"))), "{ty}: no such struct");
+            continue;
+        };
+        for f in fields {
+            let Some((name, t)) = f.split_once(':') else { continue };
+            let name = name.trim().rsplit(' ').next().unwrap();
+            for part in t.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|p| !p.is_empty()) {
+                if part == "bool" {
+                    want(screen, format!("{name}: true"));
+                    want(screen, format!("{name}: false"));
+                }
+                for v in items(&src[file], "enum", part).or_else(|| find("enum", part).map(|e| e.1)).unwrap_or_default() {
+                    want(screen, String::from(word(&v)));
+                }
+            }
+        }
+    }
+    let known: BTreeSet<String> = NOT_REACHED.iter().map(|k| String::from(k.0)).collect();
+    let new: Vec<_> = missing.difference(&known).collect();
+    let stale: Vec<_> = known.difference(&missing).collect();
+    assert!(new.is_empty(), "of {all} screens, pages and flags the source has, the walk's keys never reach {}: {new:#?}\n(a root in `roots`, or a world that leads there; with a reason in NOT_REACHED if no user can)", new.len());
+    assert!(stale.is_empty(), "reached now, take them out of NOT_REACHED: {stale:?}");
 }

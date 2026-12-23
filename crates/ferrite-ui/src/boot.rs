@@ -306,20 +306,25 @@ fn card(lcd: &mut impl Panel, b: &BootInfo, o: &Owner, done: i32, n: i32, full: 
     crate::widgets::field(lcd, right, W - 12 - right, HINT_Y - 35, HINT_Y - 19, HINT_Y - 23, status, const { &crate::widgets::st(&BODY, SUB, BG, Align::Left) });
 }
 
+/// The owner card's lines: the baselines of its title, the callsign, the name, the rule's row, the contact lines' title,
+/// and the step between the phone and each line of the e-mail. (The short screen's are closer, all three contact lines
+/// over the bottom line: at the tall screen's places the e-mail's second line was left out.)
+const CARD: (i32, i32, i32, i32, i32, i32) = if SHORT { (26, 57, 81, 90, 108, 20) } else { (32, 66, 93, 113, 137, 17) };
+
 /// The card's fixed part: drawn once.
 fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
     lcd.fill(0, 0, W, H, BG);
-    lcd.text4(12, 32, b"THIS RADIO BELONGS TO", &BODY, SUB, BG);
+    lcd.text4(12, CARD.0, b"THIS RADIO BELONGS TO", &BODY, SUB, BG);
     if let Some(call) = b.callsign {
         let mut up = [0u8; 16];
         let k = upper(call, &mut up);
-        lcd.text4(12, 66, fit(&up[..k], &NAME_26, COL), &NAME_26, TEXT, BG); // 13 characters fit (decision 220)
+        lcd.text4(12, CARD.1, fit(&up[..k], &NAME_26, COL), &NAME_26, TEXT, BG); // 13 characters fit (decision 220)
     }
-    lcd.text4(12, 93, fit(o.name, &BODY_B, COL), &BODY_B, TEXT, BG);
+    lcd.text4(12, CARD.2, fit(o.name, &BODY_B, COL), &BODY_B, TEXT, BG);
     let mut buf = [0u8; 48];
     let email = o.email(&mut buf);
     if !o.phone.is_empty() || !email.is_empty() {
-        lcd.fill(12, 113, COL, 1, LINE);
+        lcd.fill(12, CARD.3, COL, 1, LINE);
         // (a screen whose column is narrower than the line, Ferrite XL's at 16 px: on two lines)
         const TWO: bool = crate::fonts::BODY_ADV * 24 > W - 24;
         let mut y = if TWO {
@@ -327,16 +332,16 @@ fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
             lcd.text4(12, 152, b"PLEASE CONTACT", &BODY, SUB, BG);
             172
         } else {
-            lcd.text4(12, 137, b"IF FOUND, PLEASE CONTACT", &BODY, SUB, BG);
-            155
+            lcd.text4(12, CARD.4, b"IF FOUND, PLEASE CONTACT", &BODY, SUB, BG);
+            CARD.4 + 18 + 2 * SHORT as i32
         };
         let (e1, e2) = crate::widgets::two_lines(email, &BODY_B, COL);
         for line in [o.phone, e1, e2].into_iter().filter(|l| !l.is_empty()) {
             if y > HINT_Y - 40 {
-                break; // the short screen (the RM-08's): a third line would meet the bottom line, so it is left out
+                break; // it would meet the bottom line
             }
             lcd.text4(12, y, fit(line, &BODY_B, COL), &BODY_B, TEXT, BG);
-            y += if TWO { BODY_STEP } else { 17 };
+            y += if TWO { BODY_STEP } else { CARD.5 };
         }
     }
     lcd.text4(12, HINT_Y - 23, b"FERRITE", &BODY_B, TEXT, BG);
@@ -436,15 +441,98 @@ mod tests {
         let b = info(Some(Owner { name: b"Alex", phone: b"", email: b"", email_more: b"" }), &ok);
         assert!(shows_card(&b));
         draw(&mut fb, &b);
-        assert_eq!(count(&fb, 113, 114, LINE), 0);
-        let y1 = 190.min(HINT_Y - 36); // above the bottom line
-        assert_eq!(count(&fb, 130, y1, TEXT) + count(&fb, 130, y1, SUB), 0, "no contact block");
+        assert_eq!(count(&fb, CARD.3, CARD.3 + 1, LINE), 0);
+        let (y0, y1) = (CARD.4 - 7, 190.min(HINT_Y - 36)); // above the bottom line
+        assert_eq!(count(&fb, y0, y1, TEXT) + count(&fb, y0, y1, SUB), 0, "no contact block");
         draw(&mut fb, &info(Some(Owner { name: b"Alex", phone: b"", email: b"a@example.ca", email_more: b"" }), &ok));
-        assert_eq!(count(&fb, 113, 114, LINE), COL as usize, "the rule over the contact block");
-        assert!(count(&fb, 150, 170, TEXT) > 50, "the email on the first contact line");
+        assert_eq!(count(&fb, CARD.3, CARD.3 + 1, LINE), COL as usize, "the rule over the contact block");
+        let y = if crate::fonts::BODY_ADV * 24 > W - 24 { 172 } else { CARD.4 + 18 };
+        assert!(count(&fb, y - 5, y + 15, TEXT) > 50, "the email on the first contact line");
         let mut up = [0u8; 16];
         let n = upper(b"va7fer-9", &mut up);
         assert_eq!(&up[..n], b"VA7FER-9");
+    }
+
+    /// The checks as the firmware names them (`tasks/ui.rs`), the one at `at` in `state`.
+    fn checks(at: usize, state: State) -> [Check; 6] {
+        let mut c = ["MCU", "SPI flash", "BK4829 VHF", "BK4829 UHF", "SI4732", "Calibration"].map(|label| Check { label, value: "", state: State::Ok });
+        c[at].state = state;
+        c
+    }
+
+    /// BOOT-9, BOOT-10, BOOT-18, DISP-31, SETUP-11: the boot screen as a start-up goes, in every theme, with the logo and with
+    /// the longest owner card: nothing cut or drawn over at any step (the drawing checks of [`crate::overlap`]), and
+    /// after each step (the animation's end, a check named and done, the patch's install, a failed check, back to
+    /// stock) the panel is the screen as drawn from blank.
+    #[test]
+    fn every_step_draws_clean() {
+        let long = Owner { name: b"Peggy Quigley-Jones, Gjoa Haven", phone: b"+1 (867) 555-0199 ext. 1234", email: b"peggy.quigley-jones@", email_more: b"gjoahaven.example" };
+        let short = Owner { name: b"Peggy", phone: b"", email: b"", email_more: b"" };
+        let names = checks(0, State::Ok).map(|c| std::format!("Checking {}\u{2026}", c.label));
+        let mut found = std::vec::Vec::new();
+        for theme in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK, crate::theme::COLOR] {
+            crate::theme::set(theme);
+            for (call, line, owner) in [
+                (None, None, None),
+                (Some(b"va7fer".as_slice()), Some(b"VA7FER".as_slice()), None),
+                (Some(b"VE3WWW"), Some(b"Good day, Peggy Quigley (jq)"), None),
+                (Some(b"ve3www-15/portab"), None, Some(long)),
+                (Some(b"VE3WWW"), None, Some(short)),
+                (None, None, Some(short)),
+            ] {
+                let ok = checks(0, State::Ok);
+                let base = BootInfo { version: "0.9.18-dev", callsign: call, line, owner, checks: &ok, note: None };
+                let mut fb = FrameBuffer::new();
+                let mut step = |what: &str, b: &BootInfo, fb: &FrameBuffer| {
+                    crate::clipcheck::start();
+                    crate::clipcheck::context(what);
+                    crate::overlap::frame(|p| draw(&mut crate::canvas::direct(p), b));
+                    let _ = crate::overlap::left(&fb.px, None);
+                    found.extend(crate::clipcheck::take().iter().map(|c| std::format!("theme {theme}: {c}")));
+                    crate::clipcheck::stop();
+                };
+                draw_at(&mut fb, &base, 0);
+                for t in (0..=ANIM_MS + 33).step_by(33) {
+                    frame(&mut fb, &base, t);
+                }
+                if owner.is_some() {
+                    draw(&mut fb, &base);
+                }
+                step("started", &base, &fb);
+                for (i, n) in names.iter().enumerate() {
+                    let c = checks(i, State::Pending);
+                    let b = BootInfo { checks: &c, note: Some(n.as_bytes()), ..base };
+                    update(&mut fb, &b);
+                    step(n, &b, &fb);
+                }
+                let b = BootInfo { note: Some(b"Installing SSB patch"), ..base };
+                update(&mut fb, &b);
+                step("the patch", &b, &fb);
+                update(&mut fb, &base);
+                step("done", &base, &fb);
+                for i in 0..6 {
+                    let mut c = checks(i, State::Fail);
+                    c[4].value = "not tested";
+                    let b = BootInfo { checks: &c, ..base };
+                    // (a failure turns the card into the logo screen: drawn whole)
+                    if owner.is_some() && i == 0 {
+                        draw(&mut fb, &b);
+                    } else {
+                        update(&mut fb, &b);
+                    }
+                    step(c[i].label, &b, &fb);
+                }
+                for note in [b"Restoring: keep the cable in".as_slice(), b"Done: restarting"] {
+                    let b = BootInfo { callsign: None, line: Some(b"Back to stock"), owner: None, checks: &[], note: Some(note), ..base };
+                    draw(&mut fb, &b);
+                    step("back to stock", &b, &fb);
+                }
+            }
+        }
+        crate::theme::set(crate::theme::DARK);
+        found.sort();
+        found.dedup();
+        assert!(found.is_empty(), "{} faults:\n{}", found.len(), found.join("\n"));
     }
 
     fn shot(fb: &FrameBuffer, y0: i32, y1: i32) -> std::vec::Vec<u16> {

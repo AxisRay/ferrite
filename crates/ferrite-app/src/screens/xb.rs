@@ -59,7 +59,7 @@ fn grid_value(c: &XbCfg, i: usize, b: &mut Buf<16>) {
         2 => {
             let _ = uwrite!(b, "{}.{} s", c.hang_ds / 10, c.hang_ds % 10);
         }
-        3 => b.set(if c.flags & XbCfg::TONE_GATE != 0 { b"On" } else { if ferrite_ui::fonts::LARGE { b"Off".as_slice() } else { b"Off (carrier)" } }),
+        3 => b.set(if c.flags & XbCfg::TONE_GATE != 0 { b"On" } else { by_radio!(b"Off (carrier)".as_slice(), rm08 = b"Off") }),
         4 => b.set(if c.flags & XbCfg::ID != 0 { b"CW 10 m" } else { b"Off" }),
         _ => b.set(if c.flags & XbCfg::SPEAKER != 0 { b"On" } else { b"Off" }),
     }

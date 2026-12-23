@@ -209,10 +209,11 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
     }
     let vis = LIST_VIS as u16;
     let top = sel.saturating_sub(vis - 1).min(n.saturating_sub(vis));
+    // (every row with the selection, so their ages are of one time)
     for k in 0..LIST_VIS {
         let i = top + k as u16;
         let on = i == sel;
-        if !app.dirty(R_LIST_ROW + k, Mix::new().h(&i).h(&on).h(&ver).h(&(i < n)).get()) {
+        if !app.dirty(R_LIST_ROW + k, Mix::new().h(&i).h(&sel).h(&ver).h(&(i < n)).get()) {
             continue;
         }
         let ry = y + 22 + k as i32 * 19;
@@ -254,7 +255,7 @@ fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus
             if focus {
                 if pending {
                     let lw = text4_width(&v[v.len() - 1..], &TITLE);
-                    lcd.fill(16 + wv - lw, base + 3, lw, 2, BLUE);
+                    lcd.fill(16 + wv - lw, base + 4, lw, 2, BLUE); // clear of a Q's tail
                 } else {
                     lcd.fill(16 + wv + 1, base - 15, 1, 18, BLUE);
                 }

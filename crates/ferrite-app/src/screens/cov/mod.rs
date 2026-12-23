@@ -196,7 +196,7 @@ impl T {
             if ferrite_ui::overlap::differs(&self.fb.px, self.app.history_rows()) {
                 self.app.render(&mut self.fb, &self.live, &self.dev, &self.s);
             }
-            ferrite_ui::overlap::left(&self.fb.px, self.app.history_rows());
+            let _ = ferrite_ui::overlap::left(&self.fb.px, self.app.history_rows());
         }
         self.audit.check(&mut self.app, &self.live, &self.dev, &self.s);
     }
