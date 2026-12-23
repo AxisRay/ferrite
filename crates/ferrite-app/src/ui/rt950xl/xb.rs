@@ -5,7 +5,7 @@ use crate::screens::xb::*;
 use crate::screens::activity::mmss;
 use crate::screens::parts;
 
-use crate::slot::{band_name, tone_text};
+use crate::slot::tone_text;
 use crate::App;
 use ferrite_core::msg::{XbCfg, XbLive, XB_COLS};
 use ferrite_ui::panel::Panel;
@@ -19,17 +19,18 @@ fn side_card(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, f: crate
     ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
         lcd.fill_r(x, y, wd, h, 3, fill);
         lcd.frame_r(x, y, wd, h, 3, border);
-        w::badge(lcd, x + 6, y + 5, slot, true, fill);
-        lcd.text4_rows(x + 24, y + 16, band_name(f).as_bytes(), &UI_12, SUB, fill, y + 2, y + 20);
-        w::field(lcd, x + 50, 48, y + 2, y + 20, y + 16, tag.0, &w::st(&UI_12B, tag.1, fill, Align::Right));
+        w::badge(lcd, x + 6, y + 3, slot, true, fill);
+        lcd.text4_rows(x + 24, y + 16, card_band(f, wd - 30 - text4_width(tag.0, &UI_12B) - 6, &UI_12).as_bytes(), &UI_12, SUB, fill, y + 2, y + 20);
+        let tw = text4_width(tag.0, &UI_12B); // its own width only: the band's name is beside it
+        w::field(lcd, x + wd - 6 - tw, tw, y + 2, y + 20, y + 16, tag.0, &w::st(&UI_12B, tag.1, fill, Align::Right));
         let fq = w::freq3(f);
-        w::field(lcd, x + 6, wd - 10, y + 20, y + 42, y + 40, fq.as_bytes(), &w::st(&DIG_26, TEXT, fill, Align::Left));
+        w::field(lcd, x + 6, wd - 10, y + 20, y + 43, y + 41, fq.as_bytes(), &w::st(&DIG_26, TEXT, fill, Align::Left));
         let mut t = Buf::<16>::new();
         tone_text(app.slot(slot).cfg().tx_tone, &mut t);
         if t.is_empty() {
             t.set(b"no tone");
         }
-        w::field(lcd, x + 6, wd - 10, y + 42, y + 55, y + 53, t.as_bytes(), &w::st(&UI_12, TEXT, fill, Align::Left));
+        w::field(lcd, x + 6, wd - 10, y + 43, y + 55, y + 53, t.as_bytes(), &w::st(&UI_12, TEXT, fill, Align::Left));
         w::field(lcd, x + 6, wd - 10, y + 55, y + 68, y + 66, last, &w::st(&UI_12, SUB, fill, Align::Left));
     });
 }
@@ -318,11 +319,11 @@ fn cell12(lcd: &mut impl Panel, x: i32, y: i32, wd: i32, h: i32, label: &[u8], v
     let (bg, border, lc) = if focused { (FOCUS, BLUE, BLUE) } else { (BG, LINE, SUB) };
     ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
         lcd.fill(x, y, wd, h, bg);
-        let lw = lcd.text4_rows(x + 6, y + 11, w::fit(label, &UI_12, wd - 10), &UI_12, lc, bg, y + 1, y + 13);
+        let lw = lcd.text4_rows(x + 6, y + 12, w::fit(label, &UI_12, wd - 10), &UI_12, lc, bg, y + 2, y + 14);
         if focused && lw + 14 < wd - 6 {
             w::knob_mark(lcd, x + 6 + lw + 4, y + 3, BLUE, bg);
         }
-        lcd.text4_rows(x + 6, y + 24, w::fit(value, &UI_12, wd - 10), &UI_12, TEXT, bg, y + 13, y + h - 1);
+        lcd.text4_rows(x + 6, y + 24, w::fit(value, &UI_12, wd - 10), &UI_12, TEXT, bg, y + 14, y + h - 1);
         lcd.frame_r(x, y, wd, h, 1, border);
     });
 }

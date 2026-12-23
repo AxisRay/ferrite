@@ -58,6 +58,9 @@ pub(super) fn render(this: ChEdit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
                 f.text(&ch, app.set.home_ch, false, &mut v);
                 if let ChField::It(it) = f {
                     grey = app.greyed(it).is_some();
+                    if it == crate::slot::Item::Offset && ch.cfg.split {
+                        v.set(b"Split"); // "TX 145.920" is wider than the cell, as in the slot's editor (VFO-26.6)
+                    }
                 }
             }
             Cell::Number => {

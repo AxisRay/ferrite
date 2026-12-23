@@ -65,9 +65,9 @@ pub(super) fn render_transmit(this: Transmit, app: &mut App, lcd: &mut impl Pane
     r.push(w::freq3(rx).as_bytes());
     if app.dirty(3, Mix::new().h(&head).h(&r).get()) {
         if hf {
-            lcd.fill(15, y + 26, 14, 14, SURFACE);
+            lcd.fill(15, y + BADGE_DY, w::BADGE + 1, w::BADGE + 1, SURFACE);
         } else {
-            w::badge(lcd, 15, y + 26, s, true, SURFACE);
+            w::badge(lcd, 15, y + BADGE_DY, s, true, SURFACE);
         }
         w::field(lcd, 35, W - 130 - RX_EXTRA, y + 24, y + 42, y + 38, w::fit(head.as_bytes(), &BODY, W - 132 - RX_EXTRA), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
         w::field(lcd, W - 95 - RX_EXTRA, 80 + RX_EXTRA, y + 24, y + 42, y + 38, r.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
@@ -88,16 +88,13 @@ pub(super) fn render_transmit(this: Transmit, app: &mut App, lcd: &mut impl Pane
     if app.dirty(5, Mix::new().h(&m).h(&tone).h(&pw).get()) {
         // Fixed slots (HOME-4): the tone being sent is the red chip; power is pinned right, wide enough for
         // "No TX".
-        let cy = y + 89;
-        // the 16 px chips (CHIP_H 21) reach into the Mic line's top rows: it draws again after them (DISP-31; seed 4
-        // of the monkey test: a broadcast station's retune changed the chips and left the Mic line cut)
-        app.forget(6, 1);
+        let cy = y + CHIPS_Y;
         if !ferrite_ui::fonts::LARGE {
             w::chip_slot(lcd, w::SLOT_MODE, cy, m.as_bytes(), TEXT, LINE, SURFACE); // Large: no room for the mode
         }
         w::chip_slot(lcd, w::SLOT_TONE, cy, tone.as_bytes(), RED, RED, SURFACE);
-        lcd.fill(w::SLOT_TONE.0 + w::SLOT_TONE.1, cy, W - 104 - w::SLOT_TONE.0 - w::SLOT_TONE.1, 17, SURFACE);
-        lcd.fill(W - 104, cy, 90, 17, SURFACE);
+        lcd.fill(w::SLOT_TONE.0 + w::SLOT_TONE.1, cy, W - 104 - w::SLOT_TONE.0 - w::SLOT_TONE.1, w::CHIP_H, SURFACE);
+        lcd.fill(W - 104, cy, 90, w::CHIP_H, SURFACE);
         let pwd = text4_width(pw.as_bytes(), &BODY) + 10;
         w::chip_slot(lcd, (W - 14 - pwd, pwd), cy, pw.as_bytes(), if pw.len() > 4 { AMBER } else { TEXT }, LINE, SURFACE);
     }
@@ -224,8 +221,9 @@ pub(super) fn render_refused(this: TxRefused, app: &mut App, lcd: &mut impl Pane
     let n = parts::lines(a.as_bytes(), &BODY, DLG_W, 4);
     let m = parts::lines(more, &BODY, DLG_W, 2);
     let fixes = fx.is_some();
-    let h = 38 + DLG_STEP.0 * n + if m > 0 { DLG_STEP.1 * m + 4 } else { 0 } + if fixes { 26 } else { 0 };
-    let y = (w::SBAR_H + w::HINT_Y) / 2 - 10 - h / 2;
+    let h = 38 + DLG_STEP.0 * n + if m > 0 { DLG_STEP.1 * m + 4 } else { 0 } + if fixes { 26 + 8 * LARGE as i32 } else { 0 };
+    // (a long one keeps clear of the status bar)
+    let y = ((w::SBAR_H + w::HINT_Y) / 2 - 10 - h / 2).max(w::SBAR_H + 1);
     parts::dialog(lcd, y, h, b"Can't transmit", RED);
     wrap(lcd, 19, DLG_W, y + 45, DLG_STEP.0, n, a.as_bytes(), &BODY, TEXT, SURFACE);
     let mut ty = y + 45 + DLG_STEP.0 * n + 4;
@@ -235,7 +233,7 @@ pub(super) fn render_refused(this: TxRefused, app: &mut App, lcd: &mut impl Pane
     }
     if fixes {
         let wd = parts::path_chip(lcd, 19, ty, path.as_bytes(), SURFACE);
-        lcd.text4_rows(19 + wd + 6, ty + 13, name.as_bytes(), &BODY, TEXT, SURFACE, ty, ty + 18);
+        lcd.text4_rows(19 + wd + 6, ty + parts::PATH_CHIP_B, name.as_bytes(), &BODY, TEXT, SURFACE, ty, ty + 20);
     }
 }
 
@@ -268,12 +266,16 @@ pub(super) fn render_emergency(this: Emergency, app: &mut App, lcd: &mut impl Pa
 
 const TOP: i32 = 25; // (both radios: under the RM-08's 23 px bar too)
 const CARD_H: i32 = 164;
+/// The slot's letter, beside its line: the 16 px one's 17 px box ends clear of the digits under it.
+const BADGE_DY: i32 = if LARGE { 24 } else { 26 };
+/// The chips' top: the 16 px ones (CHIP_H 22) end above the Mic line's rows.
+const CHIPS_Y: i32 = if LARGE { 85 } else { 89 };
 /// The card's three lines under the chips (Mic, TOT, the supply), below the card's top; the RM-08's 16 px lines 19
 /// apart (6 px higher in its card, 6 px shorter since the bars grew for the bezel, Dec 8, 2026).
 /// (Each a whole offset: the firmware checks overflow, so `y + a + b` isn't `y + c`.) The Mic line's top, bottom,
 /// baseline and its segments' top; TOT's top, bottom, baseline and its bar's top; the supply line's top, bottom,
 /// baseline.
-const MIC_Y0: i32 = if LARGE { 106 } else { 110 };
+const MIC_Y0: i32 = if LARGE { 107 } else { 110 };
 const MIC_Y1: i32 = if LARGE { 125 } else { 127 };
 const MIC_B: i32 = if LARGE { 121 } else { 123 };
 const MIC_SEG: i32 = if LARGE { 112 } else { 115 };

@@ -23,7 +23,7 @@ pub(super) fn render(this: Setup, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         // (the status bar's rows: the RM-08's is taller, its top rows behind the bezel; the RT-950's 0-19)
         const SB: i32 = w::SBAR_H - 1;
         const DY: i32 = w::SBAR_H - 20;
-        ferrite_ui::canvas::banded(lcd, 0, 0, W, SB, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, 0, W, SB + 1, BG, |lcd| {
             let x = 8 + lcd.text4(8, 14 + DY, b"Setup", &BODY_B, TEXT, BG);
             if !single {
                 let mut t = Buf::<12>::new();
@@ -68,7 +68,7 @@ pub(super) fn render(this: Setup, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
                 } else {
                     "digits type \u{b7} # letters/digits".as_bytes()
                 };
-                w::field(lcd, 10, W - 20, 170, 186, 182, tip, &w::st(&BODY, if long { AMBER } else { SUB }, BG, Align::Left));
+                w::field(lcd, 10, W - 20, 168, 186, 182, tip, &w::st(&BODY, if long { AMBER } else { SUB }, BG, Align::Left));
                 if !const { ferrite_core::model::MODEL.id == 2 } {
                     w::key_line(lcd, 10, W - 10, 200, "\x1b", "delete", BG); // the RM-08 has no ◀
                 }
@@ -198,7 +198,7 @@ fn setup_text_large(lcd: &mut impl Panel, text: &[u8], ask: Ask) {
     };
     let lines = (bottom - 50) / BODY_STEP;
     let t = crate::screens::land::wrap_prefix(text, &BODY, W - 20, lines);
-    w::wrap(lcd, 10, W - 20, 50, bottom, 50 + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
+    w::wrap(lcd, 10, W - 20, 50, bottom, 49 + BODY_ASC, BODY_STEP, t, &BODY, SUB, BG);
 }
 
 /// Landscape: the Look page's previews, name and theme row, 30 px higher (the text above them is one line).
@@ -240,10 +240,10 @@ fn text_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], text: &[u8], foc
     let edge = if focused { BLUE } else { LINE };
     ferrite_ui::canvas::banded(lcd, 0, y - 1, W, h + 2, BG, |lcd| {
         lcd.frame_r(10, y, W - 20, h, 2, edge);
-        lcd.text4_rows(18, y + 14, label, &BODY, SUB, BG, y + 1, y + 18);
+        lcd.text4_rows(18, y + 14, label, &BODY, SUB, BG, y + 1, y + 17);
         let (f, base) = if big { (&TITLE, y + 37) } else { (&BODY, y + 30) };
         let shown = if focused { fit_end(text, f, W - 50) } else { w::fit(text, f, W - 44) }; // room for the cursor
-        let tw = lcd.text4_rows(18, base, shown, f, TEXT, BG, y + 18, y + h - 1);
+        let tw = lcd.text4_rows(18, base, shown, f, TEXT, BG, y + 17, y + h - 1);
         if focused {
             let ch = if big { 16 } else { 13 };
             lcd.fill(19 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
@@ -398,9 +398,9 @@ fn text_box_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, label: &[u
     let edge = if focused { BLUE } else { LINE };
     ferrite_ui::canvas::banded(lcd, x, y - 1, wd, h + 2, BG, |lcd| {
         lcd.frame_r(x, y, wd, h, 2, edge);
-        lcd.text4_rows(x + 8, y + 14, label, &BODY, SUB, BG, y + 1, y + 18);
+        lcd.text4_rows(x + 8, y + 14, label, &BODY, SUB, BG, y + 1, y + 17);
         let (f, base) = if big { (&TITLE, y + 37) } else { (&BODY, y + 30) };
-        let tw = lcd.text4_rows(x + 8, base, w::fit(text, f, wd - 24), f, TEXT, BG, y + 18, y + h - 1);
+        let tw = lcd.text4_rows(x + 8, base, w::fit(text, f, wd - 24), f, TEXT, BG, y + 17, y + h - 1);
         if focused {
             let ch = if big { 16 } else { 13 };
             lcd.fill(x + 9 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);

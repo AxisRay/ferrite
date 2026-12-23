@@ -247,6 +247,11 @@ impl View for Browse {
                 let Some(c) = ch else { return };
                 return play(app, c);
             }
+            // APRS-60: where they are around you, this one picked
+            (Key::Hash, Short, Mode::List) if self.view == V_NEARBY => {
+                let map = ch.map_or(super::map::Map { show: super::map::CHANNELS, ..super::map::Map::new() }, |c| super::map::Map::at_channel(c.num));
+                return app.open_screen(Screen::Map(map));
+            }
             (Key::Menu, Short, Mode::List) if ch.is_some() => s.mode = Mode::Actions(0),
             (Key::Menu, Short, Mode::Actions(a)) => {
                 let Some(c) = ch else { return };
@@ -366,6 +371,7 @@ impl View for Browse {
         match (self.view, self.mode) {
             (PICKER, _) => hints!(UD "Move", "OK" "Open", "BACK" "Back"),
             (V_BROADCAST, Mode::List) => hints!(UD "Move", "OK" "Listen", "BACK" "Views"),
+            (V_NEARBY, Mode::List) => hints!("#" "Map", "OK" "Actions", "BACK" "Views"),
             (_, Mode::List) => hints!(UD "Move", "OK" "Actions", "BACK" "Views"),
             (_, Mode::Actions(_)) => hints!(UD "Move", "OK" "Do it", "BACK" "List"),
             (_, Mode::Move) => hints!("Knob" "Zone", "OK" "Move", "BACK" "Cancel"),
@@ -395,7 +401,7 @@ fn play(app: &mut App, c: Channel) {
 }
 
 /// The active slot onto the channel, at its place in its zone.
-fn copy_to_slot(app: &mut App, store: &impl ChannelStore, c: &Channel) {
+pub(crate) fn copy_to_slot(app: &mut App, store: &impl ChannelStore, c: &Channel) {
     if let Some(pos) = (0..store.zone_len(c.zone)).find(|&i| store.zone_at(c.zone, i).is_some_and(|o| o.num == c.num)) {
         app.set_channel(app.active, c.zone, pos, store);
     }

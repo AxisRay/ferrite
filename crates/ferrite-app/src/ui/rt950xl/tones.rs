@@ -14,6 +14,9 @@ use ferrite_ui::widgets as w;
 
 /// [`Tones`]'s drawing.
 pub(super) fn render(this: Tones, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+    // the two pages' rows, pickers and notes are in different places: a page starts from blank (the other's showed
+    // around this one's)
+    app.new_page(lcd, this.row as u32 / 2 + 1);
     app.editor_head(lcd, cx);
     let (rx, tx) = (get(app, true), get(app, false));
     let page = this.row / 2;
@@ -59,7 +62,7 @@ pub(super) fn render(this: Tones, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
                 w::field(lcd, PX, PW, PY, PY + 3 * PH, PY + 31, b"No tone", const { &w::st(&BODY, DIM, BG, Align::Center) });
             } else {
                 let (lo, n) = mode_range(m);
-                picker(lcd, PX, PY, PW, 3, PH, tone_index(t) - lo, n, |i, b| text(tone_at(lo + i), b), BG);
+                picker(lcd, PX, PY, PW, 3, PH, tone_index(t) - lo, n, &|i, b| text(tone_at(lo + i), b), BG);
             }
         });
     }
@@ -139,7 +142,7 @@ pub(crate) fn render_ch(this: Tones, app: &mut App, lcd: &mut impl Panel, _cx: &
     let end = this.row == 2;
     if app.dirty(R_SUB, Mix::new().h(&1u8).h(&this.row).h(&v).get()) {
         // (the page has no modes' chips: the picker as wide as the rows, its note under it)
-        picker(lcd, PX + 40, CY, W - 16 - 80, 3, PH, v as i32, n as i32, |i, b| b.set(if end { END_TONES[i as usize] } else { TAILS[i as usize] }.as_bytes()), BG);
+        picker(lcd, PX + 40, CY, W - 16 - 80, 3, PH, v as i32, n as i32, &|i, b| b.set(if end { END_TONES[i as usize] } else { TAILS[i as usize] }.as_bytes()), BG);
     }
     if app.dirty(R_NOTE, Mix::new().h(&1u8).h(&end).get()) {
         // the radio's own setting for this row: End tone 0 8 4, Tail removal 0 8 8 2

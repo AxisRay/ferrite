@@ -45,6 +45,7 @@ pub(crate) fn confirm_box(lcd: &mut impl Panel, what: &[u8], name: &[u8]) {
 #[inline(always)]
 pub(crate) fn empty_now(lcd: &mut impl Panel, line1: &[u8], line2: &[u8]) {
     // the heading on two lines where it needs them ("No channels with a position"), the note under it
+    lcd.fill(8, 112, W - 16, 86, BG); // (one heading line or two: the other's rows go)
     let (h1, h2) = crate::screens::xl::two_lines(line1, &BODY_B, W - 16);
     let y = if h2.is_empty() { 124 } else { 112 };
     w::field(lcd, 8, W - 16, y, y + 22, y + 18, h1, const { &w::st(&BODY_B, SUB, BG, Align::Center) });

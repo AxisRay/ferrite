@@ -142,7 +142,7 @@ pub(crate) fn kv_row(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], value: 
         return rh;
     }
     ferrite_ui::canvas::banded(lcd, 0, y, W, rh, BG, |lcd| {
-        let base = y + h / 2 + BODY_MID;
+        let base = y + (h - 1) / 2 + BODY_MID; // centred over the rule: descenders clear of it
         let lw = lcd.text4_rows(X, base, w::fit(label, &BODY, WD), &BODY, SUB, BG, y, y + h - 1);
         if one {
             lcd.text4_rows(X + WD - text4_width(value, &BODY), base, value, &BODY, vc, BG, y, y + h - 1);

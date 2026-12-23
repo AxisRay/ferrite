@@ -123,10 +123,11 @@ pub(crate) fn preview(this: &mut App, lcd: &mut impl Panel, p: &Preview) {
         ferrite_ui::canvas::banded(lcd, 0, PV_Y, W, PV_HEAD_H, PV_BAND, |b| {
             b.fill(0, PV_Y, W, PV_HEAD_H, PV_BAND);
             b.fill(0, PV_Y, W, 2, DIM);
+            // (to the band's last row but one: night red outlines the band)
             let sw = text4_width(p.state.as_bytes(), &BODY);
-            b.text4_rows(W - 8 - sw, PV_Y + 17, p.state.as_bytes(), &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+            b.text4_rows(W - 8 - sw, PV_Y + 16, p.state.as_bytes(), &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
             let name = w::fit(p.head.as_bytes(), &BODY_B, W - 8 - sw - 8 - 8);
-            b.text4_rows(8, PV_Y + 17, name, &BODY_B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+            b.text4_rows(8, PV_Y + 16, name, &BODY_B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
         });
     }
     let dist = p.dist_col();

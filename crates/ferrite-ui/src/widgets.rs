@@ -65,6 +65,16 @@ pub fn fit<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
     &s[..end]
 }
 
+/// A text [`field`] may cut to its own width and font, on purpose: `field` does the cutting, so the radio measures
+/// it once; the clip checker gets it cut already. Not for a name font ([`crate::names::usable`] may swap it).
+#[cfg(not(feature = "clipcheck"))]
+#[inline(always)]
+pub fn cut_ok<'a>(s: &'a [u8], _: &Font4, _: i32) -> &'a [u8] {
+    s
+}
+#[cfg(feature = "clipcheck")]
+pub use fit as cut_ok;
+
 /// A line too long for `w` split in two for two lines (an e-mail, SETUP-11): before its '@' when both parts fit,
 /// else where the first line is full; the second is cut to `w` too. Short enough: the line and nothing.
 pub fn two_lines<'a>(s: &'a [u8], f: &Font4, w: i32) -> (&'a [u8], &'a [u8]) {
@@ -561,7 +571,7 @@ fn hint_plan(lcd: &mut impl Panel, items: &[(&str, &str)]) -> (usize, [i32; HINT
 
 /// Something drawn in the hint bar's place (the RM-08's C strip): host tests' clip check counts its writes to those
 /// rows as the hint bar's (a zero-size guard on the radio).
-pub struct HintOwn(#[cfg(feature = "clipcheck")] crate::clipcheck::HintArea);
+pub struct HintOwn(#[cfg(feature = "clipcheck")] #[allow(dead_code)] crate::clipcheck::HintArea);
 
 pub fn hint_own() -> HintOwn {
     HintOwn(
@@ -576,6 +586,38 @@ pub fn hint_own() -> HintOwn {
 pub fn clip_frame() {
     #[cfg(feature = "clipcheck")]
     crate::clipcheck::frame();
+}
+
+/// The whole screen drawn from blank, for host tests' overlap check ([`crate::overlap`]): `draw` is called only there;
+/// nothing on the radio.
+#[inline(always)]
+#[allow(unused_variables)]
+pub fn overlap_frame(draw: impl FnOnce(&mut dyn Panel)) {
+    #[cfg(feature = "clipcheck")]
+    crate::overlap::frame(draw);
+}
+
+/// A drawing whose own parts overlap on purpose (an icon's, a chart's labels over its lines), while the guard lives:
+/// host tests' overlap check ([`crate::overlap`]) passes them, not what they cover around them. The call site says why.
+/// Zero-sized on the radio.
+pub struct OverlapOk(#[cfg(feature = "clipcheck")] #[allow(dead_code)] crate::overlap::Allow);
+
+pub fn overlap_ok() -> OverlapOk {
+    OverlapOk(
+        #[cfg(feature = "clipcheck")]
+        crate::overlap::Allow::new(),
+    )
+}
+
+/// A box a screen draws over its own rows on purpose (a question, a picker), while the guard lives: host tests' overlap
+/// check lets it cover them, as a popup's. Zero-sized on the radio.
+pub struct OverScreen(#[cfg(feature = "clipcheck")] #[allow(dead_code)] crate::overlap::Cover);
+
+pub fn over_screen() -> OverScreen {
+    OverScreen(
+        #[cfg(feature = "clipcheck")]
+        crate::overlap::Cover::new(),
+    )
 }
 
 /// A clipped text, for drawing code outside this crate: `note` gives the kind (as [`crate::clipcheck`] has them),
@@ -594,12 +636,13 @@ pub fn clip_note<'a>(note: impl FnOnce() -> (&'static str, &'a [u8], i32, i32)) 
 /// right, the one between centred in the gap.
 pub fn hint_bar(lcd: &mut impl Panel, items: &[(&str, &str)]) {
     #[cfg(feature = "clipcheck")]
-    let _own = crate::clipcheck::HintArea::new();
+    let _own = crate::clipcheck::HintArea::bar();
     // Off-screen, sent once (DISP-25): the key boxes were drawn over their own blank.
     crate::canvas::banded(lcd, 0, HINT_Y, W, HINT_H, BG, move |b| hint_bar_now(b, items));
 }
 
 fn hint_bar_now(lcd: &mut impl Panel, items: &[(&str, &str)]) {
+    let _bar = overlap_ok(); // the rule over a tall "/" in 16 px (KEY-9.2, below)
     let base = HINT_Y + HINT_BASE; // text rows HINT_Y + 2 .. HINT_Y + HINT_H - 1
     lcd.fill(0, HINT_Y + 1, W, 1, BG);
     lcd.fill(0, HINT_Y + HINT_H - 1, W, 1, BG);
@@ -681,6 +724,7 @@ pub fn manual_qr(lcd: &mut impl Panel, x: i32, y: i32, scale: i32) -> i32 {
 
 /// The envelope: 12 x 9.
 pub fn envelope(lcd: &mut impl Panel, x: i32, y: i32, c: u16) {
+    let _icon = overlap_ok(); // one icon's parts
     lcd.frame(x, y, 12, 9, c);
     lcd.line(x + 1, y + 1, x + 5, y + 5, c);
     lcd.line(x + 6, y + 5, x + 10, y + 1, c);
@@ -688,6 +732,7 @@ pub fn envelope(lcd: &mut impl Panel, x: i32, y: i32, c: u16) {
 
 /// A bell, 11 x 11 (alert tone; with `slash`, alerts paused: SBAR-18).
 pub fn bell(lcd: &mut impl Panel, x: i32, y: i32, c: u16, bg: u16, slash: bool) {
+    let _icon = overlap_ok(); // one icon's parts
     lcd.fill(x, y, 11, 11, bg);
     lcd.fill_r(x + 2, y + 1, 7, 8, 3, c);
     lcd.fill(x + 1, y + 7, 9, 2, c);
@@ -701,6 +746,7 @@ pub fn bell(lcd: &mut impl Panel, x: i32, y: i32, c: u16, bg: u16, slash: bool) 
 
 /// A warning triangle, 13 x 12, with its "!" in bg.
 pub fn warn_icon(lcd: &mut impl Panel, x: i32, y: i32, c: u16, bg: u16) {
+    let _icon = overlap_ok(); // one icon's parts
     for i in 0..12 {
         let n = i / 2;
         lcd.fill(x + 6 - n, y + i, 2 * n + 1, 1, c);
@@ -747,7 +793,9 @@ pub fn wrap(lcd: &mut impl Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i3
             }
         }
         let line = &rest[..cut];
-        let bottom = (base - f.ascent as i32 + step).min(y1);
+        // (Ferrite Large: the bigger lines' boxes overlap by 3 rows, so each keeps its descenders and the next starts
+        // under them)
+        let bottom = (base - f.ascent as i32 + step + 2 * crate::fonts::LARGE as i32).min(y1);
         field(lcd, x, w, y, bottom, base, line, &st(f, fg, bg, Align::Left));
         if !line.is_empty() {
             n += 1;
@@ -952,7 +1000,7 @@ fn toast_large(lcd: &mut impl Panel, head: &[u8], body: &[u8], icon: bool) {
         envelope(lcd, x, HINT_Y + 6, BLUE);
         x += 18;
     }
-    let base = HINT_Y + HINT_BASE;
+    let base = HINT_Y + HINT_BASE + 1; // ("V/M": the stroke clear of the rule)
     x += lcd.text4_rows(x, base, fit(head, &BODY_B, W - 8 - x), &BODY_B, TEXT, TOAST, HINT_Y + 1, HINT_Y + HINT_H);
     if !body.is_empty() && x < W - 15 {
         x += if head.is_empty() { 0 } else { 7 };
@@ -1052,7 +1100,8 @@ fn list_row_large(lcd: &mut impl Panel, y: i32, h: i32, r: &Row, big: bool) {
     let bg = if r.selected { BLUE } else { BG };
     let (fg, sub) = if r.selected { (BLUE_FG, BLUE_FG) } else { (if r.grey { DIM } else { TEXT }, SUB) };
     let nf: &Font4 = if big { &MENU } else { &BODY };
-    let base = y + h / 2 + if big { MENU_MID } else { BODY_MID };
+    // (4 px over the row's end: a descender clear of the picked row under it, on the 20 px rows)
+    let base = (y + h / 2 + if big { MENU_MID } else { BODY_MID }).min(y + h - 4);
     let x = if let Some(n) = r.num {
         if crate::fonts::NUM_X > 0 {
             lcd.fill(0, y, crate::fonts::NUM_X, h, bg);
@@ -1201,7 +1250,13 @@ fn kv_large(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], va
     // a centred style's value on two lines: the first centred in the row's first line (in the whole row, the
     // second's baseline was past the row's end and only the tops of its letters showed)
     let mid = if st.wrap && v.len() < value.len() { h.min(KV_LINE) } else { h };
-    let base = y + if st.base == 0 { mid / 2 + BODY_MID } else { st.base as i32 + (BODY_ASC - 13) };
+    // (centred over the rule, so a descender ends clear of it)
+    let room = mid - st.line as i32;
+    // (a 16 px row, the RM-08's Status tables: a clear row over the capitals, and the descenders end on its rule)
+    let _tight = (room <= 16).then(overlap_ok);
+    let base = y + if st.base == 0 { (room / 2 + BODY_MID).min(room - if room <= 16 { 3 } else { 4 }) } else { st.base as i32 + BODY_ASC - 15 };
+    let base2 = base + KV_LINE - 2;
+    let y2 = base2 - INK_UP; // the second line's rows, under the first's descenders
     lcd.fill(0, y, W, y1 - y, bg);
     lcd.text4_rows(8, base, label, &BODY, lc, bg, y, y1);
     let mut rest: &[u8] = b"";
@@ -1215,7 +1270,7 @@ fn kv_large(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], va
                 let x = if st.right { W - 8 - text4_width(r, &BODY) } else { 24 };
                 let x0 = if st.right { W - 8 - text4_width(v, &BODY) } else { vx };
                 lcd.text4_rows(x0, base, v, &BODY, vc, bg, y, y1);
-                lcd.text4_rows(x, base + KV_LINE - 1, r, &BODY, vc, bg, y, y1);
+                lcd.text4_rows(x, base2, r, &BODY, vc, bg, y2, y1);
                 v = b"";
             }
             Some(brk) => {
@@ -1226,7 +1281,7 @@ fn kv_large(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], va
                 // no break between words leaves both lines whole: the value on the line under the label
                 let r = fit(value, &BODY, W - 32);
                 let x = if st.right { W - 8 - text4_width(r, &BODY) } else { 24 };
-                lcd.text4_rows(x, base + KV_LINE - 1, r, &BODY, vc, bg, y, y1);
+                lcd.text4_rows(x, base2, r, &BODY, vc, bg, y2, y1);
                 v = b"";
             }
         }
@@ -1241,7 +1296,7 @@ fn kv_large(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], va
     if !rest.is_empty() {
         let r = fit(rest, &BODY, vw);
         let x = if st.right { W - 8 - text4_width(r, &BODY) } else { vx };
-        lcd.text4_rows(x, base + KV_LINE - 1, r, &BODY, vc, bg, y, y1);
+        lcd.text4_rows(x, base2, r, &BODY, vc, bg, y2, y1);
     }
     if st.line {
         lcd.fill(0, y1, W, 1, LINE);
@@ -1382,13 +1437,15 @@ fn help_box_large(lcd: &mut impl Panel, y: i32, h: i32, text: &[u8], path: &[u8]
             }
         }
         let base = y + 2 + BODY_ASC + line * BODY_STEP;
-        let w = lcd.text4_rows(16, base, &rest[..cut], &BODY, TEXT, SURFACE, y + 2, y + h - 2);
+        // (each line's own rows: the line box reaches up into the descenders of the line above)
+        let top = |base: i32| (base - INK_UP).max(y + 2);
+        let w = lcd.text4_rows(16, base, &rest[..cut], &BODY, TEXT, SURFACE, top(base), y + h - 2);
         rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
         if rest.is_empty() && !path.is_empty() {
             if 16 + w + 7 + text4_width(path, &BODY) <= 16 + max {
-                lcd.text4_rows(16 + w + 7, base, path, &BODY, SUB, SURFACE, y + 2, y + h - 2);
+                lcd.text4_rows(16 + w + 7, base, path, &BODY, SUB, SURFACE, top(base), y + h - 2);
             } else if line + 1 < lines {
-                lcd.text4_rows(16, base + BODY_STEP, fit(path, &BODY, max), &BODY, SUB, SURFACE, y + 2, y + h - 2);
+                lcd.text4_rows(16, base + BODY_STEP, fit(path, &BODY, max), &BODY, SUB, SURFACE, top(base + BODY_STEP), y + h - 2);
             }
         }
         line += 1;
@@ -1441,6 +1498,7 @@ fn edit_cell_large(lcd: &mut impl Panel, x: i32, y: i32, w: i32, h: i32, label: 
 
 /// The knob mark: a small ring, open at the top right, with a tick (the knob changes this).
 pub fn knob_mark(lcd: &mut impl Panel, x: i32, y: i32, c: u16, bg: u16) {
+    let _icon = overlap_ok(); // one icon's parts
     lcd.frame_r(x, y, 8, 8, 3, c);
     lcd.fill(x + 5, y, 3, 3, bg);
     lcd.fill(x + 4, y, 3, 1, c);
@@ -1668,6 +1726,7 @@ impl StatusBar {
             x -= 17;
             // SBAR-7: searching dim, the ring only; a fix green with its centre filled (a colour and a shape).
             if self.gps == GpsState::Fix {
+                let _icon = overlap_ok(); // the ring's centre filled
                 lcd.mask4(x, 4 + SBAR_DY, &ICON_GPS, GREEN, None, BG);
                 lcd.fill_r(x + 3, 7 + SBAR_DY, 6, 6, 3, GREEN);
             } else {
@@ -1677,7 +1736,7 @@ impl StatusBar {
         // SBAR-22: Dry TX in amber (night red's red, cyberpunk's magenta), a word as DISP-10 asks: 151..175 at most.
         if self.dry {
             let w = text4_width(b"DRY", &BODY_B);
-            x -= w + 4;
+            x -= w + if crate::fonts::LARGE { 2 } else { 4 }; // (the 16 px clock ends where it would start: "14:32Z")
             field(lcd, x, w, 0, SBAR_H - 1, SBAR_BASE, b"DRY", const { &st(&BODY_B, AMBER, BG, Align::Left) });
         }
         // SBAR-24: Low Power Mode in the battery's fill colour (a saving, not a warning). GPS and Bluetooth are off
@@ -1949,6 +2008,7 @@ impl StatusBar {
         if self.gps != GpsState::Off {
             x -= 18;
             if self.gps == GpsState::Fix {
+                let _icon = overlap_ok(); // the ring's centre filled
                 lcd.mask4(x, 4 + LD, &ICON_GPS, GREEN, None, BG);
                 lcd.fill_r(x + 3, 7 + LD, 6, 6, 3, GREEN);
             } else {
