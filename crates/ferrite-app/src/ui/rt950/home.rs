@@ -742,15 +742,7 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
             let c = &mut cols[0];
             c.set(slot::MODES[cfg.mode as usize % slot::MODES.len()].as_bytes());
             if lv.hits > 0 && lv.last_hit != f {
-                let mut b = Buf::<16>::new();
-                b.set(b"last ");
-                let hn = app.hit_name(s, live, cx.store); // HOME-4.1: a channel scan's hit by name
-                if hn.is_empty() {
-                    b.push(w::freq3(lv.last_hit).as_bytes());
-                } else {
-                    b.push(hn.as_bytes());
-                }
-                cols[1] = b;
+                app.last_hit(s, live, cx.store, &mut cols[1]); // HOME-4.1: a channel scan's hit by name
             }
         } else {
             mode_chip(&cfg, &mut cols[0]);

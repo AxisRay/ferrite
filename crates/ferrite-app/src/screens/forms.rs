@@ -40,6 +40,9 @@ pub(crate) fn para(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, lines: i32, lh
             rest = rest.strip_prefix(b" ").or_else(|| rest.strip_prefix(b"\n")).unwrap_or(rest);
             line += 1;
         }
+        if !rest.is_empty() {
+            w::clip_note(|| ("ended", text, w_ * lines, text4_width(text, f)));
+        }
         drawn = line;
     });
     drawn

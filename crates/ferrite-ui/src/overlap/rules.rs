@@ -237,7 +237,7 @@ impl Board<'_> {
                 let lost = if row(y) { y + h - 1 } else { y };
                 let by = (x + 2..x + w - 2).rev().map(|x| self.own[(lost * W + x) as usize].k).find(|&o| !same(o)).unwrap_or(NONE);
                 // (a popup or a toast over part of the box covers more than its edge)
-                let popup = by != NONE && matches!(self.items[by].op, Op::Rounded(_, (_, _, pw, ph), ..) if pw > 2 * w && ph > h);
+                let popup = self.items[k + 1..].iter().any(|o| matches!(o.op, Op::Rounded(_, (px, py, pw, ph), ..) if pw > w && ph > h && (py..py + ph).contains(&lost) && px < x + w && px + pw > x));
                 if popup || by != NONE && (y + 2..y + h - 2).any(|y| (x..x + w).any(|x| self.own[(y * W + x) as usize].k == by)) {
                     continue;
                 }
@@ -318,7 +318,7 @@ mod tests {
     use super::super::frame;
     use super::*;
     use crate::fonts::{BODY, INK_DOWN, INK_UP};
-    use crate::gfx::{BG, SUB, TEXT};
+    use crate::gfx::{BG, LINE, SUB, TEXT};
     use crate::widgets as w;
 
     /// The kinds a drawing gives, each once, sorted.
@@ -380,6 +380,18 @@ mod tests {
             p.frame_r(8, 40, wd, 24, 2, SUB);
             p.text4_rows(8 + 3, base, b"HHH", &BODY, TEXT, BG, 42, 63);
         }), ["centrex"]);
+    }
+
+    /// Night red: a [`w::field`] on a LINE button draws nothing beside its text (its ground was two outlined boxes).
+    #[test]
+    fn a_button_in_night_red_is_one_box() {
+        crate::theme::set(crate::theme::NIGHT_RED);
+        let k = kinds(|p| {
+            p.fill_r(6, 40, 228, 24, 2, LINE);
+            w::field(p, 16, 208, 42, 62, 57, b"Can't start yet", &w::st(&BODY, SUB, LINE, crate::gfx::Align::Center));
+        });
+        crate::theme::set(crate::theme::DARK);
+        assert_eq!(k, [""; 0]);
     }
 
     /// `boxcut`: a badge whose last row a rule took.

@@ -691,6 +691,18 @@ impl App {
 }
 
 /// A screen name of more than 8 characters, shortened for the status bar (SBAR-5); others as they are.
+/// A menu item's name as the status bar's title: 10 characters, whole words only.
+pub(crate) fn bar_title(s: &[u8]) -> &[u8] {
+    if s.len() <= 10 {
+        return s;
+    }
+    if s == b"Connections" {
+        return b"Link"; // (one word, 11 letters)
+    }
+    let s = &s[..s[..11].iter().rposition(|&c| c == b' ').unwrap_or(10)];
+    s.strip_suffix(b" and").unwrap_or(s) // ("Setup and" of "Setup and reset")
+}
+
 pub(crate) fn short_title(name: &str) -> &str {
     match name {
         "Extend TX" => "Extend",

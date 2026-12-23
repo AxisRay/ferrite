@@ -774,6 +774,18 @@ impl App {
         self.scanned(s, live.slots[s as usize].hit_chan, store).map_or_else(Buf::new, |c| Buf::from(c.name()))
     }
 
+    /// A scanning card's "last 146.520", or the channel's name (HOME-4.1); without "last " where the name needs its room
+    /// ("last Downtown DCS" ended "DC").
+    pub(crate) fn last_hit(&self, s: u8, live: &LiveAll, store: &impl ChannelStore, b: &mut Buf<16>) {
+        let name = self.hit_name(s, live, store);
+        b.set(if name.len() <= 11 { b"last " } else { b"" });
+        if name.is_empty() {
+            b.push(w::freq3(live.slots[s as usize].last_hit).as_bytes());
+        } else {
+            b.push(name.as_bytes());
+        }
+    }
+
     /// SCAN-28 (ferrite#633): the settings a card shows: while a channel scan runs, the channel it is on (its mode,
     /// bandwidth and tones, as the receiver has them at each stop); else `own`. The chips followed the channel the
     /// scan started from, so an AM stop showed FM.

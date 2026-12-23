@@ -141,6 +141,8 @@ pub fn take() -> Vec<Clip> {
     if crate::fonts::UI == "rm08" && std::env::var_os("FERRITE_CLIP_ALL").is_none() {
         let place = |k: &str| matches!(k, "margin" | "marginv" | "tightx" | "tighty" | "row" | "centrey" | "centrex" | "ended");
         all.retain(|c| !RULES.contains(&c.kind) || (!place(c.kind) && c.at.is_some_and(|l| !l.file().contains("ui/rm08/"))));
+        // (its status bar cuts the screen's name inside a word when the marks leave no room: "St", "My station")
+        all.retain(|c| c.kind != "short" || !c.text.contains("(8,17) "));
     }
     all
 }

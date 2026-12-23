@@ -175,6 +175,24 @@ with every pixel's owner kept:
 - **left:** the panel isn't the screen drawn from blank: an earlier frame's pixels stayed. Only the coverage tests' panel
   is compared (`screens/cov`'s `T::draw`).
 
+- **out:** something drawn wholly outside its `banded` region: it never shows (the RT-950's squelch bar, from 0.8.0 to
+  0.9.18). **boxcut:** a badge, a chip or a tag whose first or last row something later took.
+
+The same recording is measured for faults where nothing overlaps (`overlap/rules.rs`; the numbers are per font size):
+
+- **short:** a text shown as the start of a longer one: cut by `w::fit`, or by a `Buf` too small for it. `w::fit_name` is
+  the way to cut on purpose (names, message previews, a line's last parts): it ends at a word or a part, and fails
+  only where a number, a call or a unit is cut, or four letters are left. The survey lists what it cut as **fitted**.
+- **ended:** a help text with lines left over (`help_box`, notes). **dropped:** a table's row, a chip or a hint's item the
+  screen offers and doesn't draw. **hintword:** a hint's key drawn without its word (BACK and EXIT may go without).
+- **margin**, **marginv:** a text's ink too near the screen's edge. **tightx**, **tighty:** 1 px from a box or a bar.
+  **near:** two calls' texts closer than a space. **row:** two texts side by side with baselines 1-2 px apart (2 px in the 12 px
+  UI). **centrey**, **centrex:** the one text of a box 4 px or more off its middle.
+- **words:** a key the RM-08 hasn't ("OK", "BACK", "PTT B") in a text on its screen.
+
+Tried and left out: texts of neighbouring rows starting at nearly the same x, even row steps, and patches of a wrong
+ground. Each named several hundred places that were as meant.
+
 Deliberate overlaps say so at the call site: `w::over_screen()` for a box or tag meant to cover what is under it,
 `w::overlap_ok()` for a drawing whose own parts overlap (what is outside the guard is still checked). Popups, toasts and
 the quick menu cover without either. A test that writes over many screens for another reason turns it off
@@ -184,17 +202,13 @@ the quick menu cover without either. A test that writes over many screens for an
 boot screen, what no test draws, and a wrong place that touches nothing.
 
 `clip_frame`, `clip_note`, `hint_own`, `overlap_frame`, `over_screen` and `overlap_ok` are empty, inlined functions and a zero-sized type without the
-`clipcheck` feature: nothing on the radio. Every kind fails the RM-08's tests (goldens, sweeps, monkey). On the RT-950
-**word**, **hint**, **wrap** and the overlap kinds are reported, not failed (`FERRITE_CLIP_ALL=1` shows them): upstream's drawing,
-listed in the RT-950 findings rather than changed. The RM-08 has no exemptions.
+`clipcheck` feature: nothing on the radio. Every kind fails the tests of all three UIs, with one exception: on the RM-08,
+what `overlap/rules.rs` finds in `ui/rm08/` (and, anywhere, the kinds about places, which its geometry decides, and
+**ended**) is listed, not failed, until that UI is gone through (`FERRITE_CLIP_ALL=1` fails it). A screen that draws its own band at the
+foot instead of the hint bar says where it starts with `w::hint_from(y)` (Low Power Mode).
 
 The golden walk includes every setup page (`setup_pages_match_their_goldens`: the RM-08's 7, the RT-950's 8, the
 owner card among them).
-
-The RT-950's findings (Dec 13, 2026, `FERRITE_CLIP_ALL=1` over the simulator's tests): Transmit's lines at y 285-301
-run 1-2 px into the hint bar; the APRS station table's last row (`screens/table.rs:68`, y 296-304); the zone editor's
-"(SCAN-12)" help splits a word. Low Power Mode's amber hint band also shows up, but only when it is drawn through
-a full repaint's band, which is flushed after the guard ends. That one comes from the check, not from the drawing.
 
 ## The RT-950's cost: zero, except listed deltas
 
@@ -237,6 +251,8 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 | merge rm08-merge-0914 (0.9.15) | tx −200, receive −192 against rm08-merge-0914 (eb99484c) | `Screen::render` −128; `home::render` −128 and `Home::render` +112 (811a4852's page change); `Compose::render` −48; `Log::render` +12; `Acars::render` +20; the crossband's drawing −26 (upstream's, without the RM-08's branches) | the drawing split itself |
 
 | Ferrite XL's own drawing (Dec 16, 2026) | 0 (tx image 803,036 B before and after; SPI parts identical) | none: renames (closures renumbered, `value::render` and `squelch` moved into the layout); the seams are constants the RT-950 keeps its old values in | XL's screens drawn in its own files, the RT-950's untouched |
+
+| the overlap check's kinds failing on the RT-950 too (Dec 23, 2026) | tx +1,784 (768,404 to 770,188 B), XL tx +1,000 | `fit_name` (cuts at a word) and its callers; the squelch page's taller region; `field`'s ground in night red; text rows in setup, lists, chedit, xb, transmit | the faults those kinds found, fixed: this delta changes the drawing on purpose |
 
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.

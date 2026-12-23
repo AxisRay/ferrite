@@ -1745,7 +1745,7 @@ impl StatusBar {
         if !self.name.is_empty() {
             // (Ferrite XL's squeezed bar keeps the name's gap inside the left half too)
             // (Ferrite XL: the name whole, else its short form, else none, clear of the marks after it)
-            let name = squeeze_name(self.name.as_bytes(), x_end - 8 - icons - if crate::fonts::SBAR_SQUEEZE { 2 * gap } else { 2 });
+            let name = squeeze_name(self.name.as_bytes(), x_end - 8 - icons - if crate::fonts::SBAR_SQUEEZE { gap } else { 2 });
             // (a name with no room left goes, its gap too)
             if !name.is_empty() {
                 x += field(lcd, x, text4_width(name, &BODY), y0, y1, base, name, const { &st(&BODY, SUB, BG, Align::Left) });
@@ -1892,11 +1892,34 @@ impl StatusBar {
 
 /// The status bar: a screen's name in `room` px beside the marks: whole, else in four letters at most, else
 /// nothing (never part of a word: "Squel").
-fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
+pub fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
     if text4_width(name, &BODY) <= room {
         return name;
     }
     let s: &[u8] = match name {
+        b"Band scope" => b"Scope",
+        b"Battery" => b"Batt",
+        b"Beacon" => b"Bcn",
+        b"Busy lock" => b"Busy",
+        b"Confirm" => b"Conf",
+        b"Writing" => b"Link",
+        b"Contacts" => b"Cont",
+        b"Digipeat" => b"Digi",
+        b"Checks" => b"Test",
+        b"EDIT A" | b"EDIT B" | b"EDIT C" => b"EDIT",
+        b"Extend" => b"Ext",
+        b"Manual" => b"Help",
+        b"Menu nos" => b"Menu",
+        b"Side+PTT" => b"Side",
+        b"Mic gain" => b"Mic",
+        b"Offset" => b"Shift",
+        b"Ranges" => b"Range",
+        b"Recent" => b"HF",
+        b"RX tone" => b"Tone",
+        b"Reverse" => b"Rev",
+        b"Sounds" => b"Sound",
+        b"Update" => b"Upd",
+        b"Weather" => b"WX",
         b"APRS log" | b"Heard" | b"Smart" | b"Traffic" => b"APRS",
         b"Advanced" => b"Adv",
         b"Backlight" | b"Display" => b"Disp",
@@ -1913,6 +1936,8 @@ fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
         b"Location" => b"Loc",
         b"Mailbox" => b"Mail",
         b"Message" => b"Msg",
+        b"My station" if crate::fonts::SBAR_SQUEEZE => b"Stn",
+        b"My station" => b"Station",
         b"Messages" => b"Msgs",
         b"Options" => b"Opts",
         b"POCSAG" => b"Page",
@@ -1924,11 +1949,20 @@ fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
         b"Status" => b"Stat",
         b"System" => b"Sys",
         b"Tones" => b"Tone",
-        b"Refused" | b"Transmit" => b"TX",
+        b"Permit" | b"Refused" | b"Transmit" => b"TX",
         b"Waypoint" => b"Wpts",
+        _ if name.starts_with(b"MENU ") => b"Menu",
         _ => b"",
     };
-    if text4_width(s, &BODY) <= room { s } else { b"" }
+    if text4_width(s, &BODY) <= room {
+        // (five letters go only beside ten unread or more, at 16 px)
+        if s.is_empty() && name.len() > 5 && room >= text4_width(b"Scan", &BODY) {
+            clip_note(|| ("dropped", name, room, text4_width(name, &BODY))); // a short form is missing above
+        }
+        s
+    } else {
+        b""
+    }
 }
 
 impl StatusBar {

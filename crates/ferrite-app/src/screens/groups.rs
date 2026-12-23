@@ -1778,9 +1778,7 @@ impl View for Group {
             b.set(SHORT[(self.g as usize).clamp(1, 9) - 1].as_bytes());
         } else {
             // The list's own name, whole words that fit.
-            let n = items(self.g, 0).get(self.sub as usize - 1).map_or("", |e| e.name()).as_bytes();
-            let cut = if n.len() <= 10 { n.len() } else { n[..11].iter().rposition(|&c| c == b' ').unwrap_or(10) };
-            b.set(&n[..cut]);
+            b.set(super::bar_title(items(self.g, 0).get(self.sub as usize - 1).map_or("", |e| e.name()).as_bytes()));
         }
     }
 

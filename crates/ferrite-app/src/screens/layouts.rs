@@ -346,13 +346,7 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
         if lv.scanning {
             cols[0].set(crate::slot::MODES[cfg.mode as usize % crate::slot::MODES.len()].as_bytes());
             if lv.hits > 0 && lv.last_hit != f {
-                cols[1].set(b"last ");
-                let hn = app.hit_name(s, live, cx.store); // HOME-4.1: a channel scan's hit by name
-                if hn.is_empty() {
-                    cols[1].push(w::freq3(lv.last_hit).as_bytes());
-                } else {
-                    cols[1].push(hn.as_bytes());
-                }
+                app.last_hit(s, live, cx.store, &mut cols[1]); // HOME-4.1: a channel scan's hit by name
             }
         } else if super::home::card_kind(app, s) == 2 {
             // BCR-26: WFM, as much of the RDS text as fits, the stereo pilot

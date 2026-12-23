@@ -62,6 +62,6 @@ pub(super) fn render(this: Text, app: &mut App, lcd: &mut impl Panel) {
         } else {
             txt!("Tap a key again for its next letter; # changes case, * is a space.")
         };
-        para(lcd, 8, 206, 224, 2, 17, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
+        para(lcd, 8, 206, 224, 3, 17, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
     }
 }
