@@ -77,6 +77,7 @@ type Costs = Rc<RefCell<Vec<(String, String, f64)>>>;
 /// A full radio whose every frame's reads are costed into `costs`, labelled with the current step.
 fn full_radio(costs: &Costs, step: &Rc<RefCell<String>>) -> Radio {
     let mut r = Radio::with(Stored::Image(full_image()));
+    ferrite_ui::overlap::off(); // it draws each screen again: its reads aren't the radio's
     let (costs, step) = (costs.clone(), step.clone());
     let last = Rc::new(RefCell::new((u64::MAX, 0u64)));
     r.rec = Some(Box::new(move |sim| {

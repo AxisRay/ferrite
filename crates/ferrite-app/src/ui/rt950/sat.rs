@@ -222,6 +222,7 @@ pub(super) fn picker(app: &mut App, lcd: &mut impl Panel, sel: u8) {
         return;
     }
     let (x, y, wd) = (40, 84, 160);
+    let _box = w::over_screen(); // over the list or the pass
     ferrite_ui::canvas::banded(lcd, x, y, wd, 150, BG, |lcd| {
         lcd.fill_r(x, y, wd, 150, 6, SURFACE);
         lcd.frame_r(x, y, wd, 150, 6, LINE);
@@ -269,6 +270,7 @@ fn plot(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32, g: (i32, i32, i
     }
     let d = app.sat_data();
     ferrite_ui::canvas::banded(lcd, cx - r - 2, cy - r - 2, 2 * r + 5, 2 * r + 5, BG, |lcd| {
+        let _plot = w::overlap_ok(); // the track and the N over the plot's rings
         crate::screens::lists::ring(lcd, cx, cy, r, 1, LINE);
         crate::screens::lists::ring(lcd, cx, cy, r * 2 / 3, 1, rgb565(0x1F, 0x24, 0x2B));
         crate::screens::lists::ring(lcd, cx, cy, r / 3, 1, rgb565(0x1F, 0x24, 0x2B));
@@ -485,6 +487,7 @@ fn timeline(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32, y: i32) {
     let c = if up { GREEN } else { AMBER };
     ferrite_ui::canvas::banded(lcd, 0, y, 240, 54, BG, |lcd| {
         let (x0, wd) = (12, 216);
+        let _bar = w::overlap_ok(); // the marks on the bar
         lcd.fill_r(x0, y + 7, wd, 3, 1, LINE);
         let fx = x0 + wd * frac / 1000;
         lcd.fill_r(x0, y + 7, fx - x0, 3, 1, c);

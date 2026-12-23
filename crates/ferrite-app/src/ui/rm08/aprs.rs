@@ -51,11 +51,12 @@ pub(super) fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &d
                     lcd.text4(x + 4, 98 + w::TOP_DY, unit.trim_ascii_start(), &BODY_B, TEXT, BG);
                     let mut b = Buf::<12>::new();
                     let _ = uwrite!(b, "{} {}\u{b0}", compass_name(deg), deg);
-                    lcd.text4(8, 117 + w::TOP_DY, b.as_bytes(), &BODY_B, TEXT, BG);
+                    // (in its own rows: its background reaches the big digits' last one)
+                    lcd.text4_rows(8, HERE_B, b.as_bytes(), &BODY_B, TEXT, BG, HERE_B - 14, HERE_B + 5);
                 }
                 None => {
                     lcd.text4(8, 98 + w::TOP_DY, b"-", &DIG_28, SUB, BG);
-                    lcd.text4(8, 117 + w::TOP_DY, if s.pos.is_none() { b"No position".as_slice() } else if LARGE { b"No fix" } else { b"No GPS fix here" }, &BODY, SUB, BG);
+                    lcd.text4(8, HERE_B, if s.pos.is_none() { b"No position".as_slice() } else if LARGE { b"No fix" } else { b"No GPS fix here" }, &BODY, SUB, BG);
                 }
             }
             // DISP-31, DISP-25: the line under the heading, in its band (y 121), not on the table's first row (122):
@@ -93,3 +94,6 @@ fn station_rows_land(app: &mut App, lcd: &mut impl Panel, s: &Station, live: &Li
         lcd.fill(HEAD_W, 22 + w::TOP_DY, 1, w::HINT_Y - 24 - w::TOP_DY, LINE);
     }
 }
+
+/// The bearing's (or "No position"'s) baseline: a descender ends clear of the rule at 121.
+const HERE_B: i32 = 114 + w::TOP_DY;

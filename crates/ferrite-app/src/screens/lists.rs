@@ -439,6 +439,7 @@ impl App {
     }
 
     fn confirm_box_draw(&mut self, lcd: &mut impl Panel, what: &[u8], name: &[u8]) {
+        let _box = w::over_screen(); // over the list
         layout::confirm_box(lcd, what, name);
     }
 }
@@ -542,6 +543,7 @@ pub fn ring(lcd: &mut impl Panel, cx: i32, cy: i32, r: i32, t: i32, c: u16) {
 /// The compass (AprsStation, waypoint go): a ring, N at the top, the arrow to the target; None draws a dash.
 pub fn compass(lcd: &mut impl Panel, cx: i32, cy: i32, r: i32, deg: Option<u16>) {
     ferrite_ui::canvas::banded(lcd, cx - r - 1, cy - r - 1, 2 * r + 3, 2 * r + 3, BG, |lcd| {
+        let _dial = w::overlap_ok(); // the N and the needle on the dial
         ring(lcd, cx, cy, r, 2, LINE);
         lcd.text4(cx - 4, cy - r + 17, b"N", &BODY, SUB, BG);
         match deg {

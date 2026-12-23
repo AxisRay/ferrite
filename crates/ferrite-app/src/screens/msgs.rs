@@ -503,10 +503,11 @@ fn opened(app: &mut App, lcd: &mut impl Panel, top: &Row2, ago_s: u32, (l, v, c)
     let (mut age, mut b) = (Buf::<12>::new(), Buf::<40>::new());
     age_text(ago_s, &mut age);
     let y = app.kv(lcd, 0, DETAIL_Y, 0, &w::KV_DETAIL, b"Age", if ago_s == crate::data::AGO_UNKNOWN { &b"Before restart"[..] } else { ferrite_ui::v!(b, "{} ago", Txt(age.as_bytes())) }, TEXT, false);
-    app.kv(lcd, 1, y, 0, &w::KV_DETAIL, l, v, c, false);
-    if app.dirty(R_NOTE, Mix::new().h(text).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, TEXT_Y0, W, w::HINT_Y - TEXT_Y, BG, move |b| {
-            wrap(b, 8, TEXT_Y, W - 16, w::HINT_Y - 4, text.as_bytes(), TEXT);
+    // (the text under both: on Ferrite XL "Before restart" takes two lines)
+    let y = app.kv(lcd, 1, y, 0, &w::KV_DETAIL, l, v, c, false).max(TEXT_Y0);
+    if app.dirty(R_NOTE, Mix::new().h(text).h(&y).get()) {
+        ferrite_ui::canvas::banded(lcd, 0, y, W, w::HINT_Y - y, BG, move |b| {
+            wrap(b, 8, y + TEXT_Y - TEXT_Y0, W - 16, w::HINT_Y - 4, text.as_bytes(), TEXT);
         });
     }
 }
@@ -1290,7 +1291,9 @@ fn wrap_in(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, y_end: i32, text: &[u8
     let mut line = 0;
     while !rest.is_empty() && y + (line + 1) * 17 <= y_end {
         let cut = cut_line(rest, w_);
-        lcd.text4(x, y + 13 + line * 17, &rest[..cut], &BODY, TEXT, bg);
+        // (13 rows up and 4 down: the 16 px text's box would cut the line above, and the field's border)
+        let base = y + 13 + line * 17;
+        lcd.text4_rows(x, base, &rest[..cut], &BODY, TEXT, bg, base - 13, base + 4);
         rest = &rest[cut..];
         line += 1;
     }
@@ -1326,8 +1329,9 @@ fn caret(lcd: &mut impl Panel, text: &[u8], at: usize, x: i32, y: i32, w_: i32, 
     let lw = text4_width(last, &BODY);
     let base = y + 13 + line * 17;
     if under > 0 && !last.is_empty() {
-        lcd.fill(x + lw - under.min(lw), base + 2, under.min(lw), 2, c);
+        lcd.fill(x + lw - under.min(lw), base + crate::screens::geometry::forms::TAP_DY, under.min(lw), 2, c); // under the descenders
     } else {
+        let _caret = w::over_screen(); // between two letters, against the next
         lcd.fill(x + lw + 1, base - 12, 1, 15, BLUE);
     }
 }

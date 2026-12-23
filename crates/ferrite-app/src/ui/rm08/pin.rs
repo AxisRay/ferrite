@@ -97,11 +97,22 @@ fn owner_lines_land(app: &App, lcd: &mut impl Panel) {
     if s.owner.iter().all(|t| t.is_empty()) {
         return;
     }
-    lcd.fill(X - 4, 30, 1, 150, LINE);
+    lcd.fill(X - 4, 30, 1, 150 + 20 * LARGE as i32, LINE);
     // (the RM-08's 16 px: the lines 19 apart)
-    lcd.text4_aligned(X + CW / 2, 50 + 4 * LARGE as i32, Align::Center, b"IF FOUND,", &BODY, SUB, BG);
-    lcd.text4_aligned(X + CW / 2, 66 + 7 * LARGE as i32, Align::Center, b"PLEASE CONTACT", &BODY, SUB, BG);
-    let mut y = 96 + 4 * LARGE as i32;
+    // (each line in its own rows: the 16 px line box would cut the descenders above it; "PLEASE CONTACT" is wider than
+    // the column in it, so three lines)
+    let mut put = |base: i32, s: &[u8], f: &'static ferrite_ui::font4::Font4, c: u16| {
+        w::field(lcd, X, CW, base - INK_UP, base + INK_DOWN, base, s, &w::st(f, c, BG, Align::Center));
+    };
+    put(50, b"IF FOUND,", &BODY, SUB);
+    let mut y = if LARGE {
+        put(69, b"PLEASE", &BODY, SUB);
+        put(88, b"CONTACT", &BODY, SUB);
+        114
+    } else {
+        put(66, b"PLEASE CONTACT", &BODY, SUB);
+        96
+    };
     // SETUP-11 (ferrite#378): an e-mail too long for the column takes two lines
     let email = s.owner_line(2);
     let (e1, e2) = w::two_lines(email.as_bytes(), &BODY_B, CW);
@@ -114,7 +125,7 @@ fn owner_lines_land(app: &App, lcd: &mut impl Panel) {
         }
         // (the RM-08's 16 px: the name in the bold role too, 13 characters in the column)
         let (f, step) = if k == 0 && !LARGE { (&TITLE, 24) } else { (&BODY_B, 20) };
-        lcd.text4_aligned(X + CW / 2, y, Align::Center, w::fit(line, f, CW), f, TEXT, BG);
+        put(y, w::fit(line, f, CW), f, TEXT);
         y += step;
     }
 }

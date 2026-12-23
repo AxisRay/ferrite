@@ -203,7 +203,7 @@ impl Acars {
         if app.dirty(R_TOP, Mix::new().h(&l).h(&y0).h(state).get()) {
             head_at(lcd, y0, l.as_bytes(), state);
         }
-        let top = y0 + 21;
+        let top = y0 + LIST_Y - HEAD_Y; // under the heading's rule
         let rows = self.cur.rows(n, vis, &keep, |row, i| {
             let mut start = [0u8; 48];
             let Some((m, len)) = st.data().acars().and_then(|a| a.get(i, &mut start)) else { return };

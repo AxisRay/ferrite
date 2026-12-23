@@ -13,6 +13,9 @@ use ferrite_ui::widgets as w;
 
 /// [`Tones`]'s drawing.
 pub(super) fn render(this: Tones, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+    // the two pages' rows, pickers and notes are in different places: a page starts from blank (the other's showed
+    // around this one's)
+    app.new_page(lcd, this.row as u32 / 2 + 1);
     app.editor_head(lcd, cx);
     let (rx, tx) = (get(app, true), get(app, false));
     let page = this.row / 2;
@@ -122,7 +125,7 @@ pub(crate) fn render_ch(this: Tones, app: &mut App, lcd: &mut impl Panel, _cx: &
             ferrite_ui::canvas::banded(lcd, 6, y, W - 12, RH, BG, |lcd| {
                 lcd.fill_r(6, y, W - 12, RH, 2, bg);
                 w::field(lcd, 14, VX.0 - 14, y + 2, y + RH - 3, y + RH / 2 + BODY_MID, label.as_bytes(), &w::st(&BODY, if f { BLUE } else { SUB }, bg, Align::Left));
-                w::field(lcd, VX.0, W - 6 - VX.0, y + 2, y + RH - 3, y + RH / 2 + BODY_MID, name.as_bytes(), &w::st(&BODY_B, TEXT, bg, Align::Left));
+                w::field(lcd, VX.0 + 8, W - 14 - VX.0, y + 2, y + RH - 3, y + RH / 2 + BODY_MID, name.as_bytes(), &w::st(&BODY_B, TEXT, bg, Align::Left));
                 if f {
                     w::knob_mark(lcd, 14 + text4_width(label.as_bytes(), &BODY) + 4, y + RH / 2 - 7, BLUE, bg);
                 }

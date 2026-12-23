@@ -36,8 +36,8 @@ pub(super) fn render(this: ChEdit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
         let zx = 27 + lw + 5;
         w::field(lcd, 21, 6, 24, 41, 38, b"", const { &w::st(&BODY, TEXT, BG, Align::Left) });
         w::field(lcd, 27, zx - 27, 24, 41, 38, l.as_bytes(), const { &w::st(&BODY, TEXT, BG, Align::Left) });
-        field_box(lcd, zx, 23 - LARGE as i32 + w::TOP_DY, W - 50 - zx - 6 * LARGE as i32, 20 + 2 * LARGE as i32, b"Zone", zone, cell == ZONE, false);
-        lcd.fill(W - 50 - 6 * LARGE as i32, 23 + w::TOP_DY, 2, 20, BG);
+        field_box(lcd, zx, 23 - LARGE as i32 + w::TOP_DY, W - 50 - zx - 8 * LARGE as i32, 20 + 2 * LARGE as i32, b"Zone", zone, cell == ZONE, false);
+        lcd.fill(W - 50 - 8 * LARGE as i32, 23 + w::TOP_DY, 2, 20, BG);
         w::tag(lcd, W - 8, 25, b"EDIT", BLUE, BG);
     }
     if app.dirty(R_NOTE, Mix::new().h(&ch.name).h(&(cell == NAME)).get()) {
@@ -62,6 +62,9 @@ pub(super) fn render(this: ChEdit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
                 f.text(&ch, app.set.home_ch, false, &mut v);
                 if let ChField::It(it) = f {
                     grey = app.greyed(it).is_some();
+                    if LARGE && it == crate::slot::Item::Offset && ch.cfg.split {
+                        v.set(b"Split"); // the 16 px "TX 145.920" is wider than the cell, as in the slot's editor
+                    }
                 }
             }
             Cell::Number => {

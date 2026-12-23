@@ -33,7 +33,8 @@ pub(crate) fn para(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, lines: i32, lh
                 let fits = |i: usize| text4_width(&rest[..i], f) <= w_;
                 cut = (1..cut).rev().find(|&i| rest[i] == b' ' && fits(i)).unwrap_or_else(|| w::fit(rest, f, w_).len());
             }
-            let base = y + line * lh + f.ascent as i32 + (lh - f.line_h as i32) / 2;
+            // (up where the line is shorter than the font's, its descenders in its own rows)
+            let base = y + line * lh + (f.ascent as i32 + (lh - f.line_h as i32) / 2).min(lh - UNDER);
             lcd.text4_rows(x, base, &rest[..cut], f, fg, bg, y + line * lh, y + (line + 1) * lh);
             rest = &rest[cut..];
             rest = rest.strip_prefix(b" ").or_else(|| rest.strip_prefix(b"\n")).unwrap_or(rest);
@@ -93,11 +94,12 @@ pub(crate) fn picker(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, rows: i32, r
             continue;
         }
         text((cur + k).rem_euclid(n), &mut b);
-        let base = ry + rh / 2 + BODY_MID;
+        // (the 16 px text in 16 px rows: up, its descenders whole; those over the picked row one more, off its box)
+        let base = ry + (rh / 2 + BODY_MID).min(rh - UNDER - (k < 0) as i32);
         if k == 0 {
             ferrite_ui::canvas::banded(lcd, x, ry, w_, rh, bg, move |lcd| {
                 lcd.fill_r(x, ry, w_, rh, 1, BLUE);
-                w::field(lcd, x + 8, w_ - 16, ry + 1, ry + rh - 1, base, b.as_bytes(), const { &w::st(&BODY_B, BLUE_FG, BLUE, Align::Center) });
+                w::field(lcd, x + 8, w_ - 16, ry + 1, ry + rh - PICK_CUT, base, b.as_bytes(), const { &w::st(&BODY_B, BLUE_FG, BLUE, Align::Center) });
             });
         } else {
             let c = if k.abs() == 1 { TEXT } else { DIM };

@@ -20,6 +20,14 @@ macro_rules! clip_site {
     };
 }
 
+/// Where a drawing primitive was called, for [`overlap`] (nothing without the `clipcheck` feature).
+macro_rules! overlap_at {
+    () => {
+        #[cfg(feature = "clipcheck")]
+        crate::overlap::at(core::panic::Location::caller());
+    };
+}
+
 pub mod aprs_sym;
 pub mod assets;
 pub mod boot;
@@ -35,6 +43,8 @@ pub mod gfx;
 pub mod home;
 pub mod logo;
 pub mod names;
+#[cfg(feature = "clipcheck")]
+pub mod overlap;
 pub mod panel;
 pub mod prof;
 pub mod qr;

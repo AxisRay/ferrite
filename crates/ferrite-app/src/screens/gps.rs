@@ -357,6 +357,7 @@ fn waypoints(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<F
 /// up and N moves round it, a tick marks "ahead"), north up when stopped; the arrow points to the waypoint.
 fn dial(lcd: &mut impl Panel, cx: i32, cy: i32, r: i32, course: Option<u16>, bearing: Option<u16>) {
     ferrite_ui::canvas::banded(lcd, cx - r - 7, cy - r - 9, 2 * r + 15, 2 * r + 17, BG, move |lcd| {
+        let _dial = ferrite_ui::widgets::overlap_ok(); // the N in the ring's gap and the needle
         ring(lcd, cx, cy, r, 2, LINE);
         let up = course.unwrap_or(0) as i32;
         let a = (360 - up) * 10; // where north sits, clockwise from up

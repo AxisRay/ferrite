@@ -154,6 +154,7 @@ pub(crate) fn satellites(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, f
     if app.dirty(R_ROW, sky) {
         let (cx, cy, rr) = SKY;
         ferrite_ui::canvas::banded(lcd, 0, cy - rr - 4, if w::SHORT { BARS.0 - 4 } else { W }, 2 * rr + 9, BG, |lcd| {
+            let _plot = w::overlap_ok(); // the satellites and the letters over the plot's rings
             ring(lcd, cx, cy, rr, 1, LINE);
             ring(lcd, cx, cy, rr * 2 / 3, 1, LINE);
             ring(lcd, cx, cy, rr / 3, 1, LINE);
@@ -336,7 +337,8 @@ fn near_line(lcd: &mut impl Panel, near: Option<((u32, u16), crate::data::Waypoi
             Some(((m, deg), wp)) => {
                 let d = near_text(m, deg, units);
                 let dw = text4_width(d.as_bytes(), &BODY_B);
-                lcd.text4_rows(x, base, w::fit(wp.name.as_bytes(), &TITLE, W - 44 - dw - 8 - x), &TITLE, TEXT, BG, Y + 1, Y + NH - 1);
+                let nf = if LARGE { &BODY_B } else { &TITLE }; // (the 20 px title is taller than the frame's inside)
+                lcd.text4_rows(x, base, w::fit(wp.name.as_bytes(), nf, W - 44 - dw - 8 - x), nf, TEXT, BG, Y + 1, Y + NH - 1);
                 lcd.text4_rows(W - 36 - dw, base, d.as_bytes(), &BODY_B, TEXT, BG, Y + 1, Y + NH - 1);
                 arrow(lcd, W - 21, Y + NH / 2, 7, deg as i32, BLUE, BG);
             }

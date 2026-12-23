@@ -30,7 +30,7 @@ pub(super) fn render_probe(this: Probe, app: &mut App, lcd: &mut impl Panel, cx:
         app.head_text(this.slot, cx.live, cx.store, &mut head);
     }
     if app.dirty(1, Mix::new().h(&head).h(&this.hold).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 22 + w::TOP_DY, W, 18, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, 22 + w::TOP_DY, W, w::TAG_H, BG, |lcd| {
             let (y, mut x) = (22 + w::TOP_DY, 8);
             if !this.count {
                 w::badge(lcd, 8, y + 2, this.slot, true, BG);
@@ -39,7 +39,7 @@ pub(super) fn render_probe(this: Probe, app: &mut App, lcd: &mut impl Panel, cx:
             let r = W - if this.hold { 62 } else { 8 };
             w::field(lcd, x, r - x, y, y + 18, y + 13, w::fit(head.as_bytes(), &BODY, r - x), const { &w::st(&BODY, SUB, BG, Align::Left) });
             if this.hold {
-                w::tag(lcd, W - 8, y + 1, b"HOLD", AMBER, BG);
+                w::tag(lcd, W - 8, y, b"HOLD", AMBER, BG);
             }
         });
     }
