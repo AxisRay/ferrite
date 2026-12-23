@@ -47,9 +47,21 @@ impl fmt::Display for Clip {
     }
 }
 
+const RULES: &[&str] = &["margin", "marginv", "tightx", "tighty", "row", "centrey", "centrex", "short", "near", "words", "hintword", "dropped", "ended"];
+
+/// How many findings are noted so far.
+pub(crate) fn count() -> usize {
+    CLIPS.with(|c| c.borrow().len())
+}
+
+/// The findings from number `n` on, a line each.
+pub(crate) fn since(n: usize) -> String {
+    CLIPS.with(|c| report(&c.borrow()[n..]))
+}
+
 /// Whether a kind is [`crate::overlap`]'s.
 fn overlap(kind: &str) -> bool {
-    matches!(kind, "over" | "hidden" | "nick" | "touch" | "left" | "rows" | "close" | "edge")
+    matches!(kind, "over" | "hidden" | "nick" | "touch" | "left" | "rows" | "close" | "edge") || RULES.contains(&kind)
 }
 
 std::thread_local! {

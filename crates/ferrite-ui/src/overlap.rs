@@ -34,6 +34,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::string::String;
 use std::vec::Vec;
 
+pub(crate) mod rules;
+
 type Rect = (i32, i32, i32, i32);
 type At = Option<&'static Location<'static>>;
 
@@ -238,6 +240,7 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
     }
     let (cover, allow) = (COVER.with(|c| c.replace(0)), ALLOW.with(|a| a.replace(0)));
     REC.with(|r| *r.borrow_mut() = Some(Rec::default()));
+    rules::clear();
     draw(&mut Listen);
     let rec = REC.with(|r| r.borrow_mut().take()).unwrap_or_default();
     COVER.with(|c| c.set(cover));
@@ -249,12 +252,34 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
     let ops = h.finish();
     let px = SEEN.with(|s| s.borrow().get(&ops).copied()).unwrap_or_else(|| {
         let b = Board::painted(&rec.items);
+        let before = crate::clipcheck::count();
         b.judge();
+        b.rules();
+        shot(&b.px, before);
         let px = hash(&b.px);
         SEEN.with(|s| s.borrow_mut().insert(ops, px));
         px
     });
     LAST.with(|l| *l.borrow_mut() = Some((rec, px)));
+}
+
+/// `FERRITE_OVERLAP_SHOTS=DIR`: a frame with new findings (from number `before` on) saved as `DIR/<n>.ppm`, the findings in
+/// `DIR/<n>.txt`.
+fn shot(px: &[u16], before: usize) {
+    #[cfg(not(target_os = "none"))]
+    if let Some(d) = std::env::var_os("FERRITE_OVERLAP_SHOTS") {
+        let new = crate::clipcheck::since(before);
+        if new.is_empty() {
+            return;
+        }
+        let dir = std::path::Path::new(&d);
+        let name = std::format!("{:016x}", hash(px));
+        let mut out = std::format!("P6 {W} {H} 255\n").into_bytes();
+        px.iter().for_each(|&c| out.extend([((c >> 11) * 255 / 31) as u8, (((c >> 5) & 63) * 255 / 63) as u8, ((c & 31) * 255 / 31) as u8]));
+        let _ = std::fs::create_dir_all(dir);
+        let _ = std::fs::write(dir.join(std::format!("{name}.ppm")), out);
+        let _ = std::fs::write(dir.join(std::format!("{name}.txt")), new);
+    }
 }
 
 /// A screen's pixels hashed.

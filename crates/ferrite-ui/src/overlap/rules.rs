@@ -1,0 +1,367 @@
+//! Host only: the faults where nothing overlaps. [`super`] keeps who owns each pixel; this looks at where the texts
+//! ended up: against the screen's edge, their row, their column, their box, and what they were before they were cut.
+
+use super::*;
+use crate::font4::Font4;
+
+/// A text as it shows: its item, its clear ink's bounds (inclusive), its cell and baseline.
+struct Tx<'a> {
+    k: usize,
+    ink: Rect,
+    /// The cell from its left edge to its end, spaces at either end left out.
+    x: i32,
+    end: i32,
+    base: i32,
+    s: &'a [u8],
+    f: &'static Font4,
+}
+
+/// The least ink a text keeps from the screen's sides (its cell starts 8 px in, DISP-2; a glyph's ink may start a pixel
+/// before the 7 its bearing leaves), and from its top and bottom.
+const MARGIN: i32 = 7;
+const MARGIN_V: i32 = 5;
+/// Ink this close on a row reads as one word.
+const GAP: i32 = 3;
+
+/// How high a font's capitals are.
+fn caps(f: &Font4) -> i32 {
+    f.glyph('H' as u32).or_else(|| f.glyph('0' as u32)).map_or(f.ascent as i32, |g| -g.y())
+}
+
+impl Board<'_> {
+    /// Every text that shows whole, by reading order.
+    fn texts(&self) -> Vec<Tx<'_>> {
+        let n = self.items.len();
+        let mut ink = std::vec![(W, H, -1, -1); n];
+        for (i, o) in self.own.iter().enumerate() {
+            if o.k != NONE && o.ink {
+                let (x, y) = (i as i32 % W, i as i32 / W);
+                let b = &mut ink[o.k];
+                *b = (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
+            }
+        }
+        let mut lost = std::vec![false; n];
+        self.lost.keys().for_each(|k| lost[k.0] = true);
+        let mut v: Vec<_> = (0..n)
+            .filter_map(|k| {
+                let Op::Text { x, base, s, f, .. } = &self.items[k].op else { return None };
+                if ink[k].2 < 0 || lost[k] || s.trim_ascii().is_empty() {
+                    return None;
+                }
+                // SAFETY: recorded from a `&'static` font just before.
+                let f = unsafe { &*(*f as *const Font4) };
+                let w = |s: &[u8]| crate::gfx::text4_width(s, f);
+                let t = s.trim_ascii_start();
+                Some(Tx { k, ink: ink[k], x: x + w(s) - w(t), end: x + w(s.trim_ascii_end()), base: *base, s: s.trim_ascii(), f })
+            })
+            .collect();
+        v.sort_by_key(|t| (t.base, t.x));
+        v
+    }
+
+    fn say(&self, kind: &'static str, t: &Tx, what: String, px: i32) {
+        let it = &self.items[t.k];
+        crate::clipcheck::found(kind, std::format!("{} {what}", name(it)), px, it.site.or(it.at));
+    }
+
+    pub(super) fn rules(&self) {
+        let t = self.texts();
+        self.margin(&t);
+        self.tight(&t);
+        self.row(&t);
+        self.centre(&t);
+        self.short(&t);
+        self.near(&t);
+        self.words(&t);
+    }
+
+    /// Two texts from different calls on one line, their letters closer than a word's own gaps read.
+    fn near(&self, t: &[Tx]) {
+        for a in t {
+            for b in t.iter().filter(|b| b.k != a.k && (b.base - a.base).abs() <= 2 && b.x - a.end >= 2 && (1..=GAP).contains(&(b.ink.0 - a.ink.2 - 1))) {
+                // (one widget's parts are its business, as in `close`)
+                let (p, q) = (&self.items[a.k], &self.items[b.k]);
+                if self.meant(a.k, b.k) || (p.site.is_some() && p.site.map(|l| (l.file(), l.line())) == q.site.map(|l| (l.file(), l.line()))) {
+                    continue;
+                }
+                self.say("near", a, std::format!("G={} before {}", b.ink.0 - a.ink.2 - 1, name(&self.items[b.k])), b.ink.0 - a.ink.2 - 1);
+            }
+        }
+    }
+
+    /// The RM-08's keys by the names printed on them.
+    fn words(&self, t: &[Tx]) {
+        if crate::fonts::UI != "rm08" {
+            return;
+        }
+        for a in t {
+            let s = String::from_utf8_lossy(a.s);
+            if s.split(|c: char| !c.is_alphanumeric()).any(|w| w == "OK" || w == "BACK") || s.contains("PTT B") {
+                self.say("words", a, String::from("names a key this radio hasn't"), 1);
+            }
+        }
+    }
+
+    fn margin(&self, t: &[Tx]) {
+        for a in t {
+            let m = a.ink.0.min(W - 1 - a.ink.2);
+            if m < MARGIN {
+                self.say("margin", a, std::format!("M={m} from the screen's edge"), m);
+            }
+            let v = a.ink.1.min(H - 1 - a.ink.3);
+            if v < MARGIN_V {
+                self.say("marginv", a, std::format!("M={v} from the screen's top or bottom"), v);
+            }
+        }
+    }
+
+    /// The colour at (x, y) stands out from a text's background.
+    fn mark(&self, x: i32, y: i32, t: &Tx) -> Option<usize> {
+        let i = (y * W + x) as usize;
+        let o = self.own[i];
+        (o.k != NONE && o.k != t.k && o.ink && !matches!(self.kind[o.k], Kind::Ground | Kind::Text) && dist(self.px[i], self.paper[t.k]) * 4 >= dist(self.ink[t.k], self.paper[t.k])).then_some(o.k)
+    }
+
+    fn tight(&self, t: &[Tx]) {
+        for a in t {
+            let (x0, y0, x1, y1) = a.ink;
+            let run = |x: i32| (0..W).contains(&x).then(|| (y0..=y1).filter_map(|y| self.mark(x, y, a)).collect::<Vec<_>>()).unwrap_or_default();
+            for (d, x) in [(1, x0 - 2), (1, x1 + 2)] {
+                let v = run(x);
+                if v.len() as i32 * 2 > y1 - y0 && !self.meant(v[0], a.k) && !self.meant(a.k, v[0]) {
+                    self.say("tightx", a, std::format!("G={d} from {}", name(&self.items[v[0]])), d);
+                    break;
+                }
+            }
+            for y in [y0 - 2, y1 + 2] {
+                if !(0..H).contains(&y) {
+                    continue;
+                }
+                // (a box the text is in, or a rule: its row's height; another's box: a fault)
+                let v: Vec<_> = (x0..=x1).filter_map(|x| self.mark(x, y, a)).filter(|&k| self.outside(k, a)).collect();
+                if v.len() as i32 * 2 > x1 - x0 && !self.meant(v[0], a.k) && !self.meant(a.k, v[0]) {
+                    self.say("tighty", a, std::format!("G=1 {} {}", if y < y0 { "under" } else { "over" }, name(&self.items[v[0]])), 1);
+                }
+            }
+        }
+    }
+
+    /// Item `k` is a box or a frame the text is not in.
+    fn outside(&self, k: usize, a: &Tx) -> bool {
+        matches!(&self.items[k].op, Op::Rounded(_, (_, y, _, h), ..) if *h > 4 && !(a.base > *y && a.base <= y + h))
+    }
+
+    /// Two texts side by side whose baselines are a pixel or two apart.
+    fn row(&self, t: &[Tx]) {
+        for (i, a) in t.iter().enumerate() {
+            for b in &t[i + 1..] {
+                let d = b.base - a.base;
+                if d > 3 {
+                    break;
+                }
+                let same = core::ptr::eq(a.f, b.f);
+                if d == 0 || !(a.end <= b.x || b.end <= a.x) || caps(a.f) != caps(b.f) {
+                    continue;
+                }
+                // side by side: nothing between them on the row
+                let (l, r) = if a.end <= b.x { (a, b) } else { (b, a) };
+                if self.wall(l, r) {
+                    continue;
+                }
+                self.say("row", a, std::format!("D={d} above {}{}", name(&self.items[b.k]), if same { "" } else { " F" }), d);
+            }
+        }
+    }
+
+    /// Item `k` is a small box round this text (a chip, a badge).
+    fn round(&self, k: usize, a: &Tx) -> bool {
+        k != NONE && matches!(&self.items[k].op, Op::Rounded(_, (x, y, w, h), ..) if *h < 24 && a.ink.0 >= *x && a.ink.2 < x + w && a.base > *y && a.base <= y + h)
+    }
+
+    /// Something other than the ground between two texts on a row.
+    fn wall(&self, l: &Tx, r: &Tx) -> bool {
+        let y = l.base - caps(l.f) / 2;
+        (l.end..r.x).any(|x| {
+            let i = (y * W + x) as usize;
+            (0..W).contains(&x) && (0..H).contains(&y) && dist(self.px[i], self.paper[l.k]) > 6 && self.own[i].k != l.k && self.own[i].k != r.k && !self.round(self.own[i].k, l) && !self.round(self.own[i].k, r)
+        })
+    }
+
+    /// The one text (or the texts on one line) in a chip or a box, off its middle.
+    fn centre(&self, t: &[Tx]) {
+        for (k, it) in self.items.iter().enumerate() {
+            let Op::Rounded(_, (x, y, w, h), ..) = it.op else { continue };
+            if !(10..=36).contains(&h) || w < 10 || !self.own.iter().any(|o| o.k == k) {
+                continue;
+            }
+            let inside: Vec<_> = t.iter().filter(|a| a.ink.0 < x + w && a.ink.2 >= x && a.base - caps(a.f) < y + h && a.base > y).collect();
+            let Some(a) = inside.first() else { continue };
+            if inside.iter().all(|b| (b.base - a.base).abs() <= 1 && caps(b.f) == caps(a.f)) {
+                let d = (a.base - caps(a.f) - y) - (y + h - a.base);
+                if d.abs() >= 4 {
+                    self.say("centrey", a, std::format!("D={d} H={h} in {}", name(it)), d.abs());
+                }
+            }
+            if let ([a], true) = (&inside[..], w < 120) {
+                let (l, r) = (a.ink.0 - x, x + w - 1 - a.ink.2);
+                if (4..=8).contains(&(l - r).abs()) {
+                    self.say("centrex", a, std::format!("L={l} R={r} in {}", name(it)), (l - r).abs());
+                }
+            }
+        }
+    }
+
+    /// A text shown as the start of a longer one, its end nowhere: a value always, a name where a number, a call or a
+    /// unit is cut.
+    fn short(&self, t: &[Tx]) {
+        CUTS.with(|c| {
+            for (whole, cut, name) in c.borrow().iter() {
+                for a in t.iter().filter(|a| a.s == cut.trim_ascii()) {
+                    let rest = &whole[cut.len()..];
+                    let on = |b: &&Tx| b.k != a.k && b.base > a.base - 2 && !b.s.is_empty() && rest.trim_ascii().starts_with(b.s);
+                    if rest.trim_ascii().is_empty() || t.iter().any(|b| on(&b)) || (*name && !cut_value(whole, cut.len())) {
+                        continue;
+                    }
+                    self.say("short", a, std::format!("of {:?}", String::from_utf8_lossy(whole)), rest.len() as i32);
+                }
+            }
+        });
+    }
+}
+
+/// `whole` cut at `n` ends inside a word with a digit, or leaves a number without its unit.
+fn cut_value(whole: &[u8], n: usize) -> bool {
+    let sep = |b: &u8| *b == b' ';
+    let kept = whole[..n].rsplit(sep).next().unwrap_or(b"");
+    if whole.get(n) != Some(&b' ') {
+        let after = whole[n..].split(sep).next().unwrap_or(b"");
+        return kept.iter().chain(after).any(|b| b.is_ascii_digit());
+    }
+    let number = kept.last().is_some_and(|b| b.is_ascii_digit()) && kept.iter().all(|b| b.is_ascii_digit() || b".,-+".contains(b));
+    let next = whole[n..].trim_ascii_start().split(sep).next().unwrap_or(b"");
+    number && [&b"MHz"[..], b"kHz", b"Hz", b"MH", b"km", b"km/h", b"mi", b"mph", b"m", b"ft", b"min", b"s", b"h", b"days", b"V", b"W", b"mA", b"dB", b"dBm", b"%"].contains(&next)
+}
+
+std::thread_local! {
+    /// The texts cut to their room on purpose this frame: whole, as cut, and by [`crate::widgets::fit_name`].
+    static CUTS: RefCell<Vec<(Vec<u8>, Vec<u8>, bool)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A text cut to its room ([`crate::widgets::fit`]) while a frame is recorded.
+pub(crate) fn cut(whole: &[u8], cut: &[u8], name: bool) {
+    if recording() && cut.len() < whole.len() && !cut.trim_ascii().is_empty() {
+        CUTS.with(|c| {
+            let mut c = c.borrow_mut();
+            if !c.iter().any(|(a, b, _)| a == whole && b == cut) {
+                c.push((whole.to_vec(), cut.to_vec(), name));
+            }
+        });
+    }
+}
+
+pub(super) fn clear() {
+    CUTS.with(|c| c.borrow_mut().clear());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::frame;
+    use super::*;
+    use crate::fonts::{BODY, INK_DOWN, INK_UP};
+    use crate::gfx::{BG, SUB, TEXT};
+    use crate::widgets as w;
+
+    /// The kinds a drawing gives, each once, sorted.
+    fn kinds(draw: impl FnOnce(&mut crate::canvas::Band<'_>)) -> Vec<&'static str> {
+        crate::clipcheck::start();
+        frame(|p| {
+            p.fill(0, 0, W, H, BG);
+            draw(&mut crate::canvas::direct(p));
+        });
+        let mut k: Vec<_> = crate::clipcheck::raw().iter().map(|c| c.kind).collect();
+        crate::clipcheck::stop();
+        k.sort_unstable();
+        k.dedup();
+        k
+    }
+
+    fn line(p: &mut impl Panel, x: i32, base: i32, s: &[u8]) -> i32 {
+        p.text4_rows(x, base, s, &BODY, TEXT, BG, base - INK_UP, base + INK_DOWN)
+    }
+
+    /// Each kind on the fault it is for, in small.
+    #[test]
+    fn each_rule_fires() {
+        assert_eq!(kinds(|p| _ = line(p, 3, 60, b"HF")), ["margin"]);
+        assert_eq!(kinds(|p| _ = line(p, 8, H - 2, b"HF")), ["marginv"]);
+        // a mark one clear pixel from the letters (two: nothing to say)
+        let at = |gap: i32| kinds(|p| {
+            let x = 8 + line(p, 8, 60, b"HHH");
+            p.fill(x + gap, 40, 2, 30, TEXT);
+        });
+        let last = (-4..4).rfind(|&g| !at(g).is_empty()).expect("a gap that fails");
+        assert_eq!(at(last), ["tightx"]);
+        // a tag's lower edge one row over the capitals of the line under it, which isn't in it
+        assert_eq!(kinds(|p| {
+            line(p, 8, 90, b"HHHH");
+            let cap = 90 - caps(&BODY);
+            p.frame_r(8, cap - 22, 80, 21, 1, SUB);
+        }), ["tighty"]);
+        // a label and its value two rows apart
+        assert_eq!(kinds(|p| {
+            line(p, 8, 60, b"Tone");
+            line(p, 100, 62, b"88.5");
+        }), ["row"]);
+        // two texts nearly run together
+        assert_eq!(kinds(|p| {
+            let x = 8 + line(p, 8, 60, b"HH");
+            line(p, x + 2, 60, b"HH");
+        }), ["near"]);
+        // a word low in its chip, and to its left
+        assert_eq!(kinds(|p| {
+            p.frame_r(8, 40, 100, 30, 2, SUB);
+            p.text4_rows(40, 66, b"HHH", &BODY, TEXT, BG, 42, 69);
+        }).first(), Some(&"centrey"));
+        assert_eq!(kinds(|p| {
+            let wd = crate::gfx::text4_width(b"HHH", &BODY) + 12;
+            let base = 40 + (24 + caps(&BODY)) / 2;
+            p.frame_r(8, 40, wd, 24, 2, SUB);
+            p.text4_rows(8 + 3, base, b"HHH", &BODY, TEXT, BG, 42, 63);
+        }), ["centrex"]);
+    }
+
+    /// `short`: a value or a help text cut to its room fails, a name doesn't, but a call or a unit in one does.
+    #[test]
+    fn a_cut_shows() {
+        let adv = crate::fonts::BODY_ADV;
+        let cut = |s: &'static [u8], n: i32| kinds(|p| _ = line(p, 8, 60, w::fit(s, &BODY, n * adv)));
+        let name = |s: &'static [u8], n: i32| kinds(|p| _ = line(p, 8, 60, w::fit_name(s, &BODY, n * adv)));
+        assert_eq!(cut(b"439.9875", 7), ["short"]);
+        assert_eq!(cut(b"439.9875", 8), [""; 0]);
+        assert_eq!(cut(b"Club repeater", 6), ["short"]);
+        assert_eq!(name(b"Club repeater", 6), [""; 0]);
+        assert_eq!(name(b"VE3RSB-1", 6), ["short"]);
+        assert_eq!(name(b"about 45 min", 8), ["short"]);
+        // it goes on in the next text: nothing is lost
+        assert!(kinds(|p| {
+            let s = b"One line of text and another";
+            let a = w::fit(s, &BODY, 9 * adv);
+            line(p, 8, 60, a);
+            line(p, 8, 90, &s[a.len()..]);
+        })
+        .is_empty());
+    }
+
+    /// [`w::fit_name`] ends at a part or a word that leaves half of the room, with no loose separator.
+    #[test]
+    fn names_end_cleanly() {
+        let f = |s: &'static str, n: i32| core::str::from_utf8(w::fit_name(s.as_bytes(), &BODY, n * crate::fonts::BODY_ADV)).unwrap();
+        assert_eq!(f("Calling 70 cm", 9), "Calling");
+        assert_eq!(f("012 \u{b7} Repeaters", 13), "012 \u{b7} Repeate"); // one long word: the number alone would lose more
+        assert_eq!(f("012 \u{b7} Rep", 8), "012");
+        assert_eq!(f("Ron \u{b7} 5 min \u{b7} via VE3RSB-1", 21), "Ron \u{b7} 5 min");
+        assert_eq!(f("Downtown", 4), "Down");
+        assert_eq!(f("Downtown", 9), "Downtown");
+        assert_eq!(f("Pink Lake", 9), "Pink Lake");
+    }
+}
