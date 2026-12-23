@@ -147,8 +147,8 @@ fn picker(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, cur: C
         };
         if const { W > H } {
             let r = w::Row { num: None, name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i == cur.sel, grey: false };
-            // (the RM-08's 16 px: the menus' column, a zone's name whole beside its chips)
-            return app.land_row_at(lcd, row, 0, if ferrite_ui::fonts::LARGE { crate::screens::land::LIST_W } else { crate::screens::zones::ZW }, LIST_Y + row as i32 * PICK_H, PICK_H, &r);
+            // (the zones' column, so the counts are under one another)
+            return app.land_row_at(lcd, row, 0, crate::screens::zones::ZW, LIST_Y + row as i32 * PICK_H, PICK_H, &r);
         }
         app.row1(lcd, row, name.as_bytes(), v.as_bytes(), false, i == cur.sel, false);
     });

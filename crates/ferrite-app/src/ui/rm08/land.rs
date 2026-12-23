@@ -82,8 +82,8 @@ pub(crate) fn side_help(lcd: &mut impl Panel, y: i32, text: &[u8], path: &[u8]) 
             base += 26;
         }
         let lines = (BOTTOM - 2 - (base - BODY_ASC)) / BODY_STEP;
-        let text = wrap_prefix(text, &BODY, SIDE_W, lines);
-        w::wrap(lcd, SIDE_X, SIDE_W, base - BODY_ASC, BOTTOM - 2, base, BODY_STEP, text, &BODY, TEXT, BG);
+        let text = help_fit(text, &BODY, SIDE_W, lines);
+        w::wrap(lcd, SIDE_X, SIDE_W, base - BODY_ASC, BOTTOM - 2, base, BODY_STEP, text.as_bytes(), &BODY, TEXT, BG);
     });
 }
 
@@ -151,9 +151,6 @@ pub(crate) fn kv_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, label
 pub(crate) fn choice_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, name: &[u8], note: &[u8], sel: bool) {
     let (bg, edge) = if sel { (FOCUS, BLUE) } else { (BG, LINE) };
     ferrite_ui::canvas::banded(lcd, x, y - 1, wd, h + 2, BG, |lcd| {
-        // (setup's ten rows leave 16 px each: the 16 px text's descenders end on the frame; a taller row needs fewer
-        // of them on the page, the UI's design to decide)
-        let _tight = w::overlap_ok();
         lcd.fill_r(x, y, wd, h, 1, bg);
         lcd.frame_r(x, y, wd, h, 1, edge);
         let base = y + h / 2 + BODY_MID;
@@ -229,8 +226,8 @@ impl App {
 pub(crate) fn note_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, text: &[u8]) {
     ferrite_ui::canvas::banded(lcd, x, y, wd, BOTTOM - 2 - y, BG, |lcd| {
         lcd.fill_r(x, y, wd, BOTTOM - 2 - y, 2, SURFACE);
-        let text = wrap_prefix(text, &BODY, wd - 12, (BOTTOM - 5 - (y + 3)) / BODY_STEP);
-        w::wrap(lcd, x + 6, wd - 12, y + 3, BOTTOM - 5, y + 3 + BODY_ASC, BODY_STEP, text, &BODY, TEXT, SURFACE);
+        let text = help_fit(text, &BODY, wd - 12, (BOTTOM - 5 - (y + 3)) / BODY_STEP);
+        w::wrap(lcd, x + 6, wd - 12, y + 3, BOTTOM - 5, y + 3 + BODY_ASC, BODY_STEP, text.as_bytes(), &BODY, TEXT, SURFACE);
     });
 }
 
@@ -342,13 +339,63 @@ fn menu_foot(lcd: &mut impl Panel, text: &[u8], path: &[u8], value: &[u8]) {
         lcd.text4_rows(W - 8 - pw, base, path, &UI_16B, SUB, SURFACE, Y, BOTTOM);
         let t = if value.is_empty() { text } else { value };
         let room = W - 24 - pw;
-        let mut t = wrap_prefix(t, &UI_16, room, 1);
-        // a line that ends mid-sentence doesn't end on a comma or an open bracket
-        while let [head @ .., b',' | b';' | b':' | b'(' | b' '] = t {
-            t = head;
-        }
-        lcd.text4_rows(8, base, t, &UI_16, if value.is_empty() { TEXT } else { BLUE }, SURFACE, Y, BOTTOM);
+        let t = help_fit(t, &UI_16, room, 1);
+        lcd.text4_rows(8, base, t.as_bytes(), &UI_16, if value.is_empty() { TEXT } else { BLUE }, SURFACE, Y, BOTTOM);
     });
+}
+
+/// As much of `s` as `wd` holds in whole words: a value never ends in half a frequency or half a bearing. A number
+/// that doesn't fit takes the word before it along ("last 118.950" goes whole); a first word too long for the line
+/// is cut (a name), or left out (a frequency).
+pub(crate) fn fit_whole<'a>(s: &'a [u8], f: &Font4, wd: i32) -> &'a [u8] {
+    let cut = w::fit(s, f, wd);
+    if cut.len() == s.len() {
+        return s;
+    }
+    const DOT: &[u8] = "\u{b7}".as_bytes();
+    let number = |i: usize| s[i..].split(|&c| c == b' ').next().unwrap_or_default().windows(2).any(|c| c[0].is_ascii_digit() && c[1] == b'.');
+    let mut end = match (s.get(cut.len()), cut.iter().rposition(|&c| c == b' ')) {
+        (Some(b' '), _) => cut.len(),
+        (_, Some(i)) => {
+            // the number's own label goes with it, back to the dot before them
+            let dot = cut[..i].windows(2).rposition(|c| c == DOT);
+            if number(i + 1) { dot.map_or(i, |d| if d + 2 == i { i } else { d }) } else { i }
+        }
+        _ => return if number(0) { b"" } else { cut },
+    };
+    while let [head @ .., b' '] = &s[..end] {
+        end = head.len();
+        if head.ends_with(DOT) {
+            end -= DOT.len();
+        }
+    }
+    s[..end].strip_suffix(DOT).unwrap_or(&s[..end]).trim_ascii_end()
+}
+
+/// What of a help text shows in `lines` lines of `wd` px: all of it; else its sentences that fit whole; else its
+/// first words and "..." (a text that stopped in the middle of a sentence read as broken).
+pub(crate) fn help_fit(text: &[u8], f: &Font4, wd: i32, lines: i32) -> Buf<160> {
+    let t = wrap_prefix(text, f, wd, lines);
+    if t.len() >= text.len() {
+        return Buf::from(t);
+    }
+    let full = |i: usize| matches!(t[i], b'.' | b';') && text.get(i + 1).is_none_or(|&c| c == b' ');
+    if let Some(i) = (0..t.len()).rev().find(|&i| full(i)) {
+        return Buf::from(if t[i] == b';' { &t[..i] } else { &t[..i + 1] });
+    }
+    let mut end = t.len();
+    loop {
+        while let [head @ .., b',' | b':' | b'(' | b' '] = &t[..end] {
+            end = head.len();
+        }
+        let mut b = Buf::<160>::from(&t[..end.min(157)]);
+        b.push(b"...");
+        let Some(sp) = t[..end].iter().rposition(|&c| c == b' ') else { return b };
+        if wrap_prefix(b.as_bytes(), f, wd, lines).len() >= b.len() {
+            return b;
+        }
+        end = sp;
+    }
 }
 
 /// The lines `text` wraps to at `wd` breaking only at spaces; None where a word is wider than the line.

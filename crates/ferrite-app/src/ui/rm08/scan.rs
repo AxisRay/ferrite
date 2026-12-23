@@ -202,7 +202,7 @@ pub(crate) fn target_room() -> i32 {
 const ST_EXTRA: i32 = if LARGE { 18 } else { 0 };
 
 /// The short screen's right half, for the last hits.
-pub(crate) const HX: i32 = if LARGE { W / 2 + 40 } else { W / 2 + 16 };
+pub(crate) const HX: i32 = if LARGE { W / 2 + 46 } else { W / 2 + 16 };
 
 /// The short screen's left half: its rows' top and height, the label's width (the RM-08's 16 px: 20 px rows, all
 /// five above its 24 px hint bar).

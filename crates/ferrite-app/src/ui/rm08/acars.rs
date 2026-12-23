@@ -44,6 +44,10 @@ pub(crate) fn render_detail(this: Acars, app: &mut App, lcd: &mut impl Panel, cx
         }
         who.push(m.reg());
     }
+    // (the aircraft is never cut: the airline has a row of its own under the chip)
+    if w::SHORT && text4_width(who.as_bytes(), &BODY) > TX - 22 {
+        who.set(if m.flight().is_empty() { b"" } else { m.reg() });
+    }
     let mut chip = Buf::<40>::new();
     let mut kind = Buf::<32>::new();
     let meaning = if m.is_data() && data_text(&m, text, &mut kind) { kind.as_bytes() } else { lab.meaning.as_bytes() };
@@ -56,12 +60,8 @@ pub(crate) fn render_detail(this: Acars, app: &mut App, lcd: &mut impl Panel, cx
             lcd.text4(8, 61 + w::TOP_DY, w::fit(who.as_bytes(), &BODY, HW - 16), &BODY, SUB, BG);
             lcd.fill(0, 89 + w::TOP_DY, HW, 1, LINE);
         });
-        // a meaning too long for the column ends at its last whole word ("To the cock" was a cut "To the cockpit")
-        let fit = w::fit(chip.as_bytes(), &BODY_B, HW - 30);
-        let fit = match fit.iter().rposition(|&c| c == b' ') {
-            Some(i) if fit.len() < chip.len() && i > 5 => &fit[..i],
-            _ => fit,
-        };
+        // a meaning too long beside its label's code has the chip alone ("To the cockpit"), or its first whole words
+        let fit = if text4_width(chip.as_bytes(), &BODY_B) <= HW - 30 { chip.as_bytes() } else { crate::screens::land::fit_whole(meaning, &BODY_B, HW - 30) };
         crate::screens::parts::path_chip(lcd, 8, 67 + w::TOP_DY, fit, BG);
     }
     // the rows: label, value, colour (each a line, two for a long airline name)
@@ -209,7 +209,10 @@ fn short_detail(s: Acars, app: &mut App, lcd: &mut impl Panel, rows: &[(&[u8], B
     }
     app.scroll_cue(lcd, (0, 0), TY, shown * 17, total > shown, s.line.min(max) as u32, shown as u32, total as u32);
     let mut y = 92;
-    for (k, (l, v, c)) in rows.iter().enumerate() {
+    // what is wrong with it first: under the other rows a bad CRC was off the page
+    let bad = rows[4].2 != TEXT;
+    for k in [4, 0, 1, 2, 3, 4].into_iter().skip(!bad as usize).take(5) {
+        let (l, v, c) = &rows[k];
         let n = crate::screens::parts::lines(v.as_bytes(), &BODY, VW, 3);
         let h = 1 + 16 * n.max(1);
         if y + h > w::HINT_Y {

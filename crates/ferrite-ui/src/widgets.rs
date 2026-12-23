@@ -587,6 +587,15 @@ pub fn overlap_frame(draw: impl FnOnce(&mut dyn Panel)) {
     crate::overlap::frame(draw);
 }
 
+/// What the App is about to draw, for host tests' list of the states drawn ([`crate::overlap::drawn`]): `say` is called
+/// only there; nothing on the radio.
+#[inline(always)]
+#[allow(unused_variables)]
+pub fn overlap_state(say: impl Fn(&mut dyn core::fmt::Write) -> core::fmt::Result) {
+    #[cfg(feature = "clipcheck")]
+    crate::overlap::drawn(&say);
+}
+
 /// A drawing whose own parts overlap on purpose (an icon's, a chart's labels over its lines), while the guard lives:
 /// host tests' overlap check ([`crate::overlap`]) passes them, not what they cover around them. The call site says why.
 /// Zero-sized on the radio.
@@ -1849,6 +1858,7 @@ pub fn shown_key(k: &str) -> &str {
 fn rm08_key(k: &str) -> &str {
     match k {
         "OK" => "Push",
+        "*/OK" => "*/Push",
         "BACK" => "EXIT",
         "Hold MENU" => "Hold Push",
         "Hold BACK" => "Hold mic EXIT",
