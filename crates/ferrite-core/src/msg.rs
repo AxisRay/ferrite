@@ -223,6 +223,8 @@ pub enum RadioCmd {
     /// Send the first `len` symbols of the sequence on the transmission just keyed (DTMF-3's timing), then say so
     /// in [`TxLive::dtmf_sent`]; the UI unkeys. The key-up is a data one: no end tone or CW ID after it (TONE-11).
     DtmfSend { len: u8 },
+    /// MDC1200 unit ID for the post-ID burst (0 8 6 3).
+    MdcEndId(u16),
     /// TONE-21: talk permit step `i` (0-5) of 0 7 5 7's sequence, (Hz, ms) as `permit::Step`; 0 ms ends it. All six
     /// with 0 ms (talk permit off) is no talk permit. One step a command, so a command stays 8 bytes.
     PermitStep { i: u8, hz: u16, ms: u16 },
@@ -405,6 +407,14 @@ pub enum DspCmd {
     Cw(u8),
     /// The squelch-gated MDC1200 audio source changed (its current session is shared with the DSP task).
     Mdc,
+    /// One software-generated Post-ID burst, routed to the transmitter or the local speaker.
+    MdcPlay { id: u16, output: MdcOutput, deadline: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MdcOutput {
+    Transmit { narrow: bool },
+    Speaker { level: u8 },
 }
 
 /// [`DspCmd::Cw`]: no slot to decode.

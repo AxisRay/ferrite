@@ -61,6 +61,8 @@ pub static GPS_PHASE: AtomicU32 = AtomicU32::new(0);
 /// What the radio is doing, for the GPS task (GPS-4, GPS-22): set by the Radio task with each snapshot.
 pub static RF_STATE: AtomicU8 = AtomicU8::new(0);
 pub const RF_BUSY_KEYED: u8 = 1;
+/// Set by the UI task as soon as shutdown starts so long keyed end-tone sequences abort promptly (TX-33).
+pub static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 /// Dry TX (TX-48): the PA drive held at 0 on every key-up of a `tx` build. Written only by the UI task, from the
 /// App's switch, before it hands the Radio task any command ([`crate::tasks::ui`]'s `to_radio`); read by
 /// [`crate::hal::pa::set`] and the cable's keyed send rule. False at every power-on: never stored.
