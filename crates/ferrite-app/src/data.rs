@@ -440,6 +440,9 @@ pub struct Dtmf {
 /// The skipped frequencies one [`Op::PresetSkips`] carries (LINK-58): four make a whole list of 48.
 pub const SKIP_CHUNK: usize = 12;
 
+/// The places one [`Op::DeleteMany`] carries: three make a whole link frame of waypoint deletes (79).
+pub const DELETE_CHUNK: usize = 32;
+
 /// DTMF memories: 16 of up to 16 symbols (0 8 5 2).
 pub const DTMF_MEMS: u8 = 16;
 /// The DTMF symbols by nibble.
@@ -574,6 +577,11 @@ pub enum Op {
     /// A contact added, or renamed by its callsign (APRS-37); refused when the book is full.
     SaveContact(Contact),
     DeleteContact(Buf<10>),
+    /// From the link (LINK-55, APRS-42): the first `n` of `at` deleted from the contacts (`contacts`) or the waypoints,
+    /// as [`Data::contact`] and [`Data::waypoint`] count them before any of these goes, the highest first (so each
+    /// is right by itself too, and in a run of these the later ones are lower). A run queued together is one rewrite
+    /// of the list (ferrite#779).
+    DeleteMany { contacts: bool, n: u8, at: [u16; DELETE_CHUNK] },
     /// Satellite mode (SAT-2, LINK-63): the record staged by [`Data::sat_stage`] into place i (0-31).
     PutSat(u8),
     /// Place i's satellite deleted.
@@ -759,7 +767,11 @@ pub trait Data {
         None
     }
     fn contact_of(&self, call: &[u8]) -> Option<Contact> {
-        (0..self.contacts()).filter_map(|i| self.contact(i)).find(|c| c.call.as_bytes() == call)
+        self.contact(self.contact_at(call)?)
+    }
+    /// Where the contact with a callsign is, as [`Data::contact`] counts them.
+    fn contact_at(&self, call: &[u8]) -> Option<u16> {
+        (0..self.contacts()).find(|&i| self.contact(i).is_some_and(|c| c.call.as_bytes() == call))
     }
 
     fn waypoints(&self) -> u16 {
