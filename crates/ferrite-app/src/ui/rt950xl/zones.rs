@@ -97,7 +97,7 @@ pub(crate) fn pv_columns(r: &PvRow, dist_col: bool) -> (&[u8], i32, i32) {
     let fw = text4_width(r.freq.as_bytes(), &BODY);
     let fx = W - 8 - fw.max(FREQ_W);
     let dx = if dist_col { fx - GAP - DIST_W } else { fx };
-    (w::fit(r.name.as_bytes(), &BODY, dx - GAP - 8), dx, W - 8 - fw)
+    (w::fit_name(r.name.as_bytes(), &BODY, dx - GAP - 8), dx, W - 8 - fw)
 }
 
 pub(crate) fn pv_row_draw(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>, dist_col: bool) {
@@ -108,7 +108,7 @@ pub(crate) fn pv_row_draw(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>, dist_
         let (name, dx, fx) = pv_columns(r, dist_col);
         b.text4_rows(8, base, name, &BODY, TEXT, SURFACE, y, y + PV_ROW_H);
         if dist_col && !r.place.is_empty() {
-            let place = w::fit(r.place.as_bytes(), &BODY, fx - GAP - dx);
+            let place = w::fit_name(r.place.as_bytes(), &BODY, fx - GAP - dx);
             b.text4_rows(dx, base, place, &BODY, GREEN, SURFACE, y, y + PV_ROW_H);
         }
         b.text4_rows(fx, base, r.freq.as_bytes(), &BODY, SUB, SURFACE, y, y + PV_ROW_H);
@@ -126,7 +126,7 @@ pub(crate) fn preview(this: &mut App, lcd: &mut impl Panel, p: &Preview) {
             // (to the band's last row but one: night red outlines the band)
             let sw = text4_width(p.state.as_bytes(), &BODY);
             b.text4_rows(W - 8 - sw, PV_Y + 16, p.state.as_bytes(), &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
-            let name = w::fit(p.head.as_bytes(), &BODY_B, W - 8 - sw - 8 - 8);
+            let name = w::fit_name(p.head.as_bytes(), &BODY_B, W - 8 - sw - 8 - 8);
             b.text4_rows(8, PV_Y + 16, name, &BODY_B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
         });
     }
@@ -140,7 +140,7 @@ pub(crate) fn preview(this: &mut App, lcd: &mut impl Panel, p: &Preview) {
     if this.dirty(R_PV + 1 + PV_ROWS, Mix::new().h(&p.foot).get()) {
         ferrite_ui::canvas::banded(lcd, 0, fy, W, w::HINT_Y - fy, SURFACE, |b| {
             b.fill(0, fy, W, w::HINT_Y - fy, SURFACE);
-            b.text4_rows(8, fy + 19, w::fit(p.foot.as_bytes(), &BODY, W - 16), &BODY, DIM, SURFACE, fy, w::HINT_Y);
+            b.text4_rows(8, fy + 19, w::fit_name(p.foot.as_bytes(), &BODY, W - 16), &BODY, DIM, SURFACE, fy, w::HINT_Y);
         });
     }
 }

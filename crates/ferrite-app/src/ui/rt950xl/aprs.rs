@@ -51,7 +51,10 @@ pub(super) fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &d
                     let x = x + 4 + lcd.text4(x + 4, 96, unit.trim_ascii_start(), &BODY_B, TEXT, BG);
                     let mut b = Buf::<12>::new();
                     let _ = uwrite!(b, "{} {}\u{b0}", compass_name(deg), deg);
-                    lcd.text4(x + 8, 96, w::fit(b.as_bytes(), &BODY_B, HEAD_W - 8 - x - 8), &BODY_B, TEXT, BG);
+                    // (the degrees alone where both don't fit)
+                    let (t, room) = (b.as_bytes(), HEAD_W - 8 - x - 8);
+                    let t = if text4_width(t, &BODY_B) > room { &t[t.iter().position(|&c| c == b' ').map_or(0, |i| i + 1)..] } else { t };
+                    lcd.text4(x + 8, 96, w::fit(t, &BODY_B, room), &BODY_B, TEXT, BG);
                 }
                 None => {
                     let x = 8 + lcd.text4_rows(8, 96, b"-", &DIG_28, SUB, BG, 70, 104);

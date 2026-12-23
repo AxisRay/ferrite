@@ -179,7 +179,7 @@ pub(super) fn render(this: Scan, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
         // (the two newest above the hint bar: OK's list has them all)
         if !w::SHORT && y + 20 <= w::HINT_Y && app.dirty(11 + i, Mix::new().h(&a).h(&what).h(&len).h(&sig).get()) {
             w::field(lcd, 8, 48, y, y + 20, y + 16, w::fit(a.as_bytes(), &BODY, 48), const { &w::st(&BODY, SUB, BG, Align::Left) });
-            w::field(lcd, 60, W - 158, y, y + 20, y + 16, w::fit(what.as_bytes(), &BODY, W - 158), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+            w::field(lcd, 60, W - 158, y, y + 20, y + 16, w::fit_name(what.as_bytes(), &BODY, W - 158), const { &w::st(&BODY, TEXT, BG, Align::Left) });
             w::field(lcd, W - 96, 48, y, y + 20, y + 16, w::fit(len.as_bytes(), &BODY, 48), const { &w::st(&BODY, SUB, BG, Align::Right) });
             w::field(lcd, W - 44, 36, y, y + 20, y + 16, sig.as_bytes(), const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
         }

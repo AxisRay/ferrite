@@ -471,6 +471,9 @@ pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &ferrite_ui::font4::Font4, wd: 
         }
         rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
     }
+    if !rest.is_empty() {
+        w::clip_note(|| ("ended", text, wd * lines, text4_width(text, f)));
+    }
     let end = text.len() - rest.len();
     let mut out = &text[..end];
     while let [head @ .., b' '] = out {

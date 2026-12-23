@@ -21,7 +21,7 @@ pub(super) fn render(this: Edit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
         let hw = W - 8 - tw - 8 - 29;
         w::badge(lcd, 7, 26, a, true, BG);
         w::field(lcd, 7 + w::BADGE, 29 - 7 - w::BADGE, 24, 46, 41, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
-        w::field(lcd, 29, hw, 24, 46, 41, w::fit(head.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) }); // HOME-4.3
+        w::field(lcd, 29, hw, 24, 46, 41, w::fit_name(crate::screens::xl::no_lead(head.as_bytes(), &BODY, hw), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) }); // HOME-4.3
         w::tag(lcd, W - 8, 25, b"EDIT", BLUE, BG); // EDIT-1
     }
     let f = app.label(a, app.shown_freq(a, live)); // VFO-18.2: the 8.33 kHz channel name

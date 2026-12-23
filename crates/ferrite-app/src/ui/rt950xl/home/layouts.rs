@@ -59,7 +59,7 @@ pub(crate) fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         // the header and the state in one band, the tag's rows whole (DISP-31: a tag moved by SLOT left its top and
         // bottom rows where the header now starts)
         canvas::banded(lcd, 30, HY.0 - 1, W - 30, w::TAG_H + 1, BG, |lcd| {
-            w::field(lcd, 30, hx - 30, HY.0, HY.1, HY.2, w::fit(h.as_bytes(), &BODY, hx - 34), const { &w::st(&BODY, SUB, BG, Align::Left) });
+            w::field(lcd, 30, hx - 30, HY.0, HY.1, HY.2, w::fit_name(crate::screens::xl::no_lead(h.as_bytes(), &BODY, hx - 34), &BODY, hx - 34), const { &w::st(&BODY, SUB, BG, Align::Left) });
             if !ht.is_empty() {
                 w::field(lcd, W - 8 - ww, ww, HY.0, HY.1, HY.2, ht.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
             } else if state == "RX muted" {
@@ -148,7 +148,7 @@ pub(crate) fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         if app.dirty(3, Mix::new().h(&text).h(&2u8).get()) {
             // two lines of it under the stereo tag: a radio text longer than they hold ends at its last whole word
             canvas::banded(lcd, 8, SET_Y + 42, W - 16, 38, BG, |lcd| {
-                let t: &[u8] = if text.is_empty() { b"No RDS" } else { crate::screens::xl::wrap_prefix(text, &BODY, W - 16, 2) };
+                let t: &[u8] = if text.is_empty() { b"No RDS" } else { crate::screens::xl::wrap_start(text, &BODY, W - 16, 2) };
                 w::wrap(lcd, 8, W - 16, SET_Y + 42, SET_Y + 80, SET_Y + 42 + BODY_ASC - 2, BODY_STEP, t, &BODY, if text.is_empty() { DIM } else { TEXT }, BG);
             });
         }
@@ -268,7 +268,7 @@ pub(crate) fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         if !app.held(11 + i) && app.dirty(11 + i, Mix::new().h(&o).h(&t).h(&st).get()) {
             w::badge(lcd, 8, y + 2, o, false, BG);
             // a long channel name cut on purpose, to the room the state leaves
-            w::field(lcd, 30, W - 122, y, y + 22, y + 17, w::fit(t.as_bytes(), &BODY, W - 122), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+            w::field(lcd, 30, W - 122, y, y + 22, y + 17, w::fit_name(crate::screens::xl::no_lead(t.as_bytes(), &BODY, W - 122), &BODY, W - 122), const { &w::st(&BODY, TEXT, BG, Align::Left) });
             w::field(lcd, W - 92, 84, y, y + 22, y + 17, st.as_bytes(), &w::st(&BODY, c, BG, Align::Right)); // "scanning" whole
         }
     }
@@ -325,7 +325,7 @@ pub(crate) fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl Channel
             let f = if state == "RX" { &BODY_B } else { &BODY };
             // HOME-4.3: the state's own width (40 px to the heard state's, "RX -127 dBm" whole), so a zone name in the header has the rest
             let sw = if state == "heard" || state == "DTMF" || state == "CW" || state.len() > 8 { (text4_width(stt.as_bytes(), &BODY) + 2).max(HEARD_W) } else { (text4_width(stt.as_bytes(), f) + 6).max(40) }; // ("RX -93 dBm" whole)
-            w::field(lcd, 36, W - 50 - sw, y + 3, y + 24, y + 20, w::fit(head.as_bytes(), &BODY, W - 56 - sw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 36, W - 50 - sw, y + 3, y + 24, y + 20, w::fit_name(crate::screens::xl::no_lead(head.as_bytes(), &BODY, W - 56 - sw), &BODY, W - 56 - sw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
             w::field(lcd, W - 14 - sw, sw, y + 3, y + 24, y + 20, stt.as_bytes(), &w::st(f, sc, SURFACE, Align::Right));
         }
         let f = app.shown_freq(s, live);
@@ -351,7 +351,7 @@ pub(crate) fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl Channel
                     // (124: "1240.987" at the right starts where 130 ends)
                     let nw = if text4_width(w::freq3(fl).as_bytes(), &BODY) > 70 { 124 } else { 130 };
                     let font = if text4_width(nb, &NAME_22) <= nw { &NAME_22 } else if text4_width(nb, &TITLE) <= nw { &TITLE } else { &BODY_B };
-                    w::field(b, 15, 130, y + 24, y + 52, y + 48, w::fit(nb, font, nw), &w::st(font, TEXT, SURFACE, Align::Left));
+                    w::field(b, 15, 130, y + 24, y + 52, y + 48, w::fit_name(nb, font, nw), &w::st(font, TEXT, SURFACE, Align::Left));
                 }
                 w::field(b, x, W - 14 - x, y + 28, y + 52, y + 48, right.as_bytes(), &w::st(fo, c, SURFACE, Align::Right));
             });
@@ -393,7 +393,7 @@ pub(crate) fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl Channel
                 w::field(b, 15, 40, y + 52, y + 72, y + 68, cols[0].as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
                 // (a broadcast card's radio text here ends where the room does)
                 let tw = W - 14 - TONE_X - text4_width(cols[2].as_bytes(), &BODY) - 8;
-                w::field(b, TONE_X, tw, y + 52, y + 72, y + 68, w::fit(cols[1].as_bytes(), &BODY, tw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+                w::field(b, TONE_X, tw, y + 52, y + 72, y + 68, w::fit_name(cols[1].as_bytes(), &BODY, tw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
                 let pw = text4_width(cols[2].as_bytes(), &BODY);
                 w::field(b, W - 14 - pw, pw, y + 52, y + 72, y + 68, cols[2].as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
                 // right-aligned 12 px short of the power, over the two fields' blank ends

@@ -47,14 +47,14 @@ pub(crate) fn slot_line(lcd: &mut impl Panel, slot: u8, head: &[u8], f: Freq10, 
     w::field(lcd, HEAD_X, fw, y0, y1, base, &fb[..n], const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
     let mw = text4_width(mode, &BODY);
     let room = W - 8 - mw - 6 - (HEAD_X + fw);
-    w::field(lcd, HEAD_X + fw, room + 6, y0, y1, base, w::fit(head, &BODY, room), const { &w::st(&BODY, SUB, BG, Align::Left) });
+    w::field(lcd, HEAD_X + fw, room + 6, y0, y1, base, w::fit_name(no_lead(head, &BODY, room), &BODY, room), const { &w::st(&BODY, SUB, BG, Align::Left) });
     w::field(lcd, W - 8 - mw, mw + 8, y0, y1, base, mode, const { &w::st(&BODY, SUB, BG, Align::Left) });
     lcd.fill(0, y1, W, 1, LINE);
 }
 
 /// The start of `text` that [`w::wrap`] puts in `lines` lines of `wd` px, ended at the last whole word that fits: the
 /// rest left out on purpose (a long text on a card; the screen it opens has all of it).
-pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &ferrite_ui::font4::Font4, wd: i32, lines: i32) -> &'a [u8] {
+pub(crate) fn wrap_start<'a>(text: &'a [u8], f: &ferrite_ui::font4::Font4, wd: i32, lines: i32) -> &'a [u8] {
     let mut rest = text;
     for _ in 0..lines.max(0) {
         if rest.is_empty() {
@@ -76,6 +76,49 @@ pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &ferrite_ui::font4::Font4, wd: 
     }
     let end = text.len() - rest.len();
     text[..end].strip_suffix(b" ").unwrap_or(&text[..end])
+}
+
+/// A slot's header too long for `wd` px without its first word ("VFO \u{b7} Country": "Country"; "SCAN \u{b7} Airband": the
+/// status bar says SCN). A split's "TX 1303.725" is "TX split" there: never part of a frequency.
+pub(crate) fn no_lead<'a>(s: &'a [u8], f: &ferrite_ui::font4::Font4, wd: i32) -> &'a [u8] {
+    if text4_width(s, f) <= wd {
+        return s;
+    }
+    if s.starts_with(b"TX ") {
+        return b"TX split";
+    }
+    s.strip_prefix("VFO \u{b7} ".as_bytes()).or_else(|| s.strip_prefix("SCAN \u{b7} ".as_bytes())).unwrap_or(s)
+}
+
+/// A position's two coordinates on one line of `wd` px: the spaces before the hemispheres go, then the minute marks
+/// ("45\u{b0}24.985N 75\u{b0}41.989W"), never a digit.
+pub(crate) fn close_coords(s: &[u8], wd: i32, out: &mut ferrite_ui::text::Buf<48>) {
+    out.set(s);
+    for step in 0..2 {
+        if text4_width(out.as_bytes(), &BODY) <= wd {
+            return;
+        }
+        out.clear();
+        let mut last = 0;
+        for (i, &c) in s.iter().enumerate() {
+            let hemisphere = matches!(s.get(i + 1), Some(b'N' | b'S' | b'E' | b'W'));
+            let seconds = s.contains(&b'"');
+            if (c == b' ' && (hemisphere || last == b' ')) || (step == 1 && c == b'\'' && !seconds) {
+                continue;
+            }
+            out.push(&[c]);
+            last = c;
+        }
+    }
+}
+
+/// [`wrap_start`] for a text of ours: host tests fail where it leaves something out (a help text is written to its room).
+pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &ferrite_ui::font4::Font4, wd: i32, lines: i32) -> &'a [u8] {
+    let t = wrap_start(text, f, wd, lines);
+    if t.len() < text.trim_ascii_end().len() {
+        w::clip_note(|| ("ended", text, wd * lines, text4_width(text, f)));
+    }
+    t
 }
 
 /// The longest start of `s` that fits `wd` px and ends at a whole word ("VFO · VHF" in 82 px: "VFO", not "VFO · VH"),
@@ -235,7 +278,7 @@ impl crate::App {
                 w::badge(lcd, 7, y + 2, s, false, BG);
                 w::field(lcd, 7 + w::BADGE, 6, y, y + 22, y + 17, b"", const { &w::st(&BODY, SUB, BG, Align::Left) });
                 let x = 13 + w::BADGE;
-                w::field(lcd, x, W - 8 - x, y, y + 22, y + 17, w::fit(t.as_bytes(), &BODY, W - 8 - x), const { &w::st(&BODY, SUB, BG, Align::Left) });
+                w::field(lcd, x, W - 8 - x, y, y + 22, y + 17, w::fit_name(t.as_bytes(), &BODY, W - 8 - x), const { &w::st(&BODY, SUB, BG, Align::Left) });
             }
         }
     }
