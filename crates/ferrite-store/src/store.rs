@@ -2697,6 +2697,9 @@ impl<N: Nor, D: Data> Data for FlashStore<N, D> {
     fn message(&self, i: u16) -> Option<Message> {
         self.msgs.by_seq(&self.f, self.msg_seq(i)?).map(|b| logs::msg_decode(&b, self.msgs.ago(&b, self.clock())))
     }
+    fn message_seq(&self, i: u16) -> Option<u32> {
+        self.msg_seq(i)
+    }
     fn draft(&self) -> Draft {
         self.draft.get()
     }

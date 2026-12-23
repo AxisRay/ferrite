@@ -269,6 +269,7 @@ pub(crate) fn reset_all(app: &mut App, store: &impl ChannelStore) {
         app.send_slot(s);
     }
     (app.inbox, app.log_unread, app.alert, app.pages_unread) = (0, 0, 0, 0);
+    app.card_done(b"", None);
     app.reset_aprs();
     app.first_boot();
     app.show_toast(b"Reset done", b"", false);

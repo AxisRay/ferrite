@@ -29,9 +29,11 @@ pub struct Msgs {
     pub cur: Cursor,
     /// The selected message's page (C6).
     pub open: bool,
+    /// What the open page shows ([`tag`]), so a message arriving meanwhile doesn't take its place (APRS-61.6).
+    pub at: u16,
 }
 
-crate::screens::shared::mix_fields!(Msgs { cur, open });
+crate::screens::shared::mix_fields!(Msgs { cur, open, at });
 
 const ALL: fn(u16) -> bool = |_| true;
 
@@ -168,6 +170,32 @@ fn notice_at(sel: u16, d: &dyn crate::data::Data) -> Option<crate::data::Notice>
     (sel < d.notices()).then(|| d.notice(sel)).flatten()
 }
 
+/// What row `sel` holds, whatever its place: a message by its sequence number, a message to everyone by what it says
+/// (top bit set). Never 0.
+fn tag(app: &mut App, sel: u16, d: &dyn crate::data::Data) -> Option<u16> {
+    if let Some(n) = notice_at(sel, d) {
+        return Some(0x8000 | Mix::new().b(n.from.as_bytes()).b(n.text.as_bytes()).get() as u16);
+    }
+    let k = msg_index(app, sel, d)?;
+    Some(0x4000 | d.message_seq(k)? as u16 & 0x3FFF)
+}
+
+/// APRS-61.6: the open page's cursor on the message it opened, wherever newer ones have moved it; gone (deleted over
+/// the link, or a message to everyone past its half hour), the cursor stays and the page says so.
+fn held(s: Msgs, app: &mut App, d: &dyn crate::data::Data) -> Msgs {
+    let t = tag(app, s.cur.sel, d);
+    if !s.open || t == Some(s.at) {
+        return s;
+    }
+    if s.at == 0 {
+        return Msgs { at: t.unwrap_or(0), ..s }; // just opened
+    }
+    let n = rows_of(app, d);
+    let at = (0..n).find(|&r| tag(app, r, d) == Some(s.at));
+    let cur = at.map_or(s.cur, |sel| Cursor { sel, ..s.cur });
+    Msgs { cur: cur.shown(n, ROWS2, &ALL), ..s }
+}
+
 /// `tries`: how often a message is tried in all now (APRS-13.6), for "try 2/5".
 fn state_text(m: &Message, tries: u8, b: &mut Buf<16>) -> u16 {
     b.clear();
@@ -231,6 +259,7 @@ pub(crate) fn compose(app: &mut App, store: &impl ChannelStore, to: &[u8]) {
 pub(crate) fn stop_or_resend(app: &mut App, store: &impl ChannelStore, stop: bool) {
     let Screen::Msgs(s) = app.screen else { return };
     let data = store.data();
+    let s = held(s, app, data);
     let Some(k) = msg_index(app, s.cur.sel, data) else { return };
     let Some(m) = data.message(k) else { return };
     if stop {
@@ -262,11 +291,13 @@ pub(crate) fn stop_or_resend(app: &mut App, store: &impl ChannelStore, stop: boo
 pub(crate) fn delete(app: &mut App, store: &impl ChannelStore) {
     let Screen::Msgs(s) = app.screen else { return };
     let data = store.data();
+    let s = held(s, app, data);
     let Some(k) = msg_index(app, s.cur.sel, data) else { return };
     let Some(m) = data.message(k) else { return };
     if !data.request(Op::DeleteMessage(k)) {
         return app.toast_t(b"Not deleted", txt!("try again"));
     }
+    app.card_done(m.peer.as_bytes(), Some(m.text.as_bytes()));
     if m.inbound && m.state == MsgState::Unread {
         app.inbox = app.inbox.saturating_sub(1); // INBOX-3.1: one unread fewer
     }
@@ -274,7 +305,7 @@ pub(crate) fn delete(app: &mut App, store: &impl ChannelStore) {
     let mut cur = s.cur;
     cur.sel = cur.sel.min(n.saturating_sub(1));
     cur.top = cur.top.min(cur.sel);
-    app.screen = Screen::Msgs(Msgs { cur, open: false });
+    app.screen = Screen::Msgs(Msgs { cur, open: false, at: 0 });
     app.show_toast(b"Message deleted", m.peer.as_bytes(), false);
 }
 
@@ -295,11 +326,13 @@ impl View for Msgs {
     fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
         use Press::*;
         let d = store.data();
-        let k = msg_index(app, self.cur.sel, d);
+        let this = held(self, app, d);
+        app.screen = Screen::Msgs(this);
+        let k = msg_index(app, this.cur.sel, d);
         let m = k.and_then(|k| d.message(k));
-        let note = notice_at(self.cur.sel, d);
+        let note = notice_at(this.cur.sel, d);
         match (e.key, e.press) {
-            (Key::Up | Key::Down, Short | Repeat) => self.knob(app, if e.key == Key::Up { -1 } else { 1 }, store),
+            (Key::Up | Key::Down, Short | Repeat) => this.knob(app, if e.key == Key::Up { -1 } else { 1 }, store),
             (Key::Menu, Long) => {
                 let of = match m.map(|m| (m.inbound, m.state)) {
                     Some((false, MsgState::Pending | MsgState::Retrying(_))) => Of::MsgSending,
@@ -310,8 +343,8 @@ impl View for Msgs {
                 app.open_screen(of.screen());
             }
             // DEC-22: a page opens as the event log's detail, read there (INBOX-7) and in the badge
-            (Key::Menu, Short) if !self.open && page_at(app, self.cur.sel, d).is_some() => {
-                let Some(j) = page_at(app, self.cur.sel, d) else { return };
+            (Key::Menu, Short) if !this.open && page_at(app, this.cur.sel, d).is_some() => {
+                let Some(j) = page_at(app, this.cur.sel, d) else { return };
                 d.request(Op::Read(j));
                 if let Some(e) = d.event(j) {
                     app.event_read(&e);
@@ -320,17 +353,18 @@ impl View for Msgs {
                 (log.cur, log.detail) = (Cursor { sel: j, top: j }, true);
                 app.open_screen(Screen::Log(log));
             }
-            (Key::Menu, Short) if !self.open && note.is_some() => {
-                d.notice_read(self.cur.sel); // APRS-6.4: not in the envelope's count, so nothing to take off
-                app.screen = Screen::Msgs(Msgs { open: true, ..self });
+            (Key::Menu, Short) if !this.open && note.is_some() => {
+                d.notice_read(this.cur.sel); // APRS-6.4: not in the envelope's count, so nothing to take off
+                let at = tag(app, this.cur.sel, d).unwrap_or(0);
+                app.screen = Screen::Msgs(Msgs { open: true, at, ..this });
             }
-            (Key::Menu, Short) if !self.open && m.is_some() => {
+            (Key::Menu, Short) if !this.open && m.is_some() => {
                 let unread = m.is_some_and(|m| m.inbound && m.state == MsgState::Unread);
-                if k.is_some_and(|k| d.request(Op::MessageRead(k))) && unread {
-                    // INBOX-3.1: one message fewer; INBOX-7.1: its log entry read with it.
-                    (app.inbox, app.log_unread) = (app.inbox.saturating_sub(1), app.log_unread.saturating_sub(1));
+                if let Some(m) = m.filter(|_| k.is_some_and(|k| d.request(Op::MessageRead(k))) && unread) {
+                    app.mail_read(1, m.peer.as_bytes(), Some(m.text.as_bytes()));
                 }
-                app.screen = Screen::Msgs(Msgs { open: true, ..self });
+                let at = tag(app, this.cur.sel, d).unwrap_or(0);
+                app.screen = Screen::Msgs(Msgs { open: true, at, ..this });
             }
             (Key::Menu, Short) => {
                 if let Some(m) = m {
@@ -339,8 +373,8 @@ impl View for Msgs {
                     compose(app, store, n.from.as_bytes()); // APRS-6.4: a reply goes to its sender
                 }
             }
-            (Key::Hash, Short) if !self.open => compose(app, store, b""),
-            (Key::Exit, Short) if self.open => app.screen = Screen::Msgs(Msgs { open: false, ..self }),
+            (Key::Hash, Short) if !this.open => compose(app, store, b""),
+            (Key::Exit, Short) if this.open => app.screen = Screen::Msgs(Msgs { open: false, ..this }),
             (Key::Exit, Short) => app.back(),
             _ => {}
         }
@@ -348,20 +382,27 @@ impl View for Msgs {
 
     fn knob(self, app: &mut App, d: i32, store: &impl ChannelStore) {
         let data = store.data();
-        let cur = self.cur.step(d, rows_of(app, data), ROWS2, &ALL);
-        if self.open && cur.sel != self.cur.sel && notice_at(cur.sel, data).is_some() {
+        let this = held(self, app, data);
+        let cur = this.cur.step(d, rows_of(app, data), ROWS2, &ALL);
+        if self.open && cur.sel != this.cur.sel && notice_at(cur.sel, data).is_some() {
             data.notice_read(cur.sel);
-        } else if let Some(k) = msg_index(app, cur.sel, data).filter(|_| self.open && cur.sel != self.cur.sel) {
-            let unread = data.message(k).is_some_and(|m| m.inbound && m.state == MsgState::Unread);
-            if data.request(Op::MessageRead(k)) && unread {
-                (app.inbox, app.log_unread) = (app.inbox.saturating_sub(1), app.log_unread.saturating_sub(1)); // INBOX-3.1, INBOX-7.1
+        } else if let Some(k) = msg_index(app, cur.sel, data).filter(|_| self.open && cur.sel != this.cur.sel) {
+            let m = data.message(k).filter(|m| m.inbound && m.state == MsgState::Unread);
+            if let Some(m) = m.filter(|_| data.request(Op::MessageRead(k))) {
+                app.mail_read(1, m.peer.as_bytes(), Some(m.text.as_bytes()));
             }
         }
-        app.screen = Screen::Msgs(Msgs { cur, ..self });
+        let at = tag(app, cur.sel, data).unwrap_or(0);
+        app.screen = Screen::Msgs(Msgs { cur, at, ..this });
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let data = cx.store.data();
+        let this = held(self, app, data);
+        if this != self {
+            app.screen = Screen::Msgs(this);
+            return this.render(app, lcd, cx);
+        }
         // DISP-31: the list, a notice, a message and "No such message" each draw their own regions, so each is its own
         // page (ferrite#507: a message gone under the open page left its header and text behind the empty note)
         let shape = open_page(app, self, data);

@@ -79,13 +79,13 @@ fn stop_and_send_again() {
     assert!(matches!(t.screen(), Screen::Options(o) if o.of == crate::screens::opts::Of::MsgSending), "{}", t.name());
     t.tap(Key::Exit);
     // From the list: stop it.
-    t.app.screen = Screen::Msgs(Msgs { cur: crate::screens::lists::Cursor { sel: 4, top: 0 }, open: false });
+    t.app.screen = Screen::Msgs(Msgs { cur: crate::screens::lists::Cursor { sel: 4, top: 0 }, open: false, at: 0 });
     msgs::stop_or_resend(&mut t.app, &t.s, true);
     assert_eq!(t.toast(), "Not sending / VA3RTX", "the sample's own rows can't change");
     compose(&mut t, b"VE3KPW-9", b"Test");
     t.tap(Key::Menu);
     assert_eq!(t.toast(), "Message queued / VE3KPW-9");
-    t.app.screen = Screen::Msgs(Msgs { cur: Default::default(), open: false });
+    t.app.screen = Screen::Msgs(Msgs { cur: Default::default(), open: false, at: 0 });
     msgs::stop_or_resend(&mut t.app, &t.s, true);
     assert_eq!(t.toast(), "Sending stopped / VE3KPW-9");
     assert_eq!(t.s.message(0).unwrap().state, MsgState::Cancelled);
@@ -95,7 +95,7 @@ fn stop_and_send_again() {
     assert!(matches!(t.screen(), Screen::Options(o) if o.of == crate::screens::opts::Of::MsgEnded), "{}", t.name());
     t.tap(Key::Exit);
     // Send again: refused without a callsign, or while KISS holds APRS; then queued as the newest.
-    t.app.screen = Screen::Msgs(Msgs { cur: Default::default(), open: false });
+    t.app.screen = Screen::Msgs(Msgs { cur: Default::default(), open: false, at: 0 });
     t.s.call.set(None);
     msgs::stop_or_resend(&mut t.app, &t.s, false);
     assert_eq!(t.toast(), "Not sent / MENU 0 8 6 1");
@@ -414,7 +414,7 @@ fn delete_one() {
     t.hides("On my way");
     // The last row, open: deleted, and the cursor on the new last one (DEC-22: the sample's three pages among them,
     // the oldest page now last).
-    t.app.screen = Screen::Msgs(Msgs { cur: crate::screens::lists::Cursor { sel: n + 1, top: 0 }, open: true });
+    t.app.screen = Screen::Msgs(Msgs { cur: crate::screens::lists::Cursor { sel: n + 1, top: 0 }, open: true, at: 0 });
     t.hold(Key::Menu); // a failed one of ours: Send again, then Delete message
     t.taps(&[Key::Down, Key::Menu, Key::Menu]);
     assert_eq!(t.toast(), "Message deleted / VE3JLH");
@@ -460,4 +460,89 @@ fn notices_above_the_inbox() {
     assert_eq!(t.toast(), "Message deleted / VE3KPW-9");
     assert_eq!(t.s.messages(), n - 1);
     assert_eq!(t.s.notices(), 1, "the notice stays");
+}
+
+/// Picks the row that says `label` on the options page.
+fn option(t: &mut T, label: &str) {
+    for _ in 0..12 {
+        if t.readback().iter().any(|l| l.contains("sel") && l.contains(label)) {
+            return t.tap(Key::Menu);
+        }
+        t.tap(Key::Down);
+    }
+    panic!("no option {label}: {}", t.ui());
+}
+
+/// The arrival of a message to us, as the APRS task passes it on: the store has it, then the App says so.
+fn arrives(t: &mut T, from: &[u8], text: &[u8]) {
+    t.s.hear_message(from, text);
+    t.app.notify_message(from, text);
+    t.wait(200);
+}
+
+/// APRS-61.6: a message that arrives while another is open leaves the open one on the screen: OK replies to its
+/// sender, and the new one stays unread. (The page remembered a place in the list, so the newer message, at the same
+/// place, took over the page, still unread, and OK replied to its sender.)
+#[test]
+fn an_arrival_leaves_the_open_message() {
+    let mut t = T::new();
+    t.open(Dest::AprsMessages);
+    t.tap(Key::Menu); // the newest: VE3KPW-9's "On my way"
+    arrives(&mut t, b"VA3RTX", b"Different station");
+    t.shows("On my way");
+    t.hides("Different station");
+    assert_eq!(t.s.message(0).unwrap().state, MsgState::Unread, "not shown, so not read");
+    t.tap(Key::Menu);
+    assert_eq!(t.s.draft().to.as_bytes(), b"VE3KPW-9", "the reply goes to the message on the screen");
+}
+
+/// APRS-6.4: the same for an open message to everyone when another comes.
+#[test]
+fn an_arrival_leaves_the_open_notice() {
+    let mut t = T::new();
+    let cq = |from: &[u8], text: &[u8]| crate::data::Notice { from: Buf::from(from), to: Buf::from(b"CQ"), text: Buf::from(text), ago_s: 60, unread: true };
+    t.s.add_notice(cq(b"VE7GPL-7", b"anyone on?"));
+    t.open(Dest::AprsMessages);
+    t.tap(Key::Menu);
+    t.s.add_notice(cq(b"VA7IF", b"net at 8"));
+    t.draw();
+    t.shows("anyone on?");
+    t.tap(Key::Menu);
+    assert_eq!(t.s.draft().to.as_bytes(), b"VE7GPL-7");
+}
+
+/// APRS-6.6: a message read before its card could show (it came away from home) has no card on home any more.
+#[test]
+fn a_read_message_shows_no_card() {
+    let mut t = T::new();
+    t.open(Dest::EventLog);
+    arrives(&mut t, b"VE3KPW-9", b"Read me first");
+    t.open(Dest::AprsMessages);
+    t.tap(Key::Menu); // read here
+    t.shows("Read me first");
+    t.hold(Key::Exit);
+    t.wait(300);
+    assert_eq!(t.name(), "Home", "no card for a message read already");
+    // by Mark all read, or deleted: the same (over the link: link/sub/tests.rs)
+    for all in [true, false] {
+        t.open(Dest::EventLog);
+        arrives(&mut t, b"VE3KPW-9", b"And me");
+        t.open(Dest::AprsMessages);
+        if all {
+            t.hold(Key::Menu);
+            option(&mut t, "Mark all read");
+        } else {
+            msgs::delete(&mut t.app, &t.s);
+        }
+        t.app.go_home();
+        t.wait(300);
+        assert_eq!(t.name(), "Home", "all: {all}");
+    }
+    // one from another station still has its card
+    t.open(Dest::EventLog);
+    arrives(&mut t, b"VA3RTX", b"Mine");
+    t.app.mail_read(0, b"VE3KPW-9", None);
+    t.app.go_home();
+    t.wait(300);
+    assert_eq!(t.name(), "Message");
 }

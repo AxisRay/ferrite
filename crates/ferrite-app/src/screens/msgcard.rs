@@ -64,7 +64,7 @@ fn read_it(app: &mut App, d: &dyn Data) {
         d.message(i).is_some_and(|m| m.inbound && m.state == MsgState::Unread && m.peer.as_bytes() == from.as_bytes() && m.text.as_bytes() == text.as_bytes())
     });
     if k.is_some_and(|k| d.request(Op::MessageRead(k))) {
-        (app.inbox, app.log_unread) = (app.inbox.saturating_sub(1), app.log_unread.saturating_sub(1));
+        app.mail_read(1, from.as_bytes(), Some(text.as_bytes()));
     }
 }
 

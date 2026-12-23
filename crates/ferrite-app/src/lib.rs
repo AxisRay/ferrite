@@ -1205,6 +1205,20 @@ impl App {
         }
     }
 
+    /// `n` messages to us from `from` were read: as many fewer in the mail badge, their log entries read with them
+    /// (INBOX-3.1, INBOX-7.1), and one still waiting for its card has none any more ([`App::card_done`]).
+    pub(crate) fn mail_read(&mut self, n: u8, from: &[u8], text: Option<&[u8]>) {
+        (self.inbox, self.log_unread) = (self.inbox.saturating_sub(n), self.log_unread.saturating_sub(n));
+        self.card_done(from, text);
+    }
+
+    /// APRS-6.6: the message waiting for its card was read or is gone, so it has no card. `from`: from this station,
+    /// empty: any; `text`: with this text, None: any.
+    pub(crate) fn card_done(&mut self, from: &[u8], text: Option<&[u8]>) {
+        let c = &mut self.card;
+        c.wait &= !((from.is_empty() || from.eq_ignore_ascii_case(c.from.as_bytes())) && text.is_none_or(|t| t == c.text.as_bytes()));
+    }
+
     /// APRS-6.4: a message to everyone (`to`: CQ, QST or ALL) from `from`: logged like any decode (a toast and the
     /// log's count), without the message sound or the envelope's count: it waits above the inbox for a while.
     pub fn notify_notice(&mut self, from: &[u8], to: &[u8], text: &[u8]) {

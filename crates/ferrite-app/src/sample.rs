@@ -278,6 +278,13 @@ impl Sample {
         self.notes.set(a);
     }
 
+    /// A message to us heard just now, the newest (tests, the sim's goldens): as the store has it once the APRS task
+    /// passed it on ([`App::notify_message`] is the caller's).
+    pub fn hear_message(&self, from: &[u8], text: &[u8]) {
+        self.aprs.hear(from, text);
+        self.bump();
+    }
+
     /// A beacon asked for (tests: APRS-17.8).
     #[cfg(test)]
     pub(crate) fn beacon_asked(&self) -> bool {

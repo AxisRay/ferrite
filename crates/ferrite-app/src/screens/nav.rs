@@ -483,8 +483,8 @@ pub fn enter(dest: Dest, app: &mut App) -> Screen {
         Dest::AprsStation => Screen::Aprs(super::aprs::Aprs { cur: Default::default(), station: true, call: 0 }),
         Dest::AprsSent => Screen::AprsSent(super::aprs::Sent { cur: Default::default() }),
         Dest::AprsTraffic => Screen::AprsTraffic(super::aprs::Traffic { cur: Default::default(), at: None }),
-        Dest::AprsMessages => Screen::Msgs(super::msgs::Msgs { cur: Default::default(), open: false }),
-        Dest::AprsMessage => Screen::Msgs(super::msgs::Msgs { cur: Default::default(), open: true }),
+        Dest::AprsMessages => Screen::Msgs(super::msgs::Msgs { cur: Default::default(), open: false, at: 0 }),
+        Dest::AprsMessage => Screen::Msgs(super::msgs::Msgs { cur: Default::default(), open: true, at: 0 }),
         Dest::Compose => {
             app.text.clear(); // the keys of a predicted word (TEXT-2)
             Screen::Compose(super::msgs::Compose::new())

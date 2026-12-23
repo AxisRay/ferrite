@@ -724,6 +724,11 @@ pub trait Data {
     fn message(&self, _i: u16) -> Option<Message> {
         None
     }
+    /// Message `i`'s sequence number (as [`Data::event_seq`]): the same for a message while newer ones arrive, so an
+    /// open message is told by it, not by its place. By default the count.
+    fn message_seq(&self, i: u16) -> Option<u32> {
+        (i < self.messages()).then(|| (self.messages() - 1 - i) as u32)
+    }
     /// APRS-6.4: the messages to everyone shown above the inbox, newest first (RAM).
     fn notices(&self) -> u16 {
         0

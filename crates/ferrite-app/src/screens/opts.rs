@@ -294,6 +294,9 @@ impl View for Options {
                     }
                     app.back();
                     if store.data().request(op) {
+                        if matches!(op, Op::MessagesReadAll | Op::ClearMessages) {
+                            app.card_done(b"", None);
+                        }
                         match op {
                             // the log's: the mail badge counts messages (INBOX-3.1); an emptied log has none new (INBOX-3.2)
                             Op::ReadAll | Op::ClearLog => (app.log_unread, app.pages_unread) = (0, 0), // DEC-22: pages are log entries
