@@ -191,7 +191,7 @@ fn no_satellites_or_acars_on_the_hf_side_of_the_relay() {
             t.open(d);
             t.wait(200);
             assert_eq!(t.screen(), Screen::Home, "{name} at {hf}");
-            assert_eq!(t.toast(), std::format!("{name} / slot is under 64 MHz"));
+            assert_eq!(t.toast(), std::format!("{name} / {}", by_radio!("slot is under 64 MHz", rm08 = "slot under 64 MHz")));
             assert!(!t.cmds().contains(&on), "{name} at {hf}: not started");
         }
         let mut t = T::ready();
@@ -202,7 +202,7 @@ fn no_satellites_or_acars_on_the_hf_side_of_the_relay() {
         t.app.set_vfo(t.app.active, 2_840_000);
         t.wait(200);
         assert_eq!(t.screen(), Screen::Home, "{name}: closed under it");
-        assert_eq!(t.toast(), std::format!("{name} / slot is under 64 MHz"));
+        assert_eq!(t.toast(), std::format!("{name} / {}", by_radio!("slot is under 64 MHz", rm08 = "slot under 64 MHz")));
         assert!(t.cmds().contains(&off), "{name} stopped");
     }
 }

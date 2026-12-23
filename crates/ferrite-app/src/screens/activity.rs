@@ -326,7 +326,7 @@ impl App {
     pub(crate) fn relay_refuses(&mut self, m: Mode) -> bool {
         let held = matches!(m, Mode::Sat | Mode::Acars) && crate::chanscan::relay(self);
         if held {
-            self.show_toast(if m == Mode::Sat { b"Satellites" } else { b"ACARS" }, b"slot is under 64 MHz", false);
+            self.show_toast(if m == Mode::Sat { b"Satellites" } else { b"ACARS" }, by_radio!(b"slot is under 64 MHz", rm08 = b"slot under 64 MHz"), false);
         }
         held
     }
