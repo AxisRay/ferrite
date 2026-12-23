@@ -208,8 +208,8 @@ pub(super) fn list(app: &mut App, lcd: &mut impl Panel, s: SatScr) {
             lcd.text4(172, b, el.as_bytes(), &UI_12B, fg, bg);
             // while up, the time to set ("10:30") is wider than the length's column: right-aligned from the Max
             // column's end (its "90°" ends by 193)
-            let (mx, al) = if up { (198, Align::Right) } else { (208, Align::Left) };
-            w::field(lcd, mx, rw - mx, y, y + ROW_H - 1, b, m.as_bytes(), &w::st(&UI_12B, fg, bg, al));
+            let (mx, al) = if up { (196, Align::Right) } else { (208, Align::Left) };
+            w::field(lcd, mx, rw - 2 - mx, y, y + ROW_H - 1, b, m.as_bytes(), &w::st(&UI_12B, fg, bg, al));
         });
     }
     app.scroll_cue(lcd, (2, ROWS), ROW_Y, ROWS as i32 * ROW_H, n > ROWS, top as u32, ROWS as u32, n as u32);
@@ -353,13 +353,13 @@ pub(super) fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &L
     }
     if app.dirty(2, Mix::new().b(head).n(secs).b(lines[0].as_bytes()).b(lines[1].as_bytes()).b(lines[2].as_bytes()).b(lines[3].as_bytes()).get()) {
         ferrite_ui::canvas::banded(lcd, 128, 24, 112, 122, BG, |lcd| {
-            lcd.text4(132, 38, head, &UI_12, SUB, BG);
+            lcd.text4(128, 38, head, &UI_12, SUB, BG);
             if secs > 0 {
-                big_time(lcd, 132, 70, secs, &DIG_26, c);
+                big_time(lcd, 128, 70, secs, &DIG_26, c);
             }
             for (i, b) in lines.iter().enumerate() {
                 let col = if i == 3 { AMBER } else if up && i < 2 { TEXT } else { SUB };
-                lcd.text4(132, 92 + i as i32 * 17, b.as_bytes(), &UI_12, col, BG);
+                lcd.text4(128, 92 + i as i32 * 17, b.as_bytes(), &UI_12, col, BG);
             }
         });
     }

@@ -86,6 +86,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
     if !popup && app.dirty(R_TOP, Mix::new().h(&shown).h(&h.mode).h(&band_i.map_or(99, |b| b as u32)).h(&marker).get()) {
         if loading {
             patch_box(lcd, PATCH_BAR_Y);
+            app.drawn.hash[R_SUB] = 0; // its bar and percent with it, at the percent they were
         } else if picking {
             mode_row(lcd, &h, app.radio.ssb_patch);
         } else {
@@ -97,7 +98,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
     }
     let lit = w::meter_level(rssi);
     if loading && !popup && app.dirty(R_SUB, Mix::new().h(&pct).get()) {
-        patch_progress(lcd, PATCH_BAR_Y, pct, false); // only the bar and the percent change as it goes
+        patch_progress(lcd, PATCH_BAR_Y, pct, true); // only the bar and the percent change as it goes; a second load starts at 0
     }
     if !covered && app.dirty(R_SUB, Mix::new().h(&lit).get()) {
         w::meter(lcd, 12, 158, None, lit, GREEN, BG);

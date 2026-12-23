@@ -39,7 +39,7 @@ pub(super) fn render(this: Setup, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         w::field(lcd, 10, 220, 24, 50, 45, head.as_bytes(), const { &w::st(&UI_15B, TEXT, BG, Align::Left) });
         let text = crate::text::load(text); // UPD-22: read when the page is drawn
         if !text.is_empty() {
-            w::wrap(lcd, 10, 220, 50, if ask == Ask::Nothing { 200 } else { 94 }, 63, 15, text.as_bytes(), &UI_12, SUB, BG);
+            w::wrap(lcd, 10, 220, 50, match ask { Ask::Nothing => 200, Ask::Region => 93, _ => 98 }, 63, 15, text.as_bytes(), &UI_12, SUB, BG);
         }
     }
     match ask {
@@ -140,7 +140,7 @@ pub(super) fn render(this: Setup, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
                 }
             }
             if app.dirty(R_ROW + 4, Mix::new().h(&b).get()) {
-                w::wrap(lcd, 10, 220, 236, 280, 250, 14, crate::text::load(SAVE[b as usize % 4].2).as_bytes(), &UI_12, TEXT, BG);
+                w::wrap(lcd, 10, 220, 236, 284, 250, 15, crate::text::load(SAVE[b as usize % 4].2).as_bytes(), &UI_12, TEXT, BG);
             }
         }
         Ask::Summary => {
@@ -175,11 +175,13 @@ pub(super) fn render_extend_tx(app: &mut App, lcd: &mut impl Panel) {
 fn choice(lcd: &mut impl Panel, y: i32, h: i32, name: &[u8], note: &[u8], sel: bool) {
     let (bg, edge) = if sel { (FOCUS, BLUE) } else { (BG, LINE) };
     ferrite_ui::canvas::banded(lcd, 0, y - 1, 240, h + 2, BG, move |lcd| {
+        // (the 15 px row's descenders end over its frame; its tall letters meet it)
+        let _tight = (h < 20).then(w::overlap_ok);
         lcd.fill_r(10, y, 220, h, 1, bg);
         lcd.frame_r(10, y, 220, h, 1, edge);
-        let base = y + h / 2 + 5;
-        w::field(lcd, 17, 120, y + 2, y + h - 2, base, name, &w::st(&UI_12, TEXT, bg, Align::Left));
-        w::field(lcd, 137, 86, y + 2, y + h - 2, base, note, &w::st(&UI_12, SUB, bg, Align::Right));
+        let base = y + h / 2 + if h < 20 { 4 } else { 5 };
+        w::field(lcd, 17, 120, y + 1, y + h - 1, base, name, &w::st(&UI_12, TEXT, bg, Align::Left));
+        w::field(lcd, 137, 86, y + 1, y + h - 1, base, note, &w::st(&UI_12, SUB, bg, Align::Right));
     });
 }
 
@@ -205,7 +207,7 @@ fn text_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], text: &[u8], foc
         let tw = lcd.text4_rows(18, base, shown, f, TEXT, BG, y + 18, y + h - 1);
         if focused {
             let ch = if big { 16 } else { 13 };
-            lcd.fill(19 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
+            lcd.fill(20 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
         }
     });
 }

@@ -9,6 +9,9 @@ use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
+/// A fix's kind on the status line (GPS-15).
+pub(crate) const FIX: [&str; 2] = ["2D fix", "3D fix"];
+
 /// The position page's tiles: their height, the first row's top and the rows' pitch.
 const TILE_H: i32 = 41;
 const TILE_Y: i32 = 108;

@@ -9,6 +9,9 @@ use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
 use ufmt::uwrite;
 
+/// The quick messages' heading (TEXT-7).
+pub(crate) const QUICK_HEAD: &[u8] = b"Shown on an empty message";
+
 /// [`Compose`]'s drawing.
 #[inline(never)]
 pub(super) fn render_compose(this: Compose, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
@@ -231,7 +234,7 @@ fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus
         if v.is_empty() {
             lcd.text4(16, base, empty, &UI_12, DIM, bg);
             if focus {
-                lcd.fill(16, base - 13, 1, 16, BLUE);
+                lcd.fill(14, base - 13, 1, 16, BLUE);
             }
         } else {
             let wv = lcd.text4(16, base - 1, v, &UI_15B, TEXT, bg);
@@ -240,7 +243,7 @@ fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus
                     let lw = text4_width(&v[v.len() - 1..], &UI_15B);
                     lcd.fill(16 + wv - lw, base + 2, lw, 2, BLUE);
                 } else {
-                    lcd.fill(16 + wv + 1, base - 15, 1, 18, BLUE);
+                    lcd.fill(16 + wv + 2, base - 15, 1, 18, BLUE);
                 }
             }
         }
