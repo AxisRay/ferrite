@@ -316,8 +316,8 @@ class T:
         return jobs.hint_key(job, self.radio)
 
     def hinted(self, u, key, label, why):
-        """The hint bar has `key` with `label`; Ferrite XL's may have no room for the pair."""
-        if self.radio != "rt950xl" or u.hint(key) is not None:
+        """The hint bar has `key` with `label`; Ferrite XL's and the RM-08's may have no room for the pair."""
+        if self.radio == "rt950" or u.hint(key) is not None:
             self.eq(u.hint(key), label, why)
 
     def next_page(self, key, u):
