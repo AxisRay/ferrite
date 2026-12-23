@@ -280,6 +280,9 @@ fn font_id(f: &'static ferrite_ui::font4::Font4) -> u8 {
     all.iter().position(|a| core::ptr::eq(*a, f)).map_or(15, |i| i as u8)
 }
 
+/// Takes each line as it is written.
+type Lines<'a> = &'a mut dyn FnMut(&[u8]);
+
 /// One line of the description is wanted: the others are counted, not written.
 struct Desc<'a> {
     want: u16,
@@ -289,7 +292,7 @@ struct Desc<'a> {
     /// Without the screen's own lines (LINK-19.5: the screen as drawn follows).
     bare: bool,
     /// Every line is wanted, each given here once written ([`each_line`]).
-    all: Option<&'a mut dyn FnMut(&[u8])>,
+    all: Option<Lines<'a>>,
 }
 
 impl Desc<'_> {

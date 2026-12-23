@@ -195,7 +195,9 @@ fn long_lines_and_full_text() {
 fn screens_of_any_lines() {
     let mut x = 1u32;
     let mut below = |n: u32| {
-        (x ^= x << 13, x ^= x >> 17, x ^= x << 5);
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
         x % n
     };
     let (mut t, mut pc) = (Track::new(), Pc::default());
