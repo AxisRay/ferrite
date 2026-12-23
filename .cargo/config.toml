@@ -7,9 +7,11 @@
 # the checks tell the fragments apart by address (tools/slowcheck.py).
 # MIR optimisation at level 1 (less MIR inlining, LLVM still inlines) and core's `optimize_for_size` feature (the
 # aliases below) save 3.7 KB together (size review, Oct 20, 2026).
+# The linker folds identical constants too, not only code (--ignore-data-address-equality, 396 B): safe where nothing
+# tells two constants with the same bytes apart by address, and nothing here does.
 [target.thumbv7em-none-eabihf]
 rustflags = ["-C", "link-arg=-Tlink.x", "-C", "target-cpu=cortex-m4", "-Zlocation-detail=none",
-             "-Zunstable-options", "-Cpanic=immediate-abort", "-C", "link-arg=--icf=all",
+             "-Zunstable-options", "-Cpanic=immediate-abort", "-C", "link-arg=--icf=all", "-C", "link-arg=--ignore-data-address-equality",
              "-C", "llvm-args=-disable-machine-licm", "-Zmir-opt-level=1"]
 
 [alias]
