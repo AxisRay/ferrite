@@ -373,7 +373,7 @@ fn found_compose_edge_after_aprs_messages() {
 #[ignore = "upstream repaint bug, not fixed yet"]
 fn found_aprs_message_top_after_power_cycle() {
     use ferrite_sim::simcore::Event as E;
-    let msg = jump_names().position(|n| n == "C6 APRS message").expect("C6");
+    let msg = jump_names().position(|n| n == "C6 APRS chat").expect("C6");
     found(&[
         Event(E::PowerSwitch), Wait(4000), Event(E::PowerSwitch), Up(0), Event(E::Gps), Tap(Key::Left), Knob(1),
         Tap(Key::Star), Clock(90), Tap(Key::Down), Tap(Key::Slot), Tap(Key::Hash), Carriers(0), Jump(msg), Tap(Key::Left),
@@ -430,7 +430,7 @@ fn station_page_follows_its_age() {
 #[test]
 fn message_gone_under_the_open_page() {
     use ferrite_sim::simcore::Event as E;
-    let j = jump_names().position(|n| n.starts_with("C6 ")).expect("C6 APRS message");
+    let j = jump_names().position(|n| n.starts_with("C6 ")).expect("C6 APRS chat");
     found(&[Jump(j), Wait(300), Event(E::FmStation), Tap(Key::Left), Wait(300), Tap(Key::Left), Wait(300)]);
 }
 

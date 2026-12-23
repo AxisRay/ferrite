@@ -41,6 +41,8 @@ pub enum Of {
     MsgEnded,
     /// Any other message selected (one to us, or ours acked or rejected): Delete first (APRS-46.1).
     Msg,
+    /// A station's row in Messages (APRS-61.8).
+    Chat,
 }
 
 crate::screens::shared::mix_enum!(Of);
@@ -99,6 +101,8 @@ pub(crate) enum Act {
     MsgResend,
     /// On the message selected under the page: delete it, after a confirm (APRS-46.1, MENU-23).
     MsgDelete,
+    /// On the station under the page: every message with it deleted, after a confirm (APRS-61.8, MENU-23).
+    ChatDelete,
 }
 
 pub(crate) type Opt = (&'static str, Act, crate::text::Txt);
@@ -116,34 +120,35 @@ const MESSAGES: [Opt; 7] = [
     ("Mark all read", Act::Do(Simple::MessagesReadAll), txt!("Clears the unread count")), // APRS-46
     ("Delete all messages", Act::Confirm(Simple::ClearMessages), txt!("Inbox and sent, unread too")), // APRS-46
     ("APRS settings", Act::Open(Dest::Group(5)), txt!("Ringer, path, beacons")),
-    // APRS-13.6: last, so the message pages' rows (MESSAGES[0..=5]) keep their digits
+    // APRS-13.6
     ("Message retries", Act::Retries, txt!("Tries after the first, until an ack")),
 ];
 /// APRS-46.1: deletes the message under the page.
 const MSG_DELETE: Opt = ("Delete message", Act::MsgDelete, txt!("This one only, either way"));
-/// APRS-13.1, APRS-13.2, APRS-46.1: the messages' rows under one of ours that is being tried, or ended without an
-/// ack, or under any other message.
-const MSG_SENDING: [Opt; 8] = [
+const CHAT_DELETE: Opt = ("Delete chat", Act::ChatDelete, txt!("All with this station"));
+/// APRS-61.8: on a station in the list.
+const CHAT: [Opt; 8] = [CHAT_DELETE, MESSAGES[0], MESSAGES[1], MESSAGES[2], MESSAGES[3], MESSAGES[4], MESSAGES[5], MESSAGES[6]];
+/// APRS-13.1, APRS-13.2, APRS-46.1: in a conversation, under one of ours that is being tried, or ended without an ack,
+/// or under any other message.
+const MSG_SENDING: [Opt; 7] = [
     ("Stop sending", Act::MsgStop, txt!("No more tries; it stays, cancelled")),
     MSG_DELETE,
+    CHAT_DELETE,
     MESSAGES[0],
     MESSAGES[1],
     MESSAGES[2],
-    MESSAGES[3],
-    MESSAGES[4],
     MESSAGES[5],
 ];
-const MSG_ENDED: [Opt; 8] = [
+const MSG_ENDED: [Opt; 7] = [
     ("Send again", Act::MsgResend, txt!("As a new message, tried afresh")),
     MSG_DELETE,
+    CHAT_DELETE,
     MESSAGES[0],
     MESSAGES[1],
     MESSAGES[2],
-    MESSAGES[3],
-    MESSAGES[4],
     MESSAGES[5],
 ];
-const MSG: [Opt; 7] = [MSG_DELETE, MESSAGES[0], MESSAGES[1], MESSAGES[2], MESSAGES[3], MESSAGES[4], MESSAGES[5]];
+const MSG: [Opt; 6] = [MSG_DELETE, CHAT_DELETE, MESSAGES[0], MESSAGES[1], MESSAGES[2], MESSAGES[5]];
 const GPS: [Opt; 3] = [
     ("Mark here", Act::Do(Simple::MarkHere), txt!("A waypoint at this fix")),
     ("Waypoints", Act::Open(Dest::Waypoints), txt!("Distance and bearing to each")),
@@ -202,6 +207,7 @@ pub(crate) fn rows(of: Of) -> &'static [Opt] {
         Of::MsgSending => &MSG_SENDING,
         Of::MsgEnded => &MSG_ENDED,
         Of::Msg => &MSG,
+        Of::Chat => &CHAT,
         Of::Gps => &GPS,
         Of::Waypoints => &WAYPOINTS,
         Of::Scope => &SCOPE,
@@ -216,7 +222,7 @@ pub(crate) fn title(of: Of) -> &'static [u8] {
     match of {
         Of::Log => b"Event log",
         Of::Heard => b"APRS heard",
-        Of::Messages => b"APRS messages",
+        Of::Messages | Of::Chat => b"APRS messages",
         Of::MsgSending | Of::MsgEnded | Of::Msg => b"APRS message",
         Of::Gps => b"GPS position",
         Of::Waypoints => b"Waypoints",
@@ -266,7 +272,7 @@ impl View for Options {
                 }
             }
             (Key::Menu, Short) => match act {
-                Act::Confirm(_) | Act::Sel(_, true) | Act::MsgDelete if !self.confirm => app.screen = Screen::Options(Options { confirm: true, ..self }),
+                Act::Confirm(_) | Act::Sel(_, true) | Act::MsgDelete | Act::ChatDelete if !self.confirm => app.screen = Screen::Options(Options { confirm: true, ..self }),
                 Act::Sel(s, _) => {
                     app.back();
                     super::contacts::sel(app, s, store);
@@ -282,6 +288,10 @@ impl View for Options {
                 Act::MsgDelete => {
                     app.back();
                     super::msgs::delete(app, store);
+                }
+                Act::ChatDelete => {
+                    app.back();
+                    super::msgs::delete_chat(app, store);
                 }
                 Act::Do(k) | Act::Confirm(k) => {
                     let op = k.op();

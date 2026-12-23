@@ -23,7 +23,7 @@
 //!   a tone hint; the PIN entry's `pin` (digits as
 //!   stars); FM's `fm`, HF mode's `hf`, the band scope's `scope`, crossband's `xb`
 //!   with its `check`s, setup's `setup`, compose's `compose`, the GPS position page's `gps`, `pos` and `near`
-//!   (their option pages, grids and tiles as rows); and so on. A screen without its own lines yet shows only
+//!   (their option pages, grids and tiles as rows), Messages' `chat` with its `msg`s (APRS-61.10); and so on. A screen without its own lines yet shows only
 //!   the rest.
 //! - `hints "KEY" "label" ...`: the hint bar's pairs (under a toast, what it will show again); each key as the screen
 //!   prints it (`ferrite_ui::widgets::shown_key`: the RM-08's `Push`, `EXIT`, ...).
@@ -1013,6 +1013,7 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 }
             }
         }
+        Screen::Msgs(s) => chat_lines(app, cx, &s, d),
         // APRS-59.8: the Traffic page's rows on the page, as the screen says them, uncut:
         // `traffic "VE7GPL-1 > TEST" "\"6\"" "4 min"`, with ` sel` on the selected one
         Screen::AprsTraffic(st) => {
@@ -1043,6 +1044,67 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         }
         _ => {}
     }
+}
+
+/// Messages (APRS-61.10). The list: `chat page="list" stations=3 new=1 sel=0`, then its rows on the page, as the screen
+/// says them, uncut: `msg "VE3KPW-9 Mike" "On my way" "14:30" "1 new" sel` (with `tag="Page"` or `tag="CQ"` first for
+/// the pages' row and a message to everyone). A conversation: `chat page="talk" with="VE3KPW-9" n=2 new=0 sel=0`, then
+/// the messages from the one at the page's bottom up: `msg in "On my way" "14:30" sel`, `msg out "Where are you?"
+/// "14:28 acked"`. A message to everyone, opened: `chat page="notice" from="VE7GPL-7" to="CQ" text="anyone on?"`.
+fn chat_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, s: &screens::msgs::Msgs, d: &mut Desc) {
+    use screens::msgs::{list_new, list_row, row_news, talk_meta};
+    let (data, clock) = (cx.store.data(), cx.dev.clock_min);
+    let c = &app.chat;
+    if let Some(l) = d.ln() {
+        l.push(b"chat");
+        if s.notice() {
+            kq(l, "page", b"notice");
+            if let Some(n) = data.notice(s.cur.sel) {
+                kq(l, "from", n.from.as_bytes());
+                kq(l, "to", n.to.as_bytes());
+                kq(l, "text", n.text.as_bytes());
+            }
+            return;
+        }
+        kq(l, "page", if s.open { b"talk" } else { b"list" });
+        if s.open {
+            kq(l, "with", c.peer.as_bytes());
+            kns(l, "n new sel", &[c.n as u32, c.unread() as u32, s.cur.sel as u32]);
+        } else {
+            kns(l, "stations new sel", &[c.stations as u32, list_new(app, data) as u32, s.cur.sel as u32]);
+        }
+    }
+    if s.notice() {
+        return;
+    }
+    if s.open {
+        for k in s.cur.top..c.n.min(s.cur.top + s.shown(app, data, clock)) {
+            if let (Some(m), Some(l)) = (c.msg(k).and_then(|i| data.message(i)), d.ln()) {
+                l.push(if m.inbound { b"msg in " } else { b"msg out " });
+                q(l, m.text.as_bytes());
+                sq(l, talk_meta(app, &m, clock).0.as_bytes());
+                if k == s.cur.sel {
+                    l.push(b" sel");
+                }
+            }
+        }
+        return;
+    }
+    let news = row_news(app, s.cur.top, data);
+    s.cur.rows(c.rows(), screens::lists::ROWS2, &|_| true, |r, i| {
+        if let (Some(t), Some(l)) = (list_row(app, i, news[r], data, clock), d.ln()) {
+            l.push(b"msg");
+            if !t.tag.is_empty() {
+                kq(l, "tag", t.tag.as_bytes());
+            }
+            for b in [t.title.as_bytes(), t.sub.as_bytes(), t.time.as_bytes(), t.state.as_bytes()] {
+                sq(l, b);
+            }
+            if i == s.cur.sel {
+                l.push(b" sel");
+            }
+        }
+    });
 }
 
 /// ACARS (chapter 27b, ACARS-9): `acars page=list n=10 sel=0 freq=131.550 [slot=A] [scan=131.725] strip=0 airlines=10 text=0 radio=1` (text:

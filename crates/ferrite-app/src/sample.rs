@@ -795,6 +795,14 @@ impl Data for Sample {
                 }
                 true
             }
+            Op::DeleteFrom(from) => {
+                for i in (0..self.messages()).rev() {
+                    if self.message(i).is_some_and(|m| m.peer.as_bytes().eq_ignore_ascii_case(from.as_bytes())) {
+                        self.request(Op::DeleteMessage(i));
+                    }
+                }
+                true
+            }
             Op::DeleteMessage(i) => match i.checked_sub(self.sent_n()) {
                 Some(v) => self.sample_msg(v).map(|k| self.msgs_del.set(self.msgs_del.get() | 1 << k)).is_some(),
                 None => self.aprs.delete(i),

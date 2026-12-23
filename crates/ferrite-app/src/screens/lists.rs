@@ -449,6 +449,11 @@ super::layout!("lists");
 pub(crate) use layout::head_at;
 use layout::big_title;
 
+/// The two-line rows' big title font, to measure one with.
+pub(crate) fn big_font() -> &'static ferrite_ui::font4::Font4 {
+    big_title(0).0
+}
+
 pub(crate) fn head(lcd: &mut impl Panel, left: &[u8], right: &[u8]) {
     head_at(lcd, HEAD_Y, left, right);
 }

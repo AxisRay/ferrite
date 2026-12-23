@@ -401,7 +401,9 @@ pub struct App {
     pub(crate) zone_last: [(crate::chan::ZoneId, u16, u16); screens::home::ZONE_LAST],
     /// INBOX-6.2: the inbox's pages (DEC-22) counted at a data version: (version, pages, unread pages), so a
     /// frame or a key looks through the log once per change, not once per row.
-    pub(crate) msg_pages: (u32, u16, u16),
+    pub(crate) msg_pages: (u32, (u16, u16, u16)),
+    /// APRS-61: the messages gathered by station.
+    pub(crate) chat: screens::chat::Chat,
     /// DEC-20.1: the pages heard since power-on and the newest one's capcode and time (ms), for C's pager card
     /// (RAM: the small card is drawn every frame and never reads the store, PWR-26.13).
     pub(crate) pages_boot: u16,
@@ -652,7 +654,8 @@ impl App {
             inbox: 0,
             pages_unread: 0,
             zone_last: [(0, 0, u16::MAX); screens::home::ZONE_LAST],
-            msg_pages: (u32::MAX, 0, 0),
+            msg_pages: (u32::MAX, (0, 0, 0)),
+            chat: screens::chat::Chat::NONE,
             pages_boot: 0,
             last_page: (0, 0),
             last_page_name: Buf::new(),
@@ -1186,7 +1189,9 @@ impl App {
     /// back; Popups (0 4 4) doesn't change it.
     pub fn notify_message(&mut self, head: &[u8], body: &[u8]) {
         self.inbox = self.inbox.saturating_add(1);
-        if self.set.msg_card {
+        if self.in_chat(head) {
+            self.log_unread = self.log_unread.saturating_add(1); // APRS-61.6: it shows in the open conversation
+        } else if self.set.msg_card {
             self.log_unread = self.log_unread.saturating_add(1);
             self.card.from.set(head);
             self.card.text.set(body);
@@ -1587,6 +1592,10 @@ impl App {
                 return self.open(Dest::Pages); // DEC-21: PTT on the pager slot opens Pages, never transmits
             }
             if !hf && self.aprs_slot(s) {
+                // APRS-61.7: in a conversation, to its station
+                if let Some(to) = screens::msgs::ptt_to(self, store.data()) {
+                    return screens::msgs::compose(self, store, to.as_bytes());
+                }
                 return self.open(Dest::Compose);
             }
             self.ptt_slot = s;

@@ -350,8 +350,8 @@ fn compose_needs_a_callsign() {
     t.s.call.set(None);
     t.app.set.predictive = false; // multi-tap (TEXT-10: hold * switches)
     t.open(Dest::AprsMessages);
-    t.tap(Key::Menu); // the newest: from VE3KPW-9
-    assert_eq!(t.name(), "APRS message");
+    t.tap(Key::Menu); // the newest: with VE3KPW-9
+    assert_eq!(t.name(), "APRS chat");
     t.tap(Key::Menu); // reply
     assert_eq!(t.name(), "Compose message");
     for k in [4, 4, 4] {
@@ -372,7 +372,7 @@ fn compose_needs_a_callsign() {
     assert_eq!(t.s.messages(), n + 1);
     let m = t.s.message(0).unwrap();
     assert_eq!((m.peer.as_bytes(), m.text.as_bytes(), m.state), (&b"VE3KPW-9"[..], &b"i"[..], MsgState::Pending));
-    assert_eq!(t.name(), "APRS message", "back where it was written from");
+    assert_eq!(t.name(), "APRS chat", "back where it was written from");
 }
 
 #[test]
@@ -677,7 +677,7 @@ fn rename_goes_to_its_own_record() {
 fn hold_menu_is_options_everywhere() {
     use crate::screens::opts::Of;
     let mut t = T::new();
-    for (d, of) in [(Dest::EventLog, Of::Log), (Dest::AprsHeard, Of::Heard), (Dest::AprsMessages, Of::Msg), (Dest::GpsPosition, Of::Gps), (Dest::Waypoints, Of::Waypoints), (Dest::BandScope, Of::Scope), (Dest::Browse, Of::Channels)] {
+    for (d, of) in [(Dest::EventLog, Of::Log), (Dest::AprsHeard, Of::Heard), (Dest::AprsMessages, Of::Chat), (Dest::GpsPosition, Of::Gps), (Dest::Waypoints, Of::Waypoints), (Dest::BandScope, Of::Scope), (Dest::Browse, Of::Channels)] {
         t.open(d);
         let under = t.app.screen();
         t.hold(Key::Menu);
