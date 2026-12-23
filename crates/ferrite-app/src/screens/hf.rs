@@ -239,7 +239,7 @@ fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32, f: &'stati
 fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
     // from the step and signal line's end (y 119), so a new reading never cuts the box's top and nothing of the band
     // strip's marker (from 119) is left over it
-    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, move |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 119, W, BOX_ROWS, BG, move |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         // (the texts in rows clear of the frames: the 16 and 18 px ones' background would cut them)
@@ -262,12 +262,15 @@ fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
     });
 }
 
+/// The rows of the mode row's and the patch's box from 119 (the RM-08's end with the frame: the Recent line is right under).
+const BOX_ROWS: i32 = by_radio!(63, rm08 = 61);
+
 /// HF-3, HF-19: the SSB patch's progress, in the mode row's box (over the band strip and the meter), so the
 /// rest of the screen stays as it is while it streams; its bar from row `bar_y`.
 #[inline(never)]
 #[allow(dead_code)] // (Ferrite XL draws its own)
 fn patch_box(lcd: &mut impl Panel, bar_y: i32) {
-    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, move |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 119, W, BOX_ROWS, BG, move |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         lcd.text4_rows(16, 140, b"Loading SSB patch", &TITLE, TEXT, SURFACE, 122, bar_y);

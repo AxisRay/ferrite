@@ -455,6 +455,12 @@ impl App {
             || super::qmenu::frozen(self)
     }
 
+    /// DISP-31, SAT-12.1: the pass page under the alarm picker waits as it was when the picker opened: its countdown and
+    /// live values are older than a fresh repaint's until the picker goes.
+    pub fn page_under_waits(&self) -> bool {
+        matches!(self.screen, crate::Screen::Sat(s) if s.picker != 0)
+    }
+
     /// DISP-31: rows (first, end) a fresh repaint can't give back as they were, since they hold the past: the
     /// band scope's waterfall (SCOPE-6, decision 533). The check leaves them out; None on other screens.
     pub fn history_rows(&self) -> Option<(u16, u16)> {
@@ -549,6 +555,7 @@ impl App {
         // DISP-31: the scroll cue went with the fill; kept as drawn, the next page's rows drew their part of a cue
         // that wasn't there (the Zones list's cue beside the Zone editor's rows)
         self.drawn.hash[R_SCROLL] = 0;
+        self.drawn.table_end = 0;
         true
     }
 

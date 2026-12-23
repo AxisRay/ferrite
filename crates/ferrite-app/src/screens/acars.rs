@@ -158,11 +158,16 @@ impl Acars {
     /// ACARS-5: slot B's frequency, mode and state, one line under the status bar.
     fn strip(app: &mut App, lcd: &mut impl Panel, live: &ferrite_core::msg::LiveAll) {
         let s = STRIP_SLOT;
+        let (state, c) = app.state(s, live);
         let mut t = Buf::<48>::new();
         t.push(w::freq3(app.shown_freq(s, live)).as_bytes());
         let cfg = app.slots[s as usize].cfg();
+        let freq = t;
         let _ = uwrite!(t, " \u{b7} {}", crate::slot::MODES[cfg.mode as usize % crate::slot::MODES.len()]);
-        let (state, c) = app.state(s, live);
+        // (the mode goes where the state is long: "446.888 · NFM" ran into "scanning")
+        if 28 + text4_width(t.as_bytes(), &BODY_B) + 6 > W - 8 - text4_width(state.as_bytes(), &BODY) {
+            t = freq;
+        }
         // (R_HELP: the list's gate is R_LINE's number)
         if app.dirty(R_HELP, Mix::new().h(&t).h(&state).h(&c).get()) {
             let y = HEAD_Y;

@@ -332,7 +332,8 @@ pub(crate) fn zone_row(lcd: &mut impl Panel, y: i32, h: i32, r: &ZoneRow, select
 }
 
 /// The Nearby row (CHAN-29): the GPS mark in green, "Nearby", and only the nearest channel's place at the right.
-fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, cue: w::Cue) {
+/// Never beside the scroll cue, which starts at the zones under it: `_cue` may still be the one of before the fix came.
+fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, _cue: w::Cue) {
     // the list's column and row height (the whole width, 21 px, on the RT-950)
     const W: i32 = ZW;
     const ZROW_H: i32 = ZH;
@@ -345,7 +346,6 @@ fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, cue: w
         b.text4_rows(24, base, b"Nearby", &BODY, fg, bg, y, y + ZROW_H);
         let pw = text4_width(place, &BODY);
         b.text4_rows(W - 8 - pw, base, place, &BODY, sub, bg, y, y + ZROW_H);
-        cue.draw(b);
     });
 }
 

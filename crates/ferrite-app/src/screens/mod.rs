@@ -586,6 +586,7 @@ impl App {
             // DISP-29: the content area's background goes in with the screen's first drawing, where nothing else
             // paints (below)
             self.drawn.hash = [0; shared::REGIONS];
+            self.drawn.table_end = 0;
             self.drawn.meter = [None; SLOTS];
             self.drawn.screen = Some(id);
             self.drawn.popup = 0; // a popup went with the content too

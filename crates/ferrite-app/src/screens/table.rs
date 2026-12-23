@@ -130,9 +130,10 @@ impl App {
             y = self.kv(lcd, i - top, y, h, st, label.as_bytes(), v, c, sel == Some(i as u8));
         }
         // DISP-31: rows that end higher than last time (shorter values, another station) clear what the old ones left
-        // below; only on the same screen (a new screen's regions are all forgotten, R_SCROLL among them).
+        // below, also when a popup over them went in the same frame (its regions forgotten, the rows still there: Status
+        // kept a second GPS row). A cleared screen or page starts from 0.
         let was = self.drawn.table_end as i32;
-        if self.drawn.hash[R_SCROLL] != 0 && was > y {
+        if was > y {
             lcd.fill(0, y, W, was.min(TABLE_END) - y, BG);
         }
         self.drawn.table_end = y as i16;

@@ -20,6 +20,12 @@ use crate::text::Buf;
 use crate::v;
 use crate::widgets::{fit, hint_bar, HINT_Y, SHORT};
 
+/// BOOT-9, SELF-3: the line naming a check that is still running after half a second (no "…" after it: the text
+/// fonts have none, a "?" showed).
+pub fn check_note<const N: usize>(b: &mut Buf<N>, label: &str) {
+    let _ = ufmt::uwrite!(b, "Checking {}", label);
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum State {
     Pending,
@@ -468,7 +474,11 @@ mod tests {
     fn every_step_draws_clean() {
         let long = Owner { name: b"Peggy Quigley-Jones, Gjoa Haven", phone: b"+1 (867) 555-0199 ext. 1234", email: b"peggy.quigley-jones@", email_more: b"gjoahaven.example" };
         let short = Owner { name: b"Peggy", phone: b"", email: b"", email_more: b"" };
-        let names = checks(0, State::Ok).map(|c| std::format!("Checking {}\u{2026}", c.label));
+        let names = checks(0, State::Ok).map(|c| {
+            let mut note = Buf::<31>::new();
+            check_note(&mut note, c.label);
+            note
+        });
         let mut found = std::vec::Vec::new();
         for theme in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK, crate::theme::COLOR] {
             crate::theme::set(theme);
@@ -503,7 +513,7 @@ mod tests {
                     let c = checks(i, State::Pending);
                     let b = BootInfo { checks: &c, note: Some(n.as_bytes()), ..base };
                     update(&mut fb, &b);
-                    step(n, &b, &fb);
+                    step("a check running", &b, &fb);
                 }
                 let b = BootInfo { note: Some(b"Installing SSB patch"), ..base };
                 update(&mut fb, &b);
