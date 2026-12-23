@@ -18,7 +18,7 @@ use ferrite_ui::assets::*;
 use ferrite_ui::fonts::*;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::Panel;
-use ferrite_ui::text::Buf;
+use ferrite_ui::text::{Buf, Zero};
 use ufmt::uwrite;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -156,7 +156,7 @@ pub(crate) fn dist_u(m: u32, units: u8, b: &mut Buf<16>) {
         }
         2 => {
             let h = m * 100 / 1852; // hundredths of a nautical mile
-            if h < 1000 { uwrite!(b, "{}.{}{} nmi", h / 100, h / 10 % 10, h % 10) } else { uwrite!(b, "{} nmi", (h + 50) / 100) }
+            if h < 1000 { uwrite!(b, "{}.{} nmi", h / 100, Zero(h % 100, 2)) } else { uwrite!(b, "{} nmi", (h + 50) / 100) }
         }
         _ => match m {
             0..=999 => uwrite!(b, "{} m", m),
@@ -183,7 +183,7 @@ pub(crate) fn alt_u(m: i32, units: u8, b: &mut Buf<40>) {
 /// A time of day from seconds: "14:32", or "2:32 pm" with the 12 h clock.
 fn hhmm(t: u32, h12: bool, b: &mut Buf<40>) {
     let (h, m) = (t / 3600 % 24, t / 60 % 60);
-    let _ = if h12 { uwrite!(b, "{}:{}{} {}", (h + 11) % 12 + 1, z(m), m, if h < 12 { "am" } else { "pm" }) } else { uwrite!(b, "{}{}:{}{}", z(h), h, z(m), m) };
+    let _ = if h12 { uwrite!(b, "{}:{} {}", (h + 11) % 12 + 1, Zero(m, 2), if h < 12 { "am" } else { "pm" }) } else { uwrite!(b, "{}:{}", Zero(h, 2), Zero(m, 2)) };
 }
 
 /// GPS-17: below this, the GPS course is noise (no magnetic compass), so it reads "stopped".
