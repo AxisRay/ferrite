@@ -32,6 +32,7 @@ pub(super) fn render(this: Browse, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
     if !list {
         return actions(app, lcd, store, this, ch);
     }
+    let this = settled(this, app, &v);
     let mut name = Buf::<20>::new();
     name.set(if view == 0 { zone_name(store, this.zone) } else { Buf::from(VIEWS[view as usize - 1].as_bytes()) }.as_bytes());
     let shown = shown(app, &v) as usize;
@@ -100,6 +101,7 @@ pub(super) fn render(this: Browse, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
             V_NEARBY if data.fix().is_none() => (b"Needs a GPS fix", b"Nearby sorts by distance from it"),
             V_NEARBY => (b"No channels with a position", if ferrite_ui::fonts::LARGE { b"Set: ch N pos= or the link".as_slice() } else { b"Set them: ch N pos= or the link" }),
             V_RECENT => (b"Nothing recent", b"Channels you tune, use or hear"),
+            V_HF => (b"No HF memories", b"Hold 9 in HF mode saves one"),
             V_BROADCAST => (b"No stations saved", b"Hold 9 on broadcast saves one"),
             _ => (b"No channels here", b"Hold 9 on a VFO to save one"),
         };

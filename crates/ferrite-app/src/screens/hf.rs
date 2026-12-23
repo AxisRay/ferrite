@@ -9,15 +9,14 @@
 //! 1 MHz), ◀▶ the step (the tuned digit underlined), SIDE2 the mode (its row shown a moment), SIDE1 the band (held:
 //! the one before), * # a narrower or wider filter, digits a frequency (kHz, or MHz with a point; OK enters), hold
 //! 3 / 1 seek, hold 4 the AGC, hold 7 the recent list, hold 9 saves a channel (CHAN-26, KEY-23), hold MENU the
-//! options, BACK leaves HF mode, one level back. SLOT and V/M (held too) do nothing here. Every key shows in the
-//! screen's grid (HF-15). PTT transmits on the HF frequency without going home (HF-23), and refuses on the SI4732's
+//! options, V/M the HF memories (HF-37: the channel browser's view of them), BACK leaves HF mode, one level back. SLOT
+//! and hold V/M do nothing here. Every key shows in the screen's grid (HF-15) or the hint bar. PTT transmits on the HF frequency without going home (HF-23), and refuses on the SI4732's
 //! frequencies and modes (HF-24).
 
 use super::activity::Mode;
 use super::groups::agc_text;
 use super::transmit::{self, HF_SLOT};
 use super::nav::Dest;
-use super::lists::{Cursor, ROW1_H, ROWS1_FULL};
 use super::shared::*;
 use super::{Cx, Hints, View};
 use crate::chan::ChannelStore;
@@ -519,11 +518,19 @@ pub fn channel_mode_ok(f: Freq10, m: u8) -> bool {
 pub fn recall(app: &mut App, c: &crate::chan::Channel) {
     let patch = app.radio.ssb_patch;
     let m = if app.set.hf.allowed(c.cfg.mode, patch) && channel_mode_ok(c.rx, c.cfg.mode) { c.cfg.mode } else { AM };
+    // HF-37: a channel's bandwidth is its mode's (VFO-20), and HF mode's narrow FM is FM with the narrow filter
+    let (m, bw) = match m {
+        FM => (FM, 0),
+        NFM => (FM, 1),
+        m => (m, app.set.hf.bw),
+    };
+    let h = app.set.hf;
     if in_hf(app) {
-        tune_to(app, c.rx, Some(m));
+        app.home_or_hf();
+        tune_vfo(app, c.rx, Some(m), Some((h.step, bw, h.bfo)));
     } else {
         app.set.hf.freq = c.rx.clamp(BOTTOM, TOP - 1);
-        app.set.hf.mode = m;
+        (app.set.hf.mode, app.set.hf.bw) = (m, bw);
         app.go_home();
         app.open(Dest::HfMode);
     }
@@ -709,9 +716,6 @@ pub struct Hf {
     pub loaded: bool,
     /// The options page and its row.
     pub menu: bool,
-    /// HF memory browser state.
-    pub memory: bool,
-    pub cur: Cursor,
     pub row: u8,
     /// Typing a frequency (`RadioUi::hf_entry`): how many digits, and the digits after the point + 1 (0: no point).
     pub n: u8,
@@ -724,7 +728,7 @@ pub struct Hf {
 
 impl Hf {
     pub fn new() -> Self {
-        Hf { loaded: false, menu: false, memory: false, cur: Cursor::default(), row: 0, n: 0, point: 0, heard: 0 }
+        Hf { loaded: false, menu: false, row: 0, n: 0, point: 0, heard: 0 }
     }
 
     fn put(self, app: &mut App) {
@@ -855,19 +859,6 @@ impl Hf {
 // The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `render`.
 super::layout!("hf");
 
-/// HF memories: all saved channel records below 64 MHz, regardless of zone.
-pub(crate) fn hf_mem_keep(store: &impl ChannelStore, i: u16) -> bool {
-    store.by_number(i).is_some_and(|c| c.is_hf())
-}
-
-pub(crate) fn hf_mem_count(store: &impl ChannelStore) -> u16 {
-    (0..store.count()).filter(|&i| hf_mem_keep(store, i)).count() as u16
-}
-
-pub(crate) fn hf_mem_at(store: &impl ChannelStore, i: u16) -> Option<crate::chan::Channel> {
-    store.by_number(i).filter(|c| c.is_hf())
-}
-
 impl View for Hf {
     fn own_side1(self) -> bool {
         true
@@ -947,24 +938,6 @@ impl View for Hf {
             }
             return;
         }
-        if self.memory {
-            match (e.key, e.press) {
-                (Key::Up | Key::Down, Short | Repeat) => {
-                    let d = if e.key == Key::Up { -1 } else { 1 };
-                    let cur = self.cur.step(d, store.count(), ROWS1_FULL, &|i| hf_mem_keep(store, i));
-                    Hf { cur, ..self }.put(app);
-                }
-                (Key::Menu, Short) => {
-                    if let Some(ch) = hf_mem_at(store, self.cur.sel) {
-                        super::hf::recall(app, &ch);
-                        Hf { memory: false, ..self }.put(app);
-                    }
-                }
-                (Key::Exit, Short) | (Key::VfoMem, Short) => Hf { memory: false, ..self }.put(app),
-                _ => {}
-            }
-            return;
-        }
         let h = app.set.hf;
         match (e.key, e.press) {
             (Key::Up | Key::Down, Short | Repeat) => {
@@ -1018,26 +991,25 @@ impl View for Hf {
                 app.open(Dest::SaveChannel);
                 app.screen = Screen::Save(super::save::Save::hf());
             }
+            // HF-37: the memories, as V/M's channels on home
+            (Key::VfoMem, Short) => {
+                let b = super::browse::hf_view(store, app);
+                app.open_screen(Screen::Browse(b));
+            }
             // HF-13; hold V/M too (KEY-23: no zones in HF mode)
-            (Key::VfoMem, Short) => Hf { memory: true, cur: Cursor::first(store.count(), &|i| hf_mem_keep(store, i)), ..self }.put(app),
             (Key::Slot, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", by_radio!(b"BACK leaves", rm08 = b"EXIT leaves"), false),
             (Key::Exit, Short) => app.back(), // HF-4: BACK leaves HF mode, one level back
             _ => {}
         }
     }
 
-    fn knob(self, app: &mut App, d: i32, store: &impl ChannelStore) {
+    fn knob(self, app: &mut App, d: i32, _: &impl ChannelStore) {
         if !self.loaded {
             return;
         }
         if self.menu {
             // KEY-24.1: the knob moves the options page's selection as ▲▼ do; ◀▶ and OK change the value
             return Hf { row: (self.row as i32 + d).rem_euclid(4) as u8, ..self }.put(app);
-        }
-        if self.memory {
-            let cur = self.cur.step(d, store.count(), ROWS1_FULL, &|i| hf_mem_keep(store, i));
-            Hf { cur, ..self }.put(app);
-            return;
         }
         let h = app.set.hf;
         let big = app.keys.is_held(Key::Side(2));
@@ -1096,8 +1068,6 @@ impl View for Hf {
     fn hints(self, _: &App) -> Hints {
         if !self.loaded {
             hints!("BACK" "Cancel")
-        } else if self.memory {
-            hints!("Knob" "Select", "OK" "Recall", "V/M" "VFO")
         } else if self.menu {
             hints!(LR "Change", "0" "Full menu", "BACK" "Back")
         } else if self.n > 0 && self.point > 1 {
@@ -1105,7 +1075,7 @@ impl View for Hf {
         } else if self.n > 0 {
             hints!("*" "Point", "OK" "Go", "BACK" "Cancel")
         } else {
-            hints!("Knob" "Tune", LR "Step", "Hold MENU" "More")
+            hints!(LR "Step", "V/M" "Memory", "Hold MENU" "More")
         }
     }
 }

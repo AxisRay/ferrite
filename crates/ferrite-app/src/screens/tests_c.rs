@@ -488,7 +488,7 @@ fn saved_stations_from_the_broadcast_slot() {
 fn saved_station_without_a_broadcast_slot() {
     let mut t = T::new();
     stations(&t);
-    let v = crate::screens::browse::broadcast_view(&t.s, false);
+    let v = crate::screens::browse::broadcast_view(&t.s, &mut t.app);
     t.app.open_screen(Screen::Browse(v));
     t.tap(Key::Menu);
     assert_eq!(t.app.slot(0).freq(), 8_850_000);
