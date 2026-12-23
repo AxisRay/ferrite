@@ -759,7 +759,8 @@ pub(crate) fn choice(app: &App, p: &[u8], i: u8, b: &mut Buf<24>) -> bool {
                 let _ = uwrite!(b, "{}", i + 1);
             }
             [7, 5, 5] => return list(b, &ferrite_core::tonegen::CHIME_NAMES),
-            [7, 7, 1] if i < 4 => {
+            // (the RM-08 has no Battery Save: it reads Off)
+            [7, 7, 1] if i < if crate::NO_BSAVE { 1 } else { 4 } => {
                 if i == 0 {
                     b.set(b"Off");
                 } else {
