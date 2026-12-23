@@ -319,15 +319,7 @@ impl Session {
             p[0] = ev::UI;
             let texts = self.sub.texts;
             let mut l = Line::new();
-            let n = t.update(
-                |i, b| {
-                    crate::uistate::line_all(app, st, dev, live, texts, i, &mut l).then(|| {
-                        b[..l.len()].copy_from_slice(l.as_bytes());
-                        l.len()
-                    })
-                },
-                &mut p[1..],
-            );
+            let n = t.update(|f| crate::uistate::each_line(app, st, dev, live, texts, &mut l, f), &mut p[1..]);
             if let Some(n) = n {
                 self.sub.ui_more = p[2] & MORE != 0;
                 self.emit(&p[..1 + n], out); // room was checked: it goes
@@ -714,7 +706,7 @@ pub(super) fn msg_stop<S: ChannelStore>(st: &S, p: &[u8], o: &mut Out) -> Status
 
 /// `MSG_DELETE` (LINK-52): flags (1: one to us), the station and the text as `MSG_STOP`'s; the newest message that
 /// way with that station and text goes, as the radio's own Delete message does (APRS-46.1). `invalid` when none.
-pub(super) fn msg_delete<S: ChannelStore>(st: &S, p: &[u8], o: &mut Out) -> Status {
+pub(super) fn msg_delete<S: ChannelStore>(app: &mut App, st: &S, p: &[u8], o: &mut Out) -> Status {
     let Some((&flags, p)) = p.split_first() else { return Status::BadArg };
     let Some((peer, text)) = two_texts(p) else { return Status::BadArg };
     let d = st.data();
@@ -722,8 +714,15 @@ pub(super) fn msg_delete<S: ChannelStore>(st: &S, p: &[u8], o: &mut Out) -> Stat
         d.message(i).is_some_and(|x| x.inbound == (flags & 1 != 0) && x.peer.as_bytes().eq_ignore_ascii_case(peer) && x.text.as_bytes() == text)
     });
     match found {
-        Some(i) if d.request(Op::DeleteMessage(i)) => Status::Ok,
-        Some(_) => Status::Busy,
+        Some(i) => {
+            let new = d.message(i).is_some_and(|m| m.inbound && m.state == MsgState::Unread);
+            if !d.request(Op::DeleteMessage(i)) {
+                return Status::Busy;
+            }
+            app.inbox = app.inbox.saturating_sub(new as u8); // INBOX-3.1
+            app.card_done(peer, Some(text));
+            Status::Ok
+        }
         None => {
             o.say(b"no such message")
         }
@@ -748,12 +747,12 @@ pub(super) fn msg_read<S: ChannelStore>(app: &mut App, st: &S, p: &[u8], o: &mut
             return Status::Busy;
         }
         (app.log_unread, app.inbox, app.pages_unread) = (app.log_unread.saturating_sub(app.badge()), 0, 0); // INBOX-3.2, DEC-22
+        app.card_done(b"", None);
     } else if unread > 0 {
         if !d.request(Op::MessagesReadFrom(Buf::from(from))) {
             return Status::Busy;
         }
-        // INBOX-3.1, INBOX-7.1: those messages fewer, their log entries read with them
-        (app.inbox, app.log_unread) = (app.inbox.saturating_sub(unread), app.log_unread.saturating_sub(unread));
+        app.mail_read(unread, from, None);
     }
     o.put(&[unread]);
     Status::Ok

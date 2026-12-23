@@ -528,6 +528,7 @@ version = "0.9.18"
 dependencies = [
  "ferrite-app",
  "ferrite-core",
+ "ferrite-fuzzkit",
  "ferrite-store",
  "ferrite-ui",
  "libc",
@@ -552,6 +553,8 @@ dependencies = [
  "ferrite-core",
  "ferrite-fuzzkit",
  "ferrite-ui",
+ "miniz_oxide 0.8.9",
+ "serde_json",
 ]
 
 [[package]]

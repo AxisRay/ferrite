@@ -401,7 +401,9 @@ pub struct App {
     pub(crate) zone_last: [(crate::chan::ZoneId, u16, u16); screens::home::ZONE_LAST],
     /// INBOX-6.2: the inbox's pages (DEC-22) counted at a data version: (version, pages, unread pages), so a
     /// frame or a key looks through the log once per change, not once per row.
-    pub(crate) msg_pages: (u32, u16, u16),
+    pub(crate) msg_pages: (u32, (u16, u16, u16)),
+    /// APRS-61: the messages gathered by station.
+    pub(crate) chat: screens::chat::Chat,
     /// DEC-20.1: the pages heard since power-on and the newest one's capcode and time (ms), for C's pager card
     /// (RAM: the small card is drawn every frame and never reads the store, PWR-26.13).
     pub(crate) pages_boot: u16,
@@ -586,7 +588,9 @@ pub struct App {
     pub(crate) drawn: Drawn,
     /// The zones page's Nearby row (CHAN-29): the nearest positioned channel, found again only when the fix moved
     /// about 100 m or the channels changed. 12 bytes.
-    pub(crate) near: screens::zones::NearCache,
+    pub(crate) near: core::cell::Cell<screens::zones::NearCache>,
+    /// The nearest waypoint (GPS-15.4), found once per fix.
+    pub(crate) near_wp: core::cell::Cell<screens::gps::NearWp>,
     /// The active channel's place on home (HOME-19), found again only when the fix, the channel or a record changed.
     pub(crate) place: screens::home::PlaceCache,
     /// The S-meter's held peak ([`screens::home::MeterPeak`]).
@@ -654,7 +658,8 @@ impl App {
             inbox: 0,
             pages_unread: 0,
             zone_last: [(0, 0, u16::MAX); screens::home::ZONE_LAST],
-            msg_pages: (u32::MAX, 0, 0),
+            msg_pages: (u32::MAX, (0, 0, 0)),
+            chat: screens::chat::Chat::NONE,
             pages_boot: 0,
             last_page: (0, 0),
             last_page_name: Buf::new(),
@@ -741,7 +746,8 @@ impl App {
             text: Buf::new(),
             contact_call: Buf::new(),
             back: [None; BACK_DEPTH],
-            near: screens::zones::NearCache::NONE,
+            near: core::cell::Cell::new(screens::zones::NearCache::NONE),
+            near_wp: core::cell::Cell::new(screens::gps::NearWp::NONE),
             place: screens::home::PlaceCache::NONE,
             meter_peak: screens::home::MeterPeak::NONE,
             near_list: screens::zones::NearList::NONE,
@@ -1189,7 +1195,9 @@ impl App {
     /// back; Popups (0 4 4) doesn't change it.
     pub fn notify_message(&mut self, head: &[u8], body: &[u8]) {
         self.inbox = self.inbox.saturating_add(1);
-        if self.set.msg_card {
+        if self.in_chat(head) {
+            self.log_unread = self.log_unread.saturating_add(1); // APRS-61.6: it shows in the open conversation
+        } else if self.set.msg_card {
             self.log_unread = self.log_unread.saturating_add(1);
             self.card.from.set(head);
             self.card.text.set(body);
@@ -1206,6 +1214,20 @@ impl App {
         if self.aprs.sound != 0 {
             self.out.push(RadioCmd::Chime { sound: self.aprs.sound, level: self.set.msg_level() }); // APRS-6.1, APRS-6.2
         }
+    }
+
+    /// `n` messages to us from `from` were read: as many fewer in the mail badge, their log entries read with them
+    /// (INBOX-3.1, INBOX-7.1), and one still waiting for its card has none any more ([`App::card_done`]).
+    pub(crate) fn mail_read(&mut self, n: u8, from: &[u8], text: Option<&[u8]>) {
+        (self.inbox, self.log_unread) = (self.inbox.saturating_sub(n), self.log_unread.saturating_sub(n));
+        self.card_done(from, text);
+    }
+
+    /// APRS-6.6: the message waiting for its card was read or is gone, so it has no card. `from`: from this station,
+    /// empty: any; `text`: with this text, None: any.
+    pub(crate) fn card_done(&mut self, from: &[u8], text: Option<&[u8]>) {
+        let c = &mut self.card;
+        c.wait &= !((from.is_empty() || from.eq_ignore_ascii_case(c.from.as_bytes())) && text.is_none_or(|t| t == c.text.as_bytes()));
     }
 
     /// APRS-6.4: a message to everyone (`to`: CQ, QST or ALL) from `from`: logged like any decode (a toast and the
@@ -1252,7 +1274,7 @@ impl App {
             self.alert |= ALERT_WAIT;
             let event = self.alert_info.event;
             let room = ferrite_ui::widgets::toast_room(b"ALERT", true); // the event cut on purpose, as in notify
-            self.show_toast(b"ALERT", ferrite_ui::widgets::fit(event.as_bytes(), &ferrite_ui::fonts::BODY, room), true);
+            self.show_toast(b"ALERT", ferrite_ui::widgets::fit_name(event.as_bytes(), &ferrite_ui::fonts::BODY, room), true);
         } else {
             self.alert &= !ALERT_WAIT;
             self.open(Dest::Alert);
@@ -1576,6 +1598,10 @@ impl App {
                 return self.open(Dest::Pages); // DEC-21: PTT on the pager slot opens Pages, never transmits
             }
             if !hf && self.aprs_slot(s) {
+                // APRS-61.7: in a conversation, to its station
+                if let Some(to) = screens::msgs::ptt_to(self, store.data()) {
+                    return screens::msgs::compose(self, store, to.as_bytes());
+                }
                 return self.open(Dest::Compose);
             }
             self.ptt_slot = s;
@@ -1621,7 +1647,7 @@ impl App {
         match self.keys.release(key, now) {
             Some(e) if e.press == Press::Short => self.on_key(e, store),
             // The release after a long press: only the screen hears it (the shortcut map runs its shortcut).
-            Some(e) if !self.locked() || self.lock_sides() && matches!(e.key, Key::Side(_)) => {
+            Some(e) if !self.locked() || self.lock_side1() && e.key == Key::Side(1) => {
                 if let keys::Mapped::Key(e) = keys::logical(e) {
                     self.screen.key(self, e, store)
                 }
@@ -1641,7 +1667,7 @@ impl App {
         self.pressed = now;
         self.out.push(RadioCmd::Activity);
         self.sweep_hold();
-        if self.locked() && !(self.lock_sides() && self.side1_squelch()) {
+        if self.locked() && !(self.lock_side1() && self.side1_squelch()) {
             return self.locked_toast(); // KEY-14; with the keypad's lock SIDE1 + knob, the squelch, works (SQL-11)
         }
         if screens::qmenu::knob(self, d as i32) {
@@ -1872,10 +1898,11 @@ impl App {
             _ => {}
         }
         if self.locked() {
-            // KEY-14, SQL-11: PTT goes through key_down/key_up. The keypad's lock (KEY-14.1) lets the side keys
-            // through (SIDE1 monitor, SIDE2 scan and counter: the screen's own) and SIDE1 + ▲▼ (squelch, as SIDE1 +
-            // knob: [`App::knob`]); SIDE1 + ◀▶ (the clarifier, a retune) and SIDE2 + ▲▼ (a tuning step) stay locked.
-            let sides = self.lock_sides();
+            // KEY-14, SQL-11: PTT goes through key_down/key_up. The keypad's lock (KEY-14.1) lets SIDE1
+            // through (the monitor) and SIDE1 + ▲▼ (squelch, as SIDE1 + knob: [`App::knob`]); SIDE1 + ◀▶ (the
+            // clarifier, a retune) and SIDE2 (a scan or the counter, started by a bump: ferrite#833) stay locked. The
+            // tone burst (PTT + SIDE2) goes by the transmit screen's raw keys and works.
+            let side1 = self.lock_side1();
             let asking = self.lock_asking();
             match (e.key, e.press) {
                 (Key::Ptt(_), _) => {}
@@ -1886,9 +1913,9 @@ impl App {
                     self.lock_toast();
                 }
                 // SQL-11, SQL-9.3: SIDE1 is the monitor key while locked too, wherever it has no job of its own
-                (Key::Side(1), Short | Long) if sides && !self.screen.own_side1() => self.monitor_key(e.press),
-                (Key::Side(_), _) if sides => self.screen.key(self, e, store),
-                (Key::Up | Key::Down, Short | Repeat) if sides && self.side1_squelch() => self.screen.key(self, e, store),
+                (Key::Side(1), Short | Long) if side1 && !self.screen.own_side1() => self.monitor_key(e.press),
+                (Key::Side(1), _) if side1 => self.screen.key(self, e, store),
+                (Key::Up | Key::Down, Short | Repeat) if side1 && self.side1_squelch() => self.screen.key(self, e, store),
                 _ => self.locked_toast(),
             }
             return;
@@ -2006,8 +2033,8 @@ impl App {
         }
     }
 
-    /// Locked with the keypad's lock (KEY-14.1): the side keys still work.
-    fn lock_sides(&self) -> bool {
+    /// Locked with the keypad's lock (KEY-14.1): SIDE1, the monitor, still works.
+    fn lock_side1(&self) -> bool {
         self.lock == Some(settings::Lock::Keypad)
     }
 
@@ -2397,7 +2424,7 @@ impl App {
             .unwrap_or(v)
     }
 
-    /// A channel field's refusal as a toast: its label and why ("Offset", "TX outside 64 to 1000 MHz"); TX-37's
+    /// A channel field's refusal as a toast: its label and why ("Offset", "TX 64-1000 MHz only"); TX-37's
     /// as [`App::relay_toast`].
     pub(crate) fn refusal_toast(&mut self, r: chfield::Refusal) {
         match r.field() {
