@@ -38,6 +38,9 @@ fn band_scan_as_drawn() {
     t.shows("scanning");
     t.shows("None yet");
     t.shows("Band VHF");
+    if !ferrite_ui::widgets::SHORT {
+        t.shows("156 MHz"); // the position, its unit whole (the short screen's half-width rows fit it)
+    }
     t.reads("hints \"^v\" \"Direction\" \"OK\" \"Hits\" \"SIDE2\" \"Stop\"");
     t.live.slots[a as usize].squelch_open = true;
     t.live.slots[a as usize].rssi = -70;
