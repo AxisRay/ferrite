@@ -35,6 +35,13 @@ pub(crate) mod forms {
     #[allow(unused_imports)]
     use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
 
+    /// The rows a wrapped line or a picker's row keeps under its baseline for the descenders where it is shorter than
+    /// the font's own line (the 16 px text's need it), and the last row a picker's middle cell leaves to its bar.
+    pub(crate) const UNDER: i32 = 0;
+    /// The mark under a letter a key can still change, under the descenders: down from the baseline.
+    pub(crate) const TAP_DY: i32 = 2;
+    pub(crate) const PICK_CUT: i32 = 1;
+
     /// The editor head's rows (top, bottom, baseline) and the head's left edge; the head's width bounds (the RM-08's
     /// 16 px: "VFO · Airband" is 130 px).
     pub(crate) const EH: (i32, i32, i32, i32) = (21, 39, 35, 26);
@@ -139,6 +146,9 @@ pub(crate) mod zones {
     use crate::screens::lists::LIST_Y;
     #[allow(unused_imports)]
     use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// A chip in a list row: down from the row's top, and its height.
+    pub(crate) const CHIP_BOX: (i32, i32) = (3, 15);
 
     pub(crate) const ZROWS: u16 = ((w::HINT_Y - PV_FOOT_H - PV_ROWS as i32 * PV_ROW_H - PV_HEAD_H - LIST_Y) / ZROW_H) as u16;
     /// A landscape screen (the RM-08's): the list in a column at the left, seven 24 px rows; the preview beside it.

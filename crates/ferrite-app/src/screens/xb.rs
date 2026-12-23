@@ -441,6 +441,21 @@ pub(crate) fn send_start(app: &mut App) {
     app.out.push(RadioCmd::Crossband(Some(app.set.xb)));
 }
 
+/// A side card's band beside its tag. Where the card hasn't its `room`: "Air" for "Airband", else "VHF" or "UHF" ("1.25 m",
+/// "Marine").
+#[allow(dead_code)] // (not every UI's card)
+fn card_band(f: crate::Freq10, room: i32, font: &ferrite_ui::font4::Font4) -> &'static str {
+    let name = crate::slot::band_name(f);
+    if text4_width(name.as_bytes(), font) <= room {
+        return name;
+    }
+    match name {
+        "Airband" => "Air",
+        _ if f < mhz(300) => "VHF",
+        _ => "UHF",
+    }
+}
+
 // The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `render_start`, `render_running`.
 super::layout!("xb");
 

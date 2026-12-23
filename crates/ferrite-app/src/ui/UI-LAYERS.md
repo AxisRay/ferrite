@@ -160,9 +160,32 @@ The simulator's clip check (`ferrite-ui`'s `clipcheck`, host builds only) fails 
   toasts draw inside `w::hint_own()`, a zero-sized guard; the simulator marks each frame (`w::clip_frame()`).
 - **wrap:** the app's own `screens::parts::wrap` with lines left over (noted through `w::clip_note`).
 
-`clip_frame`, `clip_note` and `hint_own` are empty, inlined functions and a zero-sized type without the
+The overlap check (`ferrite-ui`'s `overlap`, the same feature) sees one thing drawn over another. After every render
+that changed something the App draws its whole screen again from blank into a recording, and each primitive is painted
+with every pixel's owner kept:
+
+- **over**, **hidden:** a text's, an icon's or a line's ink partly or wholly under something drawn later.
+- **nick:** a text's background over a part of a box or a bar (a text paints its font's whole line box: give
+  `text4_rows` or `w::field` its own rows).
+- **touch:** a text's ink against something else with no clear pixel between. **close:** two texts on one line with
+  less than 2 px and no space between them, unless one widget draws both.
+- **edge:** a box or a tag without an edge: its `banded` region ends inside it.
+- **rows:** letters without their top or bottom rows. In 16 px a line needs 13 rows over its baseline (12 for capitals)
+  and 3 under it.
+- **left:** the panel isn't the screen drawn from blank: an earlier frame's pixels stayed. Only the coverage tests' panel
+  is compared (`screens/cov`'s `T::draw`).
+
+Deliberate overlaps say so at the call site: `w::over_screen()` for a box or tag meant to cover what is under it,
+`w::overlap_ok()` for a drawing whose own parts overlap (what is outside the guard is still checked). Popups, toasts and
+the quick menu cover without either. A test that writes over many screens for another reason turns it off
+(`ferrite_ui::overlap::off()`). `FERRITE_OVERLAP_SURVEY=FILE` lists every finding of a run in FILE and fails none;
+`FERRITE_OVERLAP_DUMP=DIR` keeps each **left** screen's two pictures (raw RGB565, the panel then the one from blank).
+`screens/cov/crowded.rs` draws the screens at their fullest (long names, 23 cm, -123 dBm, every tag). Not seen: the
+boot screen, what no test draws, and a wrong place that touches nothing.
+
+`clip_frame`, `clip_note`, `hint_own`, `overlap_frame`, `over_screen` and `overlap_ok` are empty, inlined functions and a zero-sized type without the
 `clipcheck` feature: nothing on the radio. Every kind fails the RM-08's tests (goldens, sweeps, monkey). On the RT-950
-**word**, **hint** and **wrap** are reported, not failed (`FERRITE_CLIP_ALL=1` shows them): upstream's drawing,
+**word**, **hint**, **wrap** and the overlap kinds are reported, not failed (`FERRITE_CLIP_ALL=1` shows them): upstream's drawing,
 listed in the RT-950 findings rather than changed. The RM-08 has no exemptions.
 
 The golden walk includes every setup page (`setup_pages_match_their_goldens`: the RM-08's 7, the RT-950's 8, the

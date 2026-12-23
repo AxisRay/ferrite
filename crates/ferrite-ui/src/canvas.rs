@@ -297,6 +297,10 @@ impl dyn Record + '_ {
     }
 
     pub(crate) fn fill(&mut self, x: i32, y: i32, w: i32, h: i32, c: u16) {
+        #[cfg(feature = "clipcheck")]
+        if crate::overlap::recording() {
+            return crate::overlap::fill(x, y, w, h, c);
+        }
         self.put(&[OP_FILL]);
         self.put_i(&[x, y, w, h]);
         self.put(&c.to_le_bytes());
@@ -304,6 +308,10 @@ impl dyn Record + '_ {
 
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn rounded(&mut self, frame: bool, x: i32, y: i32, w: i32, h: i32, r: i32, c: u16) {
+        #[cfg(feature = "clipcheck")]
+        if crate::overlap::recording() {
+            return crate::overlap::rounded(frame, x, y, w, h, r, c);
+        }
         self.put(&[if frame { OP_FRAME_R } else { OP_FILL_R }]);
         self.put_i(&[x, y, w, h, r]);
         self.put(&c.to_le_bytes());
@@ -311,6 +319,10 @@ impl dyn Record + '_ {
 
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn text(&mut self, x: i32, baseline: i32, s: &[u8], f: &'static Font4, fg: u16, bg: u16, y0: i32, y1: i32) {
+        #[cfg(feature = "clipcheck")]
+        if crate::overlap::recording() {
+            return crate::overlap::text(x, baseline, s, f, fg, bg, y0, y1);
+        }
         let Ok(len) = u8::try_from(s.len()) else {
             return self.fail();
         };
@@ -324,6 +336,10 @@ impl dyn Record + '_ {
     }
 
     pub(crate) fn mask(&mut self, x: i32, y: i32, m1: &'static Mask4, c1: u16, m2: Option<(&'static Mask4, u16)>, bg: u16) {
+        #[cfg(feature = "clipcheck")]
+        if crate::overlap::recording() {
+            return crate::overlap::mask(x, y, m1, c1, m2, bg);
+        }
         self.put(&[OP_MASK]);
         self.put_i(&[x, y]);
         self.put(&(m1 as *const Mask4 as usize).to_ne_bytes());
@@ -335,6 +351,10 @@ impl dyn Record + '_ {
     }
 
     pub(crate) fn icon(&mut self, x: i32, y: i32, alternate: bool, code: u8, c: u16, bg: u16) {
+        #[cfg(feature = "clipcheck")]
+        if crate::overlap::recording() {
+            return crate::overlap::icon(x, y, alternate, code, c, bg);
+        }
         self.put(&[OP_ICON]);
         self.put_i(&[x, y]);
         self.put(&[alternate as u8, code]);
@@ -349,6 +369,10 @@ impl dyn Record + '_ {
     }
 
     fn band(&mut self, x: i32, y: i32, w: i32, h: i32, bg: u16) {
+        #[cfg(feature = "clipcheck")]
+        if crate::overlap::recording() {
+            return crate::overlap::region(x, y, w, h, bg);
+        }
         self.put(&[OP_BAND]);
         self.put_i(&[x, y, w, h]);
         self.put(&bg.to_le_bytes());
@@ -846,6 +870,8 @@ pub fn banded_over<P: Panel, F: FnMut(&mut Band)>(lcd: &mut P, x: i32, y: i32, w
 /// [`banded_over`]'s body, one copy for every caller (as [`region`]).
 #[inline(never)]
 fn over(lcd: &mut dyn Panel, x: i32, y: i32, w: i32, h: i32, mut draw: Draw) {
+    #[cfg(feature = "clipcheck")]
+    let _cover = crate::overlap::Cover::new();
     if w <= 0 || h <= 0 {
         return;
     }

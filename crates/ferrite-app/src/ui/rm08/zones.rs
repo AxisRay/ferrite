@@ -172,10 +172,11 @@ pub(crate) fn preview(this: &mut App, lcd: &mut impl Panel, p: &Preview) {
             b.fill(PV_X, PV_Y, W - PV_X, 2, DIM);
             // (the RM-08's narrower preview: the state fitted to what the zone's name leaves)
             let state = if LARGE { w::fit(p.state.as_bytes(), &BODY, W - 16 - PV_X - 50) } else { p.state.as_bytes() };
+            // (to the band's last row but one: night red outlines the band)
             let sw = text4_width(state, &BODY);
-            b.text4_rows(W - 8 - sw, PV_Y + 16, state, &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+            b.text4_rows(W - 8 - sw, PV_Y + 16, state, &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
             let name = w::fit(p.head.as_bytes(), &BODY_B, W - 8 - sw - 8 - 8 - PV_X);
-            b.text4_rows(PV_X + 8, PV_Y + 16, name, &BODY_B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+            b.text4_rows(PV_X + 8, PV_Y + 16, name, &BODY_B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
         });
     }
     let dist = p.dist_col();

@@ -70,13 +70,18 @@ def squelch_screen_floor(t):
     try:
         t.r.knob(1)
         t.r.knob(-1)
-        u = t.wait(lambda u: (u["squelch"] or {}).get("floor"), timeout=5, what="the noise floor read")
-        f1 = int(u["squelch"]["floor"].split()[2])
-        time.sleep(1.0)
-        u = t.ui()
-        sq = u["squelch"]
-        t.eq(u.id, "Squelch", "SIDE1 held: the squelch screen")
-        f2 = int(sq["floor"].split()[2])
+        t.wait(lambda u: (u["squelch"] or {}).get("floor"), timeout=5, what="the noise floor read")
+        # a signal coming up in that second moves it, rightly (the simulator's slot A has one for 3 s in every 10): a
+        # quiet second is found within the next ones
+        for _ in range(8):
+            f1 = int(t.ui()["squelch"]["floor"].split()[2])
+            time.sleep(1.0)
+            u = t.ui()
+            sq = u["squelch"]
+            t.eq(u.id, "Squelch", "SIDE1 held: the squelch screen")
+            f2 = int(sq["floor"].split()[2])
+            if abs(f2 - f1) <= 6:
+                break
         t.check(abs(f2 - f1) <= 6, "the floor moves smoothly (an eighth of each reading)", (f1, f2))
         t.check(sq["s"], "the live signal beside it", sq)
         t.note(f"floor {f1} then {f2} dBm, signal {sq['s']}")

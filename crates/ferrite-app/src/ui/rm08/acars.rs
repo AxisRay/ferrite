@@ -235,7 +235,9 @@ fn short_detail(s: Acars, app: &mut App, lcd: &mut impl Panel, rows: &[(&[u8], B
             }
             lines(text, TW, &mut |k, t| {
                 if (skip..skip + shown).contains(&k) {
-                    lcd.text4(TX, TY + 13 + (k - skip) * 17, t, &BODY, TEXT, BG);
+                    // (its own rows: the 16 px line box would cut the line above)
+                    let base = TY + 13 + (k - skip) * 17;
+                    lcd.text4_rows(TX, base, t, &BODY, TEXT, BG, base - 13, base + 4);
                 }
             });
         });
