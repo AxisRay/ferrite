@@ -33,7 +33,7 @@ pub(crate) type Val<C> = fn(&Ctx<'_, C>, &mut Buf<40>) -> u16;
 /// Where OK on a row goes.
 #[derive(Clone, Copy)]
 pub(crate) enum Go {
-    /// Not yet: a toast says so.
+    /// Nothing to set: a toast says so.
     Later,
     Open(Dest),
     /// Quick settings at this row.
@@ -188,7 +188,7 @@ pub(crate) fn key<C>(app: &mut App, t: &Table<C>, row: u8, e: KeyEvent) -> Act {
                     app.push_back(); // BACK returns to the table
                     app.screen = Screen::Quick(super::quick::Quick { row });
                 }
-                Go::Later => app.show_toast(t.rows[row as usize].0.as_bytes(), b"setting comes next", false),
+                Go::Later => app.show_toast(t.rows[row as usize].0.as_bytes(), b"nothing to set", false),
             }
             Act::Opened
         }
