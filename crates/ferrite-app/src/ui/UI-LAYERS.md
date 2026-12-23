@@ -172,8 +172,8 @@ with every pixel's owner kept:
 - **edge:** a box or a tag without an edge: its `banded` region ends inside it.
 - **rows:** letters without their top or bottom rows. In 16 px a line needs 13 rows over its baseline (12 for capitals)
   and 3 under it.
-- **left:** the panel isn't the screen drawn from blank: an earlier frame's pixels stayed. Only the coverage tests' panel
-  is compared (`screens/cov`'s `T::draw`).
+- **left:** the panel isn't the screen drawn from blank: an earlier frame's pixels stayed. Compared after every key in the
+  coverage tests (`screens/cov`'s `T::draw`) and in the simulator's monkey, sweep and repaint walks (`sim/tests/common`).
 
 - **out:** something drawn wholly outside its `banded` region: it never shows (the RT-950's squelch bar, from 0.8.0 to
   0.9.18). **boxcut:** a badge, a chip or a tag whose first or last row something later took.
@@ -198,8 +198,22 @@ Deliberate overlaps say so at the call site: `w::over_screen()` for a box or tag
 the quick menu cover without either. A test that writes over many screens for another reason turns it off
 (`ferrite_ui::overlap::off()`). `FERRITE_OVERLAP_SURVEY=FILE` lists every finding of a run in FILE and fails none;
 `FERRITE_OVERLAP_DUMP=DIR` keeps each **left** screen's two pictures (raw RGB565, the panel then the one from blank).
-`screens/cov/crowded.rs` draws the screens at their fullest (long names, 23 cm, -123 dBm, every tag). Not seen: the
-boot screen, what no test draws, and a wrong place that touches nothing.
+`screens/cov/crowded.rs` draws the screens at their fullest (long names, 23 cm, -123 dBm, every tag). The boot screen, its
+self-test and its owner card are drawn step by step in `boot.rs` (`every_step_draws_clean`).
+
+**The render walk** (`screens/cov/walk.rs`) looks for the states no test was written for. It starts from every
+destination the app lists, presses and holds every key, turns the knob and keys PTT, and keeps each new state (about
+1,850); each is drawn over a few of the "worlds": records and names at their longest, 23 cm and 1.25 m, signals from
+-123 dBm to S9+60, empty and full lists, units, clocks, toasts and popups, tags and themes, every pair of them somewhere.
+`every_value_of_every_setting` steps each setting through all its values. A failure prints the shortest keys and the
+world's parts that matter. `every_screen_and_page_is_reached` reads `enum Screen` and each screen's own state from the
+source and fails for one the walk doesn't draw: add the way there to `PLACES`. The same walk each run; for a longer one:
+`FERRITE_WALK_EVERY=1` (every key drawn), `FERRITE_WALK_WORLDS=N` (worlds a state, 2), `FERRITE_WALK_STATES=N` (states a
+screen, 40); `FERRITE_WALK_SHOTS=DIR` keeps a picture of each fault. `FERRITE_DRAWN=FILE` lists every state a run of the
+suite draws. The simulator's monkey has `FERRITE_FUZZ_SCALE=N`.
+
+Not seen: a wrong place or a wrong word that touches nothing, a cut that `w::fit` makes on purpose, and what only the
+radio's own tasks draw.
 
 `clip_frame`, `clip_note`, `hint_own`, `overlap_frame`, `over_screen` and `overlap_ok` are empty, inlined functions and a zero-sized type without the
 `clipcheck` feature: nothing on the radio. Every kind fails the tests of all three UIs, with one exception: on the RM-08,

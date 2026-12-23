@@ -455,6 +455,12 @@ impl App {
             || super::qmenu::frozen(self)
     }
 
+    /// DISP-31, SAT-12.1: the pass page under the alarm picker waits as it was when the picker opened: its countdown and
+    /// live values are older than a fresh repaint's until the picker goes.
+    pub fn page_under_waits(&self) -> bool {
+        matches!(self.screen, crate::Screen::Sat(s) if s.picker != 0)
+    }
+
     /// DISP-31: rows (first, end) a fresh repaint can't give back as they were, since they hold the past: the
     /// band scope's waterfall (SCOPE-6, decision 533). The check leaves them out; None on other screens.
     pub fn history_rows(&self) -> Option<(u16, u16)> {
@@ -510,11 +516,26 @@ impl App {
         if !self.dirty(R_SCROLL, (Mix::new().h(&under).h(&y).h(&h).h(&more).h(&top).h(&shown).h(&n).get() & !1) | more as u32) {
             return;
         }
-        if more {
+        // (one that starts or ends elsewhere, a fix giving Zones its Nearby row, starts over too: the rows had their part
+        // of the old one, which stayed at the new one's round corners)
+        let moved = more && prev & 1 != 0 && rows.1 > 0 && (self.drawn.cue.y as i32, self.drawn.cue.h as i32) != (y, h);
+        if more && !moved {
             self.drawn.cue = w::Cue::new(y, h, top, shown, n);
             w::scroll_cue(lcd, self.drawn.cue);
         } else if prev & 1 != 0 {
+            if moved {
+                self.drawn.hash[R_SCROLL] = 0; // drawn again after the rows
+            }
             lcd.fill(w::CUE_X, y, 3, h, BG);
+            // the picked row's colour goes under the cue: the rows are drawn again without it, in this same frame
+            // (`render_all`; the fill left a notch in the row)
+            for h in &mut self.drawn.hash[R_ROW + rows.0..(R_ROW + rows.0 + rows.1).min(R_PAGE)] {
+                if *h > 2 {
+                    *h = 0; // (not a blank one, 1 or 2: `rows_end`)
+                }
+            }
+            self.drawn.hash[super::lists::R_GATE] = 0;
+            self.drawn.cue.h = w::Cue::GONE;
         }
     }
 
@@ -540,6 +561,7 @@ impl App {
         // DISP-31: the scroll cue went with the fill; kept as drawn, the next page's rows drew their part of a cue
         // that wasn't there (the Zones list's cue beside the Zone editor's rows)
         self.drawn.hash[R_SCROLL] = 0;
+        self.drawn.table_end = 0;
         true
     }
 

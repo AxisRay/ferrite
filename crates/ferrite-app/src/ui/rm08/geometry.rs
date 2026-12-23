@@ -217,7 +217,7 @@ pub(crate) mod qgrid {
     /// box's top and height.
     pub(crate) const COLS: u8 = 3;
     pub(crate) const ROW_H: i32 = 46;
-    pub(crate) const HEAD_Y0: i32 = 22;
+    pub(crate) const HEAD_Y0: i32 = w::SBAR_H;
     pub(crate) const HELP_Y: i32 = 202;
     pub(crate) const HELP_H: i32 = 44;
 }

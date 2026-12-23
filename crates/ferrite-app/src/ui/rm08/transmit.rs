@@ -257,7 +257,7 @@ pub(super) fn render_emergency(this: Emergency, app: &mut App, lcd: &mut impl Pa
     let left = app.radio.t0.wrapping_sub(app.now).min(EMERGENCY_MS);
     let s = left.div_ceil(1000);
     if app.dirty(2, Mix::new().h(&(left / 100)).get()) {
-        parts::bar(lcd, 19, y + EM_BAR, 170, 6, left, EMERGENCY_MS, AMBER, SURFACE);
+        parts::bar(lcd, 19, y + EM_BAR, 170, 6, left / 100, EMERGENCY_MS / 100, AMBER, SURFACE);
         let mut b = Buf::<8>::new();
         let _ = uwrite!(b, "{} s", s);
         w::field(lcd, 192, EM_SW, y + EM_S0, y + EM_S1, y + EM_SB, b.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
@@ -287,7 +287,7 @@ const SUP_Y0: i32 = 144;
 const SUP_Y1: i32 = if LARGE { 163 } else { 161 };
 const SUP_B: i32 = if LARGE { 159 } else { 157 };
 /// The right-hand fields (RX, the mic, the timeout) grow left for the 16 px text.
-const RX_EXTRA: i32 = if LARGE { 20 } else { 0 };
+const RX_EXTRA: i32 = if LARGE { 32 } else { 0 };
 const ROW_H: i32 = 23;
 const GAP: i32 = 6;
 
@@ -348,9 +348,12 @@ fn short_row(lcd: &mut impl Panel, bx: i32, bw: i32, o: u8, t: &[u8], st: &[u8])
         const R: (i32, i32, i32, i32, i32) = if LARGE { (1, 21, 17, 24, 3) } else { (3, 20, 16, 22, 5) };
         let ry = BY + R.0;
         w::badge(lcd, bx + 5 - LARGE as i32, BY + R.4, o, false, BG);
+        // (the state goes before the frequency is cut: "1240." was no frequency)
+        let first = t.split(|&c| c == b' ').next().unwrap_or_default();
+        let st = if LARGE && text4_width(first, &BODY) > bw - R.3 - 8 - text4_width(st, &BODY) { b"" } else { st };
         let sw = text4_width(st, &BODY) + 4;
         let tw = bw - R.3 - 4 - sw;
-        w::field(lcd, bx + R.3, tw, ry, BY + R.1, BY + R.2, w::fit(t, &BODY, tw), const { &w::st(&BODY, DIM, BG, Align::Left) });
+        w::field(lcd, bx + R.3, tw, ry, BY + R.1, BY + R.2, if LARGE { crate::screens::land::fit_whole(t, &BODY, tw) } else { w::fit(t, &BODY, tw) }, const { &w::st(&BODY, DIM, BG, Align::Left) });
         w::field(lcd, bx + bw - 4 - sw, sw, ry, BY + R.1, BY + R.2, st, const { &w::st(&BODY, DIM, BG, Align::Right) });
     });
 }

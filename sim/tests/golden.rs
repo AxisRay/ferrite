@@ -251,9 +251,9 @@ fn no_text_is_cut_off() {
 fn help_pages_match_their_goldens() {
     let about = jump_names().position(|n| n.ends_with("About")).expect("About in the jump list");
     let mut failures = Vec::new();
-    // Ferrite XL: the key cards take pages in 16 px (◀▶ go through each card's parts): every page from System to
+    // the RM-08 and Ferrite XL: the key cards take pages in 16 px (◀▶ go through each card's parts): every page from System to
     // the self-test by its title, a part after the first numbered ("help-home-keys-2")
-    if ferrite_ui::fonts::LARGE && ferrite_ui::panel::W < ferrite_ui::panel::H {
+    if ferrite_ui::fonts::LARGE {
         let mut r = Radio::new();
         r.sim.jump(about);
         r.wait(200);
@@ -274,11 +274,7 @@ fn help_pages_match_their_goldens() {
         assert!(failures.is_empty(), "{}", failures.join("\n"));
         return;
     }
-    let pages: &[&str] = if ferrite_core::model::MODEL.id == 2 {
-        &["system", "manual", "home-keys", "side-keys", "shortcuts", "menu-numbers"]
-    } else {
-        &["system", "manual", "home-keys", "side-keys", "shortcuts", "menu-numbers", "leds"]
-    };
+    let pages = ["system", "manual", "home-keys", "side-keys", "shortcuts", "menu-numbers", "leds"];
     for (i, name) in pages.iter().enumerate() {
         let mut r = Radio::new();
         r.sim.jump(about);
@@ -346,7 +342,11 @@ fn strip_beside_broadcast_matches_its_golden() {
     let mut r = Radio::new();
     r.event(Event::Layout);
     r.press(Key::Slot).event(Event::FmStation).wait(1000);
-    r.press(Key::Slot).press(Key::Slot).wait(2000);
+    // (back to A: over C, or straight there on a radio whose key goes round two slots)
+    while r.sim.app().active() != 0 {
+        r.press(Key::Slot);
+    }
+    r.wait(2000);
     if let Some(f) = check("bcast-strip", &r.sim.screen_rgb()) {
         panic!("{f}");
     }

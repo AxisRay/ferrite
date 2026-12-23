@@ -252,8 +252,9 @@ pub fn chip(lcd: &mut impl Panel, x: i32, y: i32, s: &[u8], fg: u16, bg: u16) ->
 /// reversed shift) and "No TX". x..x+w, all inside 15..226.
 /// Ferrite Large's 10 px characters leave room for three: tone, shift and power; the mode chip goes (width 0).
 pub const SLOT_MODE: (i32, i32) = if crate::fonts::LARGE { (15, 0) } else { (15, 36) };
-pub const SLOT_TONE: (i32, i32) = if crate::fonts::LARGE { (15, 74) } else { (54, 57) };
-pub const SLOT_SHIFT: (i32, i32) = if crate::fonts::LARGE { (93, 74) } else { (114, 57) };
+/// (On a wide screen the tone's is 6 px wider: "T 100.0" filled it to its frame.)
+pub const SLOT_TONE: (i32, i32) = if crate::fonts::LARGE { (15, if W > 240 { 80 } else { 74 }) } else { (54, 57) };
+pub const SLOT_SHIFT: (i32, i32) = if crate::fonts::LARGE { (if W > 240 { 101 } else { 93 }, if W > 240 { 80 } else { 74 }) } else { (114, 57) };
 pub const SLOT_POWER: (i32, i32) = if crate::fonts::LARGE { (W - 70, 56) } else { (W - 64, 50) };
 
 /// A chip in a fixed slot (x, w) at y..y+17: the slot is cleared first, then a chip of the slot's full width when
@@ -702,6 +703,15 @@ pub fn clip_frame() {
 pub fn overlap_frame(draw: impl FnOnce(&mut dyn Panel)) {
     #[cfg(feature = "clipcheck")]
     crate::overlap::frame(draw);
+}
+
+/// What the App is about to draw, for host tests' list of the states drawn ([`crate::overlap::drawn`]): `say` is called
+/// only there; nothing on the radio.
+#[inline(always)]
+#[allow(unused_variables)]
+pub fn overlap_state(say: impl Fn(&mut dyn core::fmt::Write) -> core::fmt::Result) {
+    #[cfg(feature = "clipcheck")]
+    crate::overlap::drawn(&say);
 }
 
 /// A drawing whose own parts overlap on purpose (an icon's, a chart's labels over its lines), while the guard lives:
@@ -1462,6 +1472,9 @@ pub struct Cue {
 }
 
 impl Cue {
+    /// `h` of a cue that just went from beside its rows.
+    pub const GONE: i16 = -1;
+
     /// Rows `top..top + shown` of `n` beside a track from y, h tall: the thumb's share and place.
     pub fn new(y: i32, h: i32, top: u32, shown: u32, n: u32) -> Self {
         let n = n.max(1);
@@ -2140,18 +2153,20 @@ impl StatusBar {
         let f = &UI_16;
         let mut count = Buf::<4>::new();
         let _ = ufmt::uwrite!(count, "{}", self.inbox.min(99));
+        let tail = if self.inbox > 0 { 15 + text4_width(count.as_bytes(), &UI_16B) + gap } else { 0 } + if self.alerts_paused { 11 + gap } else { 0 };
         let icons = if self.locked { 14 + gap } else { 0 }
             + if self.scan { text4_width(b"SCN", f) + gap } else { 0 }
             + if self.watch >= 2 { text4_width(b"DW", f) + gap } else { 0 }
             + if self.vox { text4_width(b"VOX", f) + gap } else { 0 }
             + if self.spk { text4_width(b"SPK", f) + gap } else { 0 }
-            + if self.inbox > 0 { 15 + text4_width(count.as_bytes(), &UI_16B) + gap } else { 0 }
-            + if self.alerts_paused { 11 + gap } else { 0 };
+            + tail;
         lcd.fill(0, y0, x_end, y1, BG);
         let mut x = 8;
         if !self.name.is_empty() {
-            let name = fit_name(self.name.as_bytes(), f, x_end - 8 - icons);
-            x += lcd.text4_rows(x, LB, name, f, SUB, BG, y0, y1) + gap;
+            let name = squeeze_name(self.name.as_bytes(), (x_end - 8 - icons - gap).max(0));
+            if !name.is_empty() {
+                x += lcd.text4_rows(x, LB, name, f, SUB, BG, y0, y1) + gap;
+            }
         }
         if self.locked {
             lcd.mask4(x, 2 + LD, &ICON_LOCK, if self.lock_ptt { RED } else { SUB }, None, BG);
@@ -2164,7 +2179,8 @@ impl StatusBar {
             (self.vox, b"VOX".as_slice(), AMBER),
             (self.spk, b"SPK".as_slice(), SUB),
         ] {
-            if on {
+            // SBAR-3: with more marks than room the later ones go; the count never runs into the clock
+            if on && x + text4_width(t, f) + gap + tail <= x_end {
                 x += lcd.text4_rows(x, LB, t, f, c, BG, y0, y1) + gap;
             }
         }
@@ -2471,8 +2487,8 @@ mod tests {
     /// name gives way for it (SBAR-5).
     #[test]
     fn status_bar_spk_mark() {
-        // (Ferrite XL's left half holds fewer of its 16 px words: VOX beside SPK)
-        let off = if crate::fonts::SBAR_SQUEEZE {
+        // (the left half holds fewer of the 16 px words: VOX beside SPK)
+        let off = if crate::fonts::LARGE {
             StatusBar { vox: true, battery: 4, ..Default::default() }
         } else {
             StatusBar { scan: true, watch: 3, vox: true, inbox: 12, battery: 4, ..Default::default() }
@@ -2495,7 +2511,8 @@ mod tests {
     fn status_bar_vox_mark() {
         for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK, crate::theme::COLOR] {
             crate::theme::set(t);
-            let off = StatusBar { scan: true, watch: 3, inbox: 12, battery: 4, ..Default::default() };
+            // (the RM-08's 16 px marks that have no room are left out whole)
+            let off = StatusBar { scan: !crate::fonts::LARGE, watch: if crate::fonts::LARGE { 0 } else { 3 }, inbox: 12, battery: 4, ..Default::default() };
             let on = StatusBar { vox: true, ..off };
             let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
             off.draw(&mut a, None);

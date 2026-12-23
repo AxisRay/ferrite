@@ -218,13 +218,16 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
     for k in 0..LIST_VIS {
         let i = top + k as u16;
         let on = i == sel;
-        if !app.dirty(R_LIST_ROW + k, Mix::new().h(&i).h(&on).h(&ver).h(&(i < n)).get()) {
+        // (keyed by its text, the age in it too)
+        let r = (i < n).then(|| b.row(d, i)).flatten();
+        let text = r.as_ref().map_or(0, |(g, call, sub)| Mix::new().h(g).b(call.as_bytes()).b(sub.as_bytes()).get());
+        if !app.dirty(R_LIST_ROW + k, Mix::new().h(&i).h(&on).h(&ver).h(&text).get()) {
             continue;
         }
         let ry = y + 22 + k as i32 * 19;
         let (fg, dim, rb) = if on { (BLUE_FG, BLUE_FG, BLUE) } else { (TEXT, SUB, focus_fill()) };
         ferrite_ui::canvas::banded(lcd, 10, ry, W - 20, 19, focus_fill(), |lcd| {
-            let Some((g, call, sub)) = (i < n).then(|| b.row(d, i)).flatten() else { return };
+            let Some((g, call, sub)) = r else { return };
             if on {
                 lcd.fill_r(10, ry, W - 20, 19, 1, BLUE);
             }
@@ -260,7 +263,7 @@ fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus
             if focus {
                 if pending {
                     let lw = text4_width(&v[v.len() - 1..], &TITLE);
-                    lcd.fill(16 + wv - lw, base + 3, lw, 2, BLUE);
+                    lcd.fill(16 + wv - lw, base + 4, lw, 2, BLUE); // clear of a Q's tail
                 } else {
                     lcd.fill(16 + wv + 1, base - 15, 1, 18, BLUE);
                 }

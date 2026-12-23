@@ -265,7 +265,7 @@ fn quick_menu_rows() {
     let b = if ferrite_core::model::MODEL.id == 2 { r#"qmenu "Knob" "Brightness" "10""# } else { r#"qmenu "Knob" "Brightness" "7""# };
     assert_eq!(q[0], b);
     assert_eq!(q[1], r#"qmenu "PTT A" "Reverse" "off""#);
-    assert_eq!(q.len(), 5, "{q:?}");
+    assert_eq!(q.len(), if ferrite_core::model::MODEL.id == 2 { 4 } else { 5 }, "{q:?}"); // (the RM-08 has no PTT B)
 }
 
 /// LINK-19: More's recent settings line names the last setting changed, and its selection when ▼ goes past the

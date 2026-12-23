@@ -76,6 +76,8 @@ struct Rec {
 }
 
 std::thread_local! {
+    static AGES: Cell<bool> = const { Cell::new(false) };
+    static PAST: RefCell<Past> = RefCell::new(Past::default());
     static REC: RefCell<Option<Rec>> = const { RefCell::new(None) };
     static AT: Cell<At> = const { Cell::new(None) };
     static COVER: Cell<u32> = const { Cell::new(0) };
@@ -86,7 +88,7 @@ std::thread_local! {
     /// The screens checked, each with its pixels' hash.
     static SEEN: RefCell<HashMap<u64, u64>> = RefCell::new(HashMap::new());
     /// The last screen checked and its pixels' hash, for [`left`].
-    static LAST: RefCell<Option<(Rec, u64)>> = const { RefCell::new(None) };
+    static LAST: RefCell<Option<(std::rc::Rc<Rec>, u64)>> = const { RefCell::new(None) };
 }
 
 /// Where the primitive about to be recorded was called.
@@ -233,6 +235,37 @@ impl crate::canvas::Record for Listen {
     fn fail(&mut self) {}
 }
 
+/// `FERRITE_DRAWN=FILE`: every state the host tests draw is written there (the screen with its own state as `Debug`
+/// gives it, the theme, the layout, a toast or the quick menu over it), each once a test: what the suite never draws is
+/// what isn't in it. Whether the check is on or not.
+pub fn drawn(say: &dyn Fn(&mut dyn core::fmt::Write) -> core::fmt::Result) {
+    if AGES.with(|a| a.get()) {
+        let mut s = String::new();
+        let _ = say(&mut s);
+        let (screen, over) = s.split_once(" toast ").unwrap_or((&s, ""));
+        PAST.with(|p| {
+            let mut p = p.borrow_mut();
+            if p.screen != screen {
+                *p = Past { screen: String::from(screen), ..Default::default() };
+            }
+            p.over = String::from(over);
+        });
+    }
+    std::thread_local! {
+        static FILE: Option<std::ffi::OsString> = std::env::var_os("FERRITE_DRAWN");
+        static STATES: RefCell<std::collections::HashSet<String>> = RefCell::new(Default::default());
+    }
+    let Some(path) = FILE.with(|f| f.clone()) else { return };
+    let mut s = String::new();
+    let _ = say(&mut s);
+    if STATES.with(|d| d.borrow_mut().insert(s.clone())) {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = f.write_all(std::format!("{s} | {}\n", std::thread::current().name().unwrap_or("")).as_bytes());
+        }
+    }
+}
+
 /// Checks a whole screen: `draw` draws it from blank into the panel given. Nothing when the check is off
 /// ([`crate::clipcheck::start`]) or this very screen was checked already.
 pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
@@ -243,7 +276,7 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
     REC.with(|r| *r.borrow_mut() = Some(Rec::default()));
     rules::clear();
     draw(&mut Listen);
-    let rec = REC.with(|r| r.borrow_mut().take()).unwrap_or_default();
+    let rec = std::rc::Rc::new(REC.with(|r| r.borrow_mut().take()).unwrap_or_default());
     COVER.with(|c| c.set(cover));
     ALLOW.with(|a| a.set(allow));
     use core::hash::{Hash, Hasher};
@@ -261,6 +294,19 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
         SEEN.with(|s| s.borrow_mut().insert(ops, px));
         px
     });
+    if AGES.with(|a| a.get()) {
+        PAST.with(|p| {
+            let mut p = p.borrow_mut();
+            // (one of the last few shown again, as the meter's: kept already)
+            if !p.frames.iter().rev().take(8).any(|f| f.0 == p.over && f.1 == px) {
+                if p.frames.len() == PAST_FRAMES {
+                    p.frames.remove(0);
+                }
+                let over = p.over.clone();
+                p.frames.push((over, px, rec.clone(), Default::default()));
+            }
+        });
+    }
     LAST.with(|l| *l.borrow_mut() = Some((rec, px)));
 }
 
@@ -283,12 +329,59 @@ fn shot(px: &[u16], before: usize) {
     }
 }
 
+/// The frames drawn from blank of the screen that is up, in the state it is in, each with what was over it.
+#[derive(Default)]
+struct Past {
+    screen: String,
+    over: String,
+    frames: Vec<PastFrame>,
+}
+
+/// What was over it, its pixels' hash, what drew it, and the pixels once they were asked for.
+type PastFrame = (String, u64, std::rc::Rc<Rec>, std::cell::OnceCell<Vec<u16>>);
+
+/// How many frames of a screen are kept.
+const PAST_FRAMES: usize = 90;
+
+/// While time passes (the simulator): a value may wait for its next redraw (an age, by the minute), so the panel may
+/// have a line as an earlier frame of the same state had it, that state with nothing over it or the same. A page's, a
+/// row's or a popup's leftovers are still found: their state was another.
+pub fn ages_wait() {
+    AGES.with(|a| a.set(true));
+    PAST.with(|p| *p.borrow_mut() = Past::default());
+}
+
+/// Whether the panel's row `y`, where it is stale (`xs`, first and last) and a little around it, is an earlier frame's.
+fn waits(px: &[u16], y: i32, xs: (i32, i32)) -> bool {
+    let (a, b) = ((y * W + (xs.0 - 8).max(0)) as usize, (y * W + (xs.1 + 8).min(W - 1)) as usize);
+    PAST.with(|p| {
+        let p = p.borrow();
+        p.frames.iter().any(|(over, _, rec, f)| {
+            (*over == p.over || over.starts_with(NOTHING_OVER)) && f.get_or_init(|| Board::painted(&rec.items).px)[a..=b] == px[a..=b]
+        })
+    })
+}
+
+/// [`crate::widgets::overlap_state`]'s end with no toast and no quick menu up.
+const NOTHING_OVER: &str = "0 menu 0";
+
+/// The last screen checked is forgotten: a panel that isn't its own is about to be drawn on ([`left`] and [`differs`]
+/// look at nothing until the next [`frame`]).
+pub fn forget() {
+    LAST.with(|l| *l.borrow_mut() = None);
+}
+
 /// A screen's pixels hashed.
 fn hash(px: &[u16]) -> u64 {
     use core::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     px.hash(&mut h);
     h.finish()
+}
+
+/// Whether there is a [`frame`] to compare with since [`forget`].
+pub fn drew() -> bool {
+    LAST.with(|l| l.borrow().is_some())
 }
 
 /// Whether `px` (the panel, W x H) isn't the screen [`frame`] just drew from blank, but for the rows `skip` (first, end).
@@ -300,20 +393,25 @@ pub fn differs(px: &[u16], skip: Option<(u16, u16)>) -> bool {
 fn stale<'a>(rec: &'a Rec, px: &[u16], skip: Option<(u16, u16)>) -> (Board<'a>, Vec<(i32, i32)>) {
     let b = Board::painted(&rec.items);
     let rows = skip.map_or(0..0, |(a, b)| a as i32..b as i32);
-    let off = (0..W * H).filter(|&i| px[i as usize] != b.px[i as usize] && !rows.contains(&(i / W))).map(|i| (i % W, i / W)).collect();
+    let mut off: Vec<(i32, i32)> = (0..W * H).filter(|&i| px[i as usize] != b.px[i as usize] && !rows.contains(&(i / W))).map(|i| (i % W, i / W)).collect();
+    if AGES.with(|a| a.get()) && !off.is_empty() {
+        let row = |y| off.iter().filter(|p| p.1 == y).fold((W, -1), |(a, b), p| (a.min(p.0), b.max(p.0)));
+        let ok: std::collections::HashSet<i32> = (0..H).filter(|&y| row(y).1 >= 0 && waits(px, y, row(y))).collect();
+        off.retain(|p| !ok.contains(&p.1));
+    }
     (b, off)
 }
 
 /// After a render, where [`differs`] still says so once the screen had its next frame (some parts redraw then): the
-/// pixels left over from an earlier frame, or cut and not drawn again, are noted.
-pub fn left(px: &[u16], skip: Option<(u16, u16)>) {
-    let Some((rec, want)) = LAST.with(|l| l.borrow_mut().take()) else { return };
+/// pixels left over from an earlier frame, or cut and not drawn again, are noted; their rows, first and last.
+pub fn left(px: &[u16], skip: Option<(u16, u16)>) -> Option<(i32, i32)> {
+    let (rec, want) = LAST.with(|l| l.borrow_mut().take())?;
     if hash(px) == want {
-        return;
+        return None;
     }
     let (b, off) = stale(&rec, px, skip);
     if off.is_empty() {
-        return;
+        return None;
     }
     #[cfg(not(target_os = "none"))]
     if let Some(d) = std::env::var_os("FERRITE_OVERLAP_DUMP") {
@@ -327,6 +425,7 @@ pub fn left(px: &[u16], skip: Option<(u16, u16)>) {
     let k = off.iter().map(|&(x, y)| b.own[(y * W + x) as usize].k).find(|&k| k != NONE);
     let over = k.map_or(String::from("the blank screen"), |k| name(&rec.items[k]));
     crate::clipcheck::found("left", std::format!("an earlier frame's pixels over {over}, at x {x0}..{x1}, y {y0}..{y1}"), off.len() as i32, k.and_then(|k| rec.items[k].site.or(rec.items[k].at)));
+    Some((y0, y1))
 }
 
 fn bounds(px: &[(i32, i32)]) -> Rect {
@@ -819,7 +918,7 @@ mod tests {
         let run = |fb: &crate::fb::FrameBuffer, skip| {
             crate::clipcheck::start();
             frame(draw);
-            left(&fb.px, skip);
+            let _ = left(&fb.px, skip);
             let k: Vec<_> = crate::clipcheck::raw().iter().map(|c| c.kind).collect();
             crate::clipcheck::stop();
             k

@@ -71,7 +71,7 @@ pub(super) fn render(this: Scan, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
     }
     let st = if lv.squelch_open { w::s_text(lv.rssi) } else { Buf::new() };
     if app.dirty(4, Mix::new().h(&name).h(&st).get()) {
-        w::field(lcd, 15, W - 70, y + 70, y + 88, y + 84, name.as_bytes(), const { &w::st(&BODY, TEXT, SURFACE, Align::Left) });
+        w::field(lcd, 15, W - 70, y + 70, y + 88, y + 84, if LARGE { crate::screens::land::fit_whole(name.as_bytes(), &BODY, W - 70) } else { name.as_bytes() }, const { &w::st(&BODY, TEXT, SURFACE, Align::Left) });
         w::field(lcd, W - 55, 41, y + 70, y + 88, y + 84, st.as_bytes(), const { &w::st(&BODY_B, GREEN, SURFACE, Align::Right) });
     }
     // SCAN-7: target, resume, position, hits, skips.
@@ -202,7 +202,7 @@ pub(crate) fn target_room() -> i32 {
 const ST_EXTRA: i32 = if LARGE { 18 } else { 0 };
 
 /// The short screen's right half, for the last hits.
-pub(crate) const HX: i32 = if LARGE { W / 2 + 40 } else { W / 2 + 16 };
+pub(crate) const HX: i32 = if LARGE { W / 2 + 46 } else { W / 2 + 16 };
 
 /// The short screen's left half: its rows' top and height, the label's width (the RM-08's 16 px: 20 px rows, all
 /// five above its 24 px hint bar).
@@ -236,8 +236,11 @@ fn half_hit(lcd: &mut impl Panel, y: i32, a: &[u8], what: &[u8], len: &[u8], sig
     // (the RM-08's 16 px: the lines 19 apart)
     const L: (i32, i32, i32, i32) = if LARGE { (20, 16, 40, 36) } else { (15, 12, 28, 26) };
     const SW: i32 = if LARGE { 30 } else { 34 };
-    w::field(lcd, HX, CW - SW, y, y + L.0, y + L.1, w::fit(what, &BODY, CW - SW), const { &w::st(&BODY, TEXT, BG, Align::Left) });
-    w::field(lcd, W - 8 - SW, SW, y, y + L.0, y + L.1, sig, const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
+    let wd = CW - if sig.is_empty() { 0 } else { SW }; // ("None yet" has the whole line)
+    w::field(lcd, HX, wd, y, y + L.0, y + L.1, w::fit(what, &BODY, wd), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+    if !sig.is_empty() {
+        w::field(lcd, W - 8 - SW, SW, y, y + L.0, y + L.1, sig, const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
+    }
     w::field(lcd, HX, CW / 2, y + L.0, y + L.2, y + L.3, a, const { &w::st(&BODY, SUB, BG, Align::Left) });
     w::field(lcd, HX + CW / 2, CW - CW / 2, y + L.0, y + L.2, y + L.3, len, const { &w::st(&BODY, SUB, BG, Align::Right) });
 }

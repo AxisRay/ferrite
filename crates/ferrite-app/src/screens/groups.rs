@@ -787,6 +787,25 @@ pub(crate) fn typed(p: &[u8]) -> Option<&'static str> {
     })
 }
 
+/// How many values setting `p` takes ([`choice`]).
+#[cfg(test)]
+pub(crate) fn choices(app: &App, p: &[u8]) -> u8 {
+    (0..u8::MAX).find(|&i| !choice(app, p, i, &mut Buf::new())).unwrap_or(u8::MAX)
+}
+
+/// Setting `p` on its `i`-th value (tests: every value drawn). A `Special` one is turned there from where it is.
+#[cfg(test)]
+pub(crate) fn put_choice(app: &mut App, p: &[u8], i: u8) {
+    let Some(r) = row(p) else { return };
+    match r.kind {
+        Kind::Special => (0..i).for_each(|_| {
+            change(app, p, 1);
+        }),
+        Kind::Level(lo, _, step, _) => r.set(app.set, lo + i * step),
+        _ => r.set(app.set, i),
+    }
+}
+
 /// Every value each setting can show, with its menu path (tests: the menus' widths).
 #[cfg(test)]
 pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string::String>)> {

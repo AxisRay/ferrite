@@ -115,7 +115,13 @@ impl View for Gps {
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let data = cx.store.data();
-        app.page(lcd, self.page);
+        // DISP-31: "No such waypoint" and "No satellites in view" are pages of their own, not drawn between the rows
+        let gone = match self.page {
+            Page::Go => data.waypoint(self.cur.sel).is_none(),
+            Page::Satellites => data.sats() == 0,
+            _ => false,
+        };
+        app.page(lcd, (self.page, gone));
         let fix = data.fix().filter(|_| cx.dev.gps == GpsState::Fix);
         let set = (app.set.units, app.set.coord_fmt, app.set.tz, app.set.clock);
         if !app.gate((self, data.version(), cx.dev.gps as u8, cx.dev.clock_min, fix, set)) {

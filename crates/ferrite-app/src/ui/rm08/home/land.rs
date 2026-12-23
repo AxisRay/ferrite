@@ -23,6 +23,7 @@ use crate::screens::Cx;
 use crate::aprs::Holder;
 use crate::aprs_card::AprsCard;
 use crate::chan::ChannelStore;
+use crate::screens::land::fit_whole;
 use crate::slot::{self, card_tone, mode_chip, shift_chip, shift_text, STEPS};
 use crate::App;
 use ferrite_core::freq::Freq10;
@@ -350,7 +351,7 @@ fn strip(b: &mut canvas::Band, y: i32, s: u8, hd: &Head, name: &Buf<16>, fm: Opt
     let hx = 28 + ww + 10;
     let room = W - 10 - sw - 10 - hx;
     if room > 0 {
-        w::field(b, hx, room, y + 4, y + 21, y + 17, w::fit(rest, &BODY, room), const { &w::st(&BODY, SUB, BG, Align::Left) });
+        w::field(b, hx, room, y + 4, y + 21, y + 17, fit_whole(rest, &BODY, room), const { &w::st(&BODY, SUB, BG, Align::Left) });
     }
 }
 
@@ -393,7 +394,7 @@ fn aprs_line(b: &mut canvas::Band, y: i32, s: u8, hd: &Head, k: &AprsCard, activ
         if text4_width(l, &BODY) > room {
             l = l.strip_prefix(b"Last ").unwrap_or(l);
         }
-        w::field(b, hx, room, y + 4, y + 21, y + 17, w::fit(l, &BODY, room), &w::st(&BODY, lc, BG, Align::Left));
+        w::field(b, hx, room, y + 4, y + 21, y + 17, fit_whole(l, &BODY, room), &w::st(&BODY, lc, BG, Align::Left));
     }
 }
 
@@ -623,9 +624,19 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
         if !app.held(11 + i) && app.dirty(11 + i, Mix::new().h(&o).h(&t).h(&st).get()) {
             canvas::banded(lcd, x, OTHERS, W / 2, 20, BG, |lcd| {
                 w::badge(lcd, x + 8, OTHERS + 3, o, false, BG);
-                let sw = if st == "idle" { 0 } else { text4_width(st.as_bytes(), &BODY) };
+                // the frequency is never cut: where the state leaves it no room, the state's short form, or none
+                let f = &t.as_bytes()[..t.as_bytes().iter().position(|&c| c == b' ').unwrap_or(t.len())];
+                let most = W / 2 - 28 - 12 - text4_width(f, &BODY);
+                let st = match st {
+                    "idle" => "",
+                    "scanning" => "scan",
+                    "RX muted" => "muted",
+                    _ => st,
+                };
+                let sw = text4_width(st.as_bytes(), &BODY);
+                let (st, sw) = if sw <= most { (st, sw) } else { ("", 0) };
                 let tw = W / 2 - 28 - sw - 12;
-                w::field(lcd, x + 28, tw, OTHERS, OTHERS + 19, OTHERS + 15, w::fit(t.as_bytes(), &BODY, tw), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+                w::field(lcd, x + 28, tw, OTHERS, OTHERS + 19, OTHERS + 15, fit_whole(t.as_bytes(), &BODY, tw), const { &w::st(&BODY, TEXT, BG, Align::Left) });
                 if sw > 0 {
                     w::field(lcd, x + W / 2 - 8 - sw, sw, OTHERS, OTHERS + 19, OTHERS + 15, st.as_bytes(), &w::st(&BODY, c, BG, Align::Right));
                 }
@@ -1385,7 +1396,7 @@ pub(crate) fn c_strip(app: &mut App, lcd: &mut impl ferrite_ui::panel::Panel, cx
         let l = w::fit(left.as_bytes(), &UI_16B, end - x);
         x += b.text4_rows(x, base, l, &UI_16B, lc, bg, y0, y1) + 10;
         if end - x > 20 {
-            let m = w::fit(more.as_bytes(), &UI_16B, end - x);
+            let m = fit_whole(more.as_bytes(), &UI_16B, end - x);
             b.text4_rows(x, base, m, &UI_16B, if msg { BG } else { SUB }, bg, y0, y1);
         }
     };

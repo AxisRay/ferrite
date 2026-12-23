@@ -554,6 +554,7 @@ impl App {
         if before != (self.drawn.screen, self.drawn.sbar, self.drawn.hash, self.drawn.meter, self.toast.is_some()) {
             self.frames = self.frames.wrapping_add(1);
             self.drawn_at = self.now;
+            w::overlap_state(|f| write!(f, "{:?} | theme {} layout {} toast {} menu {}", self.screen, self.set.theme, self.set.layout, self.toast.map_or(0, |t| 1 + t.center as u8), self.qmenu.is_some() as u8));
             w::overlap_frame(|lcd| {
                 // host tests: the same screen from blank, checked for one thing drawn over another
                 let (drawn, qmenu, toast) = (self.drawn, self.qmenu, self.toast);
@@ -585,6 +586,7 @@ impl App {
             // DISP-29: the content area's background goes in with the screen's first drawing, where nothing else
             // paints (below)
             self.drawn.hash = [0; shared::REGIONS];
+            self.drawn.table_end = 0;
             self.drawn.meter = [None; SLOTS];
             self.drawn.screen = Some(id);
             self.drawn.popup = 0; // a popup went with the content too
@@ -642,6 +644,10 @@ impl App {
         } else if popup_gone || !(qmenu::frozen(self) || popup_frozen) {
             // through a band that passes straight on, so each screen's drawing is compiled once (as `fresh`'s)
             self.screen.render(self, &mut ferrite_ui::canvas::direct(lcd), &cx);
+            if self.drawn.cue.h == w::Cue::GONE {
+                self.drawn.cue.h = 0;
+                self.screen.render(self, &mut ferrite_ui::canvas::direct(lcd), &cx); // the rows the cue left
+            }
         }
         ferrite_ui::prof::add(ferrite_ui::prof::SCREEN, t0);
         let t0 = ferrite_ui::prof::now();

@@ -337,6 +337,21 @@ fn found_transmit_after_fm_station() {
     found(&[Jump(tx), Wait(300), Event(ferrite_sim::simcore::Event::FmStation)]);
 }
 
+/// Seed 15004, the long run of Dec 23, 2026: a second alert while one is up cleared the first one's rows, and the lines
+/// the two have in common ("Tone sounding") weren't drawn again. On every radio.
+#[test]
+fn found_alert_after_an_alert() {
+    let alert = jump_names().position(|n| n == "B17 Alert").expect("B17");
+    found(&[Jump(alert), Wait(300), Event(ferrite_sim::simcore::Event::Alert)]);
+}
+
+/// Seed 29003 of the same run: Add repeater's rows stayed under Save as channel's.
+#[test]
+fn found_save_after_add_repeater() {
+    let at = |s| jump_names().position(|n| n == s).expect("a jump");
+    found(&[Jump(at("A10 Add repeater")), Wait(300), Jump(at("A9 Save as channel")), Wait(300)]);
+}
+
 #[test]
 fn found_transmit_header_after_fm_retune() {
     use ferrite_sim::simcore::Event as E;

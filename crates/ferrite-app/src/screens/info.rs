@@ -356,7 +356,11 @@ fn split_step(h: Help, k: u8, right: bool) -> (Page, u8) {
         return (Page::Help(h), k - 1);
     }
     let i = CYCLE.iter().position(|&c| c == Page::Help(h)).unwrap_or(0) as i32;
-    let next = CYCLE[(i + if right { 1 } else { -1 }).rem_euclid(CYCLE.len() as i32) as usize];
+    let d = if right { 1 } else { -1 };
+    let mut next = CYCLE[(i + d).rem_euclid(CYCLE.len() as i32) as usize];
+    if no_leds(next) {
+        next = CYCLE[(i + 2 * d).rem_euclid(CYCLE.len() as i32) as usize]; // passed over
+    }
     match next {
         Page::Help(x) if !right => (next, super::help::parts(x) - 1),
         _ => (next, 0),
@@ -432,7 +436,10 @@ pub(crate) fn message(p: Page, dev: &Device, busy: bool, b: &mut Buf<40>) -> Opt
             AMBER,
         ),
         Page::EmptyBattery => {
-            volts(b, dev.battery_mv);
+            // (a supply over the sense's range has no volts to show: its marker read "65.53 V")
+            if !ferrite_core::model::supply_above(dev.battery_mv) {
+                volts(b, dev.battery_mv);
+            }
             // (the RM-08: "low", the user's word, Dec 8, 2026)
             (if ferrite_core::model::MODEL.id == 2 { "Battery low" } else { "Battery empty" }, "Switching off safely.", RED)
         }

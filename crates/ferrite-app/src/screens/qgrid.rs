@@ -169,7 +169,8 @@ impl View for QGrid {
         app.page(lcd, page);
         if app.dirty(R_TOP, Mix::new().h(&(page as u8)).get()) {
             w::field(lcd, 8, W - 16, HEAD_Y0, 50, 42, page.name().as_bytes(), const { &w::st(&TITLE, TEXT, BG, Align::Left) });
-            w::field(lcd, W - 120, 112, 26, 46, 42, b"Quick settings", const { &w::st(&BODY, SUB, BG, Align::Right) });
+            let qs = text4_width(b"Quick settings", &BODY);
+            w::field(lcd, W - 8 - qs, qs, 26, 46, 42, b"Quick settings", const { &w::st(&BODY, SUB, BG, Align::Right) });
         }
         for (i, (label, p)) in page.cells().iter().enumerate() {
             let (v, _, grey) = QGrid::value(app, cx.dev, p);

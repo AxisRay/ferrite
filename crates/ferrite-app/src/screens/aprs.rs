@@ -187,7 +187,9 @@ impl Aprs {
         let data = cx.store.data();
         // Each station its own page: one with fewer rows (no Mic-E status, a shorter message) left the last one's
         // bottom rows behind (Discord report, Dec 4, 2026). The list keeps one page as it moves.
-        app.page(lcd, (self.station, if self.station { self.call } else { 0 }));
+        // Gone from the list, its rows go too: "No such station" was drawn between them.
+        let gone = self.station && data.station(self.cur.sel).is_none();
+        app.page(lcd, (self.station, if self.station { self.call } else { 0 }, gone));
         // DISP-31: a station's age and its Message line change between clock minutes with the store untouched
         // (ferrite#508), so the station page is gated on what it draws: the station, with its age as shown
         let shown = data.station(self.cur.sel).filter(|_| self.station).map(|mut s| {

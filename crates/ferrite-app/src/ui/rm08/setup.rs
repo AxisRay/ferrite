@@ -10,8 +10,8 @@ use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
-/// How many regions show at once: nine 17 px rows from y 94, above Extend TX.
-pub(crate) const REGION_VIS: u8 = 9;
+/// How many regions show at once: seven, in rows the 16 px text's descenders fit.
+pub(crate) const REGION_VIS: u8 = 7;
 
 /// [`Setup`]'s page.
 pub(super) fn render(this: Setup, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
@@ -286,7 +286,7 @@ const RX: i32 = 150;
 const RW: i32 = W - RX - 8;
 /// The region page's row pitch: the regions shown (REGION_VIS, the list scrolling past them as on the portrait
 /// page) and Extend TX (4 px lower) end above the hint bar.
-const LAND_ROW: i32 = 18; // (19 before the taller bars, Dec 8, 2026)
+const LAND_ROW: i32 = 22;
 const _: () = assert!(W <= H || w::SBAR_H + 5 + LAND_ROW * REGION_VIS as i32 + 4 + LAND_ROW - 2 <= w::HINT_Y);
 /// The summary: its rows at the left (their values are long: "UTC-5, from GPS"), its heading and note right of them.
 /// The summary table's rows: six of them under the heading, the note's two lines under them, all above the hint bar.
@@ -328,7 +328,7 @@ impl Setup {
                         (SUMMARY[2], ext)
                     };
                     if app.dirty(R_ROW + k as usize, Mix::new().h(&i).h(&focused).h(&chosen).get()) {
-                        // 16 px rows every 18 (DISP-20), so the nine regions shown and Extend TX end above the
+                        // 20 px rows every 22 (DISP-20), so the seven regions shown and Extend TX end above the
                         // hints; Extend TX after a gap with its On or Off, the chosen region with a dot
                         let y = TOP + 1 + LAND_ROW * k as i32 + if i == REGION_ROWS { 4 } else { 0 };
                         let note = if i == REGION_ROWS { ON_OFF[ext as usize].as_bytes() } else { &[] };
