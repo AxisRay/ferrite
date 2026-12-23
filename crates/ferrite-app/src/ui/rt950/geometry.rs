@@ -254,3 +254,31 @@ pub(crate) mod fox {
     /// The row under the graph (its scale, its length): top, bottom, baseline.
     pub(crate) const FOOT: (i32, i32, i32) = (276, 294, 289);
 }
+
+/// screens/map.rs
+pub(crate) mod map {
+    // 240 x 320, 12 px text: a counts line, the rings, two lines about the one picked (the hint bar from row 300).
+    /// The rings' middle and the outer one's radius; the map's top row and right edge (the picked one's name stays in).
+    pub(crate) const CX: i32 = 120;
+    pub(crate) const CY: i32 = 151;
+    pub(crate) const R: i32 = 100;
+    pub(crate) const MAP_TOP: i32 = 42;
+    pub(crate) const MAP_RIGHT: i32 = 238;
+    /// Rules: under the counts, over the lines about the one picked.
+    pub(crate) const UPPER_RULE: (i32, i32, i32, i32) = (0, 40, 240, 1);
+    pub(crate) const LOWER_RULE: (i32, i32, i32, i32) = (0, 261, 240, 1);
+    pub(crate) use ferrite_ui::fonts::TITLE as NAME_FONT;
+    /// The texts, in `screens::map`'s order (counts, channels, farther, north, name, its second line, distance,
+    /// direction, age or frequency): x, width (0: not drawn), baseline, right-aligned.
+    pub(crate) const TEXT_AT: [(i32, i32, i32, bool); crate::screens::map::TEXTS] = [
+        (8, 224, 34, false),
+        (0, 0, 0, false),
+        (150, 82, 257, true),
+        (8, 110, 257, false),
+        (8, 166, 277, false),
+        (0, 0, 0, false),
+        (176, 56, 277, true),
+        (8, 80, 294, false),
+        (92, 140, 294, true),
+    ];
+}

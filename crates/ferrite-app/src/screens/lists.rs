@@ -586,7 +586,7 @@ const M_NUM: u64 = 111_195;
 const M_DEN: u64 = 10_000_000;
 
 /// From a to b, east and north, in 1e-7 degree of latitude, the short way round in longitude.
-fn delta(a: Pos, b: Pos) -> (i64, i64) {
+pub(crate) fn delta(a: Pos, b: Pos) -> (i64, i64) {
     let mid = a.lat.saturating_add(b.lat) / 2_000_000; // tenths of a degree
     let dy = (b.lat as i64 - a.lat as i64).clamp(-2_000_000_000, 2_000_000_000);
     const TURN: i64 = 3_600_000_000;

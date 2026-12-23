@@ -29,7 +29,7 @@ sim/golden/, sim/golden/rm08/, sim/golden/rt950xl/   each UI's screen goldens
 ```
 
 Every screen is split: no shared screen file asks `LARGE`, `w::SHORT` or `W > H` any more (only `zones_tests.rs`, a
-test file, still branches on the screen's shape). Split by drawing: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs, edit, browse, scope, msgs, sstv, quick, chedit, hf, lowpower, tones, probe, scan, gps, acars, msgcard, shared (its message page); partly (layout functions and numbers) lists, zones; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts, status. The other screens are still one file in `screens/`, their RM-08
+test file, still branches on the screen's shape). Split by drawing: home, xb (crossband), sat, setup, transmit, groups, help, save, alert, pin, smartbeacon, scanlists, samecodes, entry, text, opts, confirm, shortcut, info, keytest, squelch, advanced, log, aprs, edit, browse, scope, msgs, sstv, quick, chedit, hf, lowpower, tones, probe, scan, gps, acars, msgcard, shared (its message page); partly (layout functions and numbers) lists, zones; by numbers alone (`geometry.rs`): permit, forms, qmenu, table, layouts, status, map. The other screens are still one file in `screens/`, their RM-08
 drawing inline (`LARGE`, `SHORT`, `W > H`), until they are split. The landscape screen's list helpers are `ui/rm08/land.rs` (the module `screens::land`,
 built for the RM-08 only, `cfg(ui = "rm08")`), and the RM-08's
 Bluetooth device pages `ui/rm08/z_link_bt.rs` (link's `bt` module).
@@ -262,7 +262,7 @@ How XL is drawn:
   and tones (copies, not a fallback: FALLBACK stays `rt950xl -> rt950`). Shared helpers: `ui/rt950xl/xl.rs`
   (`screens::xl`: the slot line, word wrapping, the key/value row with its value under the label, the note box, a
   table that leaves out the rows that don't fit).
-- **Numbers only** (`ui/rt950xl/geometry.rs`): permit, dtmf, coming, qgrid (two columns), qmenu, lists, table, zones,
+- **Numbers only** (`ui/rt950xl/geometry.rs`): permit, dtmf, coming, qgrid (two columns), qmenu, lists, table, zones, map,
   status (its rows wrap: `STYLE`), layouts, posentry.
 - **Seams in shared code, folded away elsewhere**: layout constants the RT-950 and the RM-08 define with their old
   values (`layout::HIT_HELP`, `geometry::dtmf::MEM_HELP`, `geometry::posentry::HELP`, `geometry::table::ONE_LINE_H`,

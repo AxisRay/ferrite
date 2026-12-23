@@ -388,6 +388,38 @@ fn zones_page_matches_its_goldens() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// APRS-60: the map: both (the APRS list's Map), a channel picked, APRS alone from the heard list, the rings turned in
+/// so the one picked is beyond them, the channels, night red, crowded, and without a position; the APRS list with its row.
+#[test]
+fn map_matches_its_goldens() {
+    use ferrite_core::keys::Key;
+    let mut failures = Vec::new();
+    let mut r = Radio::new();
+    r.home();
+    r.menu("0 5 1").wait(1000);
+    r.hold(Key::Menu).press(Key::Up).wait(1000); // round to Map, the last row
+    failures.extend(check("map-list", &r.sim.screen_rgb()));
+    r.press(Key::Menu).wait(1000);
+    failures.extend(check("map-both", &r.sim.screen_rgb()));
+    r.press(Key::Right).press(Key::Right).press(Key::Right).press(Key::Right).wait(1000);
+    failures.extend(check("map-channel", &r.sim.screen_rgb()));
+    r.sim.app_mut().settings_mut().theme = ferrite_ui::theme::NIGHT_RED;
+    r.wait(1000);
+    failures.extend(check("map-night", &r.sim.screen_rgb()));
+    r.sim.app_mut().settings_mut().theme = ferrite_ui::theme::DAYLIGHT;
+    r.wait(1000);
+    failures.extend(check("map-daylight", &r.sim.screen_rgb()));
+    r.sim.app_mut().settings_mut().theme = ferrite_ui::theme::DARK;
+    r.press(Key::Exit).press(Key::Hash).knob(3).press(Key::Left).press(Key::Left).press(Key::Left).wait(1000);
+    failures.extend(check("map-beyond", &r.sim.screen_rgb()));
+    r.press(Key::Hash).wait(1000);
+    failures.extend(check("map-channels", &r.sim.screen_rgb()));
+    r.sim.app_mut().settings_mut().gps = ferrite_app::settings::GPS_OFF;
+    r.wait(1000);
+    failures.extend(check("map-no-position", &r.sim.screen_rgb()));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// HOME-19: the active channel's distance and direction on home, B active on "Club repeater" (it has a position,
 /// the sim a fixed one): right of the small frequency on the watch and single layouts, on the value line on the
 /// activity layout.
