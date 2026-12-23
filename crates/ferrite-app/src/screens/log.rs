@@ -285,7 +285,8 @@ pub(crate) fn wrap(lcd: &mut impl Panel, x: i32, y: i32, w: i32, y_end: i32, tex
     let mut line = 0;
     while !rest.is_empty() && y + (line + 1) * LS.0 <= y_end {
         let cut = wrap_cut(rest, w);
-        lcd.text4(x, y + LS.1 + line * LS.0, &rest[..cut], &BODY, c, BG);
+        let base = y + LS.1 + line * LS.0;
+        lcd.text4_rows(x, base, &rest[..cut], &BODY, c, BG, base - INK_UP, base + INK_DOWN); // clear of the line above
         rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
         line += 1;
     }

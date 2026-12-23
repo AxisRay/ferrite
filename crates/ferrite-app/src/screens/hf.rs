@@ -194,12 +194,15 @@ fn strip_x(f: Freq10, lo: Freq10, hi: Freq10) -> i32 {
     STRIP_X + ((f - lo) as u64 * STRIP_W as u64 / (hi - lo).max(1) as u64) as i32
 }
 
+/// Where the band strip's rows end, its scale with them: the meter's top (higher on the RM-08, for its lines under it).
+pub(crate) const STRIP_END: i32 = by_radio!(158, rm08 = 153);
+
 /// HF-15: where the frequency sits in its band: an amateur band's CW, data and phone parts, a broadcast band
 /// whole; its edges under it, in `f` (the page's text: in Ferrite XL's 16 px "CW  data  phone" runs into both edges).
 #[inline(never)]
 fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32, f: &'static ferrite_ui::font4::Font4) {
     // down to the meter (y 158), so nothing of the mode row (HF-12) is left between them
-    ferrite_ui::canvas::banded(lcd, 0, 118, W, 40, BG, move |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 118, W, STRIP_END - 118, BG, move |lcd| {
         let Some(b) = band else {
             lcd.text4(12, 136, b"Between bands", f, DIM, BG);
             return;
@@ -222,12 +225,12 @@ fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32, f: &'stati
         };
         lcd.fill(marker - 1, 119, 3, 16, TEXT);
         let (l, r) = (crate::slot::mhz3(lo), crate::slot::mhz3(hi));
-        // (in their own rows, 132 down: the 16 px text's background would nick the strip)
-        lcd.text4_rows(12, 148, l.as_bytes(), f, DIM, BG, 132, 158);
+        // (in their own rows, 135 down: the 16 px text's background would nick the strip and the marker's foot)
+        lcd.text4_rows(12, 148, l.as_bytes(), f, DIM, BG, 135, STRIP_END);
         let rw = text4_width(r.as_bytes(), f);
-        lcd.text4_rows(W - 12 - rw, 148, r.as_bytes(), f, DIM, BG, 132, 158);
+        lcd.text4_rows(W - 12 - rw, 148, r.as_bytes(), f, DIM, BG, 135, STRIP_END);
         let mw = text4_width(mid, f);
-        lcd.text4_rows(W / 2 - mw / 2, 148, mid, f, DIM, BG, 132, 158);
+        lcd.text4_rows(W / 2 - mw / 2, 148, mid, f, DIM, BG, 135, STRIP_END);
     });
 }
 
@@ -236,7 +239,7 @@ fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32, f: &'stati
 fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
     // from the step and signal line's end (y 119), so a new reading never cuts the box's top and nothing of the band
     // strip's marker (from 119) is left over it
-    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, move |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 119, W, BOX_ROWS, BG, move |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         // (the texts in rows clear of the frames: the 16 and 18 px ones' background would cut them)
@@ -254,30 +257,42 @@ fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
             }
             let t = mode_name(m).as_bytes();
             let tw = text4_width(t, &TITLE);
-            lcd.text4_rows(x + (bw - tw) / 2, 165, t, &TITLE, if on { BG } else { SUB }, if on { c } else { SURFACE }, 145, 173);
+            lcd.text4_rows(x + (bw - tw) / 2, 165, t, &TITLE, if on { BG } else { SUB }, if on { c } else { SURFACE }, 148, 170); // (clear of the round corners)
         }
     });
 }
+
+/// The rows of the mode row's and the patch's box from 119 (the RM-08's end with the frame: the Recent line is right under).
+const BOX_ROWS: i32 = by_radio!(63, rm08 = 61);
 
 /// HF-3, HF-19: the SSB patch's progress, in the mode row's box (over the band strip and the meter), so the
 /// rest of the screen stays as it is while it streams; its bar from row `bar_y`.
 #[inline(never)]
 #[allow(dead_code)] // (Ferrite XL draws its own)
 fn patch_box(lcd: &mut impl Panel, bar_y: i32) {
-    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, move |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 119, W, BOX_ROWS, BG, move |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         lcd.text4_rows(16, 140, b"Loading SSB patch", &TITLE, TEXT, SURFACE, 122, bar_y);
         lcd.fill_r(16, bar_y, W - 32, 8, 3, LINE);
-        lcd.text4(16, 174, b"For USB, LSB and CW", &BODY, SUB, SURFACE);
+        lcd.text4_rows(16, 174, b"For USB, LSB and CW", &BODY, SUB, SURFACE, bar_y + 9, 179); // (the bar's edge whole)
     });
 }
 
 /// [`patch_box`]'s bar and percent at `pct`.
 #[inline(never)]
 #[allow(dead_code)] // (Ferrite XL draws its own)
-fn patch_progress(lcd: &mut impl Panel, bar_y: i32, pct: u8) {
-    lcd.fill_r(16, bar_y, ((W - 32) * pct.min(100) as i32 / 100).max(6), 8, 3, BLUE);
+fn patch_progress(lcd: &mut impl Panel, bar_y: i32, pct: u8, track: bool) {
+    let bar = ((W - 32) * pct.min(100) as i32 / 100).max(6);
+    if track {
+        // (its track with it: a second load starts at 0 again, and the line under the bar leaves it whole)
+        ferrite_ui::canvas::banded(lcd, 16, bar_y, W - 32, 8, SURFACE, |lcd| {
+            lcd.fill_r(16, bar_y, W - 32, 8, 3, LINE);
+            lcd.fill_r(16, bar_y, bar, 8, 3, BLUE);
+        });
+    } else {
+        lcd.fill_r(16, bar_y, bar, 8, 3, BLUE);
+    }
     let mut t = Buf::<8>::new();
     let _ = uwrite!(t, "{} %", pct);
     w::field(lcd, W - 70, 54, 128, 144, 140, t.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
@@ -324,6 +339,14 @@ fn s_units(dbm: i16, snr: Option<u8>) -> Buf<24> {
     }
     t
 }
+/// HF-15: the S reading's field on the step line, `line` px from x 12: from where, how wide and the reading, wider than
+/// `su_w` when it needs it ("S9+40  SNR 45"), the SNR left out where the step and receiver leave it no room.
+fn su_room<'a>(su: &'a [u8], f: &ferrite_ui::font4::Font4, step: i32, line: i32, su_w: i32) -> (i32, &'a [u8]) {
+    let room = (line - step - 6).max(su_w);
+    let s = if text4_width(su, f) <= room { su } else { &su[..su.windows(2).position(|p| p == b"  ").unwrap_or(su.len())] };
+    (text4_width(s, f).max(su_w), s)
+}
+
 /// A frequency counts as used after 10 s (HF-28).
 const USED_MS: u32 = 10_000;
 pub const RECENT: usize = 10;
@@ -961,7 +984,7 @@ impl View for Hf {
                 app.screen = Screen::Save(super::save::Save::hf());
             }
             // HF-13; hold V/M too (KEY-23: no zones in HF mode)
-            (Key::Slot | Key::VfoMem, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", b"BACK leaves", false),
+            (Key::Slot | Key::VfoMem, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", by_radio!(b"BACK leaves", rm08 = b"EXIT leaves"), false),
             (Key::Exit, Short) => app.back(), // HF-4: BACK leaves HF mode, one level back
             _ => {}
         }

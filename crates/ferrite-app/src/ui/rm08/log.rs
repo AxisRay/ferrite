@@ -245,11 +245,11 @@ fn long_rows(app: &mut App, lcd: &mut impl Panel, rows: &[(&str, Buf<40>)]) -> i
     }
     const Y: i32 = DETAIL_Y;
     if app.dirty(R_ROW, Mix::new().h(&t).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, Y - 2, W, 2 * LS.0 + 4, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, Y - 2, W, 2 * LS.0 + 3, BG, |lcd| {
             wrap(lcd, 8, Y, W - 16, Y + 2 * LS.0, t.as_bytes(), SUB);
         });
     }
-    Y + 2 * LS.0 + 6
+    Y + 2 * LS.0 + 7 // (the note's band starts 6 rows over it, under this one)
 }
 
 /// DEC-4.5: a long page's whole text, from its first record (`i`, `e`) and its later parts, under the rows: the

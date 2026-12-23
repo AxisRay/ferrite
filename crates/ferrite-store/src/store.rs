@@ -1733,6 +1733,9 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                 self.patch_counts(ZONES.start + k * SECTOR)?;
             }
             self.dirty.set(self.dirty.get() & !bit);
+            // SAFE-8.6: a sector whose counts are all right writes nothing, so waits for nothing: the tasks run
+            // between the sectors
+            N::pause();
         }
         self.counts_queued.set(false);
         Ok(())
@@ -2166,6 +2169,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                     self.events.mark(&self.f, seq, 10, 0)?;
                 }
             }
+            N::pause(); // SAFE-8.6: 64 log entries read for each, and a one-byte write waits for nothing
         }
         Ok(())
     }
