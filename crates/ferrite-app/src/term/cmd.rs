@@ -1753,7 +1753,7 @@ fn line_run<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, loading: bool,
     let cmd = CMDS.iter().find(|(n, _)| same(c, n.as_bytes())).map(|e| e.1);
     let cmd = match cmd {
         Some(k) if !loading || matches!(k, C::Set | C::Ch | C::Zone | C::Preset | C::Home) => k,
-        _ if loading => return Err(no!(t, "{} can't be in a load", core::str::from_utf8(c).unwrap_or("that"))),
+        _ if loading => return Err(no!(t, "{} can't be in a load", ferrite_core::strtab::utf8(c).unwrap_or("that"))),
         // TERM-38 (decision 151): a user build knows the bench commands by name only.
         #[cfg(not(feature = "bench"))]
         _ if BENCH_ONLY.iter().any(|b| same(c, b.as_bytes())) => return Err(not_in_build(c, t)),

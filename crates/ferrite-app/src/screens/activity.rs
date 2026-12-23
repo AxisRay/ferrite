@@ -592,7 +592,7 @@ impl App {
 
 /// Text bytes as &str for ufmt (the UI's text is always UTF-8).
 pub fn txt(b: &[u8]) -> &str {
-    core::str::from_utf8(b).unwrap_or("")
+    ferrite_core::strtab::utf8(b).unwrap_or("")
 }
 
 /// "2:47" (minutes and seconds), added to `b`. A shim over one formatting copy for every buffer size.
