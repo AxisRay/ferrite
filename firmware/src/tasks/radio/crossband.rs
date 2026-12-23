@@ -110,7 +110,7 @@ impl Radio {
         x.downlink_tone_open = false;
         let n = Sel::rx(lf).chip();
         if self.path.rx_now() == Rx::Bk(Sel::rx(lf)) && self.has(n) && keyed_chip != Some(n) {
-            let mut bk = self.chip(n);
+            let bk = self.chip(n);
             let (rssi, st) = (bk.rssi_dbm(), bk.status());
             let sl = self.slots[ls as usize];
             let gate = x.rep.cfg.flags & ferrite_core::msg::XbCfg::TONE_GATE != 0 && sl.rx_tone != 0;

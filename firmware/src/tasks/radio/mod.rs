@@ -264,10 +264,8 @@ struct Radio {
     /// When the battery was last read (PWR-20).
     bat_at: Option<u32>,
     si: Si4732<SiBus>,
-    wire: Wire,
-    cs: [Out; 2],
-    /// PWR-26.16: each chip's register shadow, kept by [`Radio::chip`]'s writes.
-    shadow: [shadow::Shadow; 2],
+    /// The two BK4829s, each on its bus ([`Radio::chip`]).
+    bk: [Bk4829<shadow::ChipBus>; 2],
     chips: u8,
     live: LiveAll,
     save: RxSleep,
@@ -842,7 +840,7 @@ fn si_apply(si: &mut Si4732<SiBus>, o: SiOpts) -> Result<(), si4732::Error> {
 #[inline(never)]
 fn start_chips(r: &mut Radio) {
     for n in 0..2u8 {
-        let found = r.wire.detect(&mut r.cs[n as usize]).is_some();
+        let found = r.bk[n as usize].bus().detect();
         if found {
             r.chips |= 1 << n;
             r.chip(n).init();
@@ -857,11 +855,11 @@ fn start_chips(r: &mut Radio) {
     // PWR-26.12: found and set up at stock's speed; then Ferrite's, kept only if every chip reads its ID right at
     // it eight times running.
     use bk4829::wire::{HALF_US, ID, READ_NS, WRITE_NS};
-    r.wire.set_speeds(READ_NS, WRITE_NS);
+    r.bus_speeds(READ_NS, WRITE_NS);
     let chips = r.chips;
     let ok = (0..2u8).filter(|n| chips & 1 << n != 0).all(|n| (0..8).all(|_| r.chip(n).read(0) == ID));
     if !ok {
-        r.wire.set_speeds(HALF_US * 1000, HALF_US * 1000);
+        r.bus_speeds(HALF_US * 1000, HALF_US * 1000);
     }
 }
 
@@ -956,9 +954,7 @@ pub async fn task() {
     let slot = cortex_m::singleton!(: core::mem::MaybeUninit<Radio> = core::mem::MaybeUninit::uninit()).unwrap();
     let r = super::emplace(slot, || Radio {
         si: Si4732::new(SiBus(bus), SI4732_ADDR),
-        wire: ThreeWire::new(Out(BK_SCK), Io(BK_SDA), BusyDelay),
-        cs: [Out(BK_CS[0]), Out(BK_CS[1])],
-        shadow: Default::default(),
+        bk: shadow::ChipBus::both(ThreeWire::new(Out(BK_SCK), Io(BK_SDA), BusyDelay)),
         chips: 0,
         live: LiveAll::default(),
         save: RxSleep::new(DEFAULT_SAVE, now_ms()),

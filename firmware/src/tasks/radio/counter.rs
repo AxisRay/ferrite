@@ -61,7 +61,7 @@ impl Radio {
                 return;
             }
             for n in 0..2u8 {
-                let mut bk = self.chip(n);
+                let bk = self.chip(n);
                 if let Some(hz) = bk.freq_scan_result() {
                     bk.freq_scan(false);
                     let got = hz / 10;
@@ -88,7 +88,7 @@ impl Radio {
             }
             (c.since, c.last) = (now, None);
         } else {
-            let mut bk = self.chip(n);
+            let bk = self.chip(n);
             if let Some(hz) = bk.freq_scan_result() {
                 bk.freq_scan(false);
                 let got = hz / 10;
@@ -160,7 +160,7 @@ impl Radio {
     /// Chip `n`'s noise squelch and what its scanning sub-tone detectors read, a CTCSS reading as the mean of four
     /// (TSRCH-3.1).
     fn tone_read(&mut self, n: u8, srch: &mut ferrite_core::tonesearch::Search) -> (bool, Option<u16>) {
-        let mut bk = self.chip(n);
+        let bk = self.chip(n);
         let open = bk.status().squelch_open;
         let (c, d) = bk.subtone_scan();
         let c = srch.average(open, c);

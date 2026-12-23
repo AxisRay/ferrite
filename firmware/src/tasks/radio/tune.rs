@@ -12,8 +12,14 @@ const BCAST_LDO_ON: bool = true;
 
 impl Radio {
     /// Chip `n`, every register write through its shadow (PWR-26.16).
-    pub(super) fn chip(&mut self, n: u8) -> Bk4829<super::shadow::Shadowed<'_, bk4829::wire::Chip<'_, Out, Io, BusyDelay, Out>>> {
-        Bk4829::new(super::shadow::Shadowed { bus: self.wire.chip(&mut self.cs[n as usize]), shadow: &mut self.shadow[n as usize] })
+    #[inline(never)]
+    pub(super) fn chip(&mut self, n: u8) -> &mut Bk4829<super::shadow::ChipBus> {
+        &mut self.bk[n as usize]
+    }
+
+    /// The bus's half SCK periods, ns ([`ThreeWire::set_speeds`]), for both chips.
+    pub(super) fn bus_speeds(&mut self, rd: u32, wr: u32) {
+        self.bk.iter_mut().for_each(|b| b.bus().wire.set_speeds(rd, wr));
     }
 
     pub(super) fn has(&self, n: u8) -> bool {
@@ -215,7 +221,7 @@ impl Radio {
         // SQL-18.10 (decision 494): a chip still receiving keeps receive on when only the frequency moved, or when its
         // audio is open (no REG_30 = 0: the AF DAC's click in the shared amplifier); else the full order
         let light = self.light[n as usize].take();
-        let open = radio_chip::audio_open(self.shadow[n as usize].route_open(), SPEAKER_ON.load(core::sync::atomic::Ordering::Relaxed), self.beside_bcast(n));
+        let open = radio_chip::audio_open(self.chip(n).bus().shadow.route_open(), SPEAKER_ON.load(core::sync::atomic::Ordering::Relaxed), self.beside_bcast(n));
         let was = self.rx_set[n as usize];
         let receiving = self.receiving & 1 << n != 0;
         let order = radio_chip::rx_order(light, receiving, was.as_ref(), &setup, open);

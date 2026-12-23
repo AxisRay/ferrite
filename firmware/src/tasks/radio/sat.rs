@@ -117,7 +117,7 @@ impl Radio {
             self.live.mode = ModeLive::Sat { rssi: -127, open: false };
             return;
         }
-        let mut bk = self.chip(n);
+        let bk = self.chip(n);
         let (rssi, st) = (bk.rssi_dbm(), bk.status());
         // SQL-9.4: a monitor on the active slot (SIDE1 on the pass page) opens the downlink whatever it hears.
         // SAT-25: the downlink is no slot, so a slot's own mute or off doesn't squelch it
