@@ -184,7 +184,7 @@ pub(super) fn render_transmit(this: Transmit, app: &mut App, lcd: &mut impl Pane
             }
             ferrite_ui::canvas::banded(lcd, 6, by, W - 12, bh, BG, |lcd| {
                 lcd.frame_r(6, by, W - 12, bh, 3, LINE);
-                w::badge(lcd, 12, by + 3, o, false, BG);
+                w::badge(lcd, 12, by + 2, o, false, BG);
                 let t = row(app, o);
                 // a long channel name cut on purpose, to the room the state leaves
                 w::field(lcd, 34, W - 108, by + 1, by + bh - 1, by + 17, crate::screens::xl::fit_words(t.as_bytes(), &BODY, W - 108), const { &w::st(&BODY, DIM, BG, Align::Left) });

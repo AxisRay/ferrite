@@ -95,6 +95,11 @@ pub(super) fn render(this: Zones, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
 /// 232; none overlaps, whatever the name's length (it is clipped) or the frequency's.
 pub(crate) fn pv_columns(r: &PvRow, dist_col: bool) -> (&[u8], i32, i32) {
     let fw = text4_width(r.freq.as_bytes(), &BODY);
+    if dist_col && text4_width(r.name.as_bytes(), &BODY) > W - 8 - fw.max(FREQ_W) - 2 * GAP - DIST_W - 8 {
+        // the whole name and where it is, without the frequency ("Nort" was "North hill")
+        let dx = W - 8 - text4_width(r.place.as_bytes(), &BODY);
+        return (w::fit_name(r.name.as_bytes(), &BODY, dx - GAP - 8), dx, W);
+    }
     let fx = W - 8 - fw.max(FREQ_W);
     let dx = if dist_col { fx - GAP - DIST_W } else { fx };
     (w::fit_name(r.name.as_bytes(), &BODY, dx - GAP - 8), dx, W - 8 - fw)
@@ -108,10 +113,12 @@ pub(crate) fn pv_row_draw(lcd: &mut impl Panel, y: i32, r: Option<&PvRow>, dist_
         let (name, dx, fx) = pv_columns(r, dist_col);
         b.text4_rows(8, base, name, &BODY, TEXT, SURFACE, y, y + PV_ROW_H);
         if dist_col && !r.place.is_empty() {
-            let place = w::fit_name(r.place.as_bytes(), &BODY, fx - GAP - dx);
+            let place = w::fit_name(r.place.as_bytes(), &BODY, fx.min(W - 8 + GAP) - GAP - dx);
             b.text4_rows(dx, base, place, &BODY, GREEN, SURFACE, y, y + PV_ROW_H);
         }
-        b.text4_rows(fx, base, r.freq.as_bytes(), &BODY, SUB, SURFACE, y, y + PV_ROW_H);
+        if fx < W {
+            b.text4_rows(fx, base, r.freq.as_bytes(), &BODY, SUB, SURFACE, y, y + PV_ROW_H);
+        }
     });
 }
 

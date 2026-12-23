@@ -130,7 +130,7 @@ pub(super) fn render(this: Setup, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
             if app.dirty(R_ROW + 3, Mix::new().h(&mode).get()) {
                 let m = ["ABC", "abc", "123"][(mode / 4) as usize];
                 let mut t = Buf::<48>::new();
-                let _ = uwrite!(t, "{} \u{b7} # changes", m);
+                let _ = uwrite!(t, "{} \u{b7} # case", m); // ("# changes" ran into ◀)
                 // the letters' mode at the left, ◀ delete at the right, on the line under the fields
                 const Y: i32 = ROWS_4 + 3 * 42;
                 w::field(lcd, 8, 150, Y, Y + 20, Y + 16, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
@@ -248,7 +248,7 @@ fn text_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], text: &[u8], foc
         lcd.frame_r(10, y, W - 20, h, 2, edge);
         lcd.text4_rows(18, y + 16, label, &BODY, SUB, BG, y + 1, y + 19);
         let (f, base) = if big { (&TITLE, y + h - 8) } else { (&BODY, y + h - 7) };
-        let shown = if focused { fit_end(text, f, W - 50) } else { w::fit(text, f, W - 44) }; // room for the cursor
+        let shown = if focused { fit_end(text, f, W - 50) } else { w::fit(text, f, W - 38) }; // room for the cursor
         let tw = lcd.text4_rows(18, base, shown, f, TEXT, BG, y + 19, y + h - 1); // ("/" is taller than the capitals)
         if focused {
             let ch = if big { 16 } else { 14 };

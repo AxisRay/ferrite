@@ -65,8 +65,9 @@ struct Geo {
 
 const G: Geo = if LARGE {
     Geo {
-        head_big: (5, 22),
-        head_small: (3, 20),
+        // (the header's baseline is the slot letter's and the RX tag's)
+        head_big: (5, 21),
+        head_small: (3, 19),
         fbox: (26, 43),
         f_base: 64,
         name_base: (48, 49),
@@ -208,7 +209,7 @@ fn bcast_card(app: &mut App, lcd: &mut impl Panel, live: &LiveAll, s: u8, y: i32
                     w::tag(lcd, W - 14, y + 27, b"STEREO", SUB, SURFACE);
                 }
                 if nb.is_empty() {
-                    let (top, base) = if stereo { (y + 27 + w::TAG_H, y + 60) } else { (y + 40, y + 57) };
+                    let (top, base) = if stereo { (y + 27 + w::TAG_H, y + 61) } else { (y + 40, y + 56) };
                     w::field(lcd, W - 112, 98, top, y + 61, base, snr_t.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
                 }
                 // BCR-26.9: a named channel's name takes the RDS text's first line, under the frequency (beside it the
@@ -252,10 +253,10 @@ fn bcast_card(app: &mut App, lcd: &mut impl Panel, live: &LiveAll, s: u8, y: i32
         app.drawn.meter[p] = None;
         if app.dirty(R_FREQ + p, Mix::new().n(f as u32 | (stereo as u32) << 16).b(nb).get()) {
             // the compact card's three 20 px rows: header, this, the text (the 17 px digits, as the APRS card's)
-            canvas::banded(lcd, 14, y + 22, W - 28, 20, SURFACE, |lcd| {
+            canvas::banded(lcd, 14, y + 22, W - 28, 21, SURFACE, |lcd| {
                 if nb.is_empty() {
-                    let x2 = 15 + lcd.text4_rows(15, y + 40, fb.as_bytes(), &DIG_17, TEXT, SURFACE, y + 22, y + 42);
-                    lcd.text4_rows(x2 + 5, y + 40, b"MHz", &BODY_B, SUB, SURFACE, y + 22, y + 42);
+                    let x2 = 15 + lcd.text4_rows(15, y + 38, fb.as_bytes(), &DIG_17, TEXT, SURFACE, y + 22, y + 42);
+                    lcd.text4_rows(x2 + 5, y + 38, b"MHz", &BODY_B, SUB, SURFACE, y + 22, y + 42);
                     if stereo {
                         w::tag(lcd, W - 14, y + 22, b"STEREO", SUB, SURFACE);
                     }
@@ -377,7 +378,7 @@ fn aprs_card(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, s: u8, y: i32
                 match &row3 {
                     Some(r) => station_row(lcd, y + 86, r, false),
                     None => {
-                        w::field(lcd, 15, W - 29, y + 86, y + 103, y + 99, w::fit(ft, &BODY, W - 29), &w::st(&BODY, fc, SURFACE, Align::Left));
+                        w::field(lcd, 15, W - 29, y + 86, y + 103, y + 99, w::fit(if text4_width(ft, &BODY) > W - 29 { ft.strip_prefix(b"Beacon ").unwrap_or(ft) } else { ft }, &BODY, W - 29), &w::st(&BODY, fc, SURFACE, Align::Left));
                     }
                 }
                 bottom_row(lcd, y + 103, k.bottom.as_bytes(), bc, k.fix_note, k.power);
@@ -424,7 +425,14 @@ fn aprs_card(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, s: u8, y: i32
                 if text4_width(l, &BODY) > lw {
                     l = if l.starts_with(b"Nothing") { b"Nothing yet" } else { l.strip_prefix(b"Last ").unwrap_or(l) };
                 }
-                w::field(lcd, 15, lw, y + 43, y + 62, y + 58, w::fit(l, &BODY, lw), &w::st(&BODY, lc, SURFACE, Align::Left));
+                // (then "10 min" is "10m", as the countdown's)
+                let mut short = Buf::<32>::new();
+                if let Some(t) = l.strip_suffix(b" min").filter(|_| text4_width(l, &BODY) > lw) {
+                    short.set(t);
+                    short.push(b"m");
+                    l = short.as_bytes();
+                }
+                w::field(lcd, 15, lw, y + 43, y + 62, y + 58, w::fit_name(l, &BODY, lw), &w::st(&BODY, lc, SURFACE, Align::Left));
                 w::field(lcd, W - 14 - pw_w, pw_w, y + 43, y + 62, y + 58, pw, &w::st(&BODY, pc, SURFACE, Align::Right));
             });
         }

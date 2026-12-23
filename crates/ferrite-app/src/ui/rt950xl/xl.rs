@@ -40,7 +40,10 @@ pub(crate) fn freq_short(f: Freq10, buf: &mut [u8; 16]) -> usize {
 pub(crate) fn slot_line(lcd: &mut impl Panel, slot: u8, head: &[u8], f: Freq10, mode: &[u8]) {
     let (y0, y1, base) = HEAD;
     lcd.fill(0, y0, HEAD_X, y1 - y0, BG);
+    // (the 17 px badge stands in the rule's row, whole)
     w::badge(lcd, 8, y0 + (y1 - y0 - w::BADGE) / 2, slot, true, BG);
+    lcd.fill(0, y1, 8, 1, LINE);
+    lcd.fill(9 + w::BADGE, y1, W - 9 - w::BADGE, 1, LINE);
     let mut fb = [0u8; 16];
     let n = freq_short(f, &mut fb);
     let fw = text4_width(&fb[..n], &BODY_B) + 10;
@@ -49,7 +52,6 @@ pub(crate) fn slot_line(lcd: &mut impl Panel, slot: u8, head: &[u8], f: Freq10, 
     let room = W - 8 - mw - 6 - (HEAD_X + fw);
     w::field(lcd, HEAD_X + fw, room + 6, y0, y1, base, w::fit_name(no_lead(head, &BODY, room), &BODY, room), const { &w::st(&BODY, SUB, BG, Align::Left) });
     w::field(lcd, W - 8 - mw, mw + 8, y0, y1, base, mode, const { &w::st(&BODY, SUB, BG, Align::Left) });
-    lcd.fill(0, y1, W, 1, LINE);
 }
 
 /// The start of `text` that [`w::wrap`] puts in `lines` lines of `wd` px, ended at the last whole word that fits: the
@@ -84,10 +86,12 @@ pub(crate) fn no_lead<'a>(s: &'a [u8], f: &ferrite_ui::font4::Font4, wd: i32) ->
     if text4_width(s, f) <= wd {
         return s;
     }
-    if s.starts_with(b"TX ") {
-        return b"TX split";
+    let s = s.strip_prefix("VFO \u{b7} ".as_bytes()).or_else(|| s.strip_prefix("SCAN \u{b7} ".as_bytes())).unwrap_or(s);
+    if s.starts_with(b"TX ") && text4_width(s, f) > wd {
+        return if text4_width(b"TX split", f) <= wd { b"TX split" } else { b"Split" };
     }
-    s.strip_prefix("VFO \u{b7} ".as_bytes()).or_else(|| s.strip_prefix("SCAN \u{b7} ".as_bytes())).unwrap_or(s)
+    // (beside "Heard D754N", "Airband" was "Ai")
+    if wd < 4 * BODY_ADV && text4_width(s, f) > wd { b"" } else { s }
 }
 
 /// A position's two coordinates on one line of `wd` px: the spaces before the hemispheres go, then the minute marks
@@ -292,7 +296,7 @@ pub(crate) fn cell(lcd: &mut impl Panel, x: i32, y: i32, wd: i32, h: i32, label:
     ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
         lcd.fill(x, y, wd, h, bg);
         let y1 = y + (h - 40) / 2;
-        let l = w::fit(label, &BODY, wd - 6);
+        let l = w::fit_name(label, &BODY, wd - 6);
         let lw = lcd.text4_rows(x + 3, y1 + 16, l, &BODY, lc, bg, y + 1, y1 + 20);
         if focused && lw + 12 < wd - 3 {
             w::knob_mark(lcd, x + 3 + lw + 3, y1 + 6, BLUE, bg);

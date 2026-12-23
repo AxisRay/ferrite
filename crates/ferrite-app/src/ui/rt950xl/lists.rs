@@ -23,7 +23,7 @@ pub(crate) fn head_at(lcd: &mut impl Panel, y: i32, left: &[u8], right: &[u8]) {
     let rw = text4_width(right, &BODY);
     let base = y + 18;
     ferrite_ui::canvas::banded(lcd, 0, y, W, 25, BG, |lcd| {
-        lcd.text4_rows(8, base, w::fit(left, &BODY, W - 16), &BODY, SUB, BG, y, y + 24);
+        lcd.text4_rows(8, base, w::fit_name(left, &BODY, W - 16), &BODY, SUB, BG, y, y + 24);
         w::field(lcd, W - 8 - rw, rw + 8, y, y + 24, base, right, const { &w::st(&BODY, SUB, BG, Align::Left) });
         lcd.fill(0, y + 24, W, 1, LINE);
     });
@@ -122,6 +122,6 @@ pub(crate) fn row2_own(lcd: &mut impl Panel, y: i32, r: &Row2) {
     }
     let sc = if r.selected || r.sub_c == 0 { sub } else { r.sub_c };
     let room = |x: i32| W - 8 - x - if srw > 0 { srw + 6 } else { 0 };
-    let sx = if text4_width(r.sub, &BODY) > room(x) { 8 } else { x };
+    let sx = 8; // every row's second line from the margin, beside a tag or not
     lcd.text4_rows(sx, y + g.sub.0, w::fit_name(r.sub, &BODY, room(sx)), &BODY, sc, bg, y + g.sub.1, y + h - 1);
 }

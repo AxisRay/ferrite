@@ -26,7 +26,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         }
         let r = Row { num: Some(0), name: b"Full menu", value: b">", dot: false, selected: false, grey: false };
         app.menu_row(lcd, 6, 23 + 25 * 6, 25, &r);
-        app.help_txt(lcd, 204, 46, OPTIONS[this.row as usize % OPTIONS.len()].1, b"HF MENU");
+        app.help_txt(lcd, 204, 66, OPTIONS[this.row as usize % OPTIONS.len()].1, b"HF MENU");
         return;
     }
     // HF-15 (decision 349): the "rig" layout.

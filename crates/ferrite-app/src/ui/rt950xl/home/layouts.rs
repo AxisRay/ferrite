@@ -20,7 +20,8 @@ use ferrite_ui::widgets as w;
 
 /// Single + scope: the header's rows (top, bottom, baseline), as the editors' slot line; the settings' first row;
 /// the S-meter's bars (its peak above, its scale under); the scope strip's top; the other slots' lines.
-const HY: (i32, i32, i32) = crate::screens::xl::HEAD;
+/// (its baseline the slot letter's and the RX tag's)
+const HY: (i32, i32, i32) = (crate::screens::xl::HEAD.0, 43, crate::screens::xl::HEAD.0 + 15);
 const SET_Y: i32 = 98;
 const METER_Y: i32 = 182;
 const STRIP_Y: i32 = 211;
@@ -116,7 +117,7 @@ pub(crate) fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
     let mut sq = Buf::<16>::new();
     app.item_text(Item::Squelch, false, &mut sq);
     v[5] = sq;
-    const LABELS: [&str; 6] = ["Mode", "Tone", "Power", "Step", "Offset", "Squelch"];
+    const LABELS: [&str; 6] = ["Mode", "Tone", "Power", "Step", "Offset", "SQL"];
     let bcast = crate::screens::home::card_kind(app, a) == 2;
     // BCR-26: the broadcast slot's report (signal in dBuV, SNR, stereo pilot, RDS) while it plays.
     let (ps, rt, rssi, snr, stereo) = match live.mode {
@@ -157,9 +158,8 @@ pub(crate) fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         }
     }
     // the columns as wide as what they hold: the middle one the widest (Offset's "TX 145.920", 100 px), the left
-    // one Step's "100 Hz", the right one "Squelch"
-    // (6 px margins here: "100 Hz", "TX 145.920" and "Squelch" need 230 of the 240 px)
-    const COLS: [(i32, i32); 3] = [(6, 60), (66, 100), (166, W - 4 - 166)];
+    // one Step's "100 Hz", the right one "Power"
+    const COLS: [(i32, i32); 3] = [(8, 60), (72, 102), (178, W - 4 - 178)];
     for (i, l) in LABELS.iter().enumerate() {
         let (x, cw) = COLS[i % 3];
         let y = SET_Y + (i as i32 / 3) * 40;
@@ -320,13 +320,19 @@ pub(crate) fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl Channel
         } else {
             wide_state(state, &lv, app.card_cfg(s, *app.slots[s as usize].cfg(), live, cx.store).rx_tone, &mut stt); // TSRCH-13, DEC-6.1: in a wider field
         }
+        // (as the large card: "Heard " goes where the tone would leave the header no room)
+        if text4_width(stt.as_bytes(), &BODY) > 120 {
+            if let Some(t) = stt.as_bytes().strip_prefix(b"Heard ") {
+                stt = Buf::from(t);
+            }
+        }
         if app.dirty(R_HEAD + p, Mix::new().h(&head).h(&stt).h(&active).get()) {
             w::badge(lcd, 14, y + 4, s, active, BG);
             let f = if state == "RX" { &BODY_B } else { &BODY };
             // HOME-4.3: the state's own width (40 px to the heard state's, "RX -127 dBm" whole), so a zone name in the header has the rest
             let sw = if state == "heard" || state == "DTMF" || state == "CW" || state.len() > 8 { (text4_width(stt.as_bytes(), &BODY) + 2).max(HEARD_W) } else { (text4_width(stt.as_bytes(), f) + 6).max(40) }; // ("RX -93 dBm" whole)
-            w::field(lcd, 36, W - 50 - sw, y + 3, y + 24, y + 20, w::fit_name(crate::screens::xl::no_lead(head.as_bytes(), &BODY, W - 56 - sw), &BODY, W - 56 - sw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
-            w::field(lcd, W - 14 - sw, sw, y + 3, y + 24, y + 20, stt.as_bytes(), &w::st(f, sc, SURFACE, Align::Right));
+            w::field(lcd, 36, W - 50 - sw, y + 3, y + 23, y + 19, w::fit_name(crate::screens::xl::no_lead(head.as_bytes(), &BODY, W - 56 - sw), &BODY, W - 56 - sw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+            w::field(lcd, W - 14 - sw, sw, y + 3, y + 23, y + 19, stt.as_bytes(), &w::st(f, sc, SURFACE, Align::Right));
         }
         let f = app.shown_freq(s, live);
         let fl = app.label(s, f); // VFO-18.2
@@ -377,7 +383,9 @@ pub(crate) fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl Channel
             cols[0].set(b"WFM");
             if let ModeLive::Fm { ps, rt, stereo, .. } = live.mode {
                 if app.bcast_slot() == Some(s) && app.radio.fm_on {
-                    cols[1].set(w::fit(crate::bcast::rds_text(&ps, &rt), &BODY, W - 132));
+                    // (nine letters' room: the station's name, not the start of its text)
+                    let name = crate::bcast::rds_text(&ps, &[0; 64]);
+                    cols[1].set(w::fit_name(if name.is_empty() { crate::bcast::rds_text(&ps, &rt) } else { name }, &BODY, W - 132));
                     cols[2].set(if stereo { b"STEREO".as_slice() } else { b"" });
                 }
             }

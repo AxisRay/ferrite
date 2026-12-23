@@ -11,6 +11,9 @@ use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
+/// A fix's kind on the status line (GPS-15).
+pub(crate) const FIX: [&str; 2] = ["2D", "3D"];
+
 /// Tiles: two columns of three, 112 x 42, from under the position.
 const TILE_W: i32 = 112;
 const TILE_H: i32 = 42;
@@ -41,7 +44,16 @@ pub(crate) fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix
         // the age gets just its own width at the right, and the status text is fitted to what is left, so
         // neither clears part of the other ("±5 m" lost its m)
         let aw = text4_width(age.as_bytes(), &BODY);
-        head(lcd, w::fit(l.as_bytes(), &BODY, W - 8 - aw - 16 - 8), b"");
+        // (without "sats" beside the age: the accuracy's room)
+        let mut t = Buf::<40>::new();
+        match l.as_bytes().windows(5).position(|p| p == b" sats").filter(|_| aw > 0) {
+            Some(n) => {
+                t.set(&l.as_bytes()[..n]);
+                t.push(&l.as_bytes()[n + 5..]);
+            }
+            None => t.set(l.as_bytes()),
+        }
+        head(lcd, w::fit(t.as_bytes(), &BODY, if aw > 0 { W - 8 - aw - 16 } else { W - 16 }), b"");
         w::field(lcd, W - 8 - aw, aw, HEAD_Y, HEAD_Y + 24, HEAD_Y + 18, age.as_bytes(), &w::st(&BODY, if stale { AMBER } else { SUB }, BG, Align::Right));
     }
     // Between a fix and none, the page's layout changes: clear it and redraw every part.

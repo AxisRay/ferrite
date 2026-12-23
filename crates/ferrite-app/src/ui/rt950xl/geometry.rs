@@ -40,6 +40,8 @@ pub(crate) mod forms {
     pub(crate) const UNDER: i32 = 3;
     /// The mark under a letter a key can still change, under the descenders: down from the baseline.
     pub(crate) const TAP_DY: i32 = 4;
+    /// From a keypad key's name to what it types.
+    pub(crate) const LEGEND_GAP: i32 = 8;
     pub(crate) const PICK_CUT: i32 = 0;
 
     // (the editor head is XL's own drawing, ui/rt950xl/forms.rs)
@@ -63,9 +65,9 @@ pub(crate) mod qmenu {
 
     /// The box's left edge (it is centred).
     pub(crate) const BOX_X: i32 = 8;
-    pub(crate) const NAME_X: i32 = BOX.0 + 64;
+    pub(crate) const NAME_X: i32 = BOX.0 + 68;
     /// The state's width: "auto" (GPS-1) the widest.
-    pub(crate) const VAL_W: i32 = 46;
+    pub(crate) const VAL_W: i32 = 42;
 }
 
 /// screens/table.rs
@@ -231,6 +233,8 @@ pub(crate) mod link {
 
 /// screens/autoreply.rs
 pub(crate) mod autoreply {
+    /// The heading line.
+    pub(crate) const HEAD: &[u8] = b"Answers your messages";
     /// The help box (top, height): four lines down to the hint bar (a note's three and its path).
     pub(crate) const HELP: (i32, i32) = (ferrite_ui::widgets::HINT_Y - 2 - 85, 85);
 }
