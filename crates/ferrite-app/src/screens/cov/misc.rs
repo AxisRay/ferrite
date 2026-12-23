@@ -68,6 +68,7 @@ fn link_pages() {
     assert_eq!(t.name(), "Link status");
     t.shows("Connected");
     t.shows("Writing, 40 %");
+    t.shows("connects by cable or Bluetooth."); // the note whole
     t.ptt(true);
     assert!(matches!(t.screen(), Screen::Transmit(_)), "{}", t.name());
     t.ptt(false);
