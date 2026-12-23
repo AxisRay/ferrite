@@ -93,6 +93,8 @@ pub struct RadioUi {
     /// The scope's centre, kept between openings.
     pub centre: Freq10,
     pub hits: [Hit; HIT_LIST],
+    /// The counter's tone on the newest hit (TSRCH-18; 0 not known).
+    pub probe_tone: u16,
     /// The scan hit count ([`ferrite_core::msg::SlotLive::hits`]) last counted into the list.
     pub hits_seen: u8,
     /// Scan: zones 0-15 added with digits (SCAN-3).
@@ -185,6 +187,7 @@ impl RadioUi {
             t0: 0,
             centre: 0,
             hits: [Hit { what: 0, at_s: 0, from_s: 0, dbm: 0, n: 0 }; HIT_LIST],
+            probe_tone: 0,
             hits_seen: 0,
             dtmf_seen: 0,
             xb_on: false,
@@ -302,10 +305,9 @@ impl App {
         for s in core::iter::once(self.screen).chain(under) {
             return Some(match s {
                 // PWR-24.4: no scope, counter, tone search, broadcast, HF mode or crossband in Low Power Mode
-                Screen::Scope(_) | Screen::Counter(_) | Screen::ToneSearch(_) if self.low_power() => continue,
+                Screen::Scope(_) | Screen::Probe(_) if self.low_power() => continue,
                 Screen::Scope(_) => Mode::Scope,
-                Screen::ToneSearch(_) => Mode::Tone,
-                Screen::Counter(_) => Mode::Counter,
+                Screen::Probe(p) => if p.count { Mode::Counter } else { Mode::Tone },
                 Screen::Hf(_) | Screen::Crossband(_) | Screen::Sat(_) if self.low_power() => continue, // PWR-24.4 (ferrite#133)
                 Screen::Hf(_) => Mode::Hf,
                 Screen::Sat(_) => Mode::Sat,
@@ -479,7 +481,7 @@ impl App {
     /// The slot the tone search up (or under the screen up) searches.
     fn screen_or_under_tone(&self) -> Option<u8> {
         core::iter::once(&self.screen).chain(self.back.iter().flatten()).find_map(|s| match s {
-            Screen::ToneSearch(t) => Some(t.slot),
+            Screen::Probe(p) if !p.count => Some(p.slot),
             _ => None,
         })
     }
