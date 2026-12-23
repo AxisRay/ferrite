@@ -237,8 +237,10 @@ impl Track {
     /// Line `i`'s text replaced by `t` (kept if there is room, else by hash alone).
     fn set(&mut self, i: usize, t: &[u8]) {
         let r = self.rec[i];
-        let old = if r.len == NOT_KEPT { 0 } else { r.len as usize };
-        let (off, end) = if r.len == NOT_KEPT { (self.used as usize, self.used as usize) } else { (r.off as usize, r.off as usize + old) };
+        // (a line with no text has no place of its own: its offset isn't kept up as the others move, so its new text
+        // goes at the end)
+        let (off, old) = if r.len == NOT_KEPT || r.len == 0 { (self.used as usize, 0) } else { (r.off as usize, r.len as usize) };
+        let end = off + old;
         let fits = self.used as usize - old + t.len() <= TEXT;
         let new = if fits { t.len() } else { 0 };
         // the texts after this one move up or down
@@ -246,14 +248,14 @@ impl Track {
         if new != old {
             self.text.copy_within(end..used, off + new);
             for (k, r) in self.rec.iter_mut().enumerate() {
-                if k != i && r.len != NOT_KEPT && r.off as usize >= end && end < used {
+                if k != i && r.len != NOT_KEPT && r.len > 0 && r.off as usize >= end {
                     r.off = (r.off as usize + new - old) as u16;
                 }
             }
         }
         self.text[off..off + new].copy_from_slice(&t[..new]);
         self.used = (used + new - old) as u16;
-        self.rec[i] = Rec { hash: fnv(FNV0, t), off: off as u16, len: if fits { t.len() as u16 } else { NOT_KEPT } };
+        self.rec[i] = Rec { hash: fnv(FNV0, t), off: if new == 0 { 0 } else { off as u16 }, len: if fits { t.len() as u16 } else { NOT_KEPT } };
     }
 
     /// Line `i` forgotten (its text's room freed).

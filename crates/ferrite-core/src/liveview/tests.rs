@@ -189,6 +189,35 @@ fn long_lines_and_full_text() {
     sync(&mut t, &mut pc, &screen.replacen("value 3\"", "v\"", 12));
 }
 
+/// LINK-47: screens of any lines one after another, some blank, cut to small events, are kept right: the text
+/// stays inside its room (a line with no text once kept an old offset past the end, and the radio restarted with
+/// Live View open: found by the soak, Dec 22, 2026).
+#[test]
+fn screens_of_any_lines() {
+    let mut x = 1u32;
+    let mut below = |n: u32| {
+        (x ^= x << 13, x ^= x >> 17, x ^= x << 5);
+        x % n
+    };
+    let (mut t, mut pc) = (Track::new(), Pc::default());
+    for _ in 0..3_000 {
+        let screen: String = (0..below(14)).map(|i| if below(4) == 0 { "\n".into() } else { std::format!("row {i} \"{}\"\n", "x".repeat(below(110) as usize)) }).collect();
+        if let Some(d) = ev(&mut t, &screen, 240) {
+            pc.take(&d).unwrap();
+        }
+        if below(5) == 0 {
+            sync(&mut t, &mut pc, &screen);
+        }
+        let mut kept: Vec<(u16, u16)> = t.rec.iter().filter(|r| r.len != NOT_KEPT && r.len > 0).map(|r| (r.off, r.len)).collect();
+        kept.sort();
+        let end = kept.iter().fold(0, |at, &(off, len)| {
+            assert_eq!(off, at, "the texts lie end to end");
+            off + len
+        });
+        assert_eq!(end, t.used);
+    }
+}
+
 /// LINK-47: a control byte goes as `?`; coding into too little room fails, decoding into it is cut.
 #[test]
 fn coding_edges() {
