@@ -343,15 +343,15 @@ struct Past {
     frames: Vec<PastFrame>,
 }
 
-/// What was over it, its pixels' hash, what drew it, and the pixels once they were asked for.
-type PastFrame = (String, u64, std::rc::Rc<Rec>, std::cell::OnceCell<Vec<u16>>);
+/// What was over it, its pixels' hash, what drew it, and once they were asked for the pixels and which are a popup's.
+type PastFrame = (String, u64, std::rc::Rc<Rec>, std::cell::OnceCell<(Vec<u16>, Vec<bool>)>);
 
 /// How many frames of a screen are kept.
 const PAST_FRAMES: usize = 90;
 
 /// While time passes (the simulator): a value may wait for its next redraw (an age, by the minute), so the panel may
-/// have a line as an earlier frame of the same state had it, that state with nothing over it or the same. A page's, a
-/// row's or a popup's leftovers are still found: their state was another.
+/// have a line as an earlier frame of the same state had it, where nothing lay over that line, or the same popup as now.
+/// A page's, a row's or a popup's leftovers are still found: their state was another, or their pixels the popup's.
 pub fn ages_wait() {
     AGES.with(|a| a.set(true));
     PAST.with(|p| *p.borrow_mut() = Past::default());
@@ -363,7 +363,12 @@ fn waits(px: &[u16], y: i32, xs: (i32, i32)) -> bool {
     PAST.with(|p| {
         let p = p.borrow();
         p.frames.iter().any(|(over, _, rec, f)| {
-            (*over == p.over || over.starts_with(NOTHING_OVER)) && f.get_or_init(|| Board::painted(&rec.items).px)[a..=b] == px[a..=b]
+            let (was, covered) = f.get_or_init(|| {
+                let b = Board::painted(&rec.items);
+                let covered = b.own.iter().map(|o| o.k != NONE && rec.items[o.k].cover != 0).collect();
+                (b.px, covered)
+            });
+            was[a..=b] == px[a..=b] && (*over == p.over || over.starts_with(NOTHING_OVER) || !covered[a..=b].contains(&true))
         })
     })
 }
@@ -974,5 +979,36 @@ mod tests {
         fb.fill(100, 90, 3, 1, TEXT);
         assert_eq!(run(&fb, None), ["left"]);
         assert!(run(&fb, Some((90, 91))).is_empty());
+    }
+
+    /// While time passes a line may stay as an earlier frame had it, a popup elsewhere on that frame or not; the
+    /// popup's own pixels may not.
+    #[test]
+    fn a_line_waits_a_popup_does_not() {
+        let screen = |p: &mut dyn Panel, time: &[u8], popup: bool| {
+            p.fill(0, 0, W, H, BG);
+            line(&mut crate::canvas::direct(p), 8, 40, time);
+            if popup {
+                let _box = w::over_screen();
+                p.fill(8, 200, 200, 40, SURFACE);
+            }
+        };
+        let run = |keep_popup: bool| {
+            crate::clipcheck::start();
+            ages_wait();
+            drawn(&|f| write!(f, "Log toast 1 menu 0"));
+            frame(|p| screen(p, b"19:01", true));
+            drawn(&|f| write!(f, "Log toast 0 menu 0"));
+            frame(|p| screen(p, b"19:00", false));
+            let mut fb = crate::fb::FrameBuffer::new();
+            screen(&mut fb, b"19:01", keep_popup);
+            let _ = left(&fb.px, None);
+            let k: Vec<_> = crate::clipcheck::raw().iter().map(|c| c.kind).collect();
+            crate::clipcheck::stop();
+            AGES.with(|a| a.set(false));
+            k
+        };
+        assert!(run(false).is_empty());
+        assert_eq!(run(true), ["left"]);
     }
 }

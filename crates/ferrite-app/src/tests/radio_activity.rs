@@ -2936,7 +2936,7 @@ fn mute_speaker_in_kiss_and_tracker() {
     let mut t = ready();
     let c = 1 << crate::aprs::APRS_SLOT;
     t.app.set.bt = true;
-    let mut to = |t: &mut T, v: u8| {
+    let to = |t: &mut T, v: u8| {
         t.app.set_aprs_select(v);
         t.wait(100);
         assert_eq!(t.app.set.aprs_select(), v);
