@@ -38,6 +38,7 @@ mod layouts;
 mod log;
 mod misc;
 mod lowpower;
+mod map;
 mod msgs;
 mod opts;
 mod pin;
@@ -243,6 +244,12 @@ impl T {
         let mut rec = Texts(Vec::new());
         self.app.render_texts(&mut rec, &self.live, &self.dev, store);
         rec.0.join(" ")
+    }
+
+    /// Drawn with another store, as [`T::draw`]: the checks see it ([`T::texts_in`] only lists the words).
+    pub fn draw_in(&mut self, store: &impl crate::chan::ChannelStore) {
+        ferrite_ui::clipcheck::context(self.name());
+        self.app.render(&mut self.fb, &self.live, &self.dev, store);
     }
 
     /// A tap with another store, drawn with it.

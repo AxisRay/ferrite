@@ -143,6 +143,10 @@ const PLACES: &[Place] = &[
             h.loaded = false;
         }
     }),
+    ("the map without a position", |t| {
+        t.open(Dest::Map);
+        t.app.screen = Screen::Map(crate::screens::map::Map { lost: true, ..crate::screens::map::Map::new() }); // (as its drawing sets it)
+    }),
     ("a channel's name", |t| text(t, TextFor::ChannelName)),
     ("a stored channel's name", |t| text(t, TextFor::Channel(3))),
     ("a new channel's name", |t| text(t, TextFor::SaveName)),

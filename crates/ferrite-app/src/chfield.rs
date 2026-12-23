@@ -172,10 +172,7 @@ fn freq_step(f: Freq10, d: i32, region: Option<Region>) -> Freq10 {
     let step = STEPS[band_step(band_near(f), region) as usize].0 as i32;
     let (lo, hi) = if f < crate::chan::HF_TOP { (crate::chan::CH_LO, crate::chan::HF_TOP - 1) } else { (mhz(64), mhz(1300)) };
     let n = (f as i32 + d * step).clamp(lo as i32, hi as i32) as Freq10;
-    match n {
-        _ if (mhz(630) + 1..mhz(756)).contains(&n) => if d > 0 { mhz(756) } else { mhz(630) },
-        _ => n,
-    }
+    ferrite_core::freq::over_gap(n, d > 0)
 }
 
 /// An item's value `v` (its knob index) on a channel; Offset's 4th choice is Split on today's TX (VFO-16, as MENU

@@ -357,7 +357,9 @@ impl View for Acars {
         }
         // DISP-31: a message gone from the log takes its page's rows with it
         let gone = self.detail && st.data().acars().is_none_or(|a| a.get(self.cur.sel, &mut []).is_none());
-        app.page(lcd, (self.detail, self.strip, gone));
+        // (and a fresh page when * filters: a list that fits after it has no scroll cue, and clearing the cue took the
+        // rows' last 3 px with it)
+        app.page(lcd, (self.detail, self.strip, app.set.acars_text, gone));
         if self.strip && !self.detail {
             Self::strip(app, lcd, cx.live);
         }

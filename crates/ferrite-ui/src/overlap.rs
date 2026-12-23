@@ -41,12 +41,14 @@ type Rect = (i32, i32, i32, i32);
 type At = Option<&'static Location<'static>>;
 
 /// One recorded primitive, as the drawing gave it.
-#[derive(Clone, Hash)]
+#[derive(Clone, Hash, PartialEq)]
 enum Op {
     Fill(Rect, u16),
     /// A region's background ([`crate::canvas::banded`]).
     Region(Rect, u16),
     Rounded(bool, Rect, i32, u16),
+    /// A 1 px circle: its middle, radius and colour.
+    Circle(i32, i32, i32, u16),
     Text { x: i32, base: i32, s: Vec<u8>, f: usize, fg: u16, bg: u16, y0: i32, y1: i32 },
     Mask { x: i32, y: i32, m: usize, c: u16, m2: Option<(usize, u16)>, bg: u16 },
     Icon { x: i32, y: i32, alt: bool, code: u8, c: u16, bg: u16 },
@@ -176,6 +178,10 @@ pub(crate) fn rounded(frame: bool, x: i32, y: i32, w: i32, h: i32, r: i32, c: u1
     put(Op::Rounded(frame, (x, y, w, h), r, c));
 }
 
+pub(crate) fn circle(x: i32, y: i32, r: i32, c: u16) {
+    put(Op::Circle(x, y, r, c));
+}
+
 pub(crate) fn text(x: i32, base: i32, s: &[u8], f: &'static Font4, fg: u16, bg: u16, y0: i32, y1: i32) {
     put(Op::Text { x, base, s: s.to_vec(), f: f as *const Font4 as usize, fg, bg, y0, y1 });
 }
@@ -282,7 +288,7 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
     use core::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     (crate::theme::get(), crate::theme::color()).hash(&mut h);
-    rec.items.iter().for_each(|i| i.op.hash(&mut h));
+    rec.items.iter().for_each(|i| (&i.op, i.part).hash(&mut h));
     let ops = h.finish();
     let px = SEEN.with(|s| s.borrow().get(&ops).copied()).unwrap_or_else(|| {
         let b = Board::painted(&rec.items);
@@ -580,6 +586,7 @@ impl<'a> Board<'a> {
             Op::Fill((x, y, w, h), c) | Op::Region((x, y, w, h), c) => cap.fill(*x, *y, *w, *h, *c),
             Op::Rounded(true, (x, y, w, h), r, c) => cap.frame_r(*x, *y, *w, *h, *r, *c),
             Op::Rounded(false, (x, y, w, h), r, c) => cap.fill_r(*x, *y, *w, *h, *r, *c),
+            Op::Circle(x, y, r, c) => cap.circle(*x, *y, *r, *c),
             Op::Text { x, base, s, f, fg, bg, y0, y1 } => {
                 cap.text4_rows(*x, *base, s, font(*f), *fg, *bg, *y0, *y1);
             }
@@ -590,9 +597,10 @@ impl<'a> Board<'a> {
                 cap.push_buf(v);
             }
         }
-        // the letters' own rows, whatever the text was given
+        // the letters' own rows, whatever the text was given (a part of the screen drawn again cuts on purpose: the
+        // parts beside it have the rest)
         if let Op::Text { x, base, s, f, fg: c, bg: b, y0, y1 } = &it.op {
-            let (top, end) = clip.map_or((*y0, *y1), |(_, y, _, h)| ((*y0).max(y), (*y1).min(y + h)));
+            let (top, end) = clip.filter(|_| !it.part).map_or((*y0, *y1), |(_, y, _, h)| ((*y0).max(y), (*y1).min(y + h)));
             let mut out = Vec::new();
             let mut each = |x: i32, y: i32, c: u16| {
                 if (y < top || y >= end) && c != bg && dist(c, bg) * 5 >= full * 2 {
@@ -685,6 +693,10 @@ impl<'a> Board<'a> {
                     }
                     let i = (ny * W + nx) as usize;
                     let n = self.own[i];
+                    // (a text going on in the next part drawn: itself)
+                    if n.k != NONE && self.items[o.k].part && self.items[o.k].op == self.items[n.k].op {
+                        continue;
+                    }
                     if n.k == o.k || n.k == NONE || n.paper || !n.ink || self.kind[n.k] == Kind::Ground {
                         continue;
                     }
@@ -774,7 +786,7 @@ fn kind(i: &Item) -> Kind {
             _ if *c == crate::gfx::BG => Kind::Ground,
             _ => Kind::Shape,
         },
-        Op::Rounded(true, ..) => Kind::Line,
+        Op::Rounded(true, ..) | Op::Circle(..) => Kind::Line,
         Op::Rounded(false, ..) | Op::Raw(..) => Kind::Shape,
         Op::Text { .. } => Kind::Text,
         Op::Mask { .. } | Op::Icon { .. } => Kind::Icon,
@@ -786,6 +798,7 @@ fn name(i: &Item) -> String {
         Op::Fill((x, y, w, h), c) => std::format!("the fill {x},{y} {w}x{h} #{c:04X}"),
         Op::Region((x, y, w, h), _) => std::format!("the region {x},{y} {w}x{h}"),
         Op::Rounded(f, (x, y, w, h), _, c) => std::format!("the {} {x},{y} {w}x{h} #{c:04X}", if *f { "frame" } else { "box" }),
+        Op::Circle(x, y, r, _) => std::format!("the circle {x},{y} r {r}"),
         Op::Text { s, x, base, .. } => std::format!("{:?} ({x},{base})", String::from_utf8_lossy(s)),
         Op::Mask { x, y, .. } | Op::Icon { x, y, .. } => std::format!("the icon at {x},{y}"),
         Op::Raw((x, y, w, h), _) => std::format!("the pixels {x},{y} {w}x{h}"),
@@ -820,6 +833,39 @@ mod tests {
     /// A line's own rows: its letters', none of the next line's.
     fn line(p: &mut impl Panel, x: i32, base: i32, s: &[u8]) {
         p.text4_rows(x, base, s, &BODY, TEXT, BG, base - INK_UP, base + INK_DOWN);
+    }
+
+    /// A page drawn in strips (the map): its circles are known, and a text over the edge of two strips is one text; a
+    /// strip that isn't drawn as a part, or a text that isn't in the next one, is still a cut.
+    #[test]
+    fn strips() {
+        let strip = |p: &mut dyn Panel, y: i32, part: bool, s: &[u8]| {
+            let draw = |b: &mut crate::canvas::Band<'_>| {
+                b.circle(180, 60, 30, LINE);
+                b.text4_rows(10, 60, s, &BODY, TEXT, BG, 60 - INK_UP, 60 + INK_DOWN);
+            };
+            let p = &mut crate::canvas::direct(p);
+            if part {
+                crate::canvas::banded_part(p, 0, y, W, 20, BG, draw)
+            } else {
+                crate::canvas::banded(p, 0, y, W, 20, BG, draw)
+            }
+        };
+        let kinds = |part: bool, second: &[u8]| {
+            crate::clipcheck::start();
+            frame(|p| {
+                p.fill(0, 0, W, H, BG);
+                strip(p, 35, part, b"Hills");
+                strip(p, 55, part, second);
+            });
+            let mut v: Vec<_> = crate::clipcheck::raw().iter().map(|c| c.kind).collect();
+            v.sort();
+            v.dedup();
+            v
+        };
+        assert_eq!(kinds(true, b"Hills"), [""; 0]);
+        assert_eq!(kinds(false, b"Hills"), ["rows", "touch"]);
+        assert_eq!(kinds(true, b"HHHHH"), ["touch"]);
     }
 
     /// Text on its own, on a box, on a picked cell and two lines a step apart: nothing to say.
