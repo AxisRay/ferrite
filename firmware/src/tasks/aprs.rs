@@ -17,7 +17,7 @@
 //! beacons alone go out, on C. Bluetooth KISS waits for roadmap 3d. The digipeater
 //! follows 0 5 7 (off by default, APRS-12, APRS-26).
 
-use super::dsp::{Burst, Frame, Heard, AFSK_DONE, AFSK_TX, APRS_RX};
+use super::dsp::{Frame, Heard, AFSK_DONE, AFSK_TX, APRS_RX};
 use crate::chan::DSP;
 use crate::store::Store;
 use ferrite_app::aprs_live::uaprs::kiss;
@@ -25,7 +25,7 @@ use ferrite_app::aprs_live::{Clear, ClearWait, KissQueue, CLEAR_WAIT_MS, FRAME_M
 use ferrite_app::data::{Data, Event, MsgState, Src};
 use ferrite_app::screens::{msgs, transmit};
 use ferrite_app::App;
-use ferrite_core::audio::{burst_push, BURST_MAX};
+use ferrite_core::audio::burst_push;
 use ferrite_core::msg::{DecoderKind, DspCmd, LiveAll};
 use ferrite_core::txplan;
 use ferrite_ui::text::Buf;
@@ -308,24 +308,27 @@ impl Aprs {
                 }
             }
             &Tx::Keying { at_ms, what, refusals } => {
-                if live.tx.keyed && live.tx.slot == SLOT_C {
+                if live.tx.keyed && live.tx.slot == SLOT_C && AFSK_TX.free() {
                     // KISS-14: the client's frames waiting now, as many as one key-up takes, back to back
-                    let mut out = Burst { len: 0, txdelay_10ms: self.frame.txdelay_10ms, fx25: self.frame.fx25, level: self.frame.level, b: [0; BURST_MAX] };
-                    let mut frames = 1;
-                    if what == "KISS" {
-                        if let Some((used, n, txdelay)) = self.kiss_q.pop_burst(&mut out.b) {
-                            (out.len, out.txdelay_10ms, out.fx25, out.level, frames) = (used as u16, txdelay, 0, 1, n);
-                        }
-                    } else if let Some(used) = burst_push(&mut out.b, 0, self.frame.bytes()) {
+                    let (own, q) = (&self.frame, &mut self.kiss_q);
+                    let sent = AFSK_TX.fill(|out| {
+                        (out.txdelay_10ms, out.fx25, out.level) = (own.txdelay_10ms, own.fx25, own.level);
+                        let (used, frames) = if what == "KISS" {
+                            let (used, n, txdelay) = q.pop_burst(&mut out.b)?;
+                            (out.txdelay_10ms, out.fx25, out.level) = (txdelay, 0, 1);
+                            (used, n)
+                        } else {
+                            (burst_push(&mut out.b, 0, own.bytes())?, 1)
+                        };
                         out.len = used as u16;
-                    }
-                    if out.len == 0 {
+                        Some((used, out.txdelay_10ms, frames))
+                    });
+                    let Some((used, txdelay, frames)) = sent else {
                         // KISS turned off while keying: nothing left to send
                         transmit::data_unkey(app, SLOT_C);
                         self.tx = Tx::Idle;
                         return;
-                    }
-                    AFSK_TX.signal(out);
+                    };
                     if what == "Beacon" {
                         extra.aprs.beacon_sent(now_s); // APRS-53: on the Sent page
                         extra.changed();
@@ -335,7 +338,7 @@ impl Aprs {
                             extra.kiss_sent(); // APRS-17.2: frames that go out, not ones only asked for
                         }
                         kiss_log(|b| {
-                            let _ = ufmt::uwrite!(b, "kiss: keyed after {} ms, playing {} frames, {} B, txdelay {} ms", now_ms.wrapping_sub(at_ms), frames, out.len, out.txdelay_10ms as u16 * 10);
+                            let _ = ufmt::uwrite!(b, "kiss: keyed after {} ms, playing {} frames, {} B, txdelay {} ms", now_ms.wrapping_sub(at_ms), frames, used, txdelay as u16 * 10);
                         });
                     }
                     self.tx = Tx::Playing { at_ms: now_ms };
