@@ -626,7 +626,7 @@ pub fn clip_note<'a>(note: impl FnOnce() -> (&'static str, &'a [u8], i32, i32)) 
 /// right, the one between centred in the gap.
 pub fn hint_bar(lcd: &mut impl Panel, items: &[(&str, &str)]) {
     #[cfg(feature = "clipcheck")]
-    let _own = crate::clipcheck::HintArea::new();
+    let _own = crate::clipcheck::HintArea::bar();
     // Off-screen, sent once (DISP-25): the key boxes were drawn over their own blank.
     crate::canvas::banded(lcd, 0, HINT_Y, W, HINT_H, BG, |b| hint_bar_now(b, items));
 }
@@ -990,7 +990,7 @@ fn toast_large(lcd: &mut impl Panel, head: &[u8], body: &[u8], icon: bool) {
         envelope(lcd, x, HINT_Y + 6, BLUE);
         x += 18;
     }
-    let base = HINT_Y + HINT_BASE;
+    let base = HINT_Y + HINT_BASE + 1; // ("V/M": the stroke clear of the rule)
     x += lcd.text4_rows(x, base, fit(head, &BODY_B, W - 8 - x), &BODY_B, TEXT, TOAST, HINT_Y + 1, HINT_Y + HINT_H);
     if !body.is_empty() && x < W - 15 {
         x += if head.is_empty() { 0 } else { 7 };
@@ -1090,7 +1090,8 @@ fn list_row_large(lcd: &mut impl Panel, y: i32, h: i32, r: &Row, big: bool) {
     let bg = if r.selected { BLUE } else { BG };
     let (fg, sub) = if r.selected { (BLUE_FG, BLUE_FG) } else { (if r.grey { DIM } else { TEXT }, SUB) };
     let nf: &Font4 = if big { &MENU } else { &BODY };
-    let base = y + h / 2 + if big { MENU_MID } else { BODY_MID };
+    // (4 px over the row's end: a descender clear of the picked row under it, on the 20 px rows)
+    let base = (y + h / 2 + if big { MENU_MID } else { BODY_MID }).min(y + h - 4);
     let x = if let Some(n) = r.num {
         if crate::fonts::NUM_X > 0 {
             lcd.fill(0, y, crate::fonts::NUM_X, h, bg);
@@ -1240,7 +1241,10 @@ fn kv_large(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], va
     // second's baseline was past the row's end and only the tops of its letters showed)
     let mid = if st.wrap && v.len() < value.len() { h.min(KV_LINE) } else { h };
     // (centred over the rule, so a descender ends clear of it)
-    let base = y + if st.base == 0 { (mid - st.line as i32) / 2 + BODY_MID } else { st.base as i32 + (BODY_ASC - 13) };
+    let room = mid - st.line as i32;
+    // (a 16 px row, the RM-08's Status tables: a clear row over the capitals, and the descenders end on its rule)
+    let _tight = (room <= 16).then(overlap_ok);
+    let base = y + if st.base == 0 { (room / 2 + BODY_MID).min(room - if room <= 16 { 3 } else { 4 }) } else { st.base as i32 + BODY_ASC - 15 };
     let base2 = base + KV_LINE - 2;
     let y2 = base2 - INK_UP; // the second line's rows, under the first's descenders
     lcd.fill(0, y, W, y1 - y, bg);
@@ -1722,7 +1726,7 @@ impl StatusBar {
         // SBAR-22: Dry TX in amber (night red's red, cyberpunk's magenta), a word as DISP-10 asks: 151..175 at most.
         if self.dry {
             let w = text4_width(b"DRY", &BODY_B);
-            x -= w + 4;
+            x -= w + if crate::fonts::LARGE { 2 } else { 4 }; // (the 16 px clock ends where it would start: "14:32Z")
             field(lcd, x, w, 0, SBAR_H - 1, SBAR_BASE, b"DRY", const { &st(&BODY_B, AMBER, BG, Align::Left) });
         }
         // SBAR-24: Low Power Mode in the battery's fill colour (a saving, not a warning). GPS and Bluetooth are off
@@ -1994,6 +1998,7 @@ impl StatusBar {
         if self.gps != GpsState::Off {
             x -= 18;
             if self.gps == GpsState::Fix {
+                let _icon = overlap_ok(); // the ring's centre filled
                 lcd.mask4(x, 4 + LD, &ICON_GPS, GREEN, None, BG);
                 lcd.fill_r(x + 3, 7 + LD, 6, 6, 3, GREEN);
             } else {

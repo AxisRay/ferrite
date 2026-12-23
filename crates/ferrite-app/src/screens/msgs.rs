@@ -1328,8 +1328,9 @@ fn caret(lcd: &mut impl Panel, text: &[u8], at: usize, x: i32, y: i32, w_: i32, 
     let lw = text4_width(last, &BODY);
     let base = y + 13 + line * 17;
     if under > 0 && !last.is_empty() {
-        lcd.fill(x + lw - under.min(lw), base + BODY_MID - 3, under.min(lw), 2, c); // under the descenders
+        lcd.fill(x + lw - under.min(lw), base + crate::screens::geometry::forms::TAP_DY, under.min(lw), 2, c); // under the descenders
     } else {
+        let _caret = w::over_screen(); // between two letters, against the next
         lcd.fill(x + lw + 1, base - 12, 1, 15, BLUE);
     }
 }

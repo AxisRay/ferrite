@@ -16,6 +16,7 @@ mod browse;
 mod chedit;
 mod coming;
 mod confirm;
+mod crowded;
 mod drive;
 /// The UI's own cov tests of its layouts (`screens/<screen>/<ui>_cov.rs`, build.rs): only this build's UI's.
 mod ui {
@@ -183,6 +184,13 @@ impl T {
     pub fn draw(&mut self) {
         ferrite_ui::clipcheck::context(self.name());
         self.app.render(&mut self.fb, &self.live, &self.dev, &self.s);
+        if !self.app.redraw_deferred() {
+            // DISP-31: nothing of an earlier frame left on the panel (what redraws a frame later has its frame)
+            if ferrite_ui::overlap::differs(&self.fb.px, self.app.history_rows()) {
+                self.app.render(&mut self.fb, &self.live, &self.dev, &self.s);
+            }
+            ferrite_ui::overlap::left(&self.fb.px, self.app.history_rows());
+        }
         self.audit.check(&mut self.app, &self.live, &self.dev, &self.s);
     }
 

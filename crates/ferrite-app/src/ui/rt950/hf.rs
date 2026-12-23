@@ -51,7 +51,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         w::freq(lcd, 12, 232, 92, h.freq, &DIG_46, &DIG_28, TEXT, SUB, BG);
     }
     let (ux, uw) = digit_under(h.freq, h.step());
-    if app.dirty(R_LINE, Mix::new().h(&h.freq).h(&h.step).get()) {
+    if app.dirty(R_LINE, Mix::new().h(&h.freq).h(&h.step()).get()) {
         ferrite_ui::canvas::banded(lcd, 12, 96, 220, 3, BG, |lcd| lcd.fill(ux, 96, uw, 3, BLUE)); // one pass: no flicker
     }
     // The step and receiver, and the signal in S units (with the SNR on the SI4732).
@@ -70,8 +70,9 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         let _ = if exp || step.len() > 6 { uwrite!(t, "{} \u{b7} {}", step, rx) } else { uwrite!(t, "{} step \u{b7} {}", step, rx) };
         // DISP-31: to y 119, above the band strip (from 118, its marker from 119): to 120 each signal change cut the
         // marker's top pixel row
-        w::field(lcd, 12, 140, 104, 119, 116, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-        w::field(lcd, 152, 80, 104, 119, 116, su.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
+        let (sw, s) = su_room(su.as_bytes(), &UI_12B, text4_width(t.as_bytes(), &UI_12), 220, 80);
+        w::field(lcd, 12, 220 - sw, 104, 119, 116, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        w::field(lcd, 232 - sw, sw, 104, 119, 116, s, const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
     }
     // SIDE2's mode row for a moment (HF-12), over the band strip and the meter; else those.
     // HF-3, HF-19: the patch's progress in a box of the same place while it streams.
@@ -96,7 +97,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
     }
     let lit = w::meter_level(rssi);
     if loading && !popup && app.dirty(R_SUB, Mix::new().h(&pct).get()) {
-        patch_progress(lcd, PATCH_BAR_Y, pct); // only the bar and the percent change as it goes
+        patch_progress(lcd, PATCH_BAR_Y, pct, false); // only the bar and the percent change as it goes
     }
     if !covered && app.dirty(R_SUB, Mix::new().h(&lit).get()) {
         w::meter(lcd, 12, 158, None, lit, GREEN, BG);

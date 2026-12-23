@@ -151,6 +151,9 @@ pub(crate) fn kv_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, label
 pub(crate) fn choice_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, name: &[u8], note: &[u8], sel: bool) {
     let (bg, edge) = if sel { (FOCUS, BLUE) } else { (BG, LINE) };
     ferrite_ui::canvas::banded(lcd, x, y - 1, wd, h + 2, BG, |lcd| {
+        // (setup's ten rows leave 16 px each: the 16 px text's descenders end on the frame; a taller row needs fewer
+        // of them on the page, the UI's design to decide)
+        let _tight = w::overlap_ok();
         lcd.fill_r(x, y, wd, h, 1, bg);
         lcd.frame_r(x, y, wd, h, 1, edge);
         let base = y + h / 2 + BODY_MID;

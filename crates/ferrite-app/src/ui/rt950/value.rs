@@ -84,7 +84,7 @@ pub(super) fn render(this: Value, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
                 text4_width(vt.as_bytes(), &BODY_B)
             };
             if !txl.is_empty() {
-                w::field(b, W / 2 - 80, 160, y0 + 30, y0 + 42, y0 + 40, txl.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
+                w::field(b, W / 2 - 80, 160, y0 + 30 - ferrite_ui::fonts::LARGE as i32, y0 + 42, y0 + 40 + ferrite_ui::fonts::LARGE as i32, txl.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Center) });
             }
             let ax = (tw / 2 + 22).min(96);
             b.tri(W / 2 - ax - 10, y0 + 14, 12, 2, SUB);

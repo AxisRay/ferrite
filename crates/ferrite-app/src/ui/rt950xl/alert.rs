@@ -72,7 +72,7 @@ pub(super) fn render(this: Alert, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         let ty = if tight { y } else { w::HINT_Y - 44 };
         ferrite_ui::canvas::banded(lcd, 7, ty, W - 14, w::HINT_Y - 6 - ty, ALERT_BG, |lcd| {
             w::bell(lcd, 16, ty + 4, c, ALERT_BG, this.silenced);
-            w::wrap(lcd, 32, W - 44, ty, w::HINT_Y - 6, ty + 14, BODY_STEP, t, &BODY, c, ALERT_BG);
+            w::wrap(lcd, 32, W - 44, ty, w::HINT_Y - 6, ty + 14 - tight as i32, BODY_STEP, t, &BODY, c, ALERT_BG);
         });
     }
 }

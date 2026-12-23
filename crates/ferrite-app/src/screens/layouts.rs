@@ -152,7 +152,7 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let (x, y) = (8 + (i as i32 % 3) * ((W - 12) / 3), 96 + (i as i32 / 3) * 36);
         if !bcast && app.dirty(3 + i, Mix::new().h(&v[i]).get()) {
             w::field(lcd, x, (W - 12) / 3 - 2, y, y + 16, y + 12, l.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
-            w::field(lcd, x, (W - 12) / 3 - 2, y + 16, y + 34, y + 30, v[i].as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+            w::field(lcd, x, (W - 12) / 3 - 2, y + 16, y + 34, y + 30, tight_tx(&v[i], &BODY_B, (W - 12) / 3 - 2).as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
         }
     }
     // S-meter with its scale. A broadcast slot's is the SI4732's signal on the FM screen's scale (0-70 dBuV, as
@@ -407,4 +407,14 @@ pub(crate) fn activity_place(app: &mut App, s: u8, live: &LiveAll, store: &impl 
 /// HOME-19: whether the place fits the activity layout's value line between `tone` and `power`.
 pub(crate) fn place_fits(pl: &[u8], tone: &[u8], power: &[u8]) -> bool {
     !pl.is_empty() && text4_width(pl, &BODY) + 8 <= W - 26 - text4_width(power, &BODY) - 51 - text4_width(tone, &BODY)
+}
+
+/// A split's "TX 1303.725" without its space where the column is a digit too narrow for it (23 cm).
+pub(crate) fn tight_tx(v: &Buf<16>, f: &ferrite_ui::font4::Font4, room: i32) -> Buf<16> {
+    let mut t = *v;
+    if text4_width(v.as_bytes(), f) > room && v.as_bytes().starts_with(b"TX ") {
+        t.set(b"TX");
+        t.push(&v.as_bytes()[3..]);
+    }
+    t
 }

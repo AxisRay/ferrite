@@ -595,7 +595,10 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
                     226
                 };
                 if !clr.is_empty() {
-                    w::field(lcd, sx, right - sx, y + 7, y + 24, y + 20, clr.as_bytes(), &w::st(&UI_12, clr_c, SURFACE, Align::Right));
+                    // (its amber says what it is where the word has no room, beside "Muted")
+                    let clr = clr.as_bytes();
+                    let clr = if text4_width(clr, &UI_12) > right - sx { clr.strip_prefix(b"CLR ").unwrap_or(clr) } else { clr };
+                    w::field(lcd, sx, right - sx, y + 7, y + 24, y + 20, clr, &w::st(&UI_12, clr_c, SURFACE, Align::Right));
                 }
             });
         } else {

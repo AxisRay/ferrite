@@ -214,7 +214,7 @@ pub(super) fn render_refused(this: TxRefused, app: &mut App, lcd: &mut impl Pane
     let fixes = fx.is_some();
     let pw = text4_width(path.as_bytes(), &BODY_B) + 12;
     let below = fixes && pw + 6 + text4_width(name.as_bytes(), &BODY) > DLG_W;
-    let h = 38 + DLG_STEP.0 * n + if m > 0 { DLG_STEP.1 * m + 4 } else { 0 } + if fixes { 32 } else { 0 } + if below { 20 } else { 0 };
+    let h = 38 + DLG_STEP.0 * n + if m > 0 { DLG_STEP.1 * m + 4 } else { 0 } + if fixes { 34 } else { 0 } + if below { 20 } else { 0 };
     let y = (w::SBAR_H + w::HINT_Y) / 2 - 10 - h / 2;
     parts::dialog(lcd, y, h, b"Can't transmit", RED);
     wrap(lcd, DLG_X, DLG_W, y + 45, DLG_STEP.0, n, a.as_bytes(), &BODY, TEXT, SURFACE);
@@ -225,8 +225,8 @@ pub(super) fn render_refused(this: TxRefused, app: &mut App, lcd: &mut impl Pane
     }
     if fixes {
         let wd = parts::path_chip(lcd, DLG_X, ty, path.as_bytes(), SURFACE);
-        let (nx, ny) = if below { (DLG_X, ty + 20) } else { (DLG_X + wd + 6, ty) };
-        lcd.text4_rows(nx, ny + 15, name.as_bytes(), &BODY, TEXT, SURFACE, ny, ny + 20);
+        let (nx, ny) = if below { (DLG_X, ty + 21) } else { (DLG_X + wd + 6, ty) };
+        lcd.text4_rows(nx, ny + parts::PATH_CHIP_B, name.as_bytes(), &BODY, TEXT, SURFACE, ny, ny + 20);
     }
 }
 

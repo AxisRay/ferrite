@@ -24,8 +24,9 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
             app.menu_row(lcd, i, 23 + 25 * i as i32, 25, &r); // the menus' text (decision 372)
         }
         let r = Row { num: Some(0), name: b"Full menu", value: b">", dot: false, selected: false, grey: false };
-        app.menu_row(lcd, 6, 23 + 25 * 6, 25, &r);
-        app.help_txt(lcd, 204, 46, OPTIONS[this.row as usize % OPTIONS.len()].1, b"HF MENU");
+        // (half a row under the options, so the two-line help box ends over the hint bar: it covered the hints)
+        app.menu_row(lcd, 6, 23 + 25 * 4 + 12, 25, &r);
+        app.help_txt(lcd, 164, w::HINT_Y - 2 - 164, OPTIONS[this.row as usize % OPTIONS.len()].1, b"HF MENU");
         return;
     }
     // HF-15 (decision 349): the "rig" layout.
@@ -36,7 +37,8 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
     agc_text(h.agc, &mut agc);
     // Row 1: the mode as a badge, the filter and AGC as chips, the band at the right.
     if app.dirty(R_HEAD, Mix::new().h(&h.mode).b(h.bw_text().as_bytes()).b(agc.as_bytes()).b(band.as_bytes()).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 22 + w::TOP_DY, W, 20, BG, |lcd| {
+        let (y, rows) = if LARGE { (24, w::CHIP_H) } else { (22, 20) }; // the chips are its tallest
+        ferrite_ui::canvas::banded(lcd, 0, y, W, rows, BG, |lcd| {
             let name = mode_name(h.mode).as_bytes();
             let c = mode_colour(h.mode);
             if LARGE {
@@ -55,7 +57,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         w::freq(lcd, 12, if w::SHORT { KEYS_X - 8 } else { W - 8 }, 92, h.freq, &DIG_46, &DIG_28, TEXT, SUB, BG);
     }
     let (ux, uw) = digit_under(h.freq, h.step());
-    if app.dirty(R_LINE, Mix::new().h(&h.freq).h(&h.step).get()) {
+    if app.dirty(R_LINE, Mix::new().h(&h.freq).h(&h.step()).get()) {
         ferrite_ui::canvas::banded(lcd, 12, 96, W - 20, 3, BG, |lcd| lcd.fill(ux, 96, uw, 3, BLUE)); // one pass: no flicker
     }
     // The step and receiver, and the signal in S units (with the SNR on the SI4732).
@@ -73,10 +75,11 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         let rx = if chip1 { "chip 1" } else if exp { "SI4732 exp" } else { "SI4732" };
         // (the RM-08's 16 px: never the word, the S reading and SNR need the room)
         let _ = if exp || step.len() > 6 || LARGE { uwrite!(t, "{} \u{b7} {}", step, rx) } else { uwrite!(t, "{} step \u{b7} {}", step, rx) };
-        // DISP-31: to y 119, above the band strip (from 118, its marker from 119): to 120 each signal change cut the
+        // DISP-31: to y 118, above the band strip (from 118, its marker from 119): to 120 each signal change cut the
         // marker's top pixel row
-        w::field(lcd, 12, STEP_W, 104, 119, 116, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
-        w::field(lcd, W - 8 - SU_W, SU_W, 104, 119, 116, su.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
+        let (sw, s) = su_room(su.as_bytes(), &BODY_B, text4_width(t.as_bytes(), &BODY), W - 20, SU_W);
+        w::field(lcd, 12, W - 20 - sw, 103, 118, STEP_B, t.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
+        w::field(lcd, W - 8 - sw, sw, 103, 118, STEP_B, s, const { &w::st(&BODY_B, TEXT, BG, Align::Right) });
     }
     // SIDE2's mode row for a moment (HF-12), over the band strip and the meter; else those.
     // HF-3, HF-19: the patch's progress in a box of the same place while it streams.
@@ -101,7 +104,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
     }
     let lit = w::meter_level(rssi);
     if loading && !popup && app.dirty(R_SUB, Mix::new().h(&pct).get()) {
-        patch_progress(lcd, PATCH_BAR_Y, pct); // only the bar and the percent change as it goes
+        patch_progress(lcd, PATCH_BAR_Y, pct, true); // only the bar and the percent change as it goes
     }
     if !covered && app.dirty(R_SUB, Mix::new().h(&lit).get()) {
         w::meter(lcd, 12, 158, None, lit, GREEN, BG);
@@ -202,9 +205,7 @@ fn short_keys(lcd: &mut impl Panel) {
     });
 }
 
-/// The step line's fields: the step and receiver, the S reading (wider for the RM-08's 16 px text).
-const STEP_W: i32 = if LARGE { 192 } else { 140 };
-
+/// The step line's S reading, at least (wider for the RM-08's 16 px text); the step and receiver have the rest.
 const SU_W: i32 = if LARGE { 104 } else { 80 };
 
 /// [`KEY_GRID`]'s key `i` and what it does.
@@ -242,3 +243,5 @@ fn held_line(lcd: &mut impl Panel) {
 
 /// The top of the SSB patch box's progress bar (HF-19): clear of the 16 px line under it.
 const PATCH_BAR_Y: i32 = 149;
+/// The step line's baseline: its descenders ("chip 1") end over the band strip's rows (118).
+const STEP_B: i32 = 115;

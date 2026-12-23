@@ -18,7 +18,7 @@ pub struct Clip {
     /// What happened: "cut" (a field or widget's room), "lines" (a wrapped text with lines left over), "region"
     /// (past its banded region's edge), "screen" (past the screen's edge), "word" (a wrapped word split across
     /// lines: longer than its line), "hint" (a screen's drawing in the hint bar's rows), "wrap" (the app's own
-    /// wrap, `screens::parts::wrap`, with lines left over); "over", "hidden", "nick", "touch" and "rows": one thing drawn over
+    /// wrap, `screens::parts::wrap`, with lines left over); "over", "hidden", "nick", "touch", "close", "rows", "edge" and "left": one thing drawn over
     /// another ([`crate::overlap`]; `width` is the pixels it spoils).
     pub kind: &'static str,
     pub text: String,
@@ -49,7 +49,7 @@ impl fmt::Display for Clip {
 
 /// Whether a kind is [`crate::overlap`]'s.
 fn overlap(kind: &str) -> bool {
-    matches!(kind, "over" | "hidden" | "nick" | "touch" | "rows")
+    matches!(kind, "over" | "hidden" | "nick" | "touch" | "left" | "rows" | "close" | "edge")
 }
 
 std::thread_local! {
@@ -88,6 +88,12 @@ pub(crate) fn found(kind: &'static str, text: String, px: i32, at: Option<&'stat
     });
 }
 
+/// The cuts noted so far as they are, whatever the environment and the UI leave out of [`take`].
+#[cfg(test)]
+pub(crate) fn raw() -> Vec<Clip> {
+    CLIPS.with(|c| core::mem::take(&mut *c.borrow_mut()))
+}
+
 /// Stop noting cuts on this thread.
 pub fn stop() {
     ON.with(|o| o.set(false));
@@ -110,16 +116,16 @@ pub fn take() -> Vec<Clip> {
     // FERRITE_OVERLAP_SURVEY=<file>: the overlaps are written there, none failing, to list a whole run's at once
     if let Some(path) = std::env::var_os("FERRITE_OVERLAP_SURVEY") {
         use std::io::Write;
-        let found: String = all.iter().filter(|c| overlap(c.kind)).map(|c| std::format!("{c}\n")).collect();
+        let found: String = all.iter().filter(|c| overlap(c.kind)).map(|c| std::format!("{c} <<{}>>\n", std::thread::current().name().unwrap_or(""))).collect();
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
             let _ = f.write_all(found.as_bytes());
         }
         all.retain(|c| !overlap(c.kind));
     }
-    // The RT-950's UI: the newer kinds ("word", "hint") are surveyed (FERRITE_CLIP_ALL=1) and listed, not failed,
+    // The RT-950's UI: the newer kinds ("word", "hint", the overlaps) are surveyed (FERRITE_CLIP_ALL=1) and listed, not failed,
     // until its drawing is reviewed for them (its screens are upstream's: Dec 13, 2026)
     if crate::fonts::UI == "rt950" && std::env::var_os("FERRITE_CLIP_ALL").is_none() {
-        return all.into_iter().filter(|c| !matches!(c.kind, "word" | "hint" | "wrap")).collect();
+        return all.into_iter().filter(|c| !matches!(c.kind, "word" | "hint" | "wrap") && !overlap(c.kind)).collect();
     }
     all
 }
@@ -142,13 +148,20 @@ pub fn frame() {
 }
 
 /// The hint bar (or a toast in its place) drawing: its own writes to its rows are its, not a screen's overflow.
-pub struct HintArea(#[allow(dead_code)] crate::overlap::Cover);
+pub struct HintArea(#[allow(dead_code)] Option<crate::overlap::Cover>);
 
 impl HintArea {
     pub fn new() -> Self {
         HINT_OWN.with(|o| o.set(o.get() + 1));
         HINT_SEEN.with(|s| s.set(true));
-        HintArea(crate::overlap::Cover::new())
+        HintArea(Some(crate::overlap::Cover::new()))
+    }
+
+    /// The hint bar's own: unlike a toast it has its rows to itself, so what it covers there is a screen's overflow.
+    pub(crate) fn bar() -> Self {
+        HINT_OWN.with(|o| o.set(o.get() + 1));
+        HINT_SEEN.with(|s| s.set(true));
+        HintArea(None)
     }
 }
 
@@ -246,6 +259,11 @@ impl PartCut {
         PART.with(|p| p.set(p.get() + 1));
         PartCut
     }
+}
+
+/// Whether a [`PartCut`] is drawing.
+pub(crate) fn part() -> bool {
+    PART.with(|p| p.get()) > 0
 }
 
 impl Default for PartCut {

@@ -285,17 +285,19 @@ fn chip_w(c: Chip) -> i32 {
 /// colour with a dot ("● A"); SCAN is amber, HID dim, outlined. On a selected row they take the row's dark text.
 fn chip(lcd: &mut impl Panel, x: i32, y: i32, c: Chip, selected: bool, bg: u16) -> i32 {
     let wd = chip_w(c);
-    let (cy, h) = (y + 3, 15);
+    // (17 px around the 16 px text's 12 px capitals, which touched a 15 px frame)
+    let (cy, h) = (y + CHIP_BOX.0, CHIP_BOX.1);
+    let base = cy + h - 3;
     match c {
         Chip::Slot(s) => {
             let (fill, fg) = if selected { (BLUE_FG, w::slot_colour(s)) } else { (w::slot_colour(s), BLUE_FG) };
             lcd.fill_r(x, cy, wd, h, 2, fill);
-            lcd.fill_r(x + 4, cy + 5, 6, 6, 3, fg);
-            lcd.text4_rows(x + 13, cy + 12, c.text().as_bytes(), &BODY_B, fg, fill, cy + 1, cy + h - 1);
+            lcd.fill_r(x + 4, base - 7, 6, 6, 3, fg);
+            lcd.text4_rows(x + 13, base, c.text().as_bytes(), &BODY_B, fg, fill, cy + 1, cy + h - 1);
         }
         _ => {
             let fg = if selected { BLUE_FG } else if c == Chip::Scan { AMBER } else { DIM };
-            lcd.text4_rows(x + 4, cy + 12, c.text().as_bytes(), &BODY_B, fg, bg, cy + 1, cy + h - 1);
+            lcd.text4_rows(x + 4, base, c.text().as_bytes(), &BODY_B, fg, bg, cy + 1, cy + h - 1);
             lcd.frame_r(x, cy, wd, h, 2, fg);
         }
     }

@@ -48,13 +48,14 @@ pub(super) fn render(this: Scan, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
     if app.dirty(2, Mix::new().h(&head).h(&state).get()) {
         w::badge(lcd, 14, y + 8, s, true, SURFACE);
         w::field(lcd, 34, W - 120 - ST_EXTRA, y + 7, y + 24, y + 20, head.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
-        if state == "RX" {
-            ferrite_ui::canvas::banded(lcd, W - 86 - ST_EXTRA, y + 6, 74 + ST_EXTRA, 18, SURFACE, |lcd| {
+        // (one region for both: the tag is taller than the state's text)
+        ferrite_ui::canvas::banded(lcd, W - 86 - ST_EXTRA, y + 6, 74 + ST_EXTRA, w::TAG_H + 2, SURFACE, |lcd| {
+            if state == "RX" {
                 w::tag(lcd, W - 14, y + 7, b"RX", GREEN, SURFACE);
-            });
-        } else {
+                return;
+            }
             w::field(lcd, W - 86 - ST_EXTRA, 72 + ST_EXTRA, y + 7, y + 24, y + 20, state.as_bytes(), &w::st(&BODY, sc, SURFACE, Align::Right));
-        }
+        });
     }
     if app.dirty(3, Mix::new().h(&lv.freq).get()) {
         w::freq(lcd, 15, W - 14, y + 64, lv.freq, &DIG_46, &DIG_28, TEXT, SUB, SURFACE);
