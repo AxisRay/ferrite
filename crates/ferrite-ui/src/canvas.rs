@@ -547,11 +547,19 @@ impl RleCache {
 /// region in absolute coordinates, as it would on the panel (anything it leaves unpainted shows as `bg`). It runs
 /// once, recorded, and the recording is replayed into each band (DISP-29); a drawing too big to record runs once
 /// per band. On the host (`std`) a last pass hands the text hints to the panel, for the simulator's screen reading.
+///
+/// A drawing that takes small values from around it is usually smaller as a `move` closure: it holds the values, not
+/// an address for each and the stack slot behind it (1.9 KB over all the callers; where it isn't, it was measured).
 #[inline]
 pub fn banded<P: Panel, F: FnMut(&mut Band)>(lcd: &mut P, x: i32, y: i32, w: i32, h: i32, bg: u16, mut draw: F) {
-    region(lcd, x, y, w, h, bg, Draw::new(&mut draw));
+    region_of(lcd, x, y, w, h, bg, Draw::new(&mut draw));
 }
 
+/// [`region`] for one type of panel: its vtable's address is named here, not at each of the 150-odd call sites.
+#[inline(never)]
+fn region_of<P: Panel>(lcd: &mut P, x: i32, y: i32, w: i32, h: i32, bg: u16, draw: Draw) {
+    region(lcd, x, y, w, h, bg, draw);
+}
 
 /// [`banded`] for part of the screen drawn again (a box gone, the screen under it repainted): the drawing covers
 /// more than the region, and is meant to be cut at its edges. The same as [`banded`] on the radio; the host's

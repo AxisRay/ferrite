@@ -122,8 +122,8 @@ macro_rules! bt_row {
 
 impl Entry {
     fn parts(self) -> (&'static str, &'static str, &'static str) {
-        let (name, rest) = self.0.split_once('|').unwrap_or((self.0, ""));
-        let (value, help) = rest.split_once('|').unwrap_or((rest, ""));
+        let (name, rest) = ferrite_core::strtab::cut(self.0, "|").unwrap_or((self.0, ""));
+        let (value, help) = ferrite_core::strtab::cut(rest, "|").unwrap_or((rest, ""));
         (name, value, help)
     }
 

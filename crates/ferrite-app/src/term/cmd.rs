@@ -1819,6 +1819,7 @@ pub fn run<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, line: &[u8], lo
     }
 }
 
+#[inline(never)]
 fn line_run<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, loading: bool, t: &mut Toks) -> Result<Done, No> {
     let c = match t.next()? {
         None => return Ok(Done::Nothing),
@@ -1828,7 +1829,7 @@ fn line_run<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, loading: bool,
     let cmd = CMDS.iter().find(|(n, _)| same(c, n.as_bytes())).map(|e| e.1);
     let cmd = match cmd {
         Some(k) if !loading || matches!(k, C::Set | C::Ch | C::Zone | C::Preset | C::Home) => k,
-        _ if loading => return Err(no!(t, "{} can't be in a load", core::str::from_utf8(c).unwrap_or("that"))),
+        _ if loading => return Err(no!(t, "{} can't be in a load", ferrite_core::strtab::utf8(c).unwrap_or("that"))),
         // TERM-38 (decision 151): a user build knows the bench commands by name only.
         #[cfg(not(feature = "bench"))]
         _ if BENCH_ONLY.iter().any(|b| same(c, b.as_bytes())) => return Err(not_in_build(c, t)),
@@ -1982,6 +1983,7 @@ fn knob<S: ChannelStore>(app: &mut App, st: &S, t: &mut Toks) -> Result<Done, No
 /// `xb`, `xb start`, `xb stop` (XB-20, decision 161): the crossband repeater's state; started as its # starts it
 /// (XB-2's checks, its screen opened from home if it isn't up); stopped as a key stops it. Who ran it is logged
 /// (XB-20.6: the terminal, or the link's port).
+#[inline(never)]
 fn xb(app: &mut App, t: &mut Toks) -> Result<Done, No> {
     use crate::screens::xb;
     use crate::{Dest, Screen};
@@ -2513,6 +2515,7 @@ fn bk_save(t: &mut Toks) -> Result<Done, No> {
 /// `lcd fps N` (1-20, 0 normal), `lcd bl N|normal`, `lcd keys N|normal` (percent) change one thing; `lcd reset`;
 /// `lcd bus` times a whole-screen fill; `lcd hz N|normal` (2000-60000) and `lcd dither N|normal` (tenths of a
 /// percent, 0-50) set the screen light's PWM (DISP-23.1).
+#[inline(never)]
 fn lcd(t: &mut Toks) -> Result<Done, No> {
     use ferrite_core::msg::LcdSet;
     const USAGE: Txt =
@@ -2880,6 +2883,7 @@ const HEAD: [&str; 3] = [
 ];
 
 /// The dump's next line into `out`; false once it is over (TERM-13: streamed, never held whole).
+#[inline(never)]
 pub fn dump_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, p: &mut DumpPos, out: &mut Line) -> bool {
     out.clear();
     let settable = groups::settable().count();
@@ -2957,6 +2961,7 @@ pub fn dump_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, p: &mut DumpP
 }
 
 /// The console's lists: help, the settings not at their defaults, one channel.
+#[inline(never)]
 pub fn list_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, live: &ferrite_core::msg::LiveAll, l: List, i: u16, out: &mut Line) -> bool {
     out.clear();
     if !cfg!(feature = "line-cmds") && !matches!(l, List::Ui | List::UiKeys | List::UiStatus | List::UiTexts | List::UiRadio) {
