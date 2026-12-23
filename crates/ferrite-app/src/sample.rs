@@ -286,6 +286,13 @@ impl Sample {
         self.notes.set(a);
     }
 
+    /// A message to us heard just now, the newest (tests, the sim's goldens): as the store has it once the APRS task
+    /// passed it on ([`App::notify_message`] is the caller's).
+    pub fn hear_message(&self, from: &[u8], text: &[u8]) {
+        self.aprs.hear(from, text);
+        self.bump();
+    }
+
     /// A beacon asked for (tests: APRS-17.8).
     #[cfg(test)]
     pub(crate) fn beacon_asked(&self) -> bool {
@@ -969,6 +976,14 @@ impl Data for Sample {
                 for i in 0..self.messages() {
                     if self.message(i).is_some_and(|m| m.inbound && m.state == MsgState::Unread && m.peer.as_bytes().eq_ignore_ascii_case(from.as_bytes())) {
                         self.request(Op::MessageRead(i));
+                    }
+                }
+                true
+            }
+            Op::DeleteFrom(from) => {
+                for i in (0..self.messages()).rev() {
+                    if self.message(i).is_some_and(|m| m.peer.as_bytes().eq_ignore_ascii_case(from.as_bytes())) {
+                        self.request(Op::DeleteMessage(i));
                     }
                 }
                 true

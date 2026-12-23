@@ -440,7 +440,7 @@ knob +1    -> =
 knob -1    -> =
 
 ## 39 C5 APRS messages
-MENU       -> APRS message
+MENU       -> APRS chat
 BACK       -> Home | VoxScreen(true)
 UP         -> =
 DOWN       -> =

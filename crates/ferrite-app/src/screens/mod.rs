@@ -113,6 +113,7 @@ pub mod log;
 pub mod lowpower;
 pub mod map;
 pub mod msgcard;
+pub(crate) mod chat;
 pub mod msgs;
 pub mod nav;
 pub mod opts;
@@ -658,6 +659,9 @@ impl App {
             qmenu::unseen(self); // the quick menu's box went with the content: drawn again whole over the screen
         }
         self.note_device(dev);
+        if matches!(self.screen, Screen::Msgs(_)) {
+            msgs::read_shown(self, store.data()); // APRS-61.3: before the bar, whose envelope counts what is unread
+        }
         let t0 = ferrite_ui::prof::now();
         self.render_sbar(lcd, live, dev);
         ferrite_ui::prof::add(ferrite_ui::prof::SBAR, t0);

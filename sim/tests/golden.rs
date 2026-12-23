@@ -576,6 +576,49 @@ fn message_card_matches_its_golden() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// APRS-61: Messages with the longest of everything: a 9-character callsign with a 12-character contact name, 67-character
+/// texts with and without spaces, each state of ours; the list, the conversation at its end, further up with a new
+/// message below, its options, and Delete chat asking.
+#[test]
+fn aprs_chat_matches_its_goldens() {
+    use ferrite_app::data::{Contact, Data, MsgState, Op};
+    use ferrite_core::keys::Key;
+    use ferrite_ui::text::Buf;
+    let mut failures = Vec::new();
+    let mut r = Radio::new();
+    let them = b"VE3ABC-10";
+    let long = b"Are you on the net tonight? I can bring a spare mast for Field Day!";
+    let solid = b"https://www.example.com/a/very/long/link/with/no/space/in/it/67char";
+    assert_eq!((long.len(), solid.len()), (67, 67));
+    {
+        let s = r.sim.store();
+        assert!(s.request(Op::SaveContact(Contact { call: Buf::from(them), name: Buf::from(b"Christopher.") })));
+        assert!(s.message_in(true, them, b"Hello from the hill", 9000));
+        assert!(s.message_in(false, them, b"Copy", 8000) && s.message_state(them, b"Copy", MsgState::Acked));
+        assert!(s.message_in(true, them, solid, 5000));
+        assert!(s.message_in(false, them, b"No link here, too long", 4000) && s.message_state(them, b"No link here, too long", MsgState::Failed));
+        assert!(s.message_in(true, them, long, 600));
+        assert!(s.message_in(true, b"VE7GPL-7", b"QRV on the island", 300) && s.message_in(true, b"VE7GPL-7", b"Until 4", 240));
+        assert!(s.message_in(false, them, long, 60) && s.message_state(them, long, MsgState::Retrying(5)));
+    }
+    r.menu("0 5 2").wait(500);
+    failures.extend(check("chat-list", &r.sim.screen_rgb()));
+    r.press(Key::Menu).wait(500);
+    assert_eq!(r.sim.screen_name(), "APRS chat");
+    failures.extend(check("chat-end", &r.sim.screen_rgb()));
+    r.press(Key::Up).wait(300);
+    r.press(Key::Up).wait(300);
+    assert!(r.sim.store().message_in(true, them, b"73", 0));
+    r.sim.app_mut().notify_message(them, b"73");
+    r.wait(500);
+    failures.extend(check("chat-new-below", &r.sim.screen_rgb()));
+    r.hold(Key::Menu).wait(500);
+    failures.extend(check("chat-options", &r.sim.screen_rgb()));
+    r.press(Key::Digit(3)).press(Key::Menu).wait(500);
+    failures.extend(check("chat-delete", &r.sim.screen_rgb()));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// DEC-20.1: C's pager card, small (A active) and large (C active), after the fake system's first page; DEC-21's
 /// hint bar says "OK Pages".
 #[test]

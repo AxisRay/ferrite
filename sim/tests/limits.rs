@@ -291,3 +291,72 @@ fn full_log_inbox() {
     let worst = costs.borrow().iter().map(|c| c.2).fold(0.0, f64::max);
     assert!(worst <= 100.0, "the inbox's worst frame on a full log: {worst:.0} ms");
 }
+
+/// APRS-61.1: Messages on a full message ring (496 kept, 60 stations, most of them unread) with the event log full too:
+/// the list, a long conversation and moving in both read under 150 ms of flash a frame.
+#[test]
+fn full_ring_messages() {
+    ferrite_ui::overlap::off(); // it draws each screen again: its reads aren't the radio's
+    let costs: Costs = Rc::default();
+    let step = Rc::new(RefCell::new(String::new()));
+    let r = Radio::with(Stored::Sample);
+    {
+        let s = r.sim.store();
+        let e = ferrite_app::data::Event { src: ferrite_app::data::Src::Aprs, ago_s: 60, freq: 14_439_000, slot: 2, unread: false, id: 0, x: 0, y: 0, pos: None, part: 0, name: ferrite_ui::text::Buf::from(&b"VE3ABC-9"[..]), text: ferrite_ui::text::Buf::from(&b"!4500.00N/07500.00W>"[..]) };
+        for _ in 0..1100 {
+            assert!(s.log(&e));
+        }
+        for i in 0..520 {
+            // half of them with one station
+            let call = if i % 2 == 0 { "VE3ABC-9".to_string() } else { format!("VE{}{}AB", i / 2 % 10, char::from(b'A' + (i / 20 % 6) as u8)) };
+            s.message_in(i % 3 != 0, call.as_bytes(), format!("message {i}, a text of a usual length").as_bytes(), 600);
+        }
+    }
+    let img = r.sim.flash_image();
+    drop(r);
+    let mut r = Radio::with(Stored::Image(img));
+    assert!(r.sim.store().data().messages() > 460, "the ring full");
+    let (c2, s2) = (costs.clone(), step.clone());
+    let last = Rc::new(RefCell::new((u64::MAX, 0u64)));
+    r.rec = Some(Box::new(move |sim| {
+        sim.store().extra.gps_sentence();
+        let f = sim.store().nor();
+        let mut l = last.borrow_mut();
+        if l.0 != u64::MAX {
+            let ms = ((f.reads - l.0) as f64 * READ_US + (f.read_bytes - l.1) as f64 * BYTE_US) / 1000.0;
+            if ms > 1.0 {
+                c2.borrow_mut().push((sim.screen_name().to_string(), s2.borrow().clone(), ms));
+            }
+        }
+        *l = (f.reads, f.read_bytes);
+    }));
+    *step.borrow_mut() = "open".into();
+    r.menu("0 5 2").wait(400);
+    *step.borrow_mut() = "knob".into();
+    r.knob(3).wait(300);
+    r.knob(-3).wait(300);
+    *step.borrow_mut() = "OK".into();
+    while !r.sim.readback().lines().any(|l| l.contains("VE3ABC-9") && l.ends_with(" sel")) {
+        r.press(Key::Down).wait(300);
+    }
+    // opening marks 170 messages read: the simulator writes at once, in the frame; on the radio it is the store
+    // writer's job, one pass over the messages
+    costs.borrow_mut().retain(|c| c.1 != "OK");
+    r.press(Key::Menu).wait(400);
+    let open = costs.borrow().iter().filter(|c| c.1 == "OK" && c.0 == "APRS chat").map(|c| c.2).fold(0.0, f64::max);
+    assert!(open > 1.0 && open <= 300.0, "opened and read: {open:.0} ms"); // (the list's first has the readback above in it)
+    costs.borrow_mut().retain(|c| c.1 != "OK");
+    *step.borrow_mut() = "in the conversation".into();
+    for _ in 0..8 {
+        r.press(Key::Up).wait(300);
+    }
+    r.knob(-20).wait(300);
+    *step.borrow_mut() = "back".into();
+    r.press(Key::Exit).wait(300);
+    quiet(r);
+    let mut c = costs.borrow().clone();
+    c.sort_by(|a, b| b.2.total_cmp(&a.2));
+    c.truncate(8);
+    let worst = c.first().map_or(0.0, |c| c.2);
+    assert!(worst <= 150.0, "{worst:.0} ms: {c:?}");
+}

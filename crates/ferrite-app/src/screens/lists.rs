@@ -315,7 +315,8 @@ fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
     }
     let g = &GEO[r.compact as usize];
     let h = g.h;
-    let _tight = r.compact.then(w::overlap_ok); // two lines in 24 px: a "p" may meet the "k" under it
+    // two lines in 24 px, or a big title over its line: a "p" may meet the "k" under it
+    let _tight = (r.compact || r.big && r.title.iter().any(|c| b"gjpqy".contains(c))).then(w::overlap_ok);
     let bg = if r.selected { BLUE } else { BG };
     let (fg, sub) = if r.selected { (BLUE_FG, BLUE_FG) } else { (TEXT, SUB) };
     lcd.fill(0, y, W, h - 1, bg);
@@ -452,6 +453,11 @@ impl App {
 super::layout!("lists");
 pub(crate) use layout::head_at;
 use layout::big_title;
+
+/// The two-line rows' big title font, to measure one with.
+pub(crate) fn big_font() -> &'static ferrite_ui::font4::Font4 {
+    big_title(0).0
+}
 
 pub(crate) fn head(lcd: &mut impl Panel, left: &[u8], right: &[u8]) {
     head_at(lcd, HEAD_Y, left, right);

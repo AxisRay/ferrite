@@ -99,6 +99,7 @@ const PLACES: &[Place] = &[
     ("the APRS slot's options", |t| t.app.screen = options(crate::screens::opts::Of::AprsCard)),
     ("the pager slot's options", |t| t.app.screen = options(crate::screens::opts::Of::PagerCard)),
     ("a message on its way", |t| t.app.screen = options(crate::screens::opts::Of::MsgSending)),
+    ("a message that failed", |t| t.app.screen = options(crate::screens::opts::Of::MsgEnded)),
     ("squelch held open", |t| {
         t.down(Key::Side(1), true);
         t.wait(700);

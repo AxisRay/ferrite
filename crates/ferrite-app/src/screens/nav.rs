@@ -285,7 +285,7 @@ impl Dest {
             AprsTraffic => ("APRS traffic", "25", "C3b"),
             Map => ("Map", "25", "C3c"),
             AprsMessages => ("APRS messages", "25", "C5"),
-            AprsMessage => ("APRS message", "25", "C6"),
+            AprsMessage => ("APRS chat", "25", "C6"),
             Browse => ("Channel browser", "10", "C8"),
             Zones => ("Zones", "10", "C11"),
             RangePresets => ("Range presets", "14", "C12"),
@@ -517,8 +517,8 @@ pub fn enter(dest: Dest, app: &mut App) -> Screen {
         Dest::AprsSent => Screen::AprsSent(super::aprs::Sent { cur: Default::default() }),
         Dest::AprsTraffic => Screen::AprsTraffic(super::aprs::Traffic { cur: Default::default(), at: None }),
         Dest::Map => Screen::Map(super::map::Map::new()),
-        Dest::AprsMessages => Screen::Msgs(super::msgs::Msgs { cur: Default::default(), open: false }),
-        Dest::AprsMessage => Screen::Msgs(super::msgs::Msgs { cur: Default::default(), open: true }),
+        Dest::AprsMessages => Screen::Msgs(super::msgs::Msgs::LIST),
+        Dest::AprsMessage => Screen::Msgs(super::msgs::Msgs { open: true, ..super::msgs::Msgs::LIST }),
         Dest::Compose => {
             app.text.clear(); // the keys of a predicted word (TEXT-2)
             Screen::Compose(super::msgs::Compose::new())

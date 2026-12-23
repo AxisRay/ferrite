@@ -278,7 +278,7 @@ const BUDGET: &[(&str, u64)] = &[
     ("C4 APRS station", 293000),
     ("C5 APRS messages", 87000),
     ("C5a Contacts", 9300),
-    ("C6 APRS message", 306000),
+    ("C6 APRS chat", 51000),
     ("C8 Channel browser", 68000),
     // CHAN-27 (decision 155): each move redraws two lines and the preview (its header, four rows and footer, about
     // 27,000 px), four moves in the run
@@ -365,6 +365,8 @@ const BUDGET_XL: &[(&str, u64)] = &[
     ("C12 Range presets", 94000),
     ("C13 Skip list", 94000),
     ("B26 ACARS", 94000),
+    // a page of whole messages, taller than the RT-950's: 57,600 px measured Dec 22, 2026
+    ("C6 APRS chat", 60000),
     ("C14 Waypoints", 149000),
     ("B6 Transmit", 17000),
     ("B14 Tone search", 71000),

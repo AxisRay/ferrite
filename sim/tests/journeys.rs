@@ -611,7 +611,7 @@ fn strip_beside_broadcast() {
 }
 
 /// APRS-46: the Messages options mark every message read (the mail badge empties, INBOX-3.1) and delete them all
-/// after a confirm. On a message, Delete message (APRS-46.1) comes first, so each row is one further down.
+/// after a confirm. On a station, Delete chat (APRS-61.8) comes first, so each row is one further down.
 #[test]
 fn messages_mark_all_read_and_delete_all() {
     let mut r = Radio::new();

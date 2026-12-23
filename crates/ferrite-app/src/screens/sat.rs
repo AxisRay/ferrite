@@ -287,7 +287,7 @@ impl View for SatScr {
             set_prefs(app, self.sat, pr);
             let name = POWER[pr.power as usize % 3].as_bytes();
             let body: &[u8] = if self.page & TX != 0 { b"from the next key-up" } else { name };
-            let head: &[u8] = if self.page & TX != 0 { [&b"Uplink power: Low"[..], b"Uplink power: Mid", b"Uplink power: High"][pr.power as usize] } else { b"Uplink power" };
+            let head: &[u8] = if self.page & TX != 0 { [&b"Uplink: Low"[..], b"Uplink: Mid", b"Uplink: High"][pr.power as usize] } else { b"Uplink power" };
             app.show_popup(head, body);
             return;
         }

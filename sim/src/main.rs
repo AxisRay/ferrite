@@ -520,7 +520,7 @@ fn main() {
         ("aprs-station", Dest::AprsHeard, &[(Key::Menu, 100)]),
         ("aprs-station-waypoint", Dest::AprsHeard, &[(Key::Menu, 100), (Key::Hash, 100)]),
         ("aprs-messages", Dest::AprsMessages, &[]),
-        ("aprs-message", Dest::AprsMessages, &[(Key::Menu, 100)]),
+        ("aprs-chat", Dest::AprsMessages, &[(Key::Menu, 100)]),
         // Predictive compose (TEXT-2 to TEXT-6): the quick list on an empty message, a word with its candidates
         // ("home" after "good" and its short form GD), a short form highlighted (received, QSL).
         ("aprs-compose-quick", Dest::AprsMessages, &[(Key::Menu, 100), (Key::Menu, 100), (Key::Down, 100), (Key::Down, 100)]),
