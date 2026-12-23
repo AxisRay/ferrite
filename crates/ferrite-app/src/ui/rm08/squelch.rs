@@ -39,7 +39,7 @@ pub(super) fn render(this: Squelch, app: &mut App, lcd: &mut impl Panel, cx: &Cx
     }
     // The live signal: what the level lets through (SQL-7).
     let lit = w::meter_level(lv.rssi_raw); // SQL-12.1: the signal under the threshold too
-    if app.dirty(2, Mix::new().h(&lit).h(&lv.squelch_open).get()) {
+    if app.dirty(2, Mix::new().h(&lit).h(&lv.squelch_open).h(&w::s_text(lv.rssi)).get()) {
         lcd.fill(0, 170 - DY, W, 1, LINE);
         let (t, c): (&[u8], u16) = if lv.squelch_open { (b"Open: you hear it", GREEN) } else { (b"Closed", SUB) };
         w::field(lcd, 8, W - 70, 178 - DY, 196 - DY, 191 - DY, t, &w::st(&BODY_B, c, BG, Align::Left));

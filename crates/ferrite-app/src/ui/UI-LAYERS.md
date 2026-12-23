@@ -183,7 +183,9 @@ The same recording is measured for faults where nothing overlaps (`overlap/rules
 - **short:** a text shown as the start of a longer one: cut by `w::fit`, or by a `Buf` too small for it. `w::fit_name` is
   the way to cut on purpose (names, message previews, a line's last parts): it ends at a word or a part, and fails
   only where a number, a call or a unit is cut, or four letters are left. The survey lists what it cut as **fitted**.
-- **ended:** a help text with lines left over (`help_box`, notes). **dropped:** a table's row, a chip or a hint's item the
+  `w::start_of` cuts without a check, for a caller that shows the rest itself (a scrolling name, a second line).
+- **ended:** a help text with lines left over (`help_box`, notes; measure with `wrap_start`, which notes nothing, not
+  `wrap_prefix`). **dropped:** a table's row, a chip or a hint's item the
   screen offers and doesn't draw. **hintword:** a hint's key drawn without its word (BACK and EXIT may go without).
 - **margin**, **marginv:** a text's ink too near the screen's edge. **tightx**, **tighty:** 1 px from a box or a bar.
   **near:** two calls' texts closer than a space. **row:** two texts side by side with baselines 1-2 px apart (2 px in the 12 px
@@ -216,9 +218,8 @@ Not seen: a wrong place or a wrong word that touches nothing, a cut that `w::fit
 radio's own tasks draw.
 
 `clip_frame`, `clip_note`, `hint_own`, `overlap_frame`, `over_screen` and `overlap_ok` are empty, inlined functions and a zero-sized type without the
-`clipcheck` feature: nothing on the radio. Every kind fails the tests of all three UIs, with one exception: on the RM-08,
-what `overlap/rules.rs` finds in `ui/rm08/` (and, anywhere, the kinds about places, which its geometry decides, and
-**ended**) is listed, not failed, until that UI is gone through (`FERRITE_CLIP_ALL=1` fails it). A screen that draws its own band at the
+`clipcheck` feature: nothing on the radio. Every kind fails the tests of all three
+UIs (the RM-08's too since Dec 23, 2026); only **fitted**, what was shortened on purpose, is just listed. A screen that draws its own band at the
 foot instead of the hint bar says where it starts with `w::hint_from(y)` (Low Power Mode).
 
 The golden walk includes every setup page (`setup_pages_match_their_goldens`: the RM-08's 7, the RT-950's 8, the
@@ -266,7 +267,9 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | Ferrite XL's own drawing (Dec 16, 2026) | 0 (tx image 803,036 B before and after; SPI parts identical) | none: renames (closures renumbered, `value::render` and `squelch` moved into the layout); the seams are constants the RT-950 keeps its old values in | XL's screens drawn in its own files, the RT-950's untouched |
 
-| the overlap check's kinds failing on the RT-950 too (Dec 23, 2026) | tx +2,104 (768,404 to 770,508 B), XL tx about +2,300 | `fit_name` (cuts at a word) and its callers; the squelch page's taller region; `field`'s ground in night red; text rows in setup, lists, chedit, xb, transmit | the faults those kinds found, fixed: this delta changes the drawing on purpose |
+| the overlap check's kinds failing on the RT-950 too (Dec 23, 2026) | tx +2,456 against main 685deb93 (768,052 to 770,508 B), XL tx +6,352 (797,500 to 803,852 B) | `fit_name` (cuts at a word) and its callers; the squelch page's taller region; `field`'s ground in night red; text rows in setup, lists, chedit, xb, transmit | the faults those kinds found, fixed: this delta changes the drawing on purpose |
+
+| the render walk's findings (Dec 23, 2026) | tx +1,128 (to 771,636 B), XL tx +1,160 (to 805,012 B); with the row above +3,584 and +7,512 against main | longer "gone" page keys, HF mode's strip under a popup, the status bar's order of marks, whole-or-nothing lines; the settings' help got shorter in the text pack | drawing changed on purpose |
 
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.

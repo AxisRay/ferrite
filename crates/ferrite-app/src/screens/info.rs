@@ -419,7 +419,7 @@ pub(crate) fn message(p: Page, dev: &Device, busy: bool, b: &mut Buf<40>) -> Opt
     Some(match p {
         Page::SsbConfirm => (
             "Unknown SSB patch",
-            by_radio!("The patch in flash doesn't match a known stock version. Use it for USB, LSB and CW? You can change this in MENU 0 9 6.", rm08 = "The patch in flash isn't a known stock version. Use it for USB, LSB and CW? (MENU 0 9 6)"),
+            by_radio!("The patch in flash doesn't match a known stock version. Use it for USB, LSB and CW? You can change this in MENU 0 9 6.", rm08 = "The patch in flash isn't a known stock version. Use it for USB, LSB and CW? (0 9 6)"),
             AMBER,
         ),
         Page::PowerOff => ("Saving...", "Finishing writes, then off.", TEXT),

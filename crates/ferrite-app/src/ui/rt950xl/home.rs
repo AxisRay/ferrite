@@ -410,7 +410,9 @@ fn aprs_card(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, s: u8, y: i32
                 let fw = lcd.text4_rows(15, y + 40, fb.as_bytes(), &DIG_17, TEXT, SURFACE, y + 23, y + 43);
                 let room = W - 14 - (15 + fw + 10);
                 let rw = text4_width(k.right.as_bytes(), &BODY_B);
-                w::field(lcd, W - 14 - rw, rw, y + 23, y + 43, y + 40, k.right.as_bytes(), &w::st(&BODY_B, rc, SURFACE, Align::Right));
+                // (from the frequency on: "1 page" takes the place of "No pages yet")
+                let rf = if k.countdown { rw } else { room };
+                w::field(lcd, W - 14 - rf, rf, y + 23, y + 43, y + 40, k.right.as_bytes(), &w::st(&BODY_B, rc, SURFACE, Align::Right));
                 if k.countdown {
                     w::field(lcd, W - 14 - room, room - rw - 6, y + 23, y + 43, y + 40, w::fit(b"Beacon in", &BODY, room - rw - 6), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
                 }

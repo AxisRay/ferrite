@@ -1921,6 +1921,7 @@ pub fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
     let s: &[u8] = match name {
         b"Band scope" => b"Scope",
         b"Busy lock" => b"Busy",
+        b"Bluetooth" => b"BT",
         b"APRS log" | b"Heard" | b"Smart" | b"Traffic" => b"APRS",
         b"Advanced" => b"Adv",
         b"Backlight" | b"Display" => b"Disp",

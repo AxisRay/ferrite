@@ -154,19 +154,18 @@ fn disp_15_9_dark_after_greyed_without_dim() {
 }
 
 /// SBAR-5: with one unread message in the bar, every screen's title is whole, or a short form of its own: never the
-/// start of a word ("My statio") and never missing. (The RM-08's bar has another drawing.)
+/// start of a word ("My statio") and never missing.
 #[test]
 fn titles_fit_beside_the_mail_badge() {
-    if ferrite_ui::fonts::UI == "rm08" {
-        return;
-    }
     use crate::slot::Item::{self, *};
     use ferrite_ui::fonts::{BODY_B, SBAR_GAP, SBAR_SQUEEZE};
     use ferrite_ui::gfx::text4_width;
     use ferrite_ui::widgets::{CLOCK_HALF, squeeze_name};
     const W: i32 = ferrite_ui::panel::W;
     let gap = if SBAR_SQUEEZE { SBAR_GAP } else { 2 };
-    let room = W / 2 - CLOCK_HALF - 8 - (14 + text4_width(b"2", &BODY_B) + SBAR_GAP) - gap;
+    // (the RM-08's landscape bar: `draw_left_land`'s marks, 7 px apart)
+    let mail = if W > ferrite_ui::panel::H { 15 + text4_width(b"2", &ferrite_ui::assets::UI_16B) + 7 + 7 } else { 14 + text4_width(b"2", &BODY_B) + SBAR_GAP + gap };
+    let room = W / 2 - CLOCK_HALF - 8 - mail;
     let mut to: Vec<Dest> = crate::screens::nav::ALL.to_vec();
     to.extend((1..=9).flat_map(|g| (1..=9).map(move |k| (g, k))).filter(|&(g, k)| !groups::items(g, k).is_empty()).map(|(g, k)| Dest::Sub(g, k)));
     let items: [Item; 13] = [Squelch, Power, RxTone, Tones, Offset, Step, Watch, Channel, BatterySave, Advanced, Mode, BusyLock, Reverse];

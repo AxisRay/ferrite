@@ -143,8 +143,8 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         rec.push(mode_name(m).as_bytes());
     }
     if app.dirty(R_NOTE, Mix::new().b(ent.as_bytes()).b(rec.as_bytes()).get()) {
-        // (the RM-08's: 2 px higher, over its keys' line)
-        const R: (i32, i32, i32) = if LARGE { (180, 17, 193) } else { (184, 16, 196) };
+        // (the RM-08's: 1 px higher, over its keys' line)
+        const R: (i32, i32, i32) = if LARGE { (181, 16, 194) } else { (184, 16, 196) };
         ferrite_ui::canvas::banded(lcd, 0, R.0, W, R.1, BG, |lcd| {
             if !ent.is_empty() {
                 lcd.text4(12, R.2, ent.as_bytes(), &BODY_B, AMBER, BG);
