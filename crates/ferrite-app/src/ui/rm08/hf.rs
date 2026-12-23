@@ -219,8 +219,9 @@ fn grid(i: usize) -> (&'static str, &'static str) {
 #[inline(always)]
 fn head_large(lcd: &mut impl Panel, name: &[u8], c: u16, band: &[u8], bw_t: &[u8], agc: &[u8]) {
     let bw = text4_width(name, &BODY_B) + 12;
-    lcd.fill_r(10, 23, bw, 18, 3, c);
-    lcd.text4_rows(16, 37, name, &BODY_B, BG, c, 23, 41);
+    // (inside the row, 24-43: from 23 the badge lost its top and the letters touched it)
+    lcd.fill_r(10, 25, bw, 18, 3, c);
+    lcd.text4_rows(16, 40, name, &BODY_B, BG, c, 25, 43);
     let left = W - 10 - w::tag(lcd, W - 10, 25, band, TEXT, BG);
     w::chips(lcd, 16 + bw, 24, left - 22 - bw, &[bw_t, agc], BG);
 }

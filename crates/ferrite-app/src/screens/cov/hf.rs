@@ -352,3 +352,19 @@ fn sideband_reentry_reads_loading_before_any_tick() {
         t.draw();
     }
 }
+
+/// HF-15: the RM-08's mode badge is whole: its colour runs unbroken over and under the letters (they touched its top).
+#[test]
+fn badge_letters_inside() {
+    if ferrite_ui::panel::W < ferrite_ui::panel::H {
+        return; // the RM-08's 16 px badge
+    }
+    let t = open(100);
+    let c = hf::mode_colour(t.app.set.hf.mode);
+    let rows = (24..46).map(|y| t.px(y, y + 1, c)).collect::<Vec<_>>();
+    let wide = *rows.iter().max().unwrap();
+    let full = |y: &usize| rows[*y] == wide;
+    let (first, last) = ((0..22).find(|y| rows[*y] > 0).unwrap(), (0..22).rfind(|y| rows[*y] > 0).unwrap());
+    // the rounded corners take the first and last rows
+    assert!(full(&(first + 1)) && full(&(first + 2)) && full(&(last - 1)), "{rows:?}");
+}

@@ -158,7 +158,7 @@ const KEY_GRID: &str = "SIDE2\0Mode\0SIDE1\0Band\0* #\0Filter\x000-9\0Freq\0\
 const PICK_MS: u32 = 1_500;
 
 /// HF-15: the mode badge's colour: sideband amber, CW violet, AM green, FM blue.
-fn mode_colour(m: u8) -> u16 {
+pub(crate) fn mode_colour(m: u8) -> u16 {
     match m {
         USB | LSB => AMBER,
         CW => VIOLET,

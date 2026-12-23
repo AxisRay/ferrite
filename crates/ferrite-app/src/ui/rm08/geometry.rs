@@ -213,8 +213,9 @@ pub(crate) mod qgrid {
 pub(crate) mod posentry {
     #[allow(unused_imports)]
     use ferrite_ui::widgets as w;
-    /// The help box (top, height): two lines above the hint bar.
-    pub(crate) const HELP: (i32, i32) = (w::HINT_Y - 52, 48);
+    /// The help box (top, height): one line above the hint bar, under the page's five rows (two lines covered the
+    /// fifth, "From GPS").
+    pub(crate) const HELP: (i32, i32) = (w::HINT_Y - 27, 25);
 }
 
 /// screens/fox.rs
