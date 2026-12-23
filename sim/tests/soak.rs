@@ -674,6 +674,34 @@ fn a_held_arrow_on_slow_lists() {
     }
 }
 
+/// CHAN-36: hundreds of zones waiting for a count that comes out as it was (channels moved out and back, a codeplug
+/// written over itself): the counting lets the UI run between its passes over the channels. With nothing to write it
+/// never waited for the chip, and a full radio restarted.
+#[test]
+fn zone_counts_let_the_ui_run() {
+    hook();
+    let r = Rig::new(full_flash(), 1000);
+    r.wait(3000);
+    let put = |ch| r.store.apply(ferrite_app::chan::ChanWrite::Put { ch, from: None });
+    for z in 21..MAX_ZONES {
+        let c = r.store.zone_at(z, 0).unwrap();
+        while !put(Channel { zone: 0, ..c }) {
+            r.turn(None);
+        }
+        r.storage(100);
+        while !put(c) {
+            r.turn(None);
+        }
+        r.storage(100);
+    }
+    *r.job_worst.borrow_mut() = (0.0, String::new());
+    let passes = r.ui.borrow().passes;
+    r.wait(30_000);
+    let worst = r.job_worst.borrow().clone();
+    assert!(worst.0 < 2000.0, "{:.0} ms without a turn for the UI: {}, {} passes", worst.0, worst.1, r.ui.borrow().passes - passes);
+    assert_eq!(worst.1, "zone counts", "the counts were written in this time");
+}
+
 #[test]
 fn soak_0() {
     soak(0);

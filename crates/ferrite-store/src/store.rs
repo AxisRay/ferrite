@@ -1707,6 +1707,9 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                     }
                 }
             }
+            // SAFE-8.6: each turn may have passed over every channel and written nothing, so waited for nothing: the
+            // tasks run between them (64 turns on a full radio were 10 s, a watchdog restart)
+            N::pause();
         }
         self.counts_queued.set(false);
         Ok(())

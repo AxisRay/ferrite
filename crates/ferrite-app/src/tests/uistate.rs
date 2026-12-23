@@ -46,10 +46,15 @@ fn ui_texts(t: &mut T, texts: bool) -> Vec<String> {
         i += 1;
         assert!(i < 200, "the readback never ends");
     }
-    // LINK-47: Live View's one description gives the same lines
+    // LINK-47: Live View's one description gives the same lines (read again: the screen's first draw above can
+    // settle something, as compose's address book does)
+    let mut again = Vec::new();
+    while line_all(&mut t.app, &s, &dev, &t.live, texts, again.len() as u16, &mut l) {
+        again.push(String::from_utf8_lossy(l.as_bytes()).into_owned());
+    }
     let mut all = Vec::new();
     each_line(&mut t.app, &s, &dev, &t.live, texts, &mut l, &mut |x| all.push(String::from_utf8_lossy(x).into_owned()));
-    assert_eq!(all, v);
+    assert_eq!(all, again);
     v
 }
 
