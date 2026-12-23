@@ -209,17 +209,19 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
     }
     let vis = LIST_VIS as u16;
     let top = sel.saturating_sub(vis - 1).min(n.saturating_sub(vis));
-    // (every row with the selection, so their ages are of one time)
     for k in 0..LIST_VIS {
         let i = top + k as u16;
         let on = i == sel;
-        if !app.dirty(R_LIST_ROW + k, Mix::new().h(&i).h(&sel).h(&ver).h(&(i < n)).get()) {
+        // (keyed by its text, the age in it too)
+        let r = (i < n).then(|| b.row(d, i)).flatten();
+        let text = r.as_ref().map_or(0, |(g, call, sub)| Mix::new().h(g).b(call.as_bytes()).b(sub.as_bytes()).get());
+        if !app.dirty(R_LIST_ROW + k, Mix::new().h(&i).h(&on).h(&ver).h(&text).get()) {
             continue;
         }
         let ry = y + 22 + k as i32 * 19;
         let (fg, dim, rb) = if on { (BLUE_FG, BLUE_FG, BLUE) } else { (TEXT, SUB, focus_fill()) };
         ferrite_ui::canvas::banded(lcd, 10, ry, W - 20, 19, focus_fill(), |lcd| {
-            let Some((g, call, sub)) = (i < n).then(|| b.row(d, i)).flatten() else { return };
+            let Some((g, call, sub)) = r else { return };
             if on {
                 lcd.fill_r(10, ry, W - 20, 19, 1, BLUE);
             }
