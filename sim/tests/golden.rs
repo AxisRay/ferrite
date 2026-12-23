@@ -95,11 +95,28 @@ fn check(name: &str, px: &[u32]) -> Option<String> {
     Some(format!("{name}: {changed} pixels differ (see {})", out.display()))
 }
 
-/// A screen of the jump list on a fresh radio, a second after it opened.
-fn shot_jump(i: usize) -> Vec<u32> {
+/// A screen of the jump list on a fresh radio, a second after it opened. Two of them show only while a key is held, and
+/// are home a moment after they are opened: they are reached with that key, as on the radio.
+fn shot_jump(i: usize, name: &str) -> Vec<u32> {
+    use ferrite_core::{keys::Key, txplan::Region};
     let mut r = Radio::new();
-    r.sim.jump(i);
-    r.wait(1000);
+    if name.ends_with(" Squelch") {
+        // SIDE1 held, the knob turned (SQL-10)
+        r.home();
+        r.down(Key::Side(1)).knob(1).wait(1000);
+    } else if name.ends_with(" Emergency frequency") {
+        // PTT on 406.025 (TX-3): the first press only warns
+        let a = r.sim.app_mut();
+        a.set_region(Some(Region::Canada), true);
+        a.set_vfo_cfg(0, ferrite_app::slot::DEFAULT_CFG);
+        a.set_vfo(0, 40_602_500);
+        r.home().wait(500);
+        r.down(Key::PTT).wait(200);
+        r.up(Key::PTT).wait(500);
+    } else {
+        r.sim.jump(i);
+        r.wait(1000);
+    }
     r.sim.screen_rgb()
 }
 
@@ -115,6 +132,38 @@ fn shot_home(layout: u8, theme: u8, color: u8) -> Vec<u32> {
     r.home();
     r.wait(1000);
     r.sim.screen_rgb()
+}
+
+/// Every file in this UI's golden folder is one a test here writes: a renamed or dropped picture otherwise stays, and is
+/// reviewed as if it were the screen. The names come from this file's own calls of [`check`], a `{..}` in them any text.
+#[test]
+fn every_golden_has_its_test() {
+    let me = include_str!("golden.rs");
+    let mut known: Vec<String> = jump_names().enumerate().map(|(i, n)| format!("{:03}-{}", i, slug(&n))).collect();
+    let mut globs: Vec<Vec<&str>> = Vec::new();
+    for line in me.lines().filter(|l| l.contains("check(") || l.contains("let name = ")) {
+        for lit in line.split('"').skip(1).step_by(2) {
+            if !lit.contains('{') {
+                known.push(lit.to_string());
+            } else if !lit.starts_with('{') {
+                globs.push(lit.split(['{', '}']).step_by(2).collect());
+            }
+        }
+    }
+    let fits = |n: &str, g: &[&str]| {
+        let Some(mut rest) = n.strip_prefix(g[0]) else { return false };
+        for part in &g[1..] {
+            let Some(at) = rest.find(part) else { return false };
+            rest = &rest[at + part.len()..];
+        }
+        g.last().is_none_or(|l| n.ends_with(l))
+    };
+    let stray: Vec<String> = std::fs::read_dir(golden_dir())
+        .unwrap()
+        .filter_map(|e| e.unwrap().file_name().into_string().unwrap().strip_suffix(".png").map(str::to_string))
+        .filter(|n| !known.contains(n) && !globs.iter().any(|g| fits(n, g)))
+        .collect();
+    assert!(stray.is_empty(), "goldens no test writes (delete them): {stray:?}");
 }
 
 /// Setup's pages (MENU 0 9 7 1, OK through them): each as reviewed, the owner card's (page 4) and the summary's
@@ -139,9 +188,16 @@ fn setup_pages_match_their_goldens() {
 fn every_screen_matches_its_golden() {
     let names: Vec<String> = jump_names().collect();
     let mut failures = Vec::new();
+    let home = shot_jump(0, &names[0]);
     for (i, n) in names.iter().enumerate() {
         let name = format!("{:03}-{}", i, slug(n));
-        failures.extend(check(&name, &shot_jump(i)));
+        let px = shot_jump(i, n);
+        // a screen that closed again before its picture: a golden of home says nothing about it
+        if i > 0 && px == home {
+            failures.push(format!("{name}: the picture is home, not the screen"));
+            continue;
+        }
+        failures.extend(check(&name, &px));
     }
     assert!(failures.is_empty(), "{} of {} screens changed:\n{}", failures.len(), names.len(), failures.join("\n"));
 }
@@ -355,9 +411,10 @@ fn boot_screen_matches_its_golden() {
 /// The same screen drawn twice from scratch is the same: the goldens can only change when the code does.
 #[test]
 fn shots_are_deterministic() {
-    assert_eq!(shot_jump(0), shot_jump(0));
-    let n = jump_names().count();
-    assert_eq!(shot_jump(n / 2), shot_jump(n / 2));
+    let names: Vec<_> = jump_names().collect();
+    for i in [0, names.len() / 2] {
+        assert_eq!(shot_jump(i, &names[i]), shot_jump(i, &names[i]));
+    }
 }
 
 /// CHAN-27 to CHAN-30: the zones page with location (B active on Repeaters: its chip, the places in the preview),
