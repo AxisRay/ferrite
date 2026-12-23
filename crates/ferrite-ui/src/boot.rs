@@ -84,7 +84,10 @@ pub const LOGO_Y: i32 = if SHORT { 0 } else { 28 };
 pub const NAME_BASE: i32 = if SHORT { 152 } else { 188 };
 const VER_BASE: i32 = NAME_BASE + 21;
 const LINE_BASE: i32 = if SHORT { 196 } else { 243 };
-const STATUS: (i32, i32, i32) = if SHORT { (202, H - 22, 214) } else { (276, 298, 290) };
+const STATUS: (i32, i32, i32) = if SHORT { (201, FOOT.0, 215) } else { (276, 298, 290) };
+/// The foot's line: its first row and its baseline (the 16 px text's tall letters need 14 rows over it: at H - 12
+/// their tops were cut).
+const FOOT: (i32, i32) = if crate::fonts::LARGE && SHORT { (H - 21, H - 7) } else if crate::fonts::LARGE { (H - 22, H - 7) } else { (H - 22, H - 12) };
 
 /// The callsign in capitals (SETUP-12), at most 16 characters.
 fn upper(call: &[u8], out: &mut [u8; 16]) -> usize {
@@ -284,7 +287,7 @@ fn paint_at(lcd: &mut impl Panel, b: &BootInfo, full: bool, t: Option<u32>) {
     crate::widgets::field(lcd, 0, W, STATUS.0, STATUS.1, STATUS.2, text, &crate::widgets::st(&BODY, col, BG, Align::Center));
     // BOOT-9.1: the foot says # is help (HOME-10), unless a failed check needs its "any key"
     let more: &[u8] = if failed.is_some() { b"Any key: continue" } else { b"Press # for help" };
-    crate::widgets::field(lcd, 0, W, H - 22, H, H - 12, more, const { &crate::widgets::st(&BODY, SUB, BG, Align::Center) });
+    crate::widgets::field(lcd, 0, W, FOOT.0, H, FOOT.1, more, const { &crate::widgets::st(&BODY, SUB, BG, Align::Center) });
 }
 
 /// The owner card (D13, BootC mock-up): who owns the radio and how to reach them, with the logo, version and

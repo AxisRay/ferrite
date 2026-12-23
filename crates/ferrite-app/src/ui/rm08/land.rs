@@ -153,7 +153,7 @@ pub(crate) fn choice_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, n
     ferrite_ui::canvas::banded(lcd, x, y - 1, wd, h + 2, BG, |lcd| {
         lcd.fill_r(x, y, wd, h, 1, bg);
         lcd.frame_r(x, y, wd, h, 1, edge);
-        let base = y + h / 2 + BODY_MID;
+        let base = y + h / 2 + BODY_MID - LARGE as i32; // a descender clear of the frame
         let nw = lcd.text4_rows(x + 7, base, w::fit(name, &BODY, wd - 14), &BODY, TEXT, bg, y + 1, y + h - 1);
         let n = w::fit(note, &BODY, wd - 14 - nw - 8);
         lcd.text4_rows(x + wd - 7 - text4_width(n, &BODY), base, n, &BODY, SUB, bg, y + 1, y + h - 1);
@@ -174,7 +174,7 @@ pub(crate) fn kv2_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, h2: 
         // each line kept to its own rows, so the second never paints over the first's descenders
         let (base, mid) = (y + h / 2 + BODY_MID, y + h - 1);
         lcd.text4_rows(x + 6, base, w::fit(label, &BODY, wd - 12), &BODY, SUB, BG, y, mid);
-        let v = w::fit(value, &BODY, wd - 12);
+        let v = fit_whole(value, &BODY, wd - 12);
         lcd.text4_rows(x + wd - 6 - text4_width(v, &BODY), base + h2 - h, v, &BODY, vc, BG, mid, y + h2 - 1);
         lcd.fill(x, y + h2 - 1, wd, 1, LINE);
     });
@@ -187,19 +187,22 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
     pub(crate) fn table_in<C>(&mut self, lcd: &mut impl Panel, t: &super::table::Table<C>, live: &ferrite_core::msg::LiveAll, dev: &ferrite_core::msg::Device, cx: &C, x: i32, wd: i32, h2: i32) -> i32 {
-        self.table_upto(lcd, t, live, dev, cx, x, wd, h2, BOTTOM)
+        self.table_upto(lcd, t, live, dev, cx, x, wd, h2, BOTTOM, false)
     }
 
     /// [`App::table_in`] with the rows ending above `bottom`: a row that would run past it is left out on purpose,
     /// with every row after it (a page with more rows than the 16 px text holds keeps its first ones).
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
-    pub(crate) fn table_upto<C>(&mut self, lcd: &mut impl Panel, t: &super::table::Table<C>, live: &ferrite_core::msg::LiveAll, dev: &ferrite_core::msg::Device, cx: &C, x: i32, wd: i32, h2: i32, bottom: i32) -> i32 {
+    pub(crate) fn table_upto<C>(&mut self, lcd: &mut impl Panel, t: &super::table::Table<C>, live: &ferrite_core::msg::LiveAll, dev: &ferrite_core::msg::Device, cx: &C, x: i32, wd: i32, h2: i32, bottom: i32, some: bool) -> i32 {
         let mut b = ferrite_ui::text::Buf::<40>::new();
         let mut y = t.y as i32;
         for (i, (label, f)) in t.rows.iter().enumerate() {
             b.clear();
             let c = f(&super::table::Ctx { app: self, live, dev, x: cx }, &mut b);
+            if some && b.as_bytes() == b"-" {
+                continue; // `some`: a row with nothing to say is left out
+            }
             let one = text4_width(label.as_bytes(), &BODY) + 8 + text4_width(b.as_bytes(), &BODY) <= wd - 12;
             let rh = if one { t.h as i32 } else { h2 };
             if y + rh > bottom {

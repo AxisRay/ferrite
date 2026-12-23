@@ -1342,6 +1342,9 @@ pub struct Cue {
 }
 
 impl Cue {
+    /// `h` of a cue that just went from beside its rows.
+    pub const GONE: i16 = -1;
+
     /// Rows `top..top + shown` of `n` beside a track from y, h tall: the thumb's share and place.
     pub fn new(y: i32, h: i32, top: u32, shown: u32, n: u32) -> Self {
         let n = n.max(1);
@@ -1935,18 +1938,21 @@ impl StatusBar {
         let f = &UI_16;
         let mut count = Buf::<4>::new();
         let _ = ufmt::uwrite!(count, "{}", self.inbox.min(99));
+        let tail = if self.inbox > 0 { 15 + text4_width(count.as_bytes(), &UI_16B) + gap } else { 0 } + if self.alerts_paused { 11 + gap } else { 0 };
         let icons = if self.locked { 14 + gap } else { 0 }
             + if self.scan { text4_width(b"SCN", f) + gap } else { 0 }
             + if self.watch >= 2 { text4_width(b"DW", f) + gap } else { 0 }
             + if self.vox { text4_width(b"VOX", f) + gap } else { 0 }
             + if self.spk { text4_width(b"SPK", f) + gap } else { 0 }
-            + if self.inbox > 0 { 15 + text4_width(count.as_bytes(), &UI_16B) + gap } else { 0 }
-            + if self.alerts_paused { 11 + gap } else { 0 };
+            + tail;
         lcd.fill(0, y0, x_end, y1, BG);
         let mut x = 8;
         if !self.name.is_empty() {
-            let name = fit(self.name.as_bytes(), f, x_end - 8 - icons);
-            x += lcd.text4_rows(x, LB, name, f, SUB, BG, y0, y1) + gap;
+            // (two letters of a longer name say nothing: the marks have the room then)
+            let name = fit(self.name.as_bytes(), f, (x_end - 8 - icons - gap).max(0));
+            if name.len() == self.name.len() || name.len() > 2 {
+                x += lcd.text4_rows(x, LB, name, f, SUB, BG, y0, y1) + gap;
+            }
         }
         if self.locked {
             lcd.mask4(x, 2 + LD, &ICON_LOCK, if self.lock_ptt { RED } else { SUB }, None, BG);
@@ -1959,7 +1965,8 @@ impl StatusBar {
             (self.vox, b"VOX".as_slice(), AMBER),
             (self.spk, b"SPK".as_slice(), SUB),
         ] {
-            if on {
+            // SBAR-3: with more marks than room the later ones go; the count never runs into the clock
+            if on && x + text4_width(t, f) + gap + tail <= x_end {
                 x += lcd.text4_rows(x, LB, t, f, c, BG, y0, y1) + gap;
             }
         }

@@ -229,7 +229,8 @@ pub(crate) fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Opti
     let course = fix.filter(|f| f.speed_kmh >= MOVING_KMH).map(|f| (f.heading, f.speed_kmh));
     if app.dirty(R_TOP, Mix::new().h(&wp).h(&where_).get()) {
         ferrite_ui::canvas::banded(lcd, 0, 20 + w::TOP_DY, W, 50, BG, |lcd| {
-            lcd.text4(8, 42 + w::TOP_DY, wp.name.as_bytes(), &BODY_B, TEXT, BG);
+            // (each in its own rows: the name's descenders reach the coordinates' first)
+            lcd.text4_rows(8, 41 + w::TOP_DY, wp.name.as_bytes(), &BODY_B, TEXT, BG, 24 + w::TOP_DY, 46 + w::TOP_DY);
             // the position page's coordinate format (deg-min under a grid square), not the lists' compact one
             let fmt = if app.set.coord_fmt == 3 { 1 } else { app.set.coord_fmt };
             let (mut la, mut lo) = (Buf::<24>::new(), Buf::<24>::new());
@@ -239,7 +240,7 @@ pub(crate) fn go(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Opti
             b.push(la.as_bytes());
             b.push(b"  ");
             b.push(lo.as_bytes());
-            lcd.text4(8, 60 + w::TOP_DY, w::fit(b.as_bytes(), &BODY, W - 16), &BODY, SUB, BG);
+            lcd.text4_rows(8, 60 + w::TOP_DY, w::fit(b.as_bytes(), &BODY, W - 16), &BODY, SUB, BG, 46 + w::TOP_DY, 66 + w::TOP_DY);
         });
     }
     if app.dirty(R_NOTE, Mix::new().h(&where_).h(&course).get()) {

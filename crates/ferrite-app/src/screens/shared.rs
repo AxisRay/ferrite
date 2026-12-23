@@ -515,6 +515,15 @@ impl App {
             w::scroll_cue(lcd, self.drawn.cue);
         } else if prev & 1 != 0 {
             lcd.fill(w::CUE_X, y, 3, h, BG);
+            // the picked row's colour goes under the cue: the rows are drawn again without it, in this same frame
+            // (`render_all`; the fill left a notch in the row)
+            for h in &mut self.drawn.hash[R_ROW + rows.0..(R_ROW + rows.0 + rows.1).min(R_PAGE)] {
+                if *h > 2 {
+                    *h = 0; // (not a blank one, 1 or 2: `rows_end`)
+                }
+            }
+            self.drawn.hash[super::lists::R_GATE] = 0;
+            self.drawn.cue.h = w::Cue::GONE;
         }
     }
 

@@ -61,7 +61,7 @@ pub(super) fn render(this: Confirm, app: &mut App, lcd: &mut impl Panel, cx: &Cx
         let mut y = 64;
         if !what.is_empty() {
             lcd.fill_r(8, y, W - 16, 30, 2, SURFACE);
-            w::field(lcd, 16, W - 32, y + 6, y + 24, y + 20, what.as_bytes(), const { &w::st(&BODY_B, TEXT, SURFACE, Align::Left) });
+            w::field(lcd, 12, W - 24, y + 6, y + 24, y + 20, what.as_bytes(), const { &w::st(&BODY_B, TEXT, SURFACE, Align::Left) });
             y += 40;
         }
         if let Some(goes) = goes {

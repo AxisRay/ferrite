@@ -59,7 +59,7 @@ fn grid_value(c: &XbCfg, i: usize, b: &mut Buf<16>) {
         2 => {
             let _ = uwrite!(b, "{}.{} s", c.hang_ds / 10, c.hang_ds % 10);
         }
-        3 => b.set(if c.flags & XbCfg::TONE_GATE != 0 { b"On" } else { b"Off (carrier)" }),
+        3 => b.set(if c.flags & XbCfg::TONE_GATE != 0 { b"On" } else { if ferrite_ui::fonts::LARGE { b"Off".as_slice() } else { b"Off (carrier)" } }),
         4 => b.set(if c.flags & XbCfg::ID != 0 { b"CW 10 m" } else { b"Off" }),
         _ => b.set(if c.flags & XbCfg::SPEAKER != 0 { b"On" } else { b"Off" }),
     }
@@ -195,9 +195,9 @@ fn checks(app: &App, batt: u8, out: &mut [(Check, Buf<40>); 4]) -> Option<usize>
     b.clear();
     if const { ferrite_core::model::FIXED_SUPPLY } {
         if batt == ferrite_core::model::DV_ABOVE {
-            b.set(b"Supply OK: runs unattended"); // above the supply sense's range: no number
+            b.set(b"Supply OK, runs unattended"); // above the supply sense's range: no number
         } else {
-            let _ = uwrite!(b, "Supply {}.{} V: runs unattended", batt / 10, batt % 10);
+            let _ = uwrite!(b, "Supply {}.{} V, unattended", batt / 10, batt % 10);
         }
         put(3, Check::Warn, b.as_bytes(), &mut fail);
         return fail;

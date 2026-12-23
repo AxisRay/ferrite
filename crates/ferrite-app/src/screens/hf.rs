@@ -194,12 +194,15 @@ fn strip_x(f: Freq10, lo: Freq10, hi: Freq10) -> i32 {
     STRIP_X + ((f - lo) as u64 * STRIP_W as u64 / (hi - lo).max(1) as u64) as i32
 }
 
+/// Where the band strip's rows end, its scale with them: the meter's top (higher on the RM-08, for its lines under it).
+pub(crate) const STRIP_END: i32 = by_radio!(158, rm08 = 153);
+
 /// HF-15: where the frequency sits in its band: an amateur band's CW, data and phone parts, a broadcast band
 /// whole; its edges under it, in `f` (the page's text: in Ferrite XL's 16 px "CW  data  phone" runs into both edges).
 #[inline(never)]
 fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32, f: &'static ferrite_ui::font4::Font4) {
     // down to the meter (y 158), so nothing of the mode row (HF-12) is left between them
-    ferrite_ui::canvas::banded(lcd, 0, 118, W, 40, BG, move |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 118, W, STRIP_END - 118, BG, move |lcd| {
         let Some(b) = band else {
             lcd.text4(12, 136, b"Between bands", f, DIM, BG);
             return;
@@ -223,11 +226,11 @@ fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32, f: &'stati
         lcd.fill(marker - 1, 119, 3, 16, TEXT);
         let (l, r) = (crate::slot::mhz3(lo), crate::slot::mhz3(hi));
         // (in their own rows, 135 down: the 16 px text's background would nick the strip and the marker's foot)
-        lcd.text4_rows(12, 148, l.as_bytes(), f, DIM, BG, 135, 158);
+        lcd.text4_rows(12, 148, l.as_bytes(), f, DIM, BG, 135, STRIP_END);
         let rw = text4_width(r.as_bytes(), f);
-        lcd.text4_rows(W - 12 - rw, 148, r.as_bytes(), f, DIM, BG, 135, 158);
+        lcd.text4_rows(W - 12 - rw, 148, r.as_bytes(), f, DIM, BG, 135, STRIP_END);
         let mw = text4_width(mid, f);
-        lcd.text4_rows(W / 2 - mw / 2, 148, mid, f, DIM, BG, 135, 158);
+        lcd.text4_rows(W / 2 - mw / 2, 148, mid, f, DIM, BG, 135, STRIP_END);
     });
 }
 

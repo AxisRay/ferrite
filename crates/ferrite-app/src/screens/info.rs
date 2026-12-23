@@ -428,7 +428,10 @@ pub(crate) fn message(p: Page, dev: &Device, busy: bool, b: &mut Buf<40>) -> Opt
             AMBER,
         ),
         Page::EmptyBattery => {
-            volts(b, dev.battery_mv);
+            // (a supply over the sense's range has no volts to show: its marker read "65.53 V")
+            if !ferrite_core::model::supply_above(dev.battery_mv) {
+                volts(b, dev.battery_mv);
+            }
             // (the RM-08: "low", the user's word, Dec 8, 2026)
             (if ferrite_core::model::MODEL.id == 2 { "Battery low" } else { "Battery empty" }, "Switching off safely.", RED)
         }

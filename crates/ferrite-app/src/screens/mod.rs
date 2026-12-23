@@ -643,6 +643,10 @@ impl App {
         } else if popup_gone || !(qmenu::frozen(self) || popup_frozen) {
             // through a band that passes straight on, so each screen's drawing is compiled once (as `fresh`'s)
             self.screen.render(self, &mut ferrite_ui::canvas::direct(lcd), &cx);
+            if self.drawn.cue.h == w::Cue::GONE {
+                self.drawn.cue.h = 0;
+                self.screen.render(self, &mut ferrite_ui::canvas::direct(lcd), &cx); // the rows the cue left
+            }
         }
         ferrite_ui::prof::add(ferrite_ui::prof::SCREEN, t0);
         let t0 = ferrite_ui::prof::now();

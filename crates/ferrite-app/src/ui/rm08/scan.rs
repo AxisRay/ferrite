@@ -71,7 +71,7 @@ pub(super) fn render(this: Scan, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
     }
     let st = if lv.squelch_open { w::s_text(lv.rssi) } else { Buf::new() };
     if app.dirty(4, Mix::new().h(&name).h(&st).get()) {
-        w::field(lcd, 15, W - 70, y + 70, y + 88, y + 84, name.as_bytes(), const { &w::st(&BODY, TEXT, SURFACE, Align::Left) });
+        w::field(lcd, 15, W - 70, y + 70, y + 88, y + 84, if LARGE { crate::screens::land::fit_whole(name.as_bytes(), &BODY, W - 70) } else { name.as_bytes() }, const { &w::st(&BODY, TEXT, SURFACE, Align::Left) });
         w::field(lcd, W - 55, 41, y + 70, y + 88, y + 84, st.as_bytes(), const { &w::st(&BODY_B, GREEN, SURFACE, Align::Right) });
     }
     // SCAN-7: target, resume, position, hits, skips.

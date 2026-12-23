@@ -234,7 +234,7 @@ impl Acars {
             }
             // the clock time it came, or how long ago without a clock
             if cx.dev.clock_min.is_some() {
-                clock_text(cx.dev.clock_min, age, &mut when);
+                clock_text(cx.dev.clock_min, app.clock_age(m.at_s), &mut when);
             } else {
                 age_text(age, &mut when);
             }

@@ -79,7 +79,7 @@ fn roots() -> Vec<Dest> {
     v.extend(MENU0.iter().map(|m| m.1));
     v.extend((1..=9).map(Dest::Group));
     v.extend(SUBS.iter().map(|s| Dest::Sub(s.0 .0, s.0 .1)));
-    v.extend(QUICK.into_iter().chain(GRID).filter(|&i| i != Item::Advanced).map(Dest::value));
+    v.extend(QUICK.into_iter().chain(GRID).filter(|&i| i != Item::Advanced && !(crate::NO_BSAVE && i == Item::BatterySave)).map(Dest::value));
     v.extend([TextFor::PowerOn, TextFor::GridFixed, TextFor::GridWaypoint, TextFor::Capcode, TextFor::Clock, TextFor::AprsPath].map(Dest::Text));
     let mut seen = Vec::new();
     v.retain(|d| !seen.contains(d) && (seen.push(*d), true).1);

@@ -139,6 +139,7 @@ pub(super) fn list(app: &mut App, lcd: &mut impl Panel, s: SatScr) {
             l.clear();
             let _ = uwrite!(l, "{} passes", n);
         }
+        lcd.fill(W - 8 - rw - 6, 22 + w::TOP_DY, 6, 18, BG); // between the two: a longer line's end stayed there
         w::field(lcd, 8, W - 16 - rw - 6, 22 + w::TOP_DY, 40 + w::TOP_DY, 34 + w::TOP_DY, l.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
     }
     let msg: Option<(&[u8], &[u8])> = match state {

@@ -84,6 +84,8 @@ pub(super) fn render(this: Zones, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
         if app.dirty(R_SCROLL, Mix::new().h(&more).h(&cur.top).h(&n).h(&first).get() | 1) {
             let (y, h) = (LIST_Y + first as i32 * ZH, vis as i32 * ZH);
             let c = w::Cue::new(y, h, cur.top as u32, vis as u32, n as u32);
+            // (over it, Nearby's row: no cue there; a fix coming left the old cue's top beside it)
+            lcd.fill(ZW, LIST_Y, 3, y - LIST_Y, BG);
             lcd.fill(ZW, y, 3, h, if more { LINE } else { BG });
             if more {
                 lcd.fill(ZW, c.ty as i32, 3, c.th as i32, SUB);
@@ -175,11 +177,11 @@ pub(crate) fn preview(this: &mut App, lcd: &mut impl Panel, p: &Preview) {
             // (the RM-08's narrower preview: the state fitted to what the zone's name leaves)
             let nw = text4_width(p.head.as_bytes(), &BODY_B);
             let state = if LARGE { fit_whole(p.state.as_bytes(), &BODY, (W - 24 - PV_X - nw).max(0)) } else { p.state.as_bytes() };
-            // (to the band's last row but one: night red outlines the band)
+            // (to the band's last row but one, a descender clear of it: night red outlines the band)
             let sw = text4_width(state, &BODY);
-            b.text4_rows(W - 8 - sw, PV_Y + 16, state, &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
+            b.text4_rows(W - 8 - sw, PV_Y + 15, state, &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
             let name = fit_whole(p.head.as_bytes(), &BODY_B, W - 8 - sw - if sw > 0 { 8 } else { 0 } - 8 - PV_X);
-            b.text4_rows(PV_X + 8, PV_Y + 16, name, &BODY_B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
+            b.text4_rows(PV_X + 8, PV_Y + 15, name, &BODY_B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
         });
     }
     let dist = p.dist_col();
