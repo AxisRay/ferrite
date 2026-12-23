@@ -321,8 +321,18 @@ impl App {
         None
     }
 
+    /// SAT-1.1, ACARS-11.3 (ferrite#758): these two listen above 64 MHz and never move the band relay (SAFE-20), which
+    /// the active slot holds on the HF side while it is on 18-64 MHz: they would hear nothing. Refused then, saying why.
+    pub(crate) fn relay_refuses(&mut self, m: Mode) -> bool {
+        let held = matches!(m, Mode::Sat | Mode::Acars) && crate::chanscan::relay(self);
+        if held {
+            self.show_toast(if m == Mode::Sat { b"Satellites" } else { b"ACARS" }, by_radio!(b"slot is under 64 MHz", rm08 = b"slot under 64 MHz"), false);
+        }
+        held
+    }
+
     /// TX-51 (HF-6, SCOPE-13, SAT-14; ferrite#131): automatic transmissions (APRS frames, KISS) wait while HF
-    /// mode, the band scope, the counter, tone search or the satellite screen runs, also through a person's
+    /// mode, the band scope, the counter, tone search, the satellite screen or ACARS runs, also through a person's
     /// key-up (which stops the mode meanwhile). Home's scope strip doesn't hold them (it stops for the key-up).
     pub fn auto_tx_paused(&self) -> bool {
         self.auto_tx_pause().is_some()
@@ -336,6 +346,7 @@ impl App {
             Mode::Counter => Some("counter"),
             Mode::Tone => Some("tone search"),
             Mode::Sat => Some("satellites"),
+            Mode::Acars => Some("ACARS"),
             _ => None,
         };
         name(self.radio.mode).or_else(|| self.screen_mode().and_then(name)).or_else(|| self.sat_open().then_some("satellites"))
@@ -388,6 +399,11 @@ impl App {
         }
         if !self.screen_or_under(|s| matches!(s, Screen::Crossband(_))) {
             self.radio.xb_on = false; // left the repeater's screen: it doesn't start again on return
+        }
+        // SAT-1.1, ACARS-11.3: the active slot went to 18-64 MHz under one of them (the link's SLOT, a channel): it
+        // would hear nothing from here on, so it closes, saying why
+        if self.radio.keyed.is_none() && self.screen_mode().is_some_and(|m| self.relay_refuses(m)) {
+            self.go_home();
         }
         let want = self.wanted_mode();
         // The broadcast: in its own mode, or beside the strip (MODE-5). Stopped before, started after the mode's
