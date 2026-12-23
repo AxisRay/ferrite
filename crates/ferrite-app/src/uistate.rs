@@ -40,7 +40,7 @@ use crate::{App, Screen};
 use ferrite_core::freq::Freq10;
 use ferrite_core::keys::{self as k, Key};
 use ferrite_core::msg::{Device, LiveAll, SLOTS};
-use ferrite_ui::text::Buf;
+use ferrite_ui::text::{Buf, Hex};
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
@@ -492,7 +492,7 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 l.push(b" after=hang");
             } else {
                 l.push(b" after=fault");
-                let _ = uwrite!(l, " pc=0x{:x}", cx.dev.restart[0]);
+                let _ = uwrite!(l, " pc=0x{}", Hex::small(cx.dev.restart[0]));
             }
             kn(l, "in_a_row", cx.dev.restart[1]);
             hang_place(l, cx.dev.hung_at, cx.dev.hung_band);
@@ -1718,7 +1718,7 @@ pub fn radio_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, i: u16, l: &
             kns(l, "official tx bench dry region", &[ferrite_core::OFFICIAL as u32, dev.tx_built as u32, dev.bench as u32, app.dry_tx() as u32, app.set.region as u32]);
         }
         1 => {
-            let _ = uwrite!(l, "mcu idcode=0x{:x}", t.idcode);
+            let _ = uwrite!(l, "mcu idcode=0x{}", Hex::small(t.idcode));
             kn(l, "ok", t.mcu_ok as u32);
             l.push(b" uid=");
             q(l, &ferrite_core::uid::text(t.uid));
@@ -1729,7 +1729,7 @@ pub fn radio_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, i: u16, l: &
             kns(l, "stack_free ram_statics decoder_gap", &[dev.stack_free, dev.ram_statics, dev.decoder_gap_ms]);
         }
         2 => {
-            let _ = uwrite!(l, "flash id=0x{:x}", t.flash_id);
+            let _ = uwrite!(l, "flash id=0x{}", Hex::small(t.flash_id));
             kn(l, "mb", t.flash_mb as u32);
             l.push(match t.store {
                 1 => b" store=mounted".as_slice(),
@@ -1753,7 +1753,7 @@ pub fn radio_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, i: u16, l: &
             let _ = uwrite!(l, " battery_trim={}", t.battery_trim);
         }
         4 => {
-            let _ = uwrite!(l, "chips bk4829=0x{:x}", t.chips);
+            let _ = uwrite!(l, "chips bk4829=0x{}", Hex::small(t.chips as u32));
             kn(l, "si4732", t.si4732 as u32);
             l.push(b" si_rev=");
             let rev = t.si_rev.map(|c| if c.is_ascii_graphic() { c } else { b'.' });
@@ -1787,7 +1787,7 @@ pub fn radio_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, i: u16, l: &
                 _ => b" after=fault",
             });
             if dev.restart[0] > 1 {
-                let _ = uwrite!(l, " pc=0x{:x}", dev.restart[0]);
+                let _ = uwrite!(l, " pc=0x{}", Hex::small(dev.restart[0]));
             }
             kn(l, "in_a_row", dev.restart[1]);
             hang_place(l, dev.hung_at, dev.hung_band);
