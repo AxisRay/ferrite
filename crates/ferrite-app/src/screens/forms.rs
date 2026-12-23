@@ -73,7 +73,7 @@ pub(crate) fn field_box(lcd: &mut impl Panel, x: i32, y: i32, w_: i32, h: i32, l
         } else {
             (x + 14 + lcd.text4_rows(x + 8, y + h / 2 + BODY_MID, label, &BODY, lc, bg, y + 2, y + h - 2), y + h / 2 + BODY_MID)
         };
-        let v = w::fit(value, &BODY_B, x + w_ - vx - if cursor { 14 } else { 4 });
+        let v = w::fit_name(value, &BODY_B, x + w_ - vx - if cursor { 14 } else { 4 });
         let vw = lcd.text4_rows(vx, vb, v, &BODY_B, TEXT, bg, vb - 15 - VALUE_UP, vb + 4);
         if cursor {
             lcd.fill(vx + vw + 1, vb - 12, 7, 15, TEXT);

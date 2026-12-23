@@ -156,10 +156,10 @@ pub(super) fn render_compose(this: Compose, app: &mut App, lcd: &mut impl Panel,
                 Some(c) if !this.quick_edit_on() => {
                     let mut f = Buf::<40>::new();
                     let _ = uwrite!(f, "From {}", Txt(c.as_bytes()));
-                    lcd.text4_rows(8, y + 37, f.as_bytes(), &BODY, SUB, BG, y + 24, y + 42); // under the chips
+                    lcd.text4_rows(8, y + 38, f.as_bytes(), &BODY, SUB, BG, y + 25, y + 42); // under the chips
                 }
                 None if !this.quick_edit_on() => {
-                    lcd.text4_rows(8, y + 37, "No callsign: set one to send".as_bytes(), &BODY, AMBER, BG, y + 24, y + 42);
+                    lcd.text4_rows(8, y + 38, "No callsign: set one to send".as_bytes(), &BODY, AMBER, BG, y + 25, y + 42);
                 }
                 _ => {}
             }
@@ -173,9 +173,9 @@ pub(super) fn render_compose(this: Compose, app: &mut App, lcd: &mut impl Panel,
             } else if pred && this.field == 1 {
                 b"* space   hold a digit: digit"
             } else {
-                b"1 . , ? ! ' / - @ : +   * space"
+                b"1 . , ? ! ' / - @ : +  * space"
             };
-            lcd.text4(8, y + 55, help, &BODY, DIM, BG);
+            lcd.text4_rows(8, y + 55, help, &BODY, DIM, BG, y + 42, y + 60);
         });
     }
 }
@@ -259,13 +259,13 @@ fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus
                 lcd.fill(14, base - 13, 1, 16, BLUE);
             }
         } else {
-            let wv = lcd.text4_rows(16, base - 1, v, &TITLE, TEXT, bg, y + 20, y + 17 + h); // inside the frame
+            let wv = lcd.text4_rows(16, base + 1, v, &TITLE, TEXT, bg, y + 20, y + 17 + h); // inside the frame
             if focus {
                 if pending {
                     let lw = text4_width(&v[v.len() - 1..], &TITLE);
-                    lcd.fill(16 + wv - lw, base + 4, lw, 2, BLUE); // clear of a Q's tail
+                    lcd.fill(16 + wv - lw, base + 6, lw, 2, BLUE); // clear of a Q's tail
                 } else {
-                    lcd.fill(16 + wv + 1, base - 15, 1, 18, BLUE);
+                    lcd.fill(16 + wv + 2, base - 14, 1, 18, BLUE);
                 }
             }
         }

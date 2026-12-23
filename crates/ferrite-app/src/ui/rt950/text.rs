@@ -50,17 +50,17 @@ pub(super) fn render(this: Text, app: &mut App, lcd: &mut impl Panel) {
         };
         keypad(lcd, 104, |d| legend(m, d), star, hash_);
         let tip = if this.to == TextFor::Clock {
-            txt!("Year, month, day, hour, minute: 202610081430. Local time.")
+            txt!("Year, month, day, hour, minute: 202610081430. Local time.", rm08 = "Local year, month, day, hour, minute: 202610081430.")
         } else if this.to == TextFor::Capcode {
             txt!("The capcode's digits. Empty keeps every capcode.")
         } else if this.to == TextFor::ReplyTo {
-            txt!("* alone: everyone. VE7*: every call starting VE7. Else one callsign-SSID.")
+            txt!("* alone: everyone. VE7*: every call starting VE7. Else one callsign-SSID.", rm08 = "* is everyone; VE7* every VE7 call; or one callsign-SSID.")
         } else if this.to == TextFor::AprsPath {
             txt!("Like WIDE1-1,WIDE2-1: up to 2 entries, * between.")
         } else if this.to.callsign() {
             txt!("Tap a key again for its next letter. Capitals only.")
         } else {
-            txt!("Tap a key again for its next letter; # changes case, * is a space.")
+            txt!("Tap a key again for its next letter; # changes case, * is a space.", rm08 = "Tap again for the next letter; # changes case, * is a space.")
         };
         para(lcd, 8, 206, 224, 3, 17, crate::text::load(tip).as_bytes(), &UI_12, SUB, BG);
     }

@@ -49,6 +49,7 @@ pub(crate) fn empty_now(lcd: &mut impl Panel, line1: &[u8], line2: &[u8]) {
     // the heading on two lines where it needs them ("No channels with a position"), the note under it
     let (h1, h2) = crate::screens::xl::two_lines(line1, &BODY_B, W - 16);
     let y = if h2.is_empty() { 124 } else { 112 };
+    lcd.fill(8, 112, W - 16, 86, BG); // another note's lines, at other rows
     w::field(lcd, 8, W - 16, y, y + 22, y + 18, h1, const { &w::st(&BODY_B, SUB, BG, Align::Center) });
     let y = if h2.is_empty() { y + 24 } else {
         w::field(lcd, 8, W - 16, y + 22, y + 44, y + 40, h2, const { &w::st(&BODY_B, SUB, BG, Align::Center) });

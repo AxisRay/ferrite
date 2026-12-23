@@ -265,7 +265,7 @@ impl Aprs {
         app.rows_end(lcd, rows, ROWS2, ROW2_H);
         app.list_cue(lcd, self.cur, n, ROWS2, ROW2_H, rows, &ALL);
         if n == 0 {
-            app.empty(lcd, b"No stations heard yet", b"APRS listens on the APRS frequency");
+            app.empty(lcd, b"No stations heard yet", b"Listens on the APRS frequency");
         }
     }
 
@@ -535,7 +535,7 @@ impl Traffic {
         app.rows_end(lcd, rows, ROWS2C, ROW2C_H);
         app.list_cue(lcd, self.cur, n, ROWS2C, ROW2C_H, rows, &ALL);
         if n == 0 {
-            app.empty(lcd, b"Nothing heard yet", b"Every packet shows here, RAM only");
+            app.empty(lcd, b"Nothing heard yet", b"Shows every packet, RAM only");
         }
     }
 

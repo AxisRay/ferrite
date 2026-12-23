@@ -98,8 +98,11 @@ impl Board<'_> {
         }
         for a in t {
             let s = String::from_utf8_lossy(a.s);
-            let s = s.strip_prefix("OK (").unwrap_or(&s); // (a check that passed: "OK (above 12.3 V)")
-            if s.split(|c: char| !c.is_alphanumeric()).any(|w| w == "OK" || w == "BACK") || s.contains("PTT B") {
+            // (a check that passed: "OK", "OK (above 12.3 V)", "Supply OK, ..."; in the hint bar "OK" is a key)
+            let s = s.strip_prefix("Supply ").unwrap_or(&s);
+            let s = if a.base < crate::widgets::HINT_Y { s.strip_prefix("OK").filter(|r| r.is_empty() || r.starts_with(" (") || r.starts_with(',')).unwrap_or(s) } else { s };
+            if s.split(|c: char| !c.is_alphanumeric()).any(|w| w == "OK" || w == "BACK") || (s.contains("PTT B") && s != "PTT B") {
+                // ("PTT B" alone: the setting's own name, MENU 0 9 1 4, one list on every radio)
                 self.say("words", a, String::from("names a key this radio hasn't"), 1);
             }
         }
@@ -170,6 +173,10 @@ impl Board<'_> {
                 if d < if crate::fonts::LARGE { 1 } else { 2 } || !(a.end <= b.x || b.end <= a.x) || caps(a.f) != caps(b.f) {
                     continue;
                 }
+                // (the RM-08's: a letter or a word in a badge, a tag or a chip is centred in its own box)
+                if crate::fonts::UI == "rm08" && self.own_box(a, b) {
+                    continue;
+                }
                 // side by side: nothing between them on the row
                 let (l, r) = if a.end <= b.x { (a, b) } else { (b, a) };
                 if self.wall(l, r) {
@@ -185,6 +192,11 @@ impl Board<'_> {
         k != NONE && matches!(&self.items[k].op, Op::Rounded(_, (x, y, w, h), ..) if *h < 24 && a.ink.0 >= *x && a.ink.2 < x + w && a.base > *y && a.base <= y + h)
     }
 
+    /// One of the texts stands in a small box (a chip, a badge, a picker's row) that the other isn't in.
+    fn own_box(&self, a: &Tx, b: &Tx) -> bool {
+        (0..self.items.len()).any(|k| self.round(k, a) != self.round(k, b))
+    }
+
     /// Something other than the ground between two texts on a row.
     fn wall(&self, l: &Tx, r: &Tx) -> bool {
         let y = l.base - caps(l.f) / 2;
@@ -194,11 +206,17 @@ impl Board<'_> {
         })
     }
 
+    /// A bigger box drawn later lies over a part of box `k` (a popup, a toast).
+    fn popup_on(&self, k: usize, (x, y, w, h): (i32, i32, i32, i32)) -> bool {
+        self.items[k + 1..].iter().any(|o| matches!(o.op, Op::Rounded(_, (px, py, pw, ph), ..) if pw > w && ph > h && py < y + h && py + ph > y && px < x + w && px + pw > x))
+    }
+
     /// The one text (or the texts on one line) in a chip or a box, off its middle.
     fn centre(&self, t: &[Tx]) {
         for (k, it) in self.items.iter().enumerate() {
             let Op::Rounded(_, (x, y, w, h), ..) = it.op else { continue };
-            if !(10..=36).contains(&h) || w < 10 || !self.own.iter().any(|o| o.k == k) {
+            // (nor one a popup covers a part of)
+            if !(10..=36).contains(&h) || w < 10 || !self.own.iter().any(|o| o.k == k) || self.popup_on(k, (x, y, w, h)) {
                 continue;
             }
             let inside: Vec<_> = t.iter().filter(|a| a.ink.0 < x + w && a.ink.2 >= x && a.base - caps(a.f) >= y && a.base <= y + h).collect();
@@ -252,7 +270,8 @@ impl Board<'_> {
     fn short(&self, t: &[Tx]) {
         CUTS.with(|c| {
             for (whole, cut, name, by) in c.borrow().iter() {
-                let rest = &whole[cut.len()..];
+                let rest = whole[cut.len()..].trim_ascii_start();
+                let rest = rest.strip_prefix(b",").unwrap_or(rest);
                 if rest.trim_ascii().is_empty() {
                     continue;
                 }
@@ -286,6 +305,9 @@ fn cut_value(whole: &[u8], n: usize) -> bool {
     let kept = whole[..n].rsplit(sep).next().unwrap_or(b"");
     if kept.len() + whole[n..].iter().take_while(|b| !sep(b)).count() > 16 {
         return false; // a code string, ACARS' "POSN49123W123158,0712,350": its own page has it
+    }
+    if whole[n..].starts_with(b", ") {
+        return false; // a list's first parts, whole
     }
     if whole.get(n) != Some(&b' ') {
         let after = whole[n..].split(sep).next().unwrap_or(b"");

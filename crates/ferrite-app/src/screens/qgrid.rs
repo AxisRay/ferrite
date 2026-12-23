@@ -113,7 +113,7 @@ const VALUE_W: i32 = (W - 9) / COLS as i32 - 15;
 /// A value as its cell shows it: whole when it fits, else cut at the last word break that fits ("WIDE1-1,WIDE2-1"
 /// shows "WIDE1-1", "Every 10 min" "Every 10"); true when cut, and the help box then shows it whole (MENU-34).
 pub(crate) fn short(v: &[u8]) -> (&[u8], bool) {
-    let f = w::fit(v, &BODY, VALUE_W);
+    let f = w::start_of(v, &BODY, VALUE_W);
     if f.len() == v.len() {
         return (v, false);
     }

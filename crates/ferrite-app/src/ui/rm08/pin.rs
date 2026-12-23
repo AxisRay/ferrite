@@ -115,8 +115,16 @@ fn owner_lines_land(app: &App, lcd: &mut impl Panel) {
     };
     // SETUP-11 (ferrite#378): an e-mail too long for the column takes two lines
     let email = s.owner_line(2);
-    let (e1, e2) = w::two_lines(email.as_bytes(), &BODY_B, CW);
-    for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), e1, e2].into_iter().enumerate() {
+    let ef = if text4_width(email.as_bytes(), &BODY_B) > 2 * CW { &ferrite_ui::assets::UI_12B } else { &BODY_B };
+    let (mut e1, mut e2) = w::two_lines(email.as_bytes(), ef, CW);
+    let mut e3: &[u8] = b"";
+    if e1.len() + e2.len() < email.len() {
+        // on three lines where it needs them
+        let rest;
+        (e1, rest) = email.as_bytes().split_at(w::start_of(email.as_bytes(), ef, CW).len());
+        (e2, e3) = rest.split_at(w::start_of(rest, ef, CW).len());
+    }
+    for (k, line) in [s.owner[0].as_bytes(), s.callsign.as_bytes(), s.owner[1].as_bytes(), e1, e2, e3].into_iter().enumerate() {
         if line.is_empty() {
             continue;
         }
@@ -125,6 +133,10 @@ fn owner_lines_land(app: &App, lcd: &mut impl Panel) {
         }
         // (the RM-08's 16 px: the name in the bold role too, 13 characters in the column)
         let (f, step) = if k == 0 && !LARGE { (&TITLE, 24) } else { (&BODY_B, 20) };
+        // (a phone number or an e-mail longer than the column in the small bold text)
+        let f = if text4_width(line, f) > CW { &ferrite_ui::assets::UI_12B } else { f };
+        let f = if k > 2 { ef } else { f };
+        let step = if text4_width(b"0", f) < 8 { 17 } else { step };
         put(y, w::fit(line, f, CW), f, TEXT);
         y += step;
     }

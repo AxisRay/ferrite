@@ -226,7 +226,7 @@ pub(super) fn picker(app: &mut App, lcd: &mut impl Panel, sel: u8) {
     ferrite_ui::canvas::banded(lcd, x, y, wd, 150, BG, |lcd| {
         lcd.fill_r(x, y, wd, 150, 6, SURFACE);
         lcd.frame_r(x, y, wd, 150, 6, LINE);
-        lcd.text4_rows(x + 12, y + 20, b"Alarm before it rises", &UI_12B, TEXT, SURFACE, y + 4, y + 24);
+        lcd.text4_rows(x + 7, y + 20, b"Alarm before it rises", &UI_12B, TEXT, SURFACE, y + 4, y + 24);
         for (i, &m) in LEADS.iter().enumerate() {
             let ry = y + 28 + i as i32 * 23;
             let on = i as u8 == sel;
@@ -428,10 +428,12 @@ pub(super) fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &L
     let lvl = sat.age_level(now);
     if app.dirty(6, Mix::new().b(info.as_bytes()).n(pr.hd as u32 | (lvl as u32) << 1 | (pr.power as u32) << 3).n(age).get()) {
         ferrite_ui::canvas::banded(lcd, 0, 219, 240, 18, BG, |lcd| {
-            let wd = lcd.text4(8, 232, info.as_bytes(), &UI_12, SUB, BG);
-            let mut x = lcd.text4(14 + wd, 232, if pr.hd { b"* HD" } else { b"* FD" }, &UI_12B, TEXT, BG) + 14 + wd;
             let mut a = Buf::<8>::new();
             let _ = uwrite!(a, "{} d", age);
+            // (its last word goes where HD or FD and the age need the room: "arms with 74.4 first")
+            let room = 232 - 14 - 28 - 6 - ferrite_ui::gfx::text4_width(a.as_bytes(), &UI_12);
+            let wd = lcd.text4(8, 232, w::fit_name(info.as_bytes(), &UI_12, room), &UI_12, SUB, BG);
+            let mut x = lcd.text4(14 + wd, 232, if pr.hd { b"* HD" } else { b"* FD" }, &UI_12B, TEXT, BG) + 14 + wd;
             // SAT-22.1: hold 2's hint, the uplink power, when it fits before the age (a long mode line leaves it off)
             let pw = POWER[pr.power as usize % 3].as_bytes();
             let need = ferrite_ui::gfx::text4_width(b"2", &UI_12B) + 4 + ferrite_ui::gfx::text4_width(pw, &UI_12);
@@ -454,7 +456,7 @@ fn pass_gone(app: &mut App, lcd: &mut impl Panel) {
 
 fn lcd_rule(app: &mut App, lcd: &mut impl Panel, y: i32) {
     if app.dirty(11, Mix::new().n(y as u32).get()) {
-        lcd.fill(0, y, 240, 2, LINE);
+        lcd.fill(2, y, 236, 2, LINE); // inside the keyed page's red frame, which is drawn again each second
     }
 }
 

@@ -154,5 +154,5 @@ pub(crate) fn render_ch(this: Tones, app: &mut App, lcd: &mut impl Panel, _cx: &
     }
     // (under the note: two lines, the path where the second has room)
     const HY: i32 = CY + 3 * PH + 3 + 2 * BODY_STEP + 4;
-    app.help_txt(lcd, HY, w::HINT_Y - 2 - HY, txt!("This channel's end tone and tail removal.", xl = "This channel's end tone and tail."), b"MENU 4");
+    app.help_txt(lcd, HY, w::HINT_Y - 2 - HY, txt!("This channel's end tone and tail removal.", rm08 = "Its end tone and tail.", xl = "This channel's end tone and tail."), b"MENU 4");
 }

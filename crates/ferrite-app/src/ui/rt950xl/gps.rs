@@ -53,7 +53,7 @@ pub(crate) fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix
             }
             None => t.set(l.as_bytes()),
         }
-        head(lcd, w::fit(t.as_bytes(), &BODY, if aw > 0 { W - 8 - aw - 16 } else { W - 16 }), b"");
+        head(lcd, w::fit_name(t.as_bytes(), &BODY, if aw > 0 { W - 8 - aw - 16 } else { W - 16 }), b"");
         w::field(lcd, W - 8 - aw, aw, HEAD_Y, HEAD_Y + 24, HEAD_Y + 18, age.as_bytes(), &w::st(&BODY, if stale { AMBER } else { SUB }, BG, Align::Right));
     }
     // Between a fix and none, the page's layout changes: clear it and redraw every part.
@@ -110,14 +110,18 @@ pub(crate) fn position(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix
             match near {
                 Some(((m, deg), wp)) => {
                     let d = near_text(m, deg, units);
-                    let dw = text4_width(d.as_bytes(), &BODY_B);
+                    // (beside a long name without its point of the compass: the arrow shows the way)
+                    let d = d.as_bytes();
+                    let long = text4_width(wp.name.as_bytes(), &BODY_B) + text4_width(d, &BODY_B) > W - 64;
+                    let d = if long { &d[..d.iter().rposition(|&c| c == b' ').unwrap_or(d.len())] } else { d };
+                    let dw = text4_width(d, &BODY_B);
                     // the arrow keeps 6 px from the frame, the distance 8 px from the arrow
                     lcd.text4_rows(14, y + 39, w::fit_name(wp.name.as_bytes(), &BODY_B, W - 64 - dw), &BODY_B, TEXT, BG, y + 21, y + NH - 1);
-                    lcd.text4_rows(W - 44 - dw, y + 39, d.as_bytes(), &BODY_B, TEXT, BG, y + 21, y + NH - 1);
+                    lcd.text4_rows(W - 44 - dw, y + 39, d, &BODY_B, TEXT, BG, y + 21, y + NH - 1);
                     arrow(lcd, W - 25, y + 32, 10, deg as i32, BLUE, BG);
                 }
                 None => {
-                    lcd.text4_rows(14, y + 39, b"None: # marks one here", &BODY, DIM, BG, y + 21, y + NH - 1);
+                    lcd.text4_rows(14, y + 39, b"None: # marks one", &BODY, DIM, BG, y + 21, y + NH - 1);
                 }
             }
             lcd.frame_r(6, y, W - 12, NH, 2, LINE);

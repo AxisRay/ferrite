@@ -188,7 +188,7 @@ pub(crate) fn target_text(added: u16, name: &[u8], implicit: bool, out: &mut Buf
     // the RM-08's left half (w::SHORT) leaves "Zone " out: the row's label says Target, and the name needs the room
     out.set(if implicit || w::SHORT { b"" } else { b"Zone " });
     let taken = text4_width(out.as_bytes(), &BODY) + text4_width(extra.as_bytes(), &BODY);
-    out.push(w::fit(name, &BODY, target_room() - taken));
+    out.push(w::fit_name(name, &BODY, target_room() - taken));
     out.push(extra.as_bytes());
 }
 
@@ -225,7 +225,7 @@ fn half_kv(lcd: &mut impl Panel, y: i32, l: &[u8], v: &[u8]) {
     let vw = HX - 12 - lw;
     const H: i32 = HALF_H - 1;
     w::field(lcd, 8, lw, y, y + H, y + H - 5 - LARGE as i32, l, const { &w::st(&BODY, SUB, BG, Align::Left) });
-    w::field(lcd, 8 + lw, vw, y, y + H, y + H - 5 - LARGE as i32, w::fit(v, &BODY, vw), const { &w::st(&BODY, TEXT, BG, Align::Right) });
+    w::field(lcd, 8 + lw, vw, y, y + H, y + H - 5 - LARGE as i32, w::fit_name(v, &BODY, vw), const { &w::st(&BODY, TEXT, BG, Align::Right) });
     lcd.fill(0, y + H, HX - 4, 1, LINE);
 }
 
@@ -236,8 +236,10 @@ fn half_hit(lcd: &mut impl Panel, y: i32, a: &[u8], what: &[u8], len: &[u8], sig
     // (the RM-08's 16 px: the lines 19 apart)
     const L: (i32, i32, i32, i32) = if LARGE { (20, 16, 40, 36) } else { (15, 12, 28, 26) };
     const SW: i32 = if LARGE { 30 } else { 34 };
+    // (a 1.25 GHz frequency whole, in the signal's place too)
+    let sig = if what.first().is_some_and(|c| c.is_ascii_digit()) && what.contains(&b'.') && text4_width(what, &BODY) > CW - SW { b"" } else { sig };
     let wd = CW - if sig.is_empty() { 0 } else { SW }; // ("None yet" has the whole line)
-    w::field(lcd, HX, wd, y, y + L.0, y + L.1, w::fit(what, &BODY, wd), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+    w::field(lcd, HX, wd, y, y + L.0, y + L.1, w::fit_name(what, &BODY, wd), const { &w::st(&BODY, TEXT, BG, Align::Left) });
     if !sig.is_empty() {
         w::field(lcd, W - 8 - SW, SW, y, y + L.0, y + L.1, sig, const { &w::st(&BODY_B, GREEN, BG, Align::Right) });
     }

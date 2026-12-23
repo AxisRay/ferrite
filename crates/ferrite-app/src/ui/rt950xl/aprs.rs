@@ -54,7 +54,8 @@ pub(super) fn station(app: &mut App, lcd: &mut impl Panel, s: &Station, data: &d
                     // (the degrees alone where both don't fit)
                     let (t, room) = (b.as_bytes(), HEAD_W - 8 - x - 8);
                     let t = if text4_width(t, &BODY_B) > room { &t[t.iter().position(|&c| c == b' ').map_or(0, |i| i + 1)..] } else { t };
-                    lcd.text4(x + 8, 96, w::fit(t, &BODY_B, room), &BODY_B, TEXT, BG);
+                    // (nor those: the compass beside it shows the way)
+                    lcd.text4(x + 8, 96, if text4_width(t, &BODY_B) > room { b"" } else { t }, &BODY_B, TEXT, BG);
                 }
                 None => {
                     let x = 8 + lcd.text4_rows(8, 96, b"-", &DIG_28, SUB, BG, 70, 104);

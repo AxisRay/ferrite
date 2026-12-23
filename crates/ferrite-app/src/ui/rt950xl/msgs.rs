@@ -268,7 +268,7 @@ fn field_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], v: &[u8], focus
             if focus {
                 if pending {
                     let lw = text4_width(&v[v.len() - 1..], &TITLE);
-                    lcd.fill(16 + wv - lw, base + 5, lw, 2, BLUE);
+                    lcd.fill(16 + wv - lw, base + 6, lw, 2, BLUE);
                 } else {
                     lcd.fill(16 + wv + 2, base - 14, 1, 18, BLUE);
                 }

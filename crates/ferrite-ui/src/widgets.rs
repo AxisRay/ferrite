@@ -30,6 +30,8 @@ pub const BADGE: i32 = if crate::fonts::LARGE { 17 } else { 13 };
 pub const BADGE_BASE: i32 = if crate::fonts::LARGE { 15 } else { 11 };
 pub const TAG_H: i32 = if crate::fonts::LARGE { 20 } else { 15 };
 pub const CHIP_H: i32 = crate::fonts::BODY_LINE;
+/// Between two chips of [`chips_sel`] (Ferrite XL's closer, so the ten marks of a message's 1 key fit).
+const CHIP_GAP: i32 = if crate::fonts::LARGE && W < H { 2 } else { 4 };
 pub const CLOCK_HALF: i32 = crate::fonts::CLOCK_HALF;
 /// A screen shorter than the RT-950's (the RM-08's): screens not yet laid out for it leave out what would run into
 /// the hint bar. Every such check starts with `SHORT &&`, so on the RT-950 the compiler drops it (a constant
@@ -91,8 +93,9 @@ pub fn fit_name<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
     c
 }
 
+/// [`fit`] for a caller that shortens the text its own way (the checks of [`crate::clipcheck`] don't see this cut).
 #[inline(never)]
-fn start_of<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
+pub fn start_of<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
     if text4_width(s, f) <= w {
         return s;
     }
@@ -296,7 +299,7 @@ pub fn chips_sel(lcd: &mut impl Panel, x: i32, y: i32, w: i32, items: &[&[u8]], 
         if sel == Some(i) {
             lcd.frame_r(cx, y, cw, CHIP_H, 1, BLUE);
         }
-        cx += cw + 4;
+        cx += cw + CHIP_GAP;
     }
     lcd.fill(cx, y, x + w - cx, CHIP_H, bg);
 }
@@ -1628,7 +1631,9 @@ fn edit_cell_large(lcd: &mut impl Panel, x: i32, y: i32, w: i32, h: i32, label: 
         knob_mark(lcd, x + 6 + lw + 4, y + 6, BLUE, bg);
     }
     let v = cut(value, &BODY, w - 10);
-    lcd.text4_rows(x + 6, y + 35, v, &BODY, if grey { DIM } else { TEXT }, bg, y + 20, y0 + h - 1);
+    // (in a 38 px cell, Ferrite XL's grids', up from the frame: a "y" or a "g" stood on it)
+    let (base, top) = if h < 40 { (33, 19) } else { (35, 20) };
+    lcd.text4_rows(x + 6, y + base, v, &BODY, if grey { DIM } else { TEXT }, bg, y + top, y0 + h - 1);
     lcd.frame_r(x, y0, w, h, 1, border);
 }
 
@@ -1758,6 +1763,9 @@ impl StatusBar {
             + if self.spk { text4_width(b"SPK", &BODY) + gap } else { 0 }
             + if self.inbox > 0 { 14 + text4_width(count.as_bytes(), &BODY_B) + gap } else { 0 }
             + if self.alerts_paused { 11 + gap } else { 0 };
+        // With more marks than room SCN and TW go first, then SPK (VOX and SPK are on every screen: SBAR-25, SBAR-26);
+        // the unread count never runs into the clock.
+        let tail = if self.inbox > 0 { 14 + text4_width(count.as_bytes(), &BODY_B) } else { 0 } + if self.alerts_paused { 11 + gap } else { 0 };
         let mut x = 8;
         lcd.fill(0, y0, 8, y1, BG);
         if !self.name.is_empty() {
@@ -1777,24 +1785,20 @@ impl StatusBar {
             lcd.fill(x + 14, y0, gap, y1, BG);
             x += 14 + gap;
         }
-        for (on, t) in [(self.scan, b"SCN".as_slice()), (self.watch >= 2, if self.watch >= 3 { b"TW" } else { b"DW" })] {
-            if on {
-                let w = text4_width(t, &BODY);
-                field(lcd, x, w + gap, y0, y1, base, t, const { &st(&BODY, SUB, BG, Align::Left) });
+        // SBAR-25: VOX on, in amber (attention, SBAR-12): speech keys the radio. SBAR-26: a speaker mic plugged in, in
+        // grey (a state, not a warning).
+        for (on, t, c, watch) in [
+            (self.scan, b"SCN".as_slice(), SUB, true),
+            (self.watch >= 2, if self.watch >= 3 { b"TW".as_slice() } else { b"DW" }, SUB, true),
+            (self.vox, b"VOX", AMBER, false),
+            (self.spk, b"SPK", SUB, false),
+        ] {
+            let w = text4_width(t, &BODY);
+            let after = tail + if watch { (self.vox as i32 + self.spk as i32) * (text4_width(b"VOX", &BODY) + gap) } else { 0 };
+            if on && x + w + gap + after <= x_end {
+                field(lcd, x, w + gap, y0, y1, base, t, &st(&BODY, c, BG, Align::Left));
                 x += w + gap;
             }
-        }
-        // SBAR-25: VOX on, in amber (attention, SBAR-12): speech keys the radio.
-        if self.vox {
-            let w = text4_width(b"VOX", &BODY);
-            field(lcd, x, w + gap, y0, y1, base, b"VOX", const { &st(&BODY, AMBER, BG, Align::Left) });
-            x += w + gap;
-        }
-        // SBAR-26: a speaker mic plugged in, in grey (a state, not a warning).
-        if self.spk {
-            let w = text4_width(b"SPK", &BODY);
-            field(lcd, x, w + gap, y0, y1, base, b"SPK", const { &st(&BODY, SUB, BG, Align::Left) });
-            x += w + gap;
         }
         if self.inbox > 0 {
             let c = if self.alert { RED } else { SUB };
@@ -2173,14 +2177,15 @@ impl StatusBar {
             lcd.fill(x, 16 + LD, 14, 3, BG);
             x += 14 + gap;
         }
-        for (on, t, c) in [
-            (self.scan, b"SCN".as_slice(), SUB),
-            (self.watch >= 2, if self.watch >= 3 { b"TW".as_slice() } else { b"DW" }, SUB),
-            (self.vox, b"VOX".as_slice(), AMBER),
-            (self.spk, b"SPK".as_slice(), SUB),
+        for (on, t, c, watch) in [
+            (self.scan, b"SCN".as_slice(), SUB, true),
+            (self.watch >= 2, if self.watch >= 3 { b"TW".as_slice() } else { b"DW" }, SUB, true),
+            (self.vox, b"VOX".as_slice(), AMBER, false),
+            (self.spk, b"SPK".as_slice(), SUB, false),
         ] {
-            // SBAR-3: with more marks than room the later ones go; the count never runs into the clock
-            if on && x + text4_width(t, f) + gap + tail <= x_end {
+            // (as in `draw_left`: SCN and TW go before VOX and SPK; the count never runs into the clock)
+            let after = tail + if watch { (self.vox as i32 + self.spk as i32) * (text4_width(b"VOX", f) + gap) } else { 0 };
+            if on && x + text4_width(t, f) + gap + after <= x_end {
                 x += lcd.text4_rows(x, LB, t, f, c, BG, y0, y1) + gap;
             }
         }
@@ -2712,7 +2717,7 @@ mod tests {
         let rw = if crate::fonts::LARGE { 110 } else { 80 };
         chips_sel(&mut fb, 10, 50, rw, &items, Some(1), SURFACE);
         let w0 = text4_width(b"One", &BODY) + 10;
-        assert_eq!(fb.at(10 + w0 + 4, 58), crate::theme::map(BLUE), "the second chip's outline is blue");
+        assert_eq!(fb.at(10 + w0 + CHIP_GAP, 58), crate::theme::map(BLUE), "the second chip's outline is blue");
         assert!((50..50 + CHIP_H).all(|y| (10 + rw..240).all(|x| fb.at(x, y) == 0)), "nothing past the row's width");
     }
 

@@ -60,6 +60,9 @@ pub(super) fn render(this: ChEdit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
                 f.text(&ch, app.set.home_ch, false, &mut v);
                 if let ChField::It(it) = f {
                     grey = app.greyed(it).is_some();
+                    if it == crate::slot::Item::Offset && ch.cfg.split && w::start_of(v.as_bytes(), &BODY, GPITCH - 15).len() < v.len() {
+                        v.set(b"Split"); // (over 1 GHz, "TX 1303.725": wider than the cell; the slot's editor has it whole)
+                    }
                 }
             }
             Cell::Number => {

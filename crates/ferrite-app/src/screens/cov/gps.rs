@@ -106,7 +106,7 @@ fn no_waypoint_near() {
     let st = OnlyFix(Sample::sample_fix());
     t.app.screen = Screen::Gps(Gps::new(Page::Position));
     let s = t.texts_in(&st);
-    assert!(s.contains("None: # marks one here"), "{s}");
+    assert!(s.contains("None: # marks one"), "{s}");
 }
 
 /// GPS-19: going to a waypoint while moving: course up with the speed, and the time to get there; \u{25c0}\u{25b6} step

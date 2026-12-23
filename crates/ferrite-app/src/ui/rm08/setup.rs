@@ -246,7 +246,7 @@ fn text_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], text: &[u8], foc
         let tw = lcd.text4_rows(18, base, shown, f, TEXT, BG, y + 17, y + h - 1);
         if focused {
             let ch = if big { 16 } else { 13 };
-            lcd.fill(19 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
+            lcd.fill(20 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
         }
     });
 }
@@ -400,10 +400,12 @@ fn text_box_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, h: i32, label: &[u
         lcd.frame_r(x, y, wd, h, 2, edge);
         lcd.text4_rows(x + 8, y + 14, label, &BODY, SUB, BG, y + 1, y + 17);
         let (f, base) = if big { (&TITLE, y + 37) } else { (&BODY, y + 30) };
-        let tw = lcd.text4_rows(x + 8, base, w::fit(text, f, wd - 24), f, TEXT, BG, y + 17, y + h - 1);
+        // (a 20-digit phone number whole in the small bold text, until it is the one being typed)
+        let f = if !focused && text4_width(text, f) > wd - 12 { &ferrite_ui::assets::UI_12B } else { f };
+        let tw = lcd.text4_rows(x + 8, base, if focused { fit_end(text, f, wd - 26) } else { w::fit(text, f, wd - 12) }, f, TEXT, BG, y + 17, y + h - 1);
         if focused {
             let ch = if big { 16 } else { 13 };
-            lcd.fill(x + 9 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
+            lcd.fill(x + 10 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
         }
     });
 }

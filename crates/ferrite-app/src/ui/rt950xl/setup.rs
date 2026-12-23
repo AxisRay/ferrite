@@ -252,7 +252,7 @@ fn text_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], text: &[u8], foc
         let tw = lcd.text4_rows(18, base, shown, f, TEXT, BG, y + 19, y + h - 1); // ("/" is taller than the capitals)
         if focused {
             let ch = if big { 16 } else { 14 };
-            lcd.fill(19 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
+            lcd.fill(20 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
         }
     });
 }

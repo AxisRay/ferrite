@@ -136,14 +136,6 @@ pub fn take() -> Vec<Clip> {
     }
     // names cut cleanly on purpose: the survey lists them, no test fails
     all.retain(|c| c.kind != "fitted");
-    // The RM-08's own drawing (ui/rm08) isn't reviewed for the kinds of `overlap::rules` yet, nor the places it gives
-    // shared parts: there they are surveyed and listed (FERRITE_CLIP_ALL=1 fails them), not failed
-    if crate::fonts::UI == "rm08" && std::env::var_os("FERRITE_CLIP_ALL").is_none() {
-        let place = |k: &str| matches!(k, "margin" | "marginv" | "tightx" | "tighty" | "row" | "centrey" | "centrex" | "ended");
-        all.retain(|c| !RULES.contains(&c.kind) || (!place(c.kind) && c.at.is_some_and(|l| !l.file().contains("ui/rm08/"))));
-        // (its status bar cuts the screen's name inside a word when the marks leave no room: "St", "My station")
-        all.retain(|c| c.kind != "short" || !c.text.contains("(8,17) "));
-    }
     all
 }
 

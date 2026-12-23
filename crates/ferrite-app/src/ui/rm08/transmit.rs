@@ -30,17 +30,17 @@ pub(super) fn render_transmit(this: Transmit, app: &mut App, lcd: &mut impl Pane
         parts::card(lcd, 6, y, W - 12, h, RED);
         lcd.fill_r(7, y + 1, W - 14, 20, 2, RED);
         lcd.fill(7, y + 12, W - 14, 9, RED);
-        lcd.text4_rows(15, y + 15, b"TRANSMIT", &BODY_B, WHITE, RED, y + 2, y + 20);
+        lcd.text4_rows(15, y + 17, b"TRANSMIT", &BODY_B, WHITE, RED, y + 2, y + 20);
         // LINK-20: keyed over the link, small beside the title.
         if remote {
             let x = 15 + text4_width(b"TRANSMIT", &BODY_B) + 8;
-            lcd.text4_rows(x, y + 15, b"Remote", &BODY, WHITE, RED, y + 2, y + 20);
+            lcd.text4_rows(x, y + 17, b"Remote", &BODY, WHITE, RED, y + 2, y + 20);
         }
     }
     let mut t = Buf::<16>::new();
     mmss(secs, &mut t);
     if app.dirty(2, Mix::new().h(&t).get()) {
-        w::field(lcd, W - 80, 66, y + 2, y + 20, y + 15, t.as_bytes(), const { &w::st(&BODY_B, WHITE, RED, Align::Right) });
+        w::field(lcd, W - 80, 66, y + 2, y + 20, y + 17, t.as_bytes(), const { &w::st(&BODY_B, WHITE, RED, Align::Right) });
     }
     // Slot, VFO/channel and band; what it receives on.
     let f = tx_freq(app, s);
@@ -69,7 +69,7 @@ pub(super) fn render_transmit(this: Transmit, app: &mut App, lcd: &mut impl Pane
         } else {
             w::badge(lcd, 15, y + BADGE_DY, s, true, SURFACE);
         }
-        w::field(lcd, 35, W - 130 - RX_EXTRA, y + 24, y + 42, y + 38, w::fit(head.as_bytes(), &BODY, W - 132 - RX_EXTRA), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+        w::field(lcd, 35, W - 130 - RX_EXTRA, y + 24, y + 42, y + 38, w::fit_name(head.as_bytes(), &BODY, W - 132 - RX_EXTRA), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
         w::field(lcd, W - 95 - RX_EXTRA, 80 + RX_EXTRA, y + 24, y + 42, y + 38, r.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
     }
     if app.dirty(4, Mix::new().h(&f).get()) {

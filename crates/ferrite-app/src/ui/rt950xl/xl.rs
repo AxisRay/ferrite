@@ -95,10 +95,10 @@ pub(crate) fn no_lead<'a>(s: &'a [u8], f: &ferrite_ui::font4::Font4, wd: i32) ->
 }
 
 /// A position's two coordinates on one line of `wd` px: the spaces before the hemispheres go, then the minute marks
-/// ("45\u{b0}24.985N 75\u{b0}41.989W"), never a digit.
+/// ("45\u{b0}24.985N 75\u{b0}41.989W"), then a tenth of a second (3 m); no other digit.
 pub(crate) fn close_coords(s: &[u8], wd: i32, out: &mut ferrite_ui::text::Buf<48>) {
     out.set(s);
-    for step in 0..2 {
+    for step in 0..3 {
         if text4_width(out.as_bytes(), &BODY) <= wd {
             return;
         }
@@ -107,11 +107,11 @@ pub(crate) fn close_coords(s: &[u8], wd: i32, out: &mut ferrite_ui::text::Buf<48
         for (i, &c) in s.iter().enumerate() {
             let hemisphere = matches!(s.get(i + 1), Some(b'N' | b'S' | b'E' | b'W'));
             let seconds = s.contains(&b'"');
-            if (c == b' ' && (hemisphere || last == b' ')) || (step == 1 && c == b'\'' && !seconds) {
+            let last = core::mem::replace(&mut last, c);
+            if (c == b' ' && (hemisphere || last == b' ')) || (step == 1 && c == b'\'' && !seconds) || (step == 2 && seconds && (c == b'.' || last == b'.')) {
                 continue;
             }
             out.push(&[c]);
-            last = c;
         }
     }
 }

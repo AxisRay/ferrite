@@ -50,10 +50,10 @@ pub(crate) fn row_at(lcd: &mut impl Panel, x0: i32, y: i32, h: i32, wd: i32, r: 
         } else {
             x0 + 8
         };
-        let name = w::fit(r.name, nf, wd - 8 - x - if r.value.is_empty() { 8 } else { 3 * BODY_ADV + 8 });
+        let name = w::fit_name(r.name, nf, wd - 8 - x - if r.value.is_empty() { 8 } else { 3 * BODY_ADV + 8 });
         let nw = lcd.text4_rows(x, base, name, nf, fg, bg, y, y + h);
         let x = x + nw;
-        let value = w::fit(r.value, nf, wd - 8 - x - if r.dot { 18 } else { 8 });
+        let value = w::fit_name(r.value, nf, wd - 8 - x - if r.dot { 18 } else { 8 });
         let vw = text4_width(value, nf);
         if r.dot {
             lcd.fill_r(x + 4, base - 8, 7, 7, 3, if r.selected { BLUE_FG } else { AMBER });
@@ -251,7 +251,10 @@ pub(crate) fn note_in(lcd: &mut impl Panel, x: i32, wd: i32, y: i32, text: &[u8]
     ferrite_ui::canvas::banded(lcd, x, y, wd, BOTTOM - 2 - y, BG, |lcd| {
         lcd.fill_r(x, y, wd, BOTTOM - 2 - y, 2, SURFACE);
         let text = help_fit(text, &BODY, wd - 12, (BOTTOM - 5 - (y + 3)) / BODY_STEP);
-        w::wrap(lcd, x + 6, wd - 12, y + 3, BOTTOM - 5, y + 3 + BODY_ASC, BODY_STEP, text.as_bytes(), &BODY, TEXT, SURFACE);
+        // (a text of one line in the middle of a low box)
+        let one = BOTTOM - 2 - y < 40 && text4_width(text.as_bytes(), &BODY) <= wd - 12;
+        let base = if one { y + (BOTTOM - 2 - y) / 2 + BODY_MID } else { y + 3 + BODY_ASC };
+        w::wrap(lcd, x + 6, wd - 12, y + 3, BOTTOM - 5, base, BODY_STEP, text.as_bytes(), &BODY, TEXT, SURFACE);
     });
 }
 
@@ -372,7 +375,7 @@ fn menu_foot(lcd: &mut impl Panel, text: &[u8], path: &[u8], value: &[u8]) {
 /// that doesn't fit takes the word before it along ("last 118.950" goes whole); a first word too long for the line
 /// is cut (a name), or left out (a frequency).
 pub(crate) fn fit_whole<'a>(s: &'a [u8], f: &Font4, wd: i32) -> &'a [u8] {
-    let cut = w::fit(s, f, wd);
+    let cut = w::start_of(s, f, wd);
     if cut.len() == s.len() {
         return s;
     }
@@ -399,7 +402,7 @@ pub(crate) fn fit_whole<'a>(s: &'a [u8], f: &Font4, wd: i32) -> &'a [u8] {
 /// What of a help text shows in `lines` lines of `wd` px: all of it; else its sentences that fit whole; else its
 /// first words and "..." (a text that stopped in the middle of a sentence read as broken).
 pub(crate) fn help_fit(text: &[u8], f: &Font4, wd: i32, lines: i32) -> Buf<160> {
-    let t = wrap_prefix(text, f, wd, lines);
+    let t = wrap_start(text, f, wd, lines); // (a cut on purpose, and seen as one: no check)
     if t.len() >= text.len() {
         return Buf::from(t);
     }
@@ -417,7 +420,8 @@ pub(crate) fn help_fit(text: &[u8], f: &Font4, wd: i32, lines: i32) -> Buf<160> 
         let Some(sp) = t[..end].iter().rposition(|&c| c == b' ') else { return b };
         // (its last word with the dots on one line: a narrow column cut "refused...")
         let last = b.as_bytes().rsplit(|&c| c == b' ').next().unwrap_or(b"");
-        if text4_width(last, f) <= wd && wrap_prefix(b.as_bytes(), f, wd, lines).len() >= b.len() {
+        if text4_width(last, f) <= wd && wrap_start(b.as_bytes(), f, wd, lines).len() >= b.len() {
+            w::clip_note(|| ("fitted", text, wd * lines, text4_width(text, f))); // (the survey lists it)
             return b;
         }
         end = sp;
@@ -522,9 +526,17 @@ pub(crate) fn val(s: &[u8]) -> Buf<24> {
     Buf::from(&s[..s.len().min(24)])
 }
 
-/// The start of `text` that [`w::wrap`] puts in `lines` lines of `wd` px: the rest left out on purpose, after the
-/// last whole line (a long help note in a narrow column; the manual has all of it).
-pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &ferrite_ui::font4::Font4, wd: i32, lines: i32) -> &'a [u8] {
+/// [`wrap_start`] for a text of ours: host tests fail where it leaves something out (a help text is written to its room).
+pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &Font4, wd: i32, lines: i32) -> &'a [u8] {
+    let t = wrap_start(text, f, wd, lines);
+    if t.len() < text.trim_ascii_end().len() {
+        w::clip_note(|| ("ended", text, wd * lines, text4_width(text, f)));
+    }
+    t
+}
+
+/// The start of `text` that [`w::wrap`] puts in `lines` lines of `wd` px, after the last whole line.
+pub(crate) fn wrap_start<'a>(text: &'a [u8], f: &Font4, wd: i32, lines: i32) -> &'a [u8] {
     let mut rest = text;
     for _ in 0..lines.max(0) {
         if rest.is_empty() {
@@ -539,13 +551,10 @@ pub(crate) fn wrap_prefix<'a>(text: &'a [u8], f: &ferrite_ui::font4::Font4, wd: 
                 }
             }
             if cut == 0 {
-                cut = w::fit(rest, f, wd).len();
+                cut = w::start_of(rest, f, wd).len();
             }
         }
         rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
-    }
-    if !rest.is_empty() {
-        w::clip_note(|| ("ended", text, wd * lines, text4_width(text, f)));
     }
     let end = text.len() - rest.len();
     let mut out = &text[..end];

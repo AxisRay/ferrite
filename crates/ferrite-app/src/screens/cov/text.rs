@@ -61,7 +61,7 @@ fn clock_by_hand() {
     let mut t = T::new();
     open(&mut t, TextFor::Clock);
     t.shows("Date and time");
-    t.shows_start("Year, month, day, hour, minute: 202610081430. Local time.");
+    t.shows_start(by_radio!("Year, month, day, hour, minute: 202610081430. Local time.", rm08 = "Local year, month, day, hour"));
     for d in [2, 0, 2, 6, 1, 3] {
         t.tap(Key::Digit(d));
     }

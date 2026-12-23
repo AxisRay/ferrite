@@ -350,8 +350,11 @@ fn digits_out(s: &str) -> String {
     s.chars().filter(|c| !c.is_ascii_digit()).collect()
 }
 
-/// A clip's kind and place, the same for the same fault on other data.
+/// A clip's kind and place, the same for the same fault on other data (a help text too long for its box: each its own).
 fn kind(c: &ferrite_ui::clipcheck::Clip) -> String {
+    if matches!(c.kind, "lines" | "ended") {
+        return format!("{} {}", c.kind, digits_out(&c.text));
+    }
     format!("{} {} {}", c.context, c.kind, c.at.map_or_else(|| digits_out(&c.text), |a| format!("{}:{}", a.file(), a.line())))
 }
 

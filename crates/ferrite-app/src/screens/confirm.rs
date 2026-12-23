@@ -93,13 +93,13 @@ pub(crate) fn words(ask: Ask) -> (&'static str, Option<Txt>, Txt, &'static str) 
         Ask::AcceptCal => (
             "Use the calibration as it is?",
             Some(txt!("Ferrite's record of it. It changed since Ferrite first read it: another firmware may have written it.", xl = "Ferrite's record of it: another firmware may have changed it since.")),
-            txt!("The calibration, read only. Each value is checked first: it is used only if all of them pass.", xl = "The calibration, read only, used only if every value passes its check."),
+            txt!("The calibration, read only. Each value is checked first: it is used only if all of them pass.", rm08 = "The calibration, read only, used only if all checks pass.", xl = "The calibration, read only, used only if every value passes its check."),
             "Use it",
         ),
         Ask::CopyToVfo => (
             "Copy to VFO?",
             Some(txt!("The VFO's frequency and settings: the channel's take their place.")),
-            txt!("The channel, untouched: V/M goes back to it."),
+            txt!("The channel, untouched: V/M goes back to it.", rm08 = "The channel; V/M: back to it."),
             "Copy",
         ),
     }

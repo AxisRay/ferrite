@@ -523,7 +523,7 @@ fn preview_local(app: &App, store: &impl ChannelStore) -> Preview {
         let more = if ferrite_ui::fonts::UI == "rt950xl" { "" } else { " more" }; // (16 px: "nearest first" whole)
         let _ = uwrite!(p.foot, "+{}{} \u{b7} nearest first", filled - PV_ROWS, more);
     } else if filled == 0 {
-        let _ = uwrite!(p.foot, "No channel with a position within {} km", km);
+        let _ = uwrite!(p.foot, "None with a position in {} km", km);
     } else {
         p.foot.set(b"nearest first");
     }
