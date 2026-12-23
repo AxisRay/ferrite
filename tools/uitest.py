@@ -914,8 +914,9 @@ def run_parallel(a, sel):
             tag = f"w{w}-{k}"
             extra = next((t.sim_args for t in u if t.sim_args), ())
             own = None
-            if extra:
-                # The state the test needs (sim_args): a simulator of its own, for this unit alone.
+            if extra or any("reset" in t.needs for t in u):
+                # The state the test needs (sim_args), or a factory reset, which leaves no satellites and a callsign for
+                # the tests after it: a simulator of its own, for this unit alone.
                 try:
                     own = start_sim(a.radio, quiet=True, build=False, ports=ports(), extra=extra)
                 except BaseException as e:  # noqa: BLE001
