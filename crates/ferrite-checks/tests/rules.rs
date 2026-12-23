@@ -539,3 +539,16 @@ fn rm08_transmit_enable_follows_the_tx_select() {
     only(files_using("firmware/src", "TX_EN"), &["firmware/src/board/rm08.rs"], "the RM-08's transmit enable");
     only(files_using("firmware/src", "tx_enable("), &["firmware/src/board/rm08.rs", "firmware/src/board/rt950.rs", "firmware/src/tasks/radio/hw.rs"], "the transmit enable");
 }
+
+/// SQL-21 (ferrite#132, ferrite#759): the modes that take the chips and return early from the Radio task's tick (HF
+/// mode, satellites, ACARS) first mark the slots as not read. ACARS didn't: a slot receiving when it opened stayed
+/// receiving for as long as it ran.
+#[test]
+fn exclusive_modes_unread_the_slots() {
+    let src = std::fs::read_to_string(root().join(RADIO).join("tick.rs")).unwrap();
+    for m in ["hf", "sat", "acars"] {
+        let at = src.find(&format!("\n        if self.{m}.is_some() {{\n")).unwrap_or_else(|| panic!("{m}: its branch in tick()"));
+        let first = src[at + 1..].lines().nth(1).unwrap().trim();
+        assert!(first.starts_with("self.unread(0)") || first.starts_with("self.unread_slots(0)"), "{m} reads no slot, its branch starts: {first}");
+    }
+}
