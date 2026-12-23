@@ -702,6 +702,22 @@ fn zone_counts_let_the_ui_run() {
     assert_eq!(worst.1, "zone counts", "the counts were written in this time");
 }
 
+/// APRS-46: every message read at once, the logs full: the search of the event log for each one's entry lets the UI
+/// run between messages (a one-byte write is over before the chip is asked, so it waits for nothing).
+#[test]
+fn reading_every_message_lets_the_ui_run() {
+    hook();
+    let r = Rig::new(full_flash(), 1000);
+    r.wait(3000);
+    *r.job_worst.borrow_mut() = (0.0, String::new());
+    assert!(r.store.data().request(Op::MessagesReadAll));
+    r.wait(5000);
+    let worst = r.job_worst.borrow().clone();
+    assert!(worst.0 < 500.0, "{:.0} ms without a turn for the UI: {}", worst.0, worst.1);
+    let d = r.store.data();
+    assert!((0..d.messages()).all(|i| d.message(i).is_none_or(|m| m.state != ferrite_app::data::MsgState::Unread)));
+}
+
 #[test]
 fn soak_0() {
     soak(0);

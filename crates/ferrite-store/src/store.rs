@@ -2112,6 +2112,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
             if let Some(seq) = entry.and_then(|j| self.events.seq(j)) {
                 self.events.mark(&self.f, seq, 10, 0)?;
             }
+            N::pause(); // SAFE-8.6: 64 log entries read for each, and a one-byte write waits for nothing
         }
         Ok(())
     }
