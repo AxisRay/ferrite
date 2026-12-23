@@ -135,7 +135,7 @@ impl Save {
     /// Why it can't be saved, if it can't.
     fn refuse(self, app: &App) -> Option<&'static str> {
         if self.kind == Kind::Repeater && self.freq_of(app) < super::hf::CHIP1_FROM {
-            Some("Below 18 MHz: save it from HF mode (hold 9 there).") // CHAN-26, CHAN-26.4
+            Some("Below 18 MHz: save it in HF mode (hold 9).") // CHAN-26, CHAN-26.4
         } else if self.num >= MAX_CHANNELS {
             Some("No free number: all 4000 channels are used.")
         } else {
@@ -196,6 +196,7 @@ impl View for Save {
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+        app.page(lcd, self.kind); // DISP-31: from Add repeater straight to Save as channel, its rows go
         layout::render(self, app, lcd, cx);
     }
 
@@ -257,7 +258,7 @@ fn change(mut s: Save, app: &App, store: &impl ChannelStore, d: i32) -> Save {
 /// in the channel editor (MENU-10).
 fn save(s: Save, app: &mut App, store: &impl ChannelStore) {
     if let Some(why) = s.refuse(app) {
-        return app.show_toast(b"Not saved:", why.split(':').next().unwrap_or(why).as_bytes(), false);
+        return app.show_toast(b"Not saved:", ferrite_core::strtab::cut(why, ":").map_or(why, |(a, _)| a).as_bytes(), false);
     }
     if !store.zone_room(s.zone, s.num) {
         return app.toast_t(b"Not saved:", txt!("zone full (256)")); // CHAN-35

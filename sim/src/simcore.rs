@@ -261,6 +261,8 @@ pub struct SimCore {
     /// (tests): every difference, as stale pixels the incremental drawing left.
     pub repaint_misses: Vec<RepaintMiss>,
     repaint: bool,
+    /// The tests' leftover check, after every render.
+    pub left: Option<LeftCheck>,
     /// The screen the last watched pass drew.
     last_screen: &'static str,
     last_page: u32,
@@ -273,6 +275,23 @@ pub struct SimCore {
     /// `--cut-restart` (decision 339): the store's writes queued as on the radio, and the next restart after a raw
     /// write is a power cut: what the store writer hadn't done yet is lost (the stamp, when Console sent it last).
     cut_restart: bool,
+}
+
+/// Rows of the panel (first, end), if any.
+pub type Rows = Option<(u16, u16)>;
+
+/// DISP-31 after every render, at the cost of a hash: ferrite-ui's `overlap` has the screen as drawn from blank already
+/// (its functions, given by the tests: the simulators are built without them).
+#[derive(Clone, Copy)]
+pub struct LeftCheck {
+    /// `overlap::forget`: a render that draws nothing has no frame of its own.
+    pub forget: fn(),
+    /// `overlap::drew`: this render had one.
+    pub drew: fn() -> bool,
+    /// `overlap::differs`: the panel isn't that screen, but for the rows given.
+    pub differs: fn(&[u16], Rows) -> bool,
+    /// `overlap::left`: notes what an earlier frame left there.
+    pub left: fn(&[u16], Rows),
 }
 
 /// One render whose screen differed from a fresh repaint of the same state ([`SimCore::check_repaint`]).
@@ -447,6 +466,7 @@ impl SimCore {
             watch: false,
             repaint_misses: Vec::new(),
             repaint: false,
+            left: None,
             last_screen: "",
             last_page: 0,
             last_theme: 0,
@@ -677,6 +697,7 @@ impl SimCore {
             let here = store.extra.fix.get().map(|f| (f.pos.lat, f.pos.lon, f.alt_m));
             app.sat_clock(Some(sat_t), true, here);
             app.tick(now, &radio.live, store);
+            app.sstv_sat_tick(store); // as the UI task does every turn (firmware/src/tasks/sstv.rs)
             while let Some(c) = app.pop_cmd() {
                 send(radio, c);
             }
@@ -695,7 +716,17 @@ impl SimCore {
                 self.lcd.fb.begin_pass();
             }
             ferrite_ui::widgets::clip_frame();
+            let left = self.left.filter(|_| !self.watch); // (its second render isn't the radio's)
+            if let Some(l) = left {
+                (l.forget)();
+            }
             app.render(&mut self.lcd, &radio.live, dev, store);
+            if let Some(l) = left.filter(|l| (l.drew)() && !app.redraw_deferred() && !app.page_under_waits()) {
+                if (l.differs)(&self.lcd.fb.px, app.history_rows()) {
+                    app.render(&mut self.lcd, &radio.live, dev, store); // some parts redraw a frame later
+                    (l.left)(&self.lcd.fb.px, app.history_rows());
+                }
+            }
             if self.repaint && !app.redraw_deferred() {
                 // DISP-31: the same state drawn from scratch must give the same screen.
                 let before: Vec<u16> = (0..H).flat_map(|y| (0..W).map(move |x| (x, y))).map(|(x, y)| self.lcd.fb.at(x, y)).collect();

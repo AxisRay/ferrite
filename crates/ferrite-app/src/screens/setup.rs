@@ -20,6 +20,7 @@ use crate::slot::Item;
 use crate::{App, Screen};
 use ferrite_core::keys::Key;
 use ferrite_ui::gfx::*;
+use ferrite_ui::fonts::BODY;
 use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
 use ufmt::uwrite;
@@ -87,10 +88,8 @@ const SAVE: [(&str, &str, crate::text::Txt); 4] = [
 ];
 /// Owner card fields.
 const OWNER: [&str; 3] = ["Name", "Phone", "E-mail"];
-/// The owner card's multi-tap letters per digit key (KEY-12); the digit itself comes last. The callsign's are text
-/// entry's station callsign layout (capitals, digits, - and /: SETUP-12).
-const TAPS: [&[u8]; 10] = [b" 0", b".-/@1", b"ABC2", b"DEF3", b"GHI4", b"JKL5", b"MNO6", b"PQRS7", b"TUV8", b"WXYZ9"];
-/// Text entry's layouts ([`super::text::legend`]): the digits, the station callsign's capitals.
+/// Text entry's layouts ([`super::text::legend`]): the digits, the station callsign's capitals (capitals, digits, -
+/// and /: SETUP-12). The owner card's is `OWNER_KEYS`.
 const DIGIT_KEYS: u8 = 2;
 const CALL_KEYS: u8 = 6;
 
@@ -184,7 +183,7 @@ impl Setup {
         // Callsigns: capitals, digits, - and / only (SETUP-12).
         let set = match (digits, owner) {
             (true, _) => super::text::legend(DIGIT_KEYS, d),
-            (false, true) => TAPS[d as usize % 10],
+            (false, true) => super::text::legend(super::text::OWNER_KEYS, d),
             (false, false) => super::text::legend(CALL_KEYS, d),
         };
         let lower = self.flags & LOWER != 0;
@@ -374,9 +373,13 @@ fn summary(app: &App, n: u16) -> [Buf<32>; 7] {
     s.tz_text(&mut tz);
     v[3].set(tz.as_bytes());
     if s.clock_gps {
-        v[3].push(b", from GPS");
+        v[3].push(b", GPS");
     }
     let _ = uwrite!(v[4], "{} \u{b7} {}", LAYOUTS.at(s.layout as usize % 3), THEMES.at(s.theme as usize % THEMES.len()));
+    // (too long for its row: the layout whole, not its colours)
+    if text4_width(v[4].as_bytes(), &BODY) > layout::LOOK_W {
+        v[4].set(LAYOUTS.at(s.layout as usize % 3).as_bytes());
+    }
     let mut bs = Buf::<16>::new();
     app.item_text(Item::BatterySave, true, &mut bs);
     v[5].set(bs.as_bytes());
