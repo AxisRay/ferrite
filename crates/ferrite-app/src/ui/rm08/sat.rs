@@ -449,7 +449,7 @@ pub(super) fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &L
             let wd = lcd.text4(26, 213 - DY, uf.as_bytes(), &DIG_17, TEXT, BG);
             if w::SHORT {
                 // short of the timeline's column
-                line(lcd, 32 + wd, 212 - DY, w::fit(us.as_bytes(), &BODY, TL_X - 40 - wd), &BODY, SUB, BG);
+                line(lcd, 32 + wd, 212 - DY, crate::screens::land::fit_whole(us.as_bytes(), &BODY, TL_X - 40 - wd), &BODY, SUB, BG);
                 return;
             }
             line(lcd, 32 + wd, 212 - DY, us.as_bytes(), &BODY, SUB, BG);

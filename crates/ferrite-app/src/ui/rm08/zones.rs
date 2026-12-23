@@ -176,7 +176,10 @@ pub(crate) fn preview(this: &mut App, lcd: &mut impl Panel, p: &Preview) {
             b.fill(PV_X, PV_Y, W - PV_X, 2, DIM);
             // (the RM-08's narrower preview: the state fitted to what the zone's name leaves)
             let nw = text4_width(p.head.as_bytes(), &BODY_B);
+            // whole or not at all ("wit" of "within 50 km"); of the bands, the ones that fit
             let state = if LARGE { fit_whole(p.state.as_bytes(), &BODY, (W - 24 - PV_X - nw).max(0)) } else { p.state.as_bytes() };
+            let next = p.state.as_bytes().get(state.len()..).unwrap_or(&[]);
+            let state = if next.is_empty() || next.starts_with(" \u{b7}".as_bytes()) { state } else { b"" };
             // (to the band's last row but one, a descender clear of it: night red outlines the band)
             let sw = text4_width(state, &BODY);
             b.text4_rows(W - 8 - sw, PV_Y + 15, state, &BODY, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
@@ -197,8 +200,15 @@ pub(crate) fn preview(this: &mut App, lcd: &mut impl Panel, p: &Preview) {
             if const { W > H } {
                 // two lines in the column: "+N more", then the rest ("★ NAME", "nearest first")
                 let f = p.foot.as_bytes();
-                let cut = f.windows(4).position(|x| x == " \u{b7} ".as_bytes()).unwrap_or(f.len());
-                let rest = f.get(cut + 4..).unwrap_or(&[]);
+                let (cut, rest) = match f.windows(4).position(|x| x == " \u{b7} ".as_bytes()) {
+                    Some(i) => (i, &f[i + 4..]),
+                    // one sentence: its words over both lines, to a comma at most ("Needs a / GPS fix")
+                    None => {
+                        let f = f.split(|&c| c == b',').next().unwrap_or(f);
+                        let i = fit_whole(f, &BODY, PV_R - PV_X - 8).len();
+                        (i, f[i..].trim_ascii_start())
+                    }
+                };
                 b.text4_rows(PV_X + 8, fy + 13, fit_whole(&f[..cut], &BODY, PV_R - PV_X - 8), &BODY, DIM, SURFACE, fy, fy + 15);
                 b.text4_rows(PV_X + 8, fy + 28, fit_whole(rest, &BODY, PV_R - PV_X - 8), &BODY, DIM, SURFACE, fy + 15, w::HINT_Y);
                 return;
