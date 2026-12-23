@@ -734,7 +734,6 @@ fn states_match_their_goldens() {
 /// SQL-12: squelch from home while a station is heard: "Noise floor -121 dBm, signal +28 dB" and "Open: you hear it"
 /// fit whole (the drop checks the cuts).
 #[test]
-#[ignore = "open: the line is 245 px in 224 on the RT-950, 350 in 224 on Ferrite XL, 350 in 304 on the RM-08"]
 fn squelch_with_a_station_fits() {
     let mut r = Radio::new();
     r.run("press SLOT; wait 15s; down SIDE1; wait 300ms; knob 1");
@@ -743,7 +742,7 @@ fn squelch_with_a_station_fits() {
     }
     r.wait(1000).expect_screen("Squelch");
     if let Some(f) = check("state-squelch-open", &r.sim.screen_rgb()) {
-        println!("{f}"); // no golden yet: add it with the fix
+        panic!("{f}");
     }
 }
 

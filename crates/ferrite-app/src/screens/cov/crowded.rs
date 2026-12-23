@@ -104,6 +104,31 @@ fn every_screen() {
     }
 }
 
+/// SQL-7, SQL-12: the squelch screen at each end of its level, closed, open and heard with a noise floor read, on every
+/// slot. From 0.8.0 to 0.9.8 the RT-950's 0-9 bar and its "open" and "tight" were drawn under their region's last row
+/// and never showed; the line with the floor and the signal was cut on all three radios.
+#[test]
+fn squelch() {
+    let mut t = T::ready();
+    crowd(&mut t, BANDS[0], true);
+    for a in 0..3 {
+        t.app.active = a;
+        for level in [0, 5, 9] {
+            let s = &mut t.app.slots[a as usize];
+            s.cfg.squelch = level;
+            if let Some(c) = &mut s.ch {
+                c.cfg.squelch = level;
+            }
+            assert_eq!(t.app.sq_level(a), level);
+            for how in 0..3 {
+                hear(&mut t, how);
+                t.app.screen = Screen::Squelch(crate::screens::squelch::Squelch { floor: -121 });
+                t.draw();
+            }
+        }
+    }
+}
+
 /// The band scope from end to end of what it tunes, with four and three digit megahertz, sweeping and listening, at
 /// both ends of the level.
 #[test]

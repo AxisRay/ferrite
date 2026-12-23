@@ -19,7 +19,8 @@ struct Tx<'a> {
 /// The least ink a text keeps from the screen's sides (its cell starts 8 px in, DISP-2; a glyph's ink may start a pixel
 /// before the 7 its bearing leaves), and from its top and bottom.
 const MARGIN: i32 = 7;
-const MARGIN_V: i32 = 5;
+/// (the 12 px UI's hint and status bars are laid out 3 px from the edge: its descenders are 3 px long)
+const MARGIN_V: i32 = if crate::fonts::LARGE { 3 } else { 2 };
 /// Ink this close on a row reads as one word.
 const GAP: i32 = 3;
 
@@ -70,6 +71,7 @@ impl Board<'_> {
         self.tight(&t);
         self.row(&t);
         self.centre(&t);
+        self.boxes();
         self.short(&t);
         self.near(&t);
         self.words(&t);
@@ -78,7 +80,7 @@ impl Board<'_> {
     /// Two texts from different calls on one line, their letters closer than a word's own gaps read.
     fn near(&self, t: &[Tx]) {
         for a in t {
-            for b in t.iter().filter(|b| b.k != a.k && (b.base - a.base).abs() <= 2 && b.x - a.end >= 2 && (1..=GAP).contains(&(b.ink.0 - a.ink.2 - 1))) {
+            for b in t.iter().filter(|b| b.k != a.k && !b.s.starts_with(b",") && (b.base - a.base).abs() <= 2 && b.x - a.end >= 2 && (1..=GAP).contains(&(b.ink.0 - a.ink.2 - 1))) {
                 // (one widget's parts are its business, as in `close`)
                 let (p, q) = (&self.items[a.k], &self.items[b.k]);
                 if self.meant(a.k, b.k) || (p.site.is_some() && p.site.map(|l| (l.file(), l.line())) == q.site.map(|l| (l.file(), l.line()))) {
@@ -96,6 +98,7 @@ impl Board<'_> {
         }
         for a in t {
             let s = String::from_utf8_lossy(a.s);
+            let s = s.strip_prefix("OK (").unwrap_or(&s); // (a check that passed: "OK (above 12.3 V)")
             if s.split(|c: char| !c.is_alphanumeric()).any(|w| w == "OK" || w == "BACK") || s.contains("PTT B") {
                 self.say("words", a, String::from("names a key this radio hasn't"), 1);
             }
@@ -134,7 +137,10 @@ impl Board<'_> {
                 }
             }
             for y in [y0 - 2, y1 + 2] {
-                if !(0..H).contains(&y) {
+                // (a tail or a slash alone near it isn't crowded: its row has a few pixels of the text's)
+                let row = if y < y0 { y0 } else { y1 };
+                let ends = (x0..=x1).filter(|x| self.own[(row * W + x) as usize].k == a.k && self.own[(row * W + x) as usize].ink).count() as i32;
+                if !(0..H).contains(&y) || ends * 8 < x1 - x0 {
                     continue;
                 }
                 // (a box the text is in, or a rule: its row's height; another's box: a fault)
@@ -148,7 +154,7 @@ impl Board<'_> {
 
     /// Item `k` is a box or a frame the text is not in.
     fn outside(&self, k: usize, a: &Tx) -> bool {
-        matches!(&self.items[k].op, Op::Rounded(_, (_, y, _, h), ..) if *h > 4 && !(a.base > *y && a.base <= y + h))
+        matches!(&self.items[k].op, Op::Rounded(_, (_, y, _, h), ..) if *h > 8 && !(a.base > *y && a.base <= y + h))
     }
 
     /// Two texts side by side whose baselines are a pixel or two apart.
@@ -156,11 +162,12 @@ impl Board<'_> {
         for (i, a) in t.iter().enumerate() {
             for b in &t[i + 1..] {
                 let d = b.base - a.base;
-                if d > 3 {
+                if d > 2 {
                     break;
                 }
                 let same = core::ptr::eq(a.f, b.f);
-                if d == 0 || !(a.end <= b.x || b.end <= a.x) || caps(a.f) != caps(b.f) {
+                // (the 12 px letters in a 13 px badge or a 15 px tag sit a pixel over their line's: DISP-19's boxes)
+                if d < if crate::fonts::LARGE { 1 } else { 2 } || !(a.end <= b.x || b.end <= a.x) || caps(a.f) != caps(b.f) {
                     continue;
                 }
                 // side by side: nothing between them on the row
@@ -194,11 +201,15 @@ impl Board<'_> {
             if !(10..=36).contains(&h) || w < 10 || !self.own.iter().any(|o| o.k == k) {
                 continue;
             }
-            let inside: Vec<_> = t.iter().filter(|a| a.ink.0 < x + w && a.ink.2 >= x && a.base - caps(a.f) < y + h && a.base > y).collect();
+            let inside: Vec<_> = t.iter().filter(|a| a.ink.0 < x + w && a.ink.2 >= x && a.base - caps(a.f) >= y && a.base <= y + h).collect();
             let Some(a) = inside.first() else { continue };
             if inside.iter().all(|b| (b.base - a.base).abs() <= 1 && caps(b.f) == caps(a.f)) {
                 let d = (a.base - caps(a.f) - y) - (y + h - a.base);
-                if d.abs() >= 4 {
+                // (10 and more: one line in a box made for two)
+                // (a toast or a popup over part of it isn't in it)
+                let mid = a.base - caps(a.f) / 2;
+                let beside = (x..x + 3).any(|x| (0..W).contains(&x) && (0..H).contains(&mid) && self.own[(mid * W + x) as usize].k == k);
+                if (4..8).contains(&d.abs()) && beside {
                     self.say("centrey", a, std::format!("D={d} H={h} in {}", name(it)), d.abs());
                 }
             }
@@ -211,28 +222,67 @@ impl Board<'_> {
         }
     }
 
+    /// A small box (a badge, a chip) whose first or last row something later took: it reads as cut off.
+    fn boxes(&self) {
+        for (k, it) in self.items.iter().enumerate() {
+            let Op::Rounded(_, (x, y, w, h), ..) = it.op else { continue };
+            if !(10..=36).contains(&h) || !(12..120).contains(&w) || x < 0 || y < 0 || x + w > W || y + h > H {
+                continue;
+            }
+            // (the fill and the frame round it are one box)
+            let same = |o: usize| o != NONE && (o == k || matches!(self.items[o].op, Op::Rounded(_, r, ..) if r == (x, y, w, h)));
+            let row = |y: i32| (x + 2..x + w - 2).filter(|x| same(self.own[(y * W + x) as usize].k)).count() as i32 * 2 > w;
+            let side = |y: i32| same(self.own[(y * W + x) as usize].k) || same(self.own[(y * W + x + w - 1) as usize].k);
+            if (y + 2..y + h - 2).all(side) && (!row(y) || !row(y + h - 1)) {
+                let lost = if row(y) { y + h - 1 } else { y };
+                let by = (x + 2..x + w - 2).rev().map(|x| self.own[(lost * W + x) as usize].k).find(|&o| !same(o)).unwrap_or(NONE);
+                // (a popup or a toast over part of the box covers more than its edge)
+                let popup = by != NONE && matches!(self.items[by].op, Op::Rounded(_, (_, _, pw, ph), ..) if pw > 2 * w && ph > h);
+                if popup || by != NONE && (y + 2..y + h - 2).any(|y| (x..x + w).any(|x| self.own[(y * W + x) as usize].k == by)) {
+                    continue;
+                }
+                let what = std::format!("{} lost its row {lost}{}", name(it), if by == NONE { String::new() } else { std::format!(" to {}", name(&self.items[by])) });
+                crate::clipcheck::found("boxcut", what, 1, it.site.or(it.at));
+            }
+        }
+    }
+
     /// A text shown as the start of a longer one, its end nowhere: a value always, a name where a number, a call or a
     /// unit is cut.
     fn short(&self, t: &[Tx]) {
         CUTS.with(|c| {
             for (whole, cut, name) in c.borrow().iter() {
-                for a in t.iter().filter(|a| a.s == cut.trim_ascii()) {
-                    let rest = &whole[cut.len()..];
-                    let on = |b: &&Tx| b.k != a.k && b.base > a.base - 2 && !b.s.is_empty() && rest.trim_ascii().starts_with(b.s);
-                    if rest.trim_ascii().is_empty() || t.iter().any(|b| on(&b)) || (*name && !cut_value(whole, cut.len())) {
-                        continue;
-                    }
-                    self.say("short", a, std::format!("of {:?}", String::from_utf8_lossy(whole)), rest.len() as i32);
+                let rest = &whole[cut.len()..];
+                if rest.trim_ascii().is_empty() {
+                    continue;
+                }
+                let kind = if *name && !cut_value(whole, cut.len()) && !loose(whole, cut) { "fitted" } else { "short" };
+                let on = |a: &Tx, b: &Tx| b.k != a.k && b.base > a.base - 2 && rest.trim_ascii().starts_with(b.s);
+                let shown = || t.iter().filter(|a| a.s == cut.trim_ascii());
+                if shown().any(|a| t.iter().any(|b| on(a, b))) {
+                    continue; // it goes on in the next line
+                }
+                if let Some(a) = shown().next() {
+                    self.say(kind, a, std::format!("of {:?}", String::from_utf8_lossy(whole)), rest.len() as i32);
                 }
             }
         });
     }
 }
 
+/// A cut name that says too little: four letters or fewer of a word ("Nort", "Down").
+fn loose(whole: &[u8], cut: &[u8]) -> bool {
+    let word = |b: Option<&u8>| b.is_some_and(|b| b.is_ascii_alphanumeric());
+    cut.len() < 5 && word(whole.get(cut.len()))
+}
+
 /// `whole` cut at `n` ends inside a word with a digit, or leaves a number without its unit.
 fn cut_value(whole: &[u8], n: usize) -> bool {
     let sep = |b: &u8| *b == b' ';
     let kept = whole[..n].rsplit(sep).next().unwrap_or(b"");
+    if kept.len() + whole[n..].iter().take_while(|b| !sep(b)).count() > 16 {
+        return false; // a code string, ACARS' "POSN49123W123158,0712,350": its own page has it
+    }
     if whole.get(n) != Some(&b' ') {
         let after = whole[n..].split(sep).next().unwrap_or(b"");
         return kept.iter().chain(after).any(|b| b.is_ascii_digit());
@@ -293,14 +343,15 @@ mod tests {
     #[test]
     fn each_rule_fires() {
         assert_eq!(kinds(|p| _ = line(p, 3, 60, b"HF")), ["margin"]);
-        assert_eq!(kinds(|p| _ = line(p, 8, H - 2, b"HF")), ["marginv"]);
+        assert_eq!(kinds(|p| _ = line(p, 8, H - 1, b"HF")), ["marginv"]);
         // a mark one clear pixel from the letters (two: nothing to say)
         let at = |gap: i32| kinds(|p| {
             let x = 8 + line(p, 8, 60, b"HHH");
             p.fill(x + gap, 40, 2, 30, TEXT);
         });
-        let last = (-4..4).rfind(|&g| !at(g).is_empty()).expect("a gap that fails");
-        assert_eq!(at(last), ["tightx"]);
+        // (each gap once: a screen seen before isn't checked again)
+        let last = (-4..5).rev().map(at).find(|k| !k.is_empty()).expect("a gap that fails");
+        assert_eq!(last, ["tightx"]);
         // a tag's lower edge one row over the capitals of the line under it, which isn't in it
         assert_eq!(kinds(|p| {
             line(p, 8, 90, b"HHHH");
@@ -313,21 +364,33 @@ mod tests {
             line(p, 100, 62, b"88.5");
         }), ["row"]);
         // two texts nearly run together
-        assert_eq!(kinds(|p| {
-            let x = 8 + line(p, 8, 60, b"HH");
-            line(p, x + 2, 60, b"HH");
-        }), ["near"]);
+        let gap = |g: i32| kinds(|p| {
+            let x = 8 + line(p, 8, 60, b"WW");
+            line(p, x + g, 60, b"WW");
+        });
+        assert_eq!((0..9).rev().map(gap).find(|k| !k.is_empty()).expect("a gap that fails"), ["near"]);
         // a word low in its chip, and to its left
-        assert_eq!(kinds(|p| {
+        assert!(kinds(|p| {
             p.frame_r(8, 40, 100, 30, 2, SUB);
-            p.text4_rows(40, 66, b"HHH", &BODY, TEXT, BG, 42, 69);
-        }).first(), Some(&"centrey"));
+            p.text4_rows(40, 43 + (30 + caps(&BODY)) / 2, b"HHH", &BODY, TEXT, BG, 42, 69);
+        }).contains(&"centrey"));
         assert_eq!(kinds(|p| {
             let wd = crate::gfx::text4_width(b"HHH", &BODY) + 12;
             let base = 40 + (24 + caps(&BODY)) / 2;
             p.frame_r(8, 40, wd, 24, 2, SUB);
             p.text4_rows(8 + 3, base, b"HHH", &BODY, TEXT, BG, 42, 63);
         }), ["centrex"]);
+    }
+
+    /// `boxcut`: a badge whose last row a rule took.
+    #[test]
+    fn a_cut_box_shows() {
+        let badge = |rule: i32| kinds(|p| {
+            w::badge(p, 8, 40, 0, true, BG);
+            p.fill(0, rule, W, 1, SUB);
+        });
+        assert!(badge(40 + w::BADGE - 1).contains(&"boxcut"));
+        assert_eq!(badge(40 + w::BADGE + 2), [""; 0]);
     }
 
     /// `short`: a value or a help text cut to its room fails, a name doesn't, but a call or a unit in one does.
@@ -339,9 +402,10 @@ mod tests {
         assert_eq!(cut(b"439.9875", 7), ["short"]);
         assert_eq!(cut(b"439.9875", 8), [""; 0]);
         assert_eq!(cut(b"Club repeater", 6), ["short"]);
-        assert_eq!(name(b"Club repeater", 6), [""; 0]);
+        assert_eq!(name(b"Club repeater", 6), ["fitted"]); // (the survey's list, no failure)
+        assert_eq!(name(b"Club repeater", 3), ["short"]);
         assert_eq!(name(b"VE3RSB-1", 6), ["short"]);
-        assert_eq!(name(b"about 45 min", 8), ["short"]);
+        assert_eq!(name(b"about 45 min", 8), ["fitted"]); // "about"
         // it goes on in the next text: nothing is lost
         assert!(kinds(|p| {
             let s = b"One line of text and another";
@@ -357,7 +421,8 @@ mod tests {
     fn names_end_cleanly() {
         let f = |s: &'static str, n: i32| core::str::from_utf8(w::fit_name(s.as_bytes(), &BODY, n * crate::fonts::BODY_ADV)).unwrap();
         assert_eq!(f("Calling 70 cm", 9), "Calling");
-        assert_eq!(f("012 \u{b7} Repeaters", 13), "012 \u{b7} Repeate"); // one long word: the number alone would lose more
+        assert_eq!(f("Calling 70 cm", 10), "Calling"); // not "Calling 70"
+        assert_eq!(f("012 \u{b7} Repeaters", 13), "012"); // never "012 \u{b7} Repeate"
         assert_eq!(f("012 \u{b7} Rep", 8), "012");
         assert_eq!(f("Ron \u{b7} 5 min \u{b7} via VE3RSB-1", 21), "Ron \u{b7} 5 min");
         assert_eq!(f("Downtown", 4), "Down");

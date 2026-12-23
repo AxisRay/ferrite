@@ -13,6 +13,7 @@
 //! - **close:** two texts on one line with less than 2 px and no space between them.
 //! - **rows:** a text's letters without their top or bottom rows: the rows it was given, or its region, end inside them.
 //! - **edge:** a box, a pill or a tag without one of its edges: its region ends inside it.
+//! - **out:** something drawn wholly outside its region ([`crate::canvas::banded`]): it never shows.
 //!
 //! Two plain rules or ticks may cross. What is meant to cover the screen (a popup, a toast, the quick menu: anything drawn with
 //! [`crate::canvas::banded_over`], or the toast's own [`crate::clipcheck::HintArea`]) covers without a fault, though the
@@ -396,6 +397,8 @@ struct Board<'a> {
     paper: Vec<u16>,
     ink: Vec<u16>,
     painted: Vec<u32>,
+    /// Each primitive's pixels but a background's: inside its region, and cut by the region's edge.
+    cut: Vec<(u32, u32)>,
     /// (covered, by) -> the pixels lost.
     lost: BTreeMap<(usize, usize), Vec<(i32, i32)>>,
     nick: BTreeMap<(usize, usize), Vec<(i32, i32)>>,
@@ -414,6 +417,7 @@ impl<'a> Board<'a> {
             paper: Vec::new(),
             ink: Vec::new(),
             painted: Vec::new(),
+            cut: std::vec![(0, 0); items.len()],
             lost: BTreeMap::new(),
             nick: BTreeMap::new(),
             rows: BTreeMap::new(),
@@ -441,8 +445,13 @@ impl<'a> Board<'a> {
         let lettered = matches!(self.kind[k], Kind::Text | Kind::Icon);
         let full = dist(fg, bg);
         let clip = it.clip;
+        let cut = &mut self.cut[k];
         let mut each = |x: i32, y: i32, c: u16| {
-            if clip.is_some_and(|(a, b, w, h)| x < a || y < b || x >= a + w || y >= b + h) {
+            let out = clip.is_some_and(|(a, b, w, h)| x < a || y < b || x >= a + w || y >= b + h);
+            if !lettered || c != bg {
+                *(if out { &mut cut.1 } else { &mut cut.0 }) += 1;
+            }
+            if out {
                 return; // cut by its region's edge
             }
             let i = (y * W + x) as usize;
@@ -534,7 +543,9 @@ impl<'a> Board<'a> {
             }
         }
         for (&k, px) in &self.rows {
-            if left[k] > 0 && self.items[k].ok == 0 {
+            // (in the 12 px rows a slash's tip, one row over the capitals, isn't seen gone)
+            let tip = !crate::fonts::LARGE && px.len() <= 2 && px.iter().all(|p| p.1 == px[0].1);
+            if left[k] > 0 && self.items[k].ok == 0 && !tip {
                 self.note("rows", k, k, px);
             }
         }
@@ -544,6 +555,11 @@ impl<'a> Board<'a> {
             let cut = *x < cx || *y < cy || x + w > cx + cw || y + h > cy + ch;
             if cut && left[k] > 0 && it.ok == 0 && !it.part {
                 self.note("edge", k, k, &[(cx, cy), (cx + cw - 1, cy + ch - 1)]);
+            }
+        }
+        for (k, it) in self.items.iter().enumerate() {
+            if let ((0, 1..), Some((x, y, w, h)), false) = (self.cut[k], it.clip, it.part) {
+                self.note("out", k, k, &[(x, y), (x + w - 1, y + h - 1)]);
             }
         }
         for (&(k, by), px) in &self.nick {
@@ -591,8 +607,9 @@ impl<'a> Board<'a> {
             if self.kind[by] == Kind::Text && k > by && touch.contains_key(&(by, k)) {
                 continue; // the pair, noted once
             }
-            // a slash's tip; two tight rows, each of which said so
-            if px.len() == 1 || (self.items[k].ok != 0 && self.items[by].ok != 0) {
+            // a slash's tip; an i's dot under the 12 px rows' rule; two tight rows, each of which said so
+            let dot = !crate::fonts::LARGE && px.len() == 2 && matches!(self.items[by].op, Op::Fill((_, _, _, 1), _));
+            if px.len() == 1 || dot || (self.items[k].ok != 0 && self.items[by].ok != 0) {
                 continue;
             }
             self.note("touch", k, by, px);
@@ -641,7 +658,7 @@ impl<'a> Board<'a> {
             let text = std::format!("{} without rows {b}..{d}, at x {a}..{c}", name(&self.items[k]));
             return crate::clipcheck::found(kind, text, px.len() as i32, self.items[k].site.or(self.items[k].at));
         }
-        if kind == "edge" {
+        if matches!(kind, "edge" | "out") {
             let text = std::format!("{} past its region x {a}..{c}, y {b}..{d}", name(&self.items[k]));
             return crate::clipcheck::found(kind, text, 1, self.items[k].site.or(self.items[k].at));
         }
@@ -756,8 +773,10 @@ mod tests {
         assert_eq!(kinds(|p| crate::canvas::banded(p, 0, 40, W, 21, BG, |p| {
             line(p, 8, 60, b"gypq");
         })), ["rows"]);
+        // a label under its region's last row: never seen
+        assert_eq!(kinds(|p| crate::canvas::banded(p, 0, 40, W, 30, BG, |p| line(p, 8, 100, b"open"))), ["out"]);
         // a tag one row taller than its region
-        assert_eq!(kinds(|p| crate::canvas::banded(p, 0, 40, W, 20, BG, |p| p.frame_r(8, 41, 60, 20, 1, LINE))), ["edge"]);
+        assert_eq!(kinds(|p| crate::canvas::banded(p, 0, 40, W, 20, BG, |p| p.frame_r(8, 41, 60, 20, 1, LINE))), ["boxcut", "edge"]);
     }
 
     /// What means to cover doesn't fail, what is around it still does.
