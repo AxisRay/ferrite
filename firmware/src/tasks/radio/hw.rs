@@ -81,14 +81,14 @@ impl ferrite_radio::Hw for Radio {
     async fn end_tone(&mut self) {
         let e = self.tx.end[self.tx.slot as usize % 4];
         let t = tonegen::END_TONES.get(e as usize).copied().unwrap_or(&[]);
-        self.play_keyed(t.iter().copied()).await;
+        self.play_keyed(&mut t.iter().copied()).await;
         self.tx.end_heard.sent(e); // TONE-8.1: heard here too, once a PTT over's unkey is done
     }
     #[cfg(feature = "tx")]
     async fn cw_id(&mut self) {
         let (call, len) = (self.tx.cw_call, self.tx.cw_len as usize);
         let cw = tonegen::Cw::new(&call[..len.min(10)], tonegen::CW_WPM);
-        self.play_keyed(cw.map(|(on, ms)| (if on { tonegen::CW_HZ } else { 0 }, ms))).await;
+        self.play_keyed(&mut cw.map(|(on, ms)| (if on { tonegen::CW_HZ } else { 0 }, ms))).await;
     }
     #[cfg(feature = "tx")]
     async fn tail_elim(&mut self) {

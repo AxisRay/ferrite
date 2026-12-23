@@ -530,7 +530,8 @@ impl Radio {
     /// A tone sequence on the keyed chip, still keyed (TONE-8: end tone, CW ID): tone transmit with the microphone
     /// off and the tones' REG_40 (TONE-19), silent for [`tonegen::TONE_LEAD_MS`] while the generator settles
     /// (TONE-10), then each step's tone (0 = silence) for its time; REG_40 back after.
-    pub(super) async fn play_keyed(&mut self, steps: impl Iterator<Item = tonegen::Step>) {
+    /// (`dyn`: one copy of the state machine for both.)
+    pub(super) async fn play_keyed(&mut self, steps: &mut dyn Iterator<Item = tonegen::Step>) {
         let Some(n) = self.tx.chip.filter(|&n| self.has(n)) else { return };
         radio_chip::tones_begin(&mut self.chip(n));
         Timer::after_millis(tonegen::TONE_LEAD_MS as u64).await;
@@ -553,7 +554,7 @@ impl Radio {
         if !ferrite_core::audioout::beep_plays(self.dac_taken(), playing, notes[0].0, ferrite_app::ALERT_HZ) {
             return;
         }
-        self.dac_notes(notes, self.beep_level, false).await;
+        self.dac_notes(notes, self.beep_level, super::beep::Notes::Notes).await;
         log(b"end tone heard ", e as u32);
     }
 
