@@ -442,8 +442,33 @@ pub const MENU0: [(&[u8], Dest); 62 + 3 * cfg!(feature = "bt-audio") as usize] =
 
 /// The screen at a MENU 0 path, if the path opens one.
 pub fn menu0(path: &[u8]) -> Option<Dest> {
-    MENU0.iter().find(|(p, _)| *p == path).map(|&(_, d)| d)
+    if path.len() > 3 {
+        return None;
+    }
+    let mut key = [NO_DIGIT; 3];
+    key.iter_mut().zip(path).for_each(|(k, &d)| *k = d);
+    MENU0_PACKED.iter().find(|(p, _)| *p == key).map(|&(_, d)| d)
 }
+
+/// After a [`MENU0_PACKED`] path shorter than three digits (0 is a digit).
+const NO_DIGIT: u8 = 0xFF;
+
+/// [`MENU0`] as the radio keeps it: each path in three bytes, not a slice (half the table's flash).
+const MENU0_PACKED: [([u8; 3], Dest); MENU0.len()] = {
+    let mut t = [([NO_DIGIT; 3], Dest::Quick); MENU0.len()];
+    let mut i = 0;
+    while i < t.len() {
+        let (p, d) = MENU0[i];
+        let mut k = 0;
+        while k < p.len() {
+            t[i].0[k] = p[k]; // (a path past three digits doesn't build)
+            k += 1;
+        }
+        t[i].1 = d;
+        i += 1;
+    }
+    t
+};
 
 /// A destination's screen: built screens by their own arm, the rest as a placeholder. Adding a screen = one
 /// arm here.
