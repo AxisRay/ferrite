@@ -336,6 +336,7 @@ fn picked_all_round_the_outer_ring() {
             (around(std::vec![station("VE3AAA-15", 60, to(80_000.0))], far), 1),
         ] {
             t.app.screen = Screen::Map(Map { zoom, ..Map::at_station(b"VE3AAA-15") });
+            t.draw_in(&s);
             let d = t.texts_in(&s);
             assert!(d.contains("VE3AAA-15"), "{deg}: {d}");
         }
