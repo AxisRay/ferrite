@@ -180,7 +180,7 @@ const ROWS: [(&str, Val<()>); 20] = [
         TEXT
     }),
     ("Bluetooth", |c, b| {
-        b.set(if c.dev.bt { b"Connected".as_slice() } else { b"Off" });
+        b.set(if c.dev.bt { b"Connected".as_slice() } else if c.app.bt_on() { b"On" } else { b"Off" });
         TEXT
     }),
     // SND-12: a speaker mic in the side connector (the internal speaker and mic are off).
@@ -207,12 +207,12 @@ const ROWS: [(&str, Val<()>); 20] = [
             TEXT
         }
     }),
-    // Decision 63: the battery's warning and cut-off levels (from the bench: open point, chapter 33).
+    // Decision 63: where the battery's warning and cut-off levels come from.
     (if ferrite_core::model::FIXED_SUPPLY { "Supply levels" } else { "Battery levels" }, |_, b| {
         if const { ferrite_core::model::FIXED_SUPPLY } {
             return supply_levels(b);
         }
-        b.set(b"Not measured yet");
+        b.set(b"As calibrated"); // PWR-20: this radio's own gauge (0xF200)
         SUB
     }),
     // KEY-14: locked, what the lock covers
@@ -249,19 +249,19 @@ const GO: [Go; 20] = [
     Go::Open(Dest::Group(9)),
     Go::Open(Dest::Group(8)),
     Go::Open(Dest::EventLog),
-    Go::Later,
+    Go::Open(Dest::Group(2)), // Scan: scanning's own group
     Go::Quick(6),
-    Go::Later,
-    Go::Later,
+    Go::Later, // Jobs: nothing to set
+    Go::Open(Dest::Sub(5, 6)),
     if crate::NO_BSAVE { Go::Open(Dest::Sub(7, 7)) } else { Go::Quick(8) },
     Go::Open(Dest::GpsPosition),
     Go::Open(Dest::Sub(2, 6)), // the broadcast's settings (decision 352: no FM screen)
     Go::Open(Dest::Group(6)),
     Go::Open(Dest::Sub(9, 2)),
     Go::Later, // Speaker mic: nothing to set
-    Go::Later,
-    Go::Later,
-    Go::Later,
+    Go::Open(Dest::Sub(7, 7)),
+    Go::Open(Dest::Calibration), // the levels come from it (PWR-20)
+    Go::Open(Dest::Sub(9, 1)),
     Go::Open(Dest::Sub(8, 2)),
     Go::Open(Dest::Sub(4, 5)),
     Go::Open(Dest::Mailbox),
@@ -376,6 +376,26 @@ mod tests {
         app.settings_mut().set_region(Some(Region::Uk));
         assert_eq!(region_row(&app).as_bytes(), app.settings().region_name().as_bytes());
         assert_ne!(region_row(&app).as_bytes(), b"Not set");
+    }
+
+    /// SBAR-15: OK on a row with a setting opens it; only those with none say so.
+    #[test]
+    fn every_row_with_a_setting_opens_it() {
+        let later: std::vec::Vec<_> = ROWS.iter().zip(&GO).filter(|(_, g)| matches!(g, Go::Later)).map(|(r, _)| r.0).collect();
+        assert_eq!(later, ["Jobs", "Speaker mic"]);
+    }
+
+    /// SBAR-14: Bluetooth on with nothing connected says On, not Off.
+    #[test]
+    fn bluetooth_on_with_nobody_connected() {
+        let mut app = App::new(crate::tests::set(), crate::tests::alert());
+        let i = ROWS.iter().position(|r| r.0 == "Bluetooth").unwrap();
+        for (bt, dev_bt, want) in [(false, false, "Off"), (true, false, "On"), (true, true, "Connected")] {
+            app.settings_mut().bt = bt;
+            let (mut b, live, dev) = (Buf::<40>::new(), LiveAll::default(), Device { bt: dev_bt, ..Device::default() });
+            (ROWS[i].1)(&Ctx { app: &app, live: &live, dev: &dev, x: &() }, &mut b);
+            assert_eq!(b.as_bytes(), want.as_bytes());
+        }
     }
 
     /// SND-12.6: the speaker mic row follows the input task's detect.
