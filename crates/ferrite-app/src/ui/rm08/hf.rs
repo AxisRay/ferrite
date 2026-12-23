@@ -89,7 +89,8 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
     let popup = app.toast.is_some_and(|t| t.center);
     let covered = picking || loading;
     let marker = band_i.map_or(0, |b| strip_x(h.freq, BANDS[b].lo(), BANDS[b].hi()));
-    let shown = if loading { 2 } else { picking as u32 };
+    // (the patch's box without its progress under a popup: a percent that stood still showed beside it)
+    let shown = if loading { 2 + popup as u32 } else { picking as u32 };
     // (it changes only as a key does, under a popup too: the popup is drawn again over it)
     if app.dirty(R_TOP, Mix::new().h(&shown).h(&h.mode).h(&band_i.map_or(99, |b| b as u32)).h(&marker).get()) {
         if loading {

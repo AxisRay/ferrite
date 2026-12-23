@@ -205,7 +205,8 @@ impl App {
     }
 
     /// [`App::table_in`] with the rows ending above `bottom`: a row that would run past it is left out on purpose,
-    /// with every row after it (a page with more rows than the 16 px text holds keeps its first ones).
+    /// with every row after it (a page with more rows than the 16 px text holds keeps its first ones); with `some`, a
+    /// later one that fits still shows.
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
     pub(crate) fn table_upto<C>(&mut self, lcd: &mut impl Panel, t: &super::table::Table<C>, live: &ferrite_core::msg::LiveAll, dev: &ferrite_core::msg::Device, cx: &C, x: i32, wd: i32, h2: i32, bottom: i32, some: bool) -> i32 {
@@ -215,9 +216,22 @@ impl App {
             b.clear();
             let c = f(&super::table::Ctx { app: self, live, dev, x: cx }, &mut b);
             if some && b.as_bytes() == b"-" {
+                self.forget(R_ROW + i, 1); // (another may take its place)
                 continue; // `some`: a row with nothing to say is left out
             }
-            let rh = kv2_h(wd, t.h as i32, h2, label.as_bytes(), b.as_bytes());
+            let mut rh = kv2_h(wd, t.h as i32, h2, label.as_bytes(), b.as_bytes());
+            if some && y + rh > bottom {
+                // the end of the page: the row's first part alone ("2 min ago" of "2 min ago · 6 times"), or a later row
+                let s = b;
+                if let Some(i) = s.as_bytes().windows(2).position(|c| c == "\u{b7}".as_bytes()) {
+                    b.set(s.as_bytes()[..i].trim_ascii_end());
+                    rh = kv2_h(wd, t.h as i32, h2, label.as_bytes(), b.as_bytes());
+                }
+                if y + rh > bottom {
+                    self.forget(R_ROW + i, 1);
+                    continue;
+                }
+            }
             if y + rh > bottom {
                 break;
             }

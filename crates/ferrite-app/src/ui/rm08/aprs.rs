@@ -83,23 +83,11 @@ pub(super) const HEAD_W: i32 = if LARGE { 124 } else if W > ferrite_ui::panel::H
 
 const COMPASS: (i32, i32) = if W > ferrite_ui::panel::H { (HEAD_W / 2, 172) } else { (W - 46, 71) };
 
-/// The rows of a station without a Mic-E status, in the same order.
-const ROWS_PLAIN: [(&str, crate::screens::table::Val<Station>); 8] = {
-    let r = STATION.rows;
-    [r[0], r[5], r[2], r[7], r[6], r[1], r[3], r[4]]
-};
-
 /// Landscape: the station's rows in a column right of the heading, each on two lines where its value needs them,
 /// a line between the columns.
 #[inline(always)]
 fn station_rows_land(app: &mut App, lcd: &mut impl Panel, s: &Station, live: &LiveAll, dev: &Device) {
-    // when it was heard and what it said right after its status: the page holds four or five of the nine rows, and the
-    // height and the path are the least to miss
-    const ROWS: [(&str, crate::screens::table::Val<Station>); 9] = {
-        let r = STATION_MIC.rows;
-        [r[0], r[1], r[6], r[3], r[8], r[7], r[2], r[4], r[5]]
-    };
-    let rows = if s.mic_e != 0 { &ROWS[..] } else { &ROWS_PLAIN[..] };
+    let rows = if s.mic_e != 0 { STATION_MIC.rows } else { STATION.rows };
     let t = Table { rows, go: &[], y: 22 + w::TOP_DY as i16, h: 22, style: w::KV_DETAIL };
     // (rows with nothing to say left out: the last ones, Heard to Message, were off the page)
     app.table_upto(lcd, &t, live, dev, s, HEAD_W + 2, W - HEAD_W - 4, 42, w::HINT_Y - 1, true);

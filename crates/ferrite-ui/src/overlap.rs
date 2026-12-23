@@ -85,7 +85,7 @@ std::thread_local! {
     /// The screens checked, each with its pixels' hash.
     static SEEN: RefCell<HashMap<u64, u64>> = RefCell::new(HashMap::new());
     /// The last screen checked and its pixels' hash, for [`left`].
-    static LAST: RefCell<Option<(Rec, u64)>> = const { RefCell::new(None) };
+    static LAST: RefCell<Option<(std::rc::Rc<Rec>, u64)>> = const { RefCell::new(None) };
 }
 
 /// Where the primitive about to be recorded was called.
@@ -272,7 +272,7 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
     let (cover, allow) = (COVER.with(|c| c.replace(0)), ALLOW.with(|a| a.replace(0)));
     REC.with(|r| *r.borrow_mut() = Some(Rec::default()));
     draw(&mut Listen);
-    let rec = REC.with(|r| r.borrow_mut().take()).unwrap_or_default();
+    let rec = std::rc::Rc::new(REC.with(|r| r.borrow_mut().take()).unwrap_or_default());
     COVER.with(|c| c.set(cover));
     ALLOW.with(|a| a.set(allow));
     use core::hash::{Hash, Hasher};
@@ -292,12 +292,11 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
             let mut p = p.borrow_mut();
             // (one of the last few shown again, as the meter's: kept already)
             if !p.frames.iter().rev().take(8).any(|f| f.0 == p.over && f.1 == px) {
-                let b = Board::painted(&rec.items).px;
                 if p.frames.len() == PAST_FRAMES {
                     p.frames.remove(0);
                 }
                 let over = p.over.clone();
-                p.frames.push((over, px, b));
+                p.frames.push((over, px, rec.clone(), Default::default()));
             }
         });
     }
@@ -309,8 +308,8 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
 struct Past {
     screen: String,
     over: String,
-    /// (over it, its pixels' hash, the pixels)
-    frames: Vec<(String, u64, Vec<u16>)>,
+    /// (over it, its pixels' hash, what drew it, the pixels once they were asked for)
+    frames: Vec<(String, u64, std::rc::Rc<Rec>, std::cell::OnceCell<Vec<u16>>)>,
 }
 
 /// How many frames of a screen are kept.
@@ -329,7 +328,9 @@ fn waits(px: &[u16], y: i32, xs: (i32, i32)) -> bool {
     let (a, b) = ((y * W + (xs.0 - 8).max(0)) as usize, (y * W + (xs.1 + 8).min(W - 1)) as usize);
     PAST.with(|p| {
         let p = p.borrow();
-        p.frames.iter().any(|(over, _, f)| (*over == p.over || over.starts_with(NOTHING_OVER)) && f[a..=b] == px[a..=b])
+        p.frames.iter().any(|(over, _, rec, f)| {
+            (*over == p.over || over.starts_with(NOTHING_OVER)) && f.get_or_init(|| Board::painted(&rec.items).px)[a..=b] == px[a..=b]
+        })
     })
 }
 
