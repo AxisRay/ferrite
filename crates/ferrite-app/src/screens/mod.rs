@@ -417,6 +417,13 @@ fn view_render<V: View>(s: V, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl 
     s.render(app, lcd, cx)
 }
 
+/// One screen's keys, in a frame of its own as [`view_render`]: inlined into one [`Screen::key`] they were a 38 KB
+/// function, its registers spilled and its constants out of the short loads' reach.
+#[inline(never)]
+fn view_key<V: View>(s: V, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
+    s.key(app, e, store)
+}
+
 impl Screen {
     pub fn name(self) -> &'static str {
         each!(self, s => s.name())
@@ -435,7 +442,7 @@ impl Screen {
     }
 
     pub(crate) fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
-        each!(self, s => s.key(app, e, store))
+        each!(self, s => view_key(s, app, e, store))
     }
 
     pub(crate) fn options(self, app: &mut App) -> bool {
