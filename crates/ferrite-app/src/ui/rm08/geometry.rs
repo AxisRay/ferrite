@@ -217,6 +217,18 @@ pub(crate) mod posentry {
     pub(crate) const HELP: (i32, i32) = (w::HINT_Y - 52, 48);
 }
 
+/// screens/link.rs
+pub(crate) mod link {
+    /// The status page's help box (top, height): under the four rows.
+    pub(crate) const HELP: (i32, i32) = (160, 48);
+}
+
+/// screens/autoreply.rs
+pub(crate) mod autoreply {
+    /// The help box (top, height): above the hint bar.
+    pub(crate) const HELP: (i32, i32) = (ferrite_ui::widgets::HINT_Y - 52, 48);
+}
+
 /// screens/fox.rs
 pub(crate) mod fox {
     // 320 x 240, 16 px text: the short screen (the hint bar from row 216).
