@@ -63,7 +63,7 @@ impl ferrite_radio::Hw for Radio {
     fn mic_off(&mut self, n: u8) {
         if self.has(n) {
             let narrow = self.tx.narrow;
-            radio_chip::mic_off(&mut self.chip(n), narrow);
+            radio_chip::mic_off(self.chip(n), narrow);
         }
     }
     #[cfg(feature = "tx")]
@@ -72,7 +72,7 @@ impl ferrite_radio::Hw for Radio {
             self.chip(n).tx_off();
             // VOX-15.3: a raised pre-emphasis gain back to stock's (receive and the next key-up start from it)
             if self.tx.pre_raised.take() == Some(n) {
-                ferrite_radio::chip::pre_gain_stock(&mut self.chip(n));
+                ferrite_radio::chip::pre_gain_stock(self.chip(n));
             }
         }
     }

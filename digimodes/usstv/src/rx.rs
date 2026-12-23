@@ -195,9 +195,7 @@ impl Acc {
         let c = &mut self.0[s];
         let mut last = None;
         for x in 0..WIDTH {
-            let n = c[x] & COUNT;
-            if n > 0 {
-                let v = (c[x] >> 4) / n;
+            if let Some(v) = (c[x] >> 4).checked_div(c[x] & COUNT) {
                 c[x] = v;
                 if last.is_none() {
                     c[..x].fill(v);

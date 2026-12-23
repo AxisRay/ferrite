@@ -245,7 +245,7 @@ impl Radio {
                             let now = if bench_af {
                                 radio_chip::RxSetup { voice_off, ..was }
                             } else {
-                                radio_chip::rx_voice_switch(&mut self.chip(n), &was, voice_off)
+                                radio_chip::rx_voice_switch(self.chip(n), &was, voice_off)
                             };
                             self.rx_set[n as usize] = Some(now);
                             self.rx_data_sync(n, &now); // SND-16: 0 7 5 9's noise gate, live too

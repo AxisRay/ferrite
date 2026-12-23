@@ -9,7 +9,7 @@ pub static DECODER_GAP_MS: core::sync::atomic::AtomicU32 = core::sync::atomic::A
 /// What [`Radio::dac_notes`] plays: a beep (its one note already on from the DAC's own start), notes, or APRS-6.1's
 /// fake 1200 Bd burst before them.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Notes {
+pub(super) enum Played {
     Beep,
     Notes,
     Packet,
@@ -60,7 +60,7 @@ impl Radio {
     fn mute_chips(&mut self) {
         for n in 0..2u8 {
             if self.has(n) && self.tuned[n as usize].is_some() {
-                radio_chip::beep_mute(&mut self.chip(n));
+                radio_chip::beep_mute(self.chip(n));
             }
         }
     }
@@ -112,7 +112,7 @@ impl Radio {
         // The alert tone still sounds: the radio audio (chips and SI4732) is muted under it and put back after,
         // the amp left on.
         let (ms, level) = if ferrite_core::model::MODEL.id == 2 { (ms.max(100), (self.beep_level + 2).min(11)) } else { (ms, self.beep_level) };
-        self.dac_notes(&[(hz, ms.min(tonegen::BEEP_MAX_MS))], level, Notes::Beep).await;
+        self.dac_notes(&[(hz, ms.min(tonegen::BEEP_MAX_MS))], level, Played::Beep).await;
         log(b"beep hz ", hz as u32);
     }
 
@@ -186,7 +186,7 @@ impl Radio {
         if self.dac_taken() {
             return;
         }
-        self.dac_notes(notes, level.clamp(1, 11), if packet { Notes::Packet } else { Notes::Notes }).await; // 0 7 5 6, its own volume
+        self.dac_notes(notes, level.clamp(1, 11), if packet { Played::Packet } else { Played::Notes }).await; // 0 7 5 6, its own volume
         log(b"chime ", i as u32);
     }
 
@@ -194,15 +194,15 @@ impl Radio {
     /// 0 ms, Hz 0 a silence; amp off, 30 ms, DAC off): the chips' and the SI4732's audio muted under them and put
     /// back after (SND-13). The caller checks it isn't keyed.
     #[inline(never)]
-    pub(super) async fn dac_notes(&mut self, notes: &[tonegen::Step], level: u8, kind: Notes) {
+    pub(super) async fn dac_notes(&mut self, notes: &[tonegen::Step], level: u8, kind: Played) {
         let playing = SPEAKER_ON.load(core::sync::atomic::Ordering::Relaxed);
         let si_playing = self.mute_under(playing);
-        crate::hal::tone::start(if kind == Notes::Packet { 1200 } else { notes[0].0.max(1) as u32 }, level);
+        crate::hal::tone::start(if kind == Played::Packet { 1200 } else { notes[0].0.max(1) as u32 }, level);
         self.sound_wait(30_000).await;
         if !playing {
             speaker(true);
         }
-        if kind == Notes::Packet {
+        if kind == Played::Packet {
             // APRS-6.1: Packet, a fake 1200 Bd burst, the bits 1 ms each
             for _ in 0..tonegen::PACKET_REPEAT {
                 for &(hz, bits) in tonegen::PACKET.iter() {
@@ -212,7 +212,7 @@ impl Radio {
             }
         }
         for &(hz, ms) in notes.iter().take_while(|n| n.1 != 0) {
-            if kind != Notes::Beep {
+            if kind != Played::Beep {
                 crate::hal::tone::start(hz as u32, level); // 0 Hz: off
             }
             self.sound_wait(ms as u64 * 1000).await;

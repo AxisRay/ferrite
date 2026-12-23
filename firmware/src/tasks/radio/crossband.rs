@@ -251,7 +251,7 @@ impl Radio {
         // audio, whose sub-tone the high-pass keeps out
         let setup = radio_chip::TxSetup { voice_off: 0, ..self.tx_chip_setup(f, narrow, tone, false) };
         self.tx_take(n); // TX-49, TX-49.2: no decoder's tone under the relayed audio, and each set up again after
-        radio_chip::tx_setup(&mut self.chip(n), &setup);
+        radio_chip::tx_setup(self.chip(n), &setup);
         self.rx_set[n as usize] = None; // SQL-18.10: the next receive tune is the full one
         self.tuned[n as usize] = Some((to, f));
         self.maybe_awake |= 1 << n;

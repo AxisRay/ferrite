@@ -50,14 +50,14 @@ impl Radio {
                         // when written at stock's speed is what a fast write must read back.
                         let pats = [v, v ^ 0x5555, v ^ 0xAAAA, !v];
                         let want = pats.map(|p| {
-                            let mut c = self.chip(n);
+                            let c = self.chip(n);
                             c.write(bk4829::reg::AF_GAIN, p);
                             c.read(bk4829::reg::AF_GAIN)
                         });
                         let (mut r, mut w) = (0u16, 0u16);
                         for i in 0..reads as usize {
                             self.bus_speeds(half, half);
-                            let mut c = self.chip(n);
+                            let c = self.chip(n);
                             r += (c.read(0) != bk4829::wire::ID) as u16;
                             c.write(bk4829::reg::AF_GAIN, pats[i % 4]);
                             self.bus_speeds(stock, stock);

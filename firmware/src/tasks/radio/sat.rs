@@ -180,7 +180,7 @@ impl Radio {
         if let (Some(n), true) = (self.tx.chip, changed && self.tx.slot == SAT_SLOT && self.path.keyed().is_some()) {
             self.chip(n).ctcss_tx(tone);
             if tone != 0 {
-                radio_chip::tx_hpf_in(&mut self.chip(n)); // SND-15.1: the high-pass in with a sub-tone
+                radio_chip::tx_hpf_in(self.chip(n)); // SND-15.1: the high-pass in with a sub-tone
             }
         }
         let _ = changed;
@@ -242,7 +242,7 @@ impl Radio {
         self.tuned[n as usize] = Some((SAT_SLOT, f));
         self.tx_take(n); // TX-49.2: DTMF detection, SAME or the pager on the uplink's chip off
         let setup = self.tx_chip_setup(f, false, r.tone, false);
-        radio_chip::tx_setup(&mut self.chip(n), &setup);
+        radio_chip::tx_setup(self.chip(n), &setup);
         self.rx_set[n as usize] = None; // SQL-18.10: the next receive tune is the full one
         self.tx.pa = pa;
         self.tx.fault = false;

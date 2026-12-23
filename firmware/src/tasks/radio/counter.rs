@@ -144,7 +144,7 @@ impl Radio {
     async fn counter_look(&mut self, mut c: Counter, now: u32) {
         let Some(l) = c.tone.look() else { return };
         if c.tone.settled(now) {
-            radio_chip::tone_probe(&mut self.chip(l.chip));
+            radio_chip::tone_probe(self.chip(l.chip));
         }
         let (open, word) = self.tone_read(l.chip, &mut c.tone.search);
         if c.tone.step(open, word, now) {
@@ -197,7 +197,7 @@ impl Radio {
             self.tune_chip(n, Some((s, f))).await;
             self.select_rx(f, Cause::ActiveSlot).await;
             self.chip(n).af_out(AfOut::Mute);
-            radio_chip::tone_probe(&mut self.chip(n));
+            radio_chip::tone_probe(self.chip(n));
             return;
         }
         let rssi = self.chip(n).rssi_dbm();

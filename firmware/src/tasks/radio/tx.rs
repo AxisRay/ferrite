@@ -132,7 +132,7 @@ impl Radio {
         // CAL-12, CAL-13: the chip holds the trimmed word (`tx_chip_setup`).
         let freq = self.tx.cal.as_ref().map_or(freq, |c| c.tx_word(freq));
         let want = radio_chip::TxExpect { freq, reg3b: self.tx.reg3b[n as usize], narrow: self.tx.narrow };
-        match radio_chip::key_mic(&mut self.chip(n), high, gain, &want) {
+        match radio_chip::key_mic(self.chip(n), high, gain, &want) {
             Ok(()) => true,
             Err(r) => {
                 log(b"tx read-back wrong, register ", r as u32);
@@ -150,7 +150,7 @@ impl Radio {
             self.tx.permit_cut = true;
             return;
         }
-        let (_, mic_ok) = radio_chip::keyed_tone(&mut self.chip(n), None, None, false); // REG_30 straight to the mic (TX-46)
+        let (_, mic_ok) = radio_chip::keyed_tone(self.chip(n), None, None, false); // REG_30 straight to the mic (TX-46)
         if !mic_ok {
             log(b"tx mic read-back failed, chip ", n as u32);
         }
@@ -174,14 +174,14 @@ impl Radio {
         if self.tx.data.is_some() || self.tx.dial.is_some() || testing {
             return;
         }
-        radio_chip::keyed_quiet(&mut self.chip(n));
+        radio_chip::keyed_quiet(self.chip(n));
         speaker(true);
         crate::hal::tone::start(txseq::WARN_HZ as u32, self.beep_level);
         Timer::after_millis(txseq::WARN_MS as u64).await;
         crate::hal::tone::stop();
         speaker(false); // with the tone, before the guard (TONE-21.1's order)
         Timer::after_millis(ferrite_core::permit::GUARD_MS as u64).await;
-        let (_, mic_ok) = radio_chip::keyed_tone(&mut self.chip(n), None, None, false);
+        let (_, mic_ok) = radio_chip::keyed_tone(self.chip(n), None, None, false);
         if !mic_ok {
             log(b"tx mic read-back failed, chip ", n as u32);
         }
@@ -303,7 +303,7 @@ impl Radio {
         let narrow = if slot < SLOTS as u8 { self.slots[s].narrow } else { self.hf.is_some_and(|h| h.mode == 1) };
         self.tx_take(n);
         let setup = self.tx_chip_setup(f, narrow, tone, data.is_some() || testing);
-        radio_chip::tx_setup(&mut self.chip(n), &setup);
+        radio_chip::tx_setup(self.chip(n), &setup);
         self.tx.pre_raised = (setup.pre != ferrite_core::vox::PRE_STOCK).then_some(n); // VOX-15.3: put back at the unkey
         self.rx_set[n as usize] = None; // SQL-18.10: the next receive tune is the full one
         // APRS-14 (decision 135): an APRS burst (a data key-up) goes out with the `data` TX audio set-up, as
@@ -314,14 +314,14 @@ impl Radio {
         #[cfg(not(feature = "bench"))]
         let filters = ferrite_core::txfilters::aprs_filters(data.is_some());
         if let Some(f) = filters {
-            self.tx.test_regs = Some((n, radio_chip::tx_test_filters(&mut self.chip(n), f)));
+            self.tx.test_regs = Some((n, radio_chip::tx_test_filters(self.chip(n), f)));
         }
         // TERM-33.15, TERM-33.16: a test's `bypass` (REG_47<0>, the soft limiter off) and its equaliser's gain
         // stages (REG_7D, REG_40), over the set-up just made; put back at the unkey before it.
         #[cfg(feature = "bench")]
         if let Some(t) = test.filter(|t| filters.is_some() && (t.bypass || t.eq != ferrite_core::txeq::Eq::Off)) {
             let dev = (t.eq != ferrite_core::txeq::Eq::Off).then(|| t.eq.deviation());
-            self.tx.test_extra = Some((n, radio_chip::tx_test_extra(&mut self.chip(n), t.bypass, t.eq.mic_steps(), dev)));
+            self.tx.test_extra = Some((n, radio_chip::tx_test_extra(self.chip(n), t.bypass, t.eq.mic_steps(), dev)));
         }
         // TERM-42.3: the bench's held registers over the transmit set-up too, last, so a transmit-side register can
         // be pinned for a whole key-up (the mic boost search, Nov 23, 2026); the unkey's retune writes them again.
@@ -538,7 +538,7 @@ impl Radio {
     /// The owner sets up again on its tick after the unkey's retune ([`Radio::tx_release`]).
     pub(super) fn tx_take(&mut self, n: u8) {
         if let Some(off) = self.own.take_tx(n) {
-            radio_chip::own_off(&mut self.chip(n), off);
+            radio_chip::own_off(self.chip(n), off);
         }
     }
 
@@ -546,7 +546,7 @@ impl Radio {
     /// its tones off there (a cut in the middle of a burst, a DTMF digit or the end tone left the generator on).
     pub(super) fn tx_release(&mut self) {
         if let Some((n, off)) = self.own.release_tx().filter(|&(n, _)| self.has(n)) {
-            radio_chip::own_off(&mut self.chip(n), off);
+            radio_chip::own_off(self.chip(n), off);
         }
     }
 
@@ -561,7 +561,7 @@ impl Radio {
             return;
         }
         let heard = dtmf.is_none() || self.tx.sidetone; // DTMF-8's setting; the burst is always heard
-        let (sending, mic_ok) = radio_chip::keyed_tone(&mut self.chip(n), hz, dtmf, heard);
+        let (sending, mic_ok) = radio_chip::keyed_tone(self.chip(n), hz, dtmf, heard);
         if !mic_ok {
             log(b"tx mic read-back failed, chip ", n as u32);
         }
@@ -574,13 +574,13 @@ impl Radio {
     /// (`dyn`: one copy of the state machine for both.)
     pub(super) async fn play_keyed(&mut self, steps: &mut dyn Iterator<Item = tonegen::Step>) {
         let Some(n) = self.tx.chip.filter(|&n| self.has(n)) else { return };
-        radio_chip::tones_begin(&mut self.chip(n));
+        radio_chip::tones_begin(self.chip(n));
         Timer::after_millis(tonegen::TONE_LEAD_MS as u64).await;
         for (hz, ms) in steps {
             self.chip(n).tone_tx(hz as u32);
             Timer::after_millis(ms as u64).await;
         }
-        radio_chip::tones_end(&mut self.chip(n));
+        radio_chip::tones_end(self.chip(n));
     }
 
     /// TONE-8.1 (ferrite#296): the end tone a PTT over just sent on air, played again on the radio's own speaker as
@@ -595,7 +595,7 @@ impl Radio {
         if !ferrite_core::audioout::beep_plays(self.dac_taken(), playing, notes[0].0, ferrite_app::ALERT_HZ) {
             return;
         }
-        self.dac_notes(notes, self.beep_level, super::beep::Notes::Notes).await;
+        self.dac_notes(notes, self.beep_level, super::beep::Played::Notes).await;
         log(b"end tone heard ", e as u32);
     }
 
@@ -606,10 +606,10 @@ impl Radio {
         self.test_audio_off();
         #[cfg(feature = "bench")]
         if let Some((n, r)) = self.tx.test_extra.take().filter(|(n, _)| self.has(*n)) {
-            radio_chip::tx_test_extra_restore(&mut self.chip(n), &r);
+            radio_chip::tx_test_extra_restore(self.chip(n), &r);
         }
         if let Some((n, r)) = self.tx.test_regs.take().filter(|(n, _)| self.has(*n)) {
-            radio_chip::tx_test_restore(&mut self.chip(n), &r);
+            radio_chip::tx_test_restore(self.chip(n), &r);
         }
         self.tx_release();
         self.tx.end_heard.unkeyed(); // TONE-8.1: a transmit_cut's or a satellite uplink's end tone isn't played
