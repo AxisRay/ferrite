@@ -61,29 +61,38 @@ pub fn fit<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
     c
 }
 
+/// Where `s` has its last `b` (0: nowhere, or first).
+#[inline(never)]
+fn last(s: &[u8], b: u8) -> usize {
+    s.iter().rposition(|&c| c == b).unwrap_or(0)
+}
+
 /// A name, a message's preview or a line of parts, cut to its room on purpose: at the last " \u{b7} " or word that
 /// leaves at least half of what fits, with no loose separator at the end; a single long word where the room ends. Host
 /// tests still fail where a number, a call or a unit is cut.
 #[cfg_attr(feature = "clipcheck", track_caller)]
 pub fn fit_name<'a>(s: &'a [u8], f: &Font4, w: i32) -> &'a [u8] {
     let mut c = start_of(s, f, w);
-    if c.len() < s.len() && s[c.len()] != b' ' {
-        let half = c.len() / 2;
-        // at the last dot where that leaves half, else the last space that does, else the dot ("012", never
-        // "012 \u{b7} Repeate")
-        let dot = c.windows(2).rposition(|p| p == "\u{b7}".as_bytes()).filter(|&i| i > 0);
-        let space = c.iter().rposition(|&b| b == b' ').filter(|&i| i >= half);
-        if let Some(i) = dot.filter(|&i| i >= half).or(space).or(dot) {
-            c = &c[..i];
-        }
-    }
-    // (a number whose word doesn't fit goes with it: "Calling 2" of "Calling 2 m")
-    if c.len() < s.len() && s[c.len()] == b' ' {
-        if let Some(i) = c.iter().rposition(|&b| b == b' ').filter(|&i| i >= c.len() / 2 && c[i + 1..].iter().all(|b| b.is_ascii_digit() || *b == b'.')) {
-            c = &c[..i];
-        }
-    }
     if c.len() < s.len() {
+        let half = c.len() / 2;
+        if s[c.len()] != b' ' {
+            // at the last dot where that leaves half, else the last space that does, else the dot ("012", never
+            // "012 \u{b7} Repeate")
+            let dot = last(c, 0xB7).saturating_sub(1);
+            let dot = if c.get(dot) == Some(&0xC2) { dot } else { 0 };
+            let space = last(c, b' ');
+            let at = if dot >= half || space < half { dot } else { space };
+            if at > 0 {
+                c = &c[..at];
+            }
+        }
+        // (a number whose word doesn't fit goes with it: "Calling 2" of "Calling 2 m")
+        if s[c.len()] == b' ' {
+            let i = last(c, b' ');
+            if i > 0 && i >= c.len() / 2 && c[i + 1..].iter().all(|b| matches!(b, b'0'..=b'9' | b'.')) {
+                c = &c[..i];
+            }
+        }
         while let [r @ .., b' ' | b'(' | b'[' | b',' | b'-' | b'/' | b':'] | [r @ .., 0xC2, 0xB7] = c {
             c = r;
         }
@@ -1833,38 +1842,35 @@ impl StatusBar {
 }
 
 /// The status bar's short names ([`squeeze_name`]): a name, its short form, each ended by a NUL.
-const SHORT_NAMES: ferrite_core::strtab::List = ferrite_core::strtab::List(
+const SHORT_NAMES: &str =
     "Band scope\0Scope\0Busy lock\0Busy\0Bluetooth\0BT\0APRS log\0APRS\0Heard\0APRS\0Smart\0APRS\0\
      Traffic\0APRS\0Advanced\0Adv\0Backlight\0Disp\0Display\0Disp\0Callsign\0Call\0Channel\0Chan\0\
      Channels\0Chan\0Compose\0New\0Counter\0Freq\0Frequency\0Freq\0DTMF mem\0DTMF\0Decoders\0Dec\0\
      Distress\0DSC\0Event\0Log\0Event log\0Log\0Events\0Log\0Fox hunt\0Fox\0Key test\0Keys\0\
      Shortcut\0Keys\0Location\0Loc\0Mailbox\0Mail\0Message\0Msg\0Messages\0Msgs\0Options\0Opts\0\
      POCSAG\0Page\0Passes\0Sat\0Position\0Pos\0Repeater\0Rptr\0Search\0Find\0Squelch\0SQL\0\
-     Status\0Stat\0System\0Sys\0Tones\0Tone\0Refused\0TX\0Transmit\0TX\0Waypoint\0Wpts\0",
-);
+     Status\0Stat\0System\0Sys\0Tones\0Tone\0Refused\0TX\0Transmit\0TX\0Waypoint\0Wpts\0";
 /// Those whose short form is this bar's own. (Ferrite XL: names of 8 letters or fewer too, whole beside the mail badge in
 /// 12 px, short only at 16 px.)
-const SHORT_NAMES_HERE: ferrite_core::strtab::List = ferrite_core::strtab::List(if crate::fonts::SBAR_SQUEEZE {
+const SHORT_NAMES_HERE: &str = if crate::fonts::SBAR_SQUEEZE {
     "My station\0Stn\0Battery\0Batt\0Beacon\0Bcn\0Checks\0Test\0Confirm\0Conf\0Contacts\0Cont\0Digipeat\0Digi\0\
      Extend\0Ext\0Manual\0Help\0Mic gain\0Mic\0Offset\0Shift\0Ranges\0Range\0Recent\0HF\0\
      RX tone\0Tone\0Reverse\0Rev\0Side+PTT\0Side\0Sounds\0Sound\0Update\0Upd\0Weather\0WX\0\
      Menu nos\0Menu\0EDIT A\0EDIT\0EDIT B\0EDIT\0EDIT C\0EDIT\0Writing\0Link\0Permit\0TX\0"
 } else {
     "My station\0Station\0"
-});
+};
 
-/// `name`'s short form: one loop over the two tables.
-fn short_name(name: &[u8]) -> &'static [u8] {
-    if name.starts_with(b"MENU ") {
-        return b"Menu";
-    }
-    let mut t = ferrite_core::strtab::items(SHORT_NAMES.0).chain(ferrite_core::strtab::items(SHORT_NAMES_HERE.0));
-    while let (Some(long), Some(short)) = (t.next(), t.next()) {
+/// `name`'s short form in one of the tables.
+#[inline(never)]
+fn short_name(table: &'static str, name: &[u8]) -> Option<&'static str> {
+    let mut t = ferrite_core::strtab::items(table);
+    loop {
+        let (long, short) = (t.next()?, t.next()?);
         if long.as_bytes() == name {
-            return short.as_bytes();
+            return Some(short);
         }
     }
-    b""
 }
 
 /// The status bar: a screen's name in `room` px beside the marks: whole, else in four letters at most, else
@@ -1873,7 +1879,12 @@ pub fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
     if text4_width(name, &BODY) <= room {
         return name;
     }
-    let s = short_name(name);
+    let s = if name.starts_with(b"MENU ") {
+        "Menu"
+    } else {
+        short_name(SHORT_NAMES, name).or_else(|| short_name(SHORT_NAMES_HERE, name)).unwrap_or("")
+    }
+    .as_bytes();
     if text4_width(s, &BODY) <= room {
         // (five letters go only beside ten unread or more, at 16 px)
         if s.is_empty() && name.len() > if crate::fonts::SBAR_SQUEEZE { 5 } else { 8 } && room >= text4_width(b"Scan", &BODY) {

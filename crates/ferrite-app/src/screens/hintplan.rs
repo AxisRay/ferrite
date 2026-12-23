@@ -135,9 +135,9 @@ impl Plan {
     }
 }
 
-/// Whether a set put together at run time (home's) is wider than the bar.
+/// Whether a set put together at run time (home's) is wider than Ferrite Large's bar.
 pub(crate) fn too_wide(items: &[Pair]) -> bool {
-    items.iter().map(|&p| wide(p) + HINT_GAP).sum::<i32>() - HINT_GAP > W - 16
+    LARGE && items.iter().map(|&p| wide(p) + HINT_GAP).sum::<i32>() - HINT_GAP > W - 16
 }
 
 const fn short(l: &'static str) -> &'static str {

@@ -273,6 +273,8 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | the render walk's findings (Dec 23, 2026) | tx +1,120 (to 771,628 B), XL tx +1,272 (to 805,124 B); with the row above +3,576 and +7,624 against main | longer "gone" page keys, HF mode's strip under a popup, the status bar's order of marks, whole-or-nothing lines; the settings' help got shorter in the text pack | drawing changed on purpose |
 
+| main with the map and #825's flash savings merged, then the hint bars and short names (Dec 23, 2026) | against main 26d29a2c (tx 759,780 B, XL tx 790,692 B): merged +3,608 and +6,552, then +2,984 and +3,664 (762,764 and 794,356 B) | XL's hint plan and word list left the image (each `hints!` set is worked out in a const, `screens/hintplan.rs`); `squeeze_name`'s names are a table read by one loop; `fit_name` smaller; fixed texts not measured (`w::fixed`) | no picture changed but the scope's info line in XL and an ACARS frequency on the RM-08 (a unit alone on its line) |
+
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.
 

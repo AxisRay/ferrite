@@ -12,6 +12,9 @@ use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
+/// The room of the summary's Home value (SETUP-10).
+pub(crate) const LOOK_W: i32 = W - 16;
+
 /// How many regions show at once: four 23 px rows from y 114, above Extend TX and its note.
 pub(crate) const REGION_VIS: u8 = 4;
 

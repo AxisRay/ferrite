@@ -19,8 +19,7 @@ use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::fonts::LARGE;
-use ferrite_ui::panel::{Panel, W};
+use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -504,7 +503,7 @@ impl Entry {
             // VFO-21: "129" after \\* \\*: the fourth MHz digit's range (130 has only 1300 in reach)
             if self.three() == 130 {
                 hints!("0" "1300 MHz", "BACK" "Delete").list()
-            } else if const { LARGE && W < 320 } {
+            } else if !layout::RANGE_HINT {
                 hints!("0-9" "1000-1009 MHz", "BACK" "Delete").list() // (Ferrite XL: no room for the range, BACK alone)
             } else {
                 HintList::new(&[("0-9", wide(self.three())), ("BACK", "Delete")])

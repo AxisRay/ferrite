@@ -76,7 +76,7 @@ impl HintList {
 
     /// The pairs without the last where Ferrite Large's bar has no room for all of them.
     pub(crate) fn fitted(mut self) -> Self {
-        if ferrite_ui::fonts::LARGE && super::hintplan::too_wide(self.as_slice()) {
+        if super::hintplan::too_wide(self.as_slice()) {
             self.n -= 1;
         }
         self
