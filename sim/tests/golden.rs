@@ -410,7 +410,7 @@ fn map_matches_its_goldens() {
     r.wait(1000);
     failures.extend(check("map-daylight", &r.sim.screen_rgb()));
     r.sim.app_mut().settings_mut().theme = ferrite_ui::theme::DARK;
-    r.press(Key::Exit).press(Key::Hash).knob(-2).press(Key::Left).press(Key::Left).press(Key::Left).wait(1000);
+    r.press(Key::Exit).press(Key::Hash).knob(3).press(Key::Left).press(Key::Left).press(Key::Left).wait(1000);
     failures.extend(check("map-beyond", &r.sim.screen_rgb()));
     r.press(Key::Hash).wait(1000);
     failures.extend(check("map-channels", &r.sim.screen_rgb()));

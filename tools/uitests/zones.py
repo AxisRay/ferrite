@@ -396,21 +396,21 @@ def map_places_keys_and_scale(t):
         m = u["map"]
         t.eq((m["show"], int(m["aprs"])), ("channels", 0), "# twice: the channels alone")
         t.check(int(m["channels"]) >= 4, "the test channels are on it", m)
-        t.eq((m["name"], m["dist"], m["dir"]), ("UT North", "2.3km", "N 0°"), "the nearest is picked")
+        t.eq((m["name"], m["dist"], m["dir"]), ("UT North", "2.3 km", "N 0°"), "the nearest is picked")
         # the scale: whatever fits; closer until the outer ring is 60 km, then one step out and back
         for _ in range(12):
             if m["rings"] == "20 40 60 km":
                 break
-            t.knob(-1)
+            t.knob(1)
             m = t.ui()["map"]
-        t.eq(m["rings"], "20 40 60 km", "the knob back: rings closer together")
-        t.knob(1)
-        t.eq(t.ui()["map"]["rings"], "50 100 150 km", "the knob on: a step farther")
-        m = t.keys("DOWN")["map"]
-        t.eq(m["rings"], "20 40 60 km", "down: a step closer")
+        t.eq(m["rings"], "20 40 60 km", "the knob on: zoomed in")
+        t.knob(-1)
+        t.eq(t.ui()["map"]["rings"], "30 60 90 km", "the knob back: a step out")
+        m = t.keys("UP")["map"]
+        t.eq(m["rings"], "20 40 60 km", "up: a step in")
         t.check(int(m["farther"]) >= 2, "UT South and UT East far are beyond the rings: counted", m)
         m = t.keys("RIGHT")["map"]
-        t.eq((m["name"], m["dist"], m["dir"]), ("UITEST LONG NAME", "23.4km", "W 270°"), "right: the next one out")
+        t.eq((m["name"], m["dist"], m["dir"]), ("UITEST LONG NAME", "23 km", "W 270°"), "right: the next one out")
         m = t.keys("RIGHT")["map"]
         t.eq((m["name"], m["dir"]), ("UT South", "S 180°"), "beyond the rings, still in turn")
         if t.can("LEFT"):  # (the RM-08's BAND goes out only, and round)
@@ -422,7 +422,7 @@ def map_places_keys_and_scale(t):
         t.keys("9 HASH")
         m = t.keys("HASH")["map"]
         t.check(m["rings"].endswith(" mi"), "Imperial: the rings in miles", m)
-        t.eq(m["dist"], "1.4mi", "and the distance")
+        t.eq(m["dist"], "1.4 mi", "and the distance")
         u = t.keys("OK")
         t.eq((u.id, (u.toast or {}).get("body")), ("Home", "UT North"), "OK: on the active slot, home")
         f.nowhere()

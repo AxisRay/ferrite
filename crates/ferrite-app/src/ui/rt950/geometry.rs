@@ -263,7 +263,7 @@ pub(crate) mod map {
         (8, 224, 34, false),
         (0, 0, 0, false),
         (150, 82, 257, true),
-        (8, 70, 55, false),
+        (8, 110, 257, false),
         (8, 166, 277, false),
         (0, 0, 0, false),
         (176, 56, 277, true),

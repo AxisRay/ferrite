@@ -32,10 +32,10 @@ use ufmt::uwrite;
 
 /// A station last heard longer ago than this (s) is dimmed: out of the card's "/hr" count (APRS-17.2).
 const OLD_S: u32 = 3600;
-/// The ring spacings the knob steps through, in tenths of the unit; the outer ring is the third.
-const SPACING: [u16; 11] = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10_000];
+/// The ring spacings the zoom steps through, in tenths of the unit; the outer ring is the third: 1.5 to 150.
+const SPACING: [u16; 9] = [5, 10, 20, 30, 50, 100, 200, 300, 500];
 /// The scale with nothing to fit: rings at 5, 10 and 15.
-const SPACING_EMPTY: usize = 3;
+const SPACING_EMPTY: usize = 4;
 /// A tenth of a kilometre, mile or nautical mile in 1e-7 degree of latitude ([`super::lists::delta`]'s unit).
 const TENTH: [i64; 3] = [8_993, 14_473, 16_655];
 const UNIT: [&str; 3] = ["km", "mi", "nmi"];
@@ -102,7 +102,7 @@ struct Survey {
 const T_COUNT: usize = 0;
 const T_COUNT2: usize = 1;
 const T_FAR: usize = 2;
-const T_NORTH: usize = 3;
+const T_NEXT: usize = 3;
 const T_NAME: usize = 4;
 const T_NAME2: usize = 5;
 const T_DIST: usize = 6;
@@ -289,7 +289,6 @@ impl Map {
         if x.pick.chan {
             let Some(c) = store.get(x.pick.key) else { return };
             name_of(&c, &mut t[T_NAME]);
-            dist_short(m, app.set.units, &mut b); // as Nearby says it (CHAN-28)
             let mut f = Buf::<16>::new();
             mhz_text(c.rx, &mut f);
             let _ = uwrite!(t[T_MORE], "{} MHz", Txt(f.as_bytes()));
@@ -297,8 +296,8 @@ impl Map {
             t[T_NAME].set(s.call.as_bytes());
             age_text(s.ago_s, &mut b);
             let _ = uwrite!(t[T_MORE], "{}{}", Txt(b.as_bytes()), if s.ago_s == crate::data::AGO_UNKNOWN { "" } else { " ago" });
-            dist_text(m, app.set.units, &mut b); // as the heard list says it
         }
+        dist_text(m, app.set.units, &mut b); // as the heard list says it, for both
         t[T_DIST].set(b.as_bytes());
     }
 
@@ -364,7 +363,12 @@ impl Page {
         if self.far > 0 {
             count(&mut t[T_FAR], self.far, "farther");
         }
-        t[T_NORTH].set(b"North up");
+        // what # shows next (the N on the outer ring says north is up)
+        t[T_NEXT].set(match (show + 1) % 3 {
+            APRS => b"# APRS",
+            CHANNELS => b"# Channels",
+            _ => b"# Both",
+        });
     }
 
     /// The name of the one picked, as much as its first line holds.
@@ -539,12 +543,12 @@ impl View for Map {
         }
     }
 
-    /// The scale, from the one that fits until it is first turned: clockwise the rings are farther apart (KEY-24).
+    /// The zoom, from the scale that fits until it is first turned: clockwise and ▲ zoom in (the rings closer).
     fn knob(self, app: &mut App, d: i32, store: &impl ChannelStore) {
         let Some(at) = here(store) else { return };
         let near = self.near(&mut app.near_list, store, app.set.show_hidden);
         let now = self.scale(&self.survey(store, &near, at, 0), app.set.units) as i32;
-        let z = (now + d).clamp(0, SPACING.len() as i32 - 1);
+        let z = (now - d).clamp(0, SPACING.len() as i32 - 1);
         app.screen = Screen::Map(Map { zoom: z as u8 + 1, ..self });
     }
 
@@ -570,9 +574,9 @@ impl View for Map {
         if self.lost {
             hints!("BACK" "Back")
         } else if self.sel.chan {
-            hints!(LR "Next", "OK" "Tune", "#" "Show")
+            hints!(UD "Zoom", LR "Next", "OK" "Tune")
         } else {
-            hints!(LR "Next", "OK" "Open", "#" "Show")
+            hints!(UD "Zoom", LR "Next", "OK" "Open")
         }
     }
 }

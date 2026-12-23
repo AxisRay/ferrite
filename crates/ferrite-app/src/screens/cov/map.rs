@@ -110,24 +110,25 @@ fn placed_by_bearing_and_distance() {
 }
 
 /// APRS-60.2: the scale starts at the closest that holds the farthest one, in round steps of the user's units; the
-/// knob and up/down change it a step and it stays; the ends stop.
+/// knob and up/down zoom a step (clockwise and up in) and it stays; the ends stop, 150 at most.
 #[test]
 fn scale_fits_then_the_knobs() {
     let mut t = T::ready();
     t.open(Dest::Map);
-    assert_eq!(said(&t, "rings"), "50 100 150 km", "the sample's farthest is 63 km off");
-    t.shows("150 km");
-    t.knob(-1);
+    assert_eq!(said(&t, "rings"), "30 60 90 km", "the sample's farthest is 63 km off");
+    t.shows("90 km");
+    t.reads(r##""^v" "Zoom""##);
+    t.knob(1);
     assert_eq!(said(&t, "rings"), "20 40 60 km");
-    t.tap(Key::Down);
-    assert_eq!(said(&t, "rings"), "10 20 30 km");
     t.tap(Key::Up);
-    assert_eq!(said(&t, "rings"), "20 40 60 km", "up is farther, as clockwise");
-    (0..20).for_each(|_| t.knob(-1));
-    assert_eq!(said(&t, "rings"), "0.5 1 1.5 km");
+    assert_eq!(said(&t, "rings"), "10 20 30 km", "up zooms in, as clockwise");
+    t.tap(Key::Down);
+    assert_eq!(said(&t, "rings"), "20 40 60 km");
     (0..20).for_each(|_| t.knob(1));
-    assert_eq!(said(&t, "rings"), "1000 2000 3000 km");
-    t.shows("3000 km");
+    assert_eq!(said(&t, "rings"), "0.5 1 1.5 km");
+    (0..20).for_each(|_| t.knob(-1));
+    assert_eq!(said(&t, "rings"), "50 100 150 km", "150 at most");
+    t.shows("150 km");
 }
 
 /// APRS-60.2: miles and nautical miles: round numbers in them, the places at the same true distance.
@@ -170,7 +171,7 @@ fn arrows_step_nearest_to_farthest() {
     assert_eq!(said(&t, "name"), "VE3TOS-5", "round to the farthest");
     t.shows("VE3TOS-5");
     t.shows("63 km");
-    t.knob(-1);
+    t.knob(1);
     t.s.aprs_tick(3600, true, true);
     t.wait(100);
     assert_eq!(said(&t, "name"), "VE3TOS-5", "still, with the scale and the list changed");
@@ -209,6 +210,7 @@ fn hash_filters() {
     t.tap(Key::Hash);
     assert!(line(&t).contains("show=aprs") && line(&t).contains("aprs=10 channels=0"), "{}", line(&t));
     t.shows("10 APRS");
+    t.shows("# Channels");
     t.hides("channels");
     t.tap(Key::Hash);
     assert!(line(&t).contains("show=channels") && line(&t).contains("aprs=0 channels=5"), "{}", line(&t));
@@ -329,7 +331,7 @@ fn a_channel_just_placed() {
     t.s.apply(ChanWrite::PutPos { ch, pos: Some(Pos { lat: here.lat + 89_930, lon: here.lon }) });
     t.app.screen = Screen::Map(Map::at_channel(9));
     t.wait(100);
-    assert_eq!((said(&t, "dist").as_str(), said(&t, "dir").as_str()), ("1.0km", "N 0\u{b0}"), "{}", line(&t));
+    assert_eq!((said(&t, "dist").as_str(), said(&t, "dir").as_str()), ("999 m", "N 0\u{b0}"), "{}", line(&t));
 }
 
 /// APRS-60.6: the label goes under the picked one when that covers fewer of the others, and over the top row never.
@@ -355,7 +357,7 @@ fn ring_numbers_whole_or_not_at_all() {
     let inner = R / 3 * 71 / 100;
     let at = off(inner * 15_000 / R, -(inner + 18) * 15_000 / R); // its label on the 5
     let s = around(std::vec![station("VE3AAA", 60, at)], Vec::new());
-    t.app.screen = Screen::Map(Map { zoom: 4, ..Map::new() });
+    t.app.screen = Screen::Map(Map { zoom: 5, ..Map::new() });
     let d = t.texts_in(&s);
     assert!(d.contains("15 km") && !d.contains(" 5 "), "{d}");
     let far = around(std::vec![station("VE3AAA", 60, off(-5_000, 5_000))], Vec::new());
