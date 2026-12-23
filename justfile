@@ -169,6 +169,10 @@ manual:
 decoder-reports:
     @td=$(tools/testdata.sh); if [ ! -d "$td" ]; then echo "skipped: $td not found (FerriteFW/testdata beside ferrite)"; else cargo nextest run --run-ignored only -E 'binary(report)' --no-capture; fi
 
+# A new release's flash image for the upgrade tests (before the tag: `just upgrade-image v0.9.19 --ref HEAD`)
+upgrade-image version *args:
+    {{py}} tools/upgrade_image.py {{version}} {{args}}
+
 # The simulator as wasm for sim-web/
 simweb:
     cargo simweb 2>&1 | tail -n 2
