@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """A seeded soak: drive a radio (or the simulator) hard over the link, notice a restart, keep what led to it.
 
-    tools/soak.py --sim keys --seed 1 --minutes 2                # a headless simulator for the run
+    tools/soak.py --sim modes --seed 1 --minutes 2                # a headless simulator for the run
     tools/soak.py --port PORT --list                             # the scenarios
     tools/soak.py --port PORT --fill                             # every table to its limit (4,000 channels, 512 zones, ...)
-    tools/soak.py --port PORT keys modes --seed 7 --minutes 9    # scenarios mixed, a seed, a time
+    tools/soak.py --port PORT pages modes --seed 7 --minutes 9    # scenarios mixed, a seed, a time
     tools/soak.py --port PORT --replay RUN/actions.json [--first N] [--last N] [--times K]   # part of a run again
     tools/soak.py --port PORT --script "set 0 9 9 3 Dynamic; k OK 0 2 3; knob 3; ptt A 1; wait 2" --times 5
     tools/soak.py --port PORT --bt ble:ID bt ...                 # a Bluetooth session too (0 9 2 1 on first)
