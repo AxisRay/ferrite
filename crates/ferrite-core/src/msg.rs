@@ -472,7 +472,7 @@ pub struct SlotLive {
 }
 
 /// All three slots, published by the Radio task as one snapshot; [`Live`] stays the single-receiver view.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Eq)]
 pub struct LiveAll {
     pub slots: [SlotLive; SLOTS],
     pub rx_asleep: bool,
@@ -498,6 +498,25 @@ pub struct LiveAll {
     /// position, 0 for none (so the default is none); the UI answers with [`RadioCmd::ScanEntry`]. Read it with
     /// [`LiveAll::wanted`].
     pub want: u16,
+}
+
+impl PartialEq for LiveAll {
+    /// Field by field, as derived, in one place: 730 B of code each time it was inlined.
+    #[inline(never)]
+    fn eq(&self, o: &LiveAll) -> bool {
+        let LiveAll { slots, rx_asleep, chips, tx, dropped, aprs_sq, mode, lease_drops, relay_held, bcast_heard, want } = self;
+        *slots == o.slots
+            && *rx_asleep == o.rx_asleep
+            && *chips == o.chips
+            && *tx == o.tx
+            && *dropped == o.dropped
+            && *aprs_sq == o.aprs_sq
+            && *mode == o.mode
+            && *lease_drops == o.lease_drops
+            && *relay_held == o.relay_held
+            && *bcast_heard == o.bcast_heard
+            && *want == o.want
+    }
 }
 
 /// Transmit now (TX-22).
