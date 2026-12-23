@@ -254,9 +254,28 @@ fn tile_value(app: &App, f: Fix, dev: &Device, what: u8) -> Buf<40> {
     v
 }
 
-/// The nearest waypoint (GPS-15.4): its distance and bearing, and the waypoint.
-fn nearest(data: &dyn Data, f: Fix) -> Option<((u32, u16), crate::data::Waypoint)> {
-    (0..data.waypoints()).filter_map(|i| data.waypoint(i)).map(|wp| (dist_bearing(f.pos, wp.pos), wp)).min_by_key(|((m, _), _)| *m)
+/// The nearest waypoint's number, and the fix and records it was found for.
+#[derive(Clone, Copy)]
+pub(crate) struct NearWp {
+    at: crate::data::Pos,
+    ver: u32,
+    i: u16,
+}
+
+impl NearWp {
+    pub(crate) const NONE: NearWp = NearWp { at: crate::data::Pos { lat: i32::MAX, lon: 0 }, ver: 0, i: u16::MAX };
+}
+
+/// The nearest waypoint (GPS-15.4): its distance and bearing, and the waypoint. Searched once per fix, not at every
+/// redraw and every line of the readback (2,000 waypoints: 0.26 s each, seconds a pass with Live View open).
+fn nearest(app: &App, data: &dyn Data, f: Fix) -> Option<((u32, u16), crate::data::Waypoint)> {
+    let c = app.near_wp.get();
+    if (c.at, c.ver) != (f.pos, data.version()) {
+        let i = (0..data.waypoints()).filter_map(|i| Some((dist_bearing(f.pos, data.waypoint(i)?.pos).0, i))).min();
+        app.near_wp.set(NearWp { at: f.pos, ver: data.version(), i: i.map_or(u16::MAX, |(_, i)| i) });
+    }
+    let wp = data.waypoint(Some(app.near_wp.get().i).filter(|&i| i != u16::MAX)?)?;
+    Some((dist_bearing(f.pos, wp.pos), wp))
 }
 
 /// "1.2 km NE".
@@ -287,7 +306,7 @@ pub(crate) fn position_shown(app: &App, data: &dyn Data, dev: &Device) -> PosSho
         }
         (a, b, t)
     });
-    let near = fix.and_then(|f| nearest(data, f)).map(|((m, deg), wp)| (Buf::from(wp.name.as_bytes()), near_text(m, deg, app.set.units), deg));
+    let near = fix.and_then(|f| nearest(app, data, f)).map(|((m, deg), wp)| (Buf::from(wp.name.as_bytes()), near_text(m, deg, app.set.units), deg));
     PosShown { status, age, fix: fix_lines, near }
 }
 
