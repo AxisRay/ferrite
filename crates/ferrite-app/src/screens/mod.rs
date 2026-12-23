@@ -110,6 +110,7 @@ pub mod link;
 pub(crate) mod lists;
 pub mod log;
 pub mod lowpower;
+pub mod map;
 pub mod msgcard;
 pub mod msgs;
 pub mod nav;
@@ -212,6 +213,8 @@ pub enum Screen {
     Aprs(aprs::Aprs),
     AprsSent(aprs::Sent),
     AprsTraffic(aprs::Traffic),
+    /// APRS-60: the map, stations and channels around you.
+    Map(map::Map),
     Msgs(msgs::Msgs),
     Compose(msgs::Compose),
     QuickMsgs(msgs::QuickMsgs),
@@ -284,6 +287,7 @@ macro_rules! each {
             Screen::Aprs($s) => $e,
             Screen::AprsSent($s) => $e,
             Screen::AprsTraffic($s) => $e,
+            Screen::Map($s) => $e,
             Screen::Msgs($s) => $e,
             Screen::Compose($s) => $e,
             Screen::QuickMsgs($s) => $e,

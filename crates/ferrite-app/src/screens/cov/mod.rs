@@ -37,6 +37,7 @@ mod layouts;
 mod log;
 mod misc;
 mod lowpower;
+mod map;
 mod msgs;
 mod opts;
 mod pin;

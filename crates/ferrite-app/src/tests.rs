@@ -769,7 +769,7 @@ fn every_destination_draws() {
         }
     }
     let ids: std::collections::BTreeSet<_> = ALL.iter().map(|d| d.info().2).collect();
-    assert_eq!(ids.len(), 71, "one inventory ID per destination ((B27 fox hunt: MENU 0 4 7; P1 talk permit: TONE-21; B26 ACARS: decision 454; B25 SSTV: decision 403; B11 FM broadcast: decision 352; groups and lists share D3; B16 weather radio removed: decision 63; C7 sensor reader: decision 75; D18-D20 approvals: decision 104; C5a contacts: decision 226; C3a sent beacons: APRS-53; C3b traffic: APRS-59; C19 FM presets: decision 258; D25 finish the update: decision 333; B22 satellites: chapter 28a; A16b auto reply: APRS-57; A16c smart beacon: APRS-24.2)");
+    assert_eq!(ids.len(), 72, "one inventory ID per destination ((B27 fox hunt: MENU 0 4 7; P1 talk permit: TONE-21; B26 ACARS: decision 454; B25 SSTV: decision 403; B11 FM broadcast: decision 352; groups and lists share D3; B16 weather radio removed: decision 63; C7 sensor reader: decision 75; D18-D20 approvals: decision 104; C5a contacts: decision 226; C3a sent beacons: APRS-53; C3b traffic: APRS-59; C3c map: APRS-60; C19 FM presets: decision 258; D25 finish the update: decision 333; B22 satellites: chapter 28a; A16b auto reply: APRS-57; A16c smart beacon: APRS-24.2)");
 }
 
 /// DISP-8: text contrast in every theme, as drawn (the harnesses' audit, its random walks and named states).

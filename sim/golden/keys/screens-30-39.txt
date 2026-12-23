@@ -302,7 +302,7 @@ RIGHT      -> =
 ABC        -> =
 V/M        -> =
 STAR       -> =
-HASH       -> =
+HASH       -> Map
 0          -> =
 1          -> =
 2          -> =

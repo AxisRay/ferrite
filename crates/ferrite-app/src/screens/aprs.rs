@@ -152,7 +152,12 @@ impl View for Aprs {
                     app.open(Dest::Compose);
                 }
             }
-            (Key::Hash, Short) if this.station => save_waypoint(app, d, this.cur.sel),
+            // APRS-60: where they are around you, this one picked
+            (Key::Hash, Short) if !this.station => {
+                let map = st.map_or(super::map::Map { show: super::map::APRS, ..super::map::Map::new() }, |s| super::map::Map::at_station(s.call.as_bytes()));
+                app.open_screen(Screen::Map(map));
+            }
+            (Key::Hash, Short) => save_waypoint(app, d, this.cur.sel),
             (Key::Exit, Short) if this.station => app.screen = Screen::Aprs(Aprs { station: false, ..this }),
             (Key::Exit, Short) => app.back(),
             _ => {}
@@ -177,7 +182,7 @@ impl View for Aprs {
         if self.station {
             hints!("OK" "Msg", "#" "Wpt", "Hold MENU" "Contact") // APRS-41: hold MENU: Save contact
         } else {
-            hints!(UD "Move", "OK" "Open", "Hold MENU" "More")
+            hints!("#" "Map", "OK" "Open", "Hold MENU" "More")
         }
     }
 }

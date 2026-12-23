@@ -238,3 +238,31 @@ pub(crate) mod fox {
     /// The row under the graph (its scale, its length): top, bottom, baseline.
     pub(crate) const FOOT: (i32, i32, i32) = (270, 292, 287);
 }
+
+/// screens/map.rs
+pub(crate) mod map {
+    // 240 x 320, 16 px text: as the RT-950's, the rings smaller for the taller lines (the hint bar from row 296).
+    /// The rings' middle and the outer one's radius; the map's top row and right edge (the picked one's name stays in).
+    pub(crate) const CX: i32 = 120;
+    pub(crate) const CY: i32 = 146;
+    pub(crate) const R: i32 = 88;
+    pub(crate) const MAP_TOP: i32 = 47;
+    pub(crate) const MAP_RIGHT: i32 = 238;
+    /// Rules: under the counts, over the lines about the one picked.
+    pub(crate) const UPPER_RULE: (i32, i32, i32, i32) = (0, 45, 240, 1);
+    pub(crate) const LOWER_RULE: (i32, i32, i32, i32) = (0, 251, 240, 1);
+    pub(crate) use ferrite_ui::fonts::BODY_B as NAME_FONT;
+    /// The texts, in `screens::map`'s order (counts, channels, farther, north, name, its second line, distance,
+    /// direction, age or frequency): x, width (0: not drawn), baseline, right-aligned.
+    pub(crate) const TEXT_AT: [(i32, i32, i32, bool); crate::screens::map::TEXTS] = [
+        (8, 224, 40, false),
+        (0, 0, 0, false),
+        (132, 100, 246, true),
+        (8, 80, 61, false),
+        (8, 162, 268, false),
+        (0, 0, 0, false),
+        (172, 60, 268, true),
+        (8, 80, 289, false),
+        (92, 140, 289, true),
+    ];
+}

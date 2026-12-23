@@ -124,12 +124,27 @@ impl NearList {
     /// The list for the fix and records now, found again only when they changed.
     pub(crate) fn fresh(&mut self, store: &impl ChannelStore, hidden: bool) -> NearList {
         let Some(here) = here(store) else { return NearList::NONE };
-        let key = near_key(here, store, hidden);
+        self.at(near_key(here, store, hidden), here, store, hidden)
+    }
+
+    /// [`Self::fresh`] for the map (APRS-60.7), which stays up while driving: found again when the fix moved about
+    /// 1 km, not 100 m (a pass over 4000 channels every few seconds); the rows' own positions are read as drawn.
+    pub(crate) fn fresh_km(&mut self, store: &impl ChannelStore, hidden: bool) -> NearList {
+        let Some(at) = here(store) else { return NearList::NONE };
+        let km = Pos { lat: at.lat / 100_000 * 100_000, lon: at.lon / 100_000 * 100_000 };
+        self.at(near_key(km, store, hidden) ^ 1, at, store, hidden)
+    }
+
+    fn at(&mut self, key: u32, here: Pos, store: &impl ChannelStore, hidden: bool) -> NearList {
         if self.key != key {
             *self = Self::find(store, here, hidden);
             self.key = key;
         }
         *self
+    }
+
+    pub(crate) fn nums(&self) -> &[u16] {
+        &self.nums[..self.n as usize]
     }
 
     #[inline(never)]
