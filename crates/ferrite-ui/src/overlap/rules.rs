@@ -139,6 +139,14 @@ impl Board<'_> {
                     break;
                 }
             }
+            // the arrow a later word starts with, closer than half a space ("# changes" and "◀ delete")
+            let icon = (2..=1 + crate::fonts::BODY_ADV / 2).find_map(|d| run(x1 + d).first().map(|&k| (d - 1, k)));
+            if let Some((d, k)) = icon.filter(|&(_, k)| self.arrow(k, a, t) && !self.meant(k, a.k) && !self.meant(a.k, k)) {
+                let (p, q) = (&self.items[a.k], &self.items[k]);
+                if p.site.or(p.at).map(|l| (l.file(), l.line())) != q.site.or(q.at).map(|l| (l.file(), l.line())) {
+                    self.say("near", a, std::format!("G={d} before {}", name(q)), d);
+                }
+            }
             for y in [y0 - 2, y1 + 2] {
                 // (a tail or a slash alone near it isn't crowded: its row has a few pixels of the text's)
                 let row = if y < y0 { y0 } else { y1 };
@@ -153,6 +161,11 @@ impl Board<'_> {
                 }
             }
         }
+    }
+
+    /// Item `k` is a part of an arrow drawn before a text on `a`'s line (not of an icon: the status bar's own gaps).
+    fn arrow(&self, k: usize, a: &Tx, t: &[Tx]) -> bool {
+        self.items[k].ok == 0 && matches!(self.items[k].op, Op::Fill((x, _, w, h), _) if w.min(h) == 1 && w.max(h) <= 12 && t.iter().any(|b| b.base == a.base && (3..=16).contains(&(b.x - x))))
     }
 
     /// Item `k` is a box or a frame the text is not in.
@@ -404,6 +417,12 @@ mod tests {
         let gap = |g: i32| kinds(|p| {
             let x = 8 + line(p, 8, 60, b"WW");
             line(p, x + g, 60, b"WW");
+        });
+        assert_eq!((0..9).rev().map(gap).find(|k| !k.is_empty()).expect("a gap that fails"), ["near"]);
+        // the arrow of a key after a text of another call
+        let gap = |g: i32| kinds(|p| {
+            let x = 8 + line(p, 8, 60, b"WW");
+            crate::widgets::key_line(p, x + g, 200, 60, "\x1b", "delete", BG);
         });
         assert_eq!((0..9).rev().map(gap).find(|k| !k.is_empty()).expect("a gap that fails"), ["near"]);
         // a word low in its chip, and to its left
