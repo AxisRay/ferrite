@@ -997,6 +997,10 @@ impl Data for Sample {
                 self.contacts.set(all);
                 true
             }
+            Op::DeleteMany { contacts, n, at } => at[..n as usize].iter().all(|&i| match contacts {
+                true => self.contact(i).is_some_and(|c| self.request(Op::DeleteContact(c.call))),
+                false => self.request(Op::DeleteWaypoint(i)),
+            }),
             // satellites live in the flash store only (SAT-2)
             Op::PutSat(_) | Op::DeleteSat(_) | Op::ClearSats | Op::SatInfo(_) | Op::SatPrefs(..) => false,
             Op::Draft(d) => {

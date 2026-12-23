@@ -190,6 +190,7 @@ pub(crate) mod dtmf {
 }
 
 /// screens/coming.rs
+#[cfg(not(target_os = "none"))]
 pub(crate) mod coming {
     /// The note under a placeholder's chapter ("Digits follow the menu path"): its lines.
     pub(crate) const NOTE_LINES: i32 = 1;

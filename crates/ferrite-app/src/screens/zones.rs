@@ -307,7 +307,7 @@ fn chip(lcd: &mut impl Panel, x: i32, y: i32, c: Chip, selected: bool, bg: u16) 
 pub(crate) fn zone_row(lcd: &mut impl Panel, y: i32, h: i32, r: &ZoneRow, selected: bool, cue: w::Cue) {
     // the list's column (the whole width on the RT-950)
     const W: i32 = ZW;
-    ferrite_ui::canvas::banded(lcd, 0, y, W, h, BG, |b| {
+    ferrite_ui::canvas::banded(lcd, 0, y, W, h, BG, move |b| {
         let bg = if selected { BLUE } else { BG };
         let grey = r.count == 0;
         let (fg, sub) = if selected { (BLUE_FG, BLUE_FG) } else if grey { (DIM, DIM) } else { (TEXT, SUB) };
@@ -334,7 +334,7 @@ fn nearby_row(lcd: &mut impl Panel, y: i32, place: &[u8], selected: bool, cue: w
     // the list's column and row height (the whole width, 21 px, on the RT-950)
     const W: i32 = ZW;
     const ZROW_H: i32 = ZH;
-    ferrite_ui::canvas::banded(lcd, 0, y, W, ZROW_H, BG, |b| {
+    ferrite_ui::canvas::banded(lcd, 0, y, W, ZROW_H, BG, move |b| {
         let bg = if selected { BLUE } else { BG };
         let (fg, sub, mark) = if selected { (BLUE_FG, BLUE_FG, BLUE_FG) } else { (TEXT, SUB, GREEN) };
         b.fill(0, y, W, ZROW_H, bg);

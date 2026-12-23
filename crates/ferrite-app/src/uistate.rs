@@ -634,6 +634,7 @@ fn home_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
 }
 
 /// What each screen adds: the same values its `render` draws.
+#[inline(never)]
 fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
     use screens::*;
     match app.screen {
@@ -754,6 +755,7 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 kq(l, "kept", crate::text::load(kept).as_bytes());
             }
         }
+        #[cfg(not(target_os = "none"))]
         Screen::Coming(c) => {
             if let Some(l) = d.ln() {
                 let mut h = Buf::<32>::new();
@@ -1356,6 +1358,7 @@ fn xb_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, c: screens::xb::Crossband, d
 /// The zones page (CHAN-27 to CHAN-30): `head`, the Nearby row and the zone rows on the page (`row 0 "name" "value"`
 /// with `kind=nearby` or `kind=zone` and `chips="A SCAN HID"`), the preview (`preview "NAME" "state"`, a `pvrow
 /// "name" "place" "freq"` per channel, `pvfoot "..."`); the zone editor's rows as a list's.
+#[inline(never)]
 fn zones_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, z: screens::zones::Zones, d: &mut Desc) {
     use screens::zones::*;
     let st = cx.store;
@@ -1678,6 +1681,7 @@ pub fn id(s: Screen) -> &'static str {
         Screen::Hf(_) => "Hf",
         Screen::Alert(_) => "Alert",
         Screen::MsgCard(_) => "MsgCard",
+        #[cfg(not(target_os = "none"))]
         Screen::Coming(_) => "Coming",
         Screen::Log(_) => "Log",
         Screen::Options(_) => "Options",
@@ -1761,6 +1765,7 @@ pub fn key_line(i: u16, out: &mut Line) -> bool {
 /// Console's debug info: the build, the MCU, the SPI flash and the store's mount, calibration, the chips, what is
 /// stored, power, GPS, Bluetooth and the last restart. No callsign, position or other personal data. False past the
 /// last line.
+#[inline(never)]
 pub fn radio_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, i: u16, l: &mut Line) -> bool {
     use ferrite_core::msg::{CalFault, CalState};
     let t = &dev.selftest;

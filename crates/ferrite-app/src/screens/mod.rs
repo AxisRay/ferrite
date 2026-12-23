@@ -54,6 +54,7 @@ pub mod aprs;
 pub mod contacts;
 pub mod browse;
 pub mod chedit;
+#[cfg(not(target_os = "none"))]
 pub mod coming;
 pub mod confirm;
 pub mod dtmf;
@@ -205,7 +206,9 @@ pub enum Screen {
     Alert(alert::Alert),
     /// APRS-6.6: the message card over home.
     MsgCard(msgcard::MsgCard),
-    /// A screen not built yet: its name and "coming" (any [`nav::Dest`] without its own screen).
+    /// A screen not built yet: its name and "coming" (any [`nav::Dest`] without its own screen). Host builds only:
+    /// every destination has a screen now, and on the radio its code could never run (2.7 KB of flash, with the chapters and IDs it names).
+    #[cfg(not(target_os = "none"))]
     Coming(coming::Coming),
     // Group C: lists and data
     Log(log::Log),
@@ -279,6 +282,7 @@ macro_rules! each {
             Screen::Hf($s) => $e,
             Screen::Alert($s) => $e,
             Screen::MsgCard($s) => $e,
+            #[cfg(not(target_os = "none"))]
             Screen::Coming($s) => $e,
             Screen::Log($s) => $e,
             Screen::Options($s) => $e,
@@ -414,6 +418,13 @@ fn view_render<V: View>(s: V, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl 
     s.render(app, lcd, cx)
 }
 
+/// One screen's keys, in a frame of its own as [`view_render`]: inlined into one [`Screen::key`] they were a 38 KB
+/// function, its registers spilled and its constants out of the short loads' reach.
+#[inline(never)]
+fn view_key<V: View>(s: V, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
+    s.key(app, e, store)
+}
+
 impl Screen {
     pub fn name(self) -> &'static str {
         each!(self, s => s.name())
@@ -432,7 +443,7 @@ impl Screen {
     }
 
     pub(crate) fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
-        each!(self, s => s.key(app, e, store))
+        each!(self, s => view_key(s, app, e, store))
     }
 
     pub(crate) fn options(self, app: &mut App) -> bool {
