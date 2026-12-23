@@ -318,7 +318,7 @@ pub fn freq_width(f: Freq10, big: &'static Font4, small: &'static Font4) -> i32 
 
 /// Height of a digit above the baseline.
 pub fn digit_h(f: &Font4) -> i32 {
-    f.glyph('0' as u32).map_or(f.ascent as i32, |g| -(g.y as i32))
+    f.glyph('0' as u32).map_or(f.ascent as i32, |g| -g.y())
 }
 
 /// "146.520" (three decimals), for compact lines; an 8.33 kHz channel name ([`freq::NAMED`]) as it is.

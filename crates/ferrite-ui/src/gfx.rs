@@ -101,7 +101,7 @@ impl Iterator for Chars<'_> {
 /// The glyph for c, or '?', or (a digits-only font) its first glyph.
 #[cfg_attr(target_os = "none", optimize(speed))] // a hot loop, kept out of the outliner (ferrite#765)
 fn glyph4(f: &Font4, c: u32) -> &Glyph4 {
-    f.glyph(c).filter(|g| g.adv != 0).or_else(|| f.glyph('?' as u32)).unwrap_or(&f.glyphs[0])
+    f.glyph(c).filter(|g| g.adv() != 0).or_else(|| f.glyph('?' as u32)).unwrap_or(&f.glyphs[0])
 }
 
 /// The widest glyph of a run-length encoded font (tools/fontgen.py checks it).
@@ -109,8 +109,6 @@ const RLE_W: usize = 64;
 /// The characters of a line in a run-length encoded font that keep their place in their glyph's rows; any after
 /// them decode their glyph from the top for each row (slower, same pixels). The big fonts draw 16 at most.
 const RLE_CHARS: usize = 32;
-/// The most bytes one glyph of a font on the SPI part takes (a test checks it).
-pub(crate) const GLYPH_MAX: usize = 256;
 
 #[cfg_attr(target_os = "none", optimize(speed))] // a hot loop, kept out of the outliner (ferrite#765)
 fn nib(bits: &[u8], k: usize) -> u8 {
@@ -119,36 +117,7 @@ fn nib(bits: &[u8], k: usize) -> u8 {
 }
 
 pub fn text4_width(s: &[u8], f: &Font4) -> i32 {
-    Chars(s).map(|c| glyph4(f, c).adv as i32).sum()
-}
-
-/// A glyph's first and last columns with any ink (the fonts store whole cells, blank columns included).
-#[cfg_attr(target_os = "none", optimize(speed))] // a hot loop, kept out of the outliner (ferrite#765)
-fn glyph_cols(f: &Font4, g: &Glyph4) -> Option<(i32, i32)> {
-    // a font on the SPI part (ferrite#463): the glyph's rows read in one go (a test bounds a glyph's bytes)
-    let mut tmp = [0u8; GLYPH_MAX];
-    let bits = match f.spi {
-        Some(sb) if crate::names::from_part(f) => {
-            let at = sb.at + g.off as u32;
-            let n = (sb.at + sb.len).saturating_sub(at).min(GLYPH_MAX as u32) as usize;
-            let n = if crate::names::read(at, &mut tmp[..n]) { n } else { 0 };
-            &tmp[..n]
-        }
-        _ => &f.bits[g.off as usize..],
-    };
-    let (w, h) = (g.w as usize, g.h as usize);
-    let mut any = [0u8; RLE_W];
-    if f.rle {
-        let (mut row, mut pos) = ([0u8; RLE_W], 0);
-        for _ in 0..h {
-            rle_row(bits, &mut pos, w.min(RLE_W), &mut row);
-            any.iter_mut().zip(row).for_each(|(a, p)| *a |= p);
-        }
-    }
-    let lit = |i: usize| if f.rle { any.get(i).is_some_and(|&a| a != 0) } else { (0..h).any(|y| nib(bits, y * w + i) != 0) };
-    let l = (0..w).find(|&i| lit(i))?;
-    let r = (0..w).rev().find(|&i| lit(i))?;
-    Some((l as i32, r as i32 + 1))
+    Chars(s).map(|c| glyph4(f, c).adv()).sum()
 }
 
 /// Where the drawn pixels of s start and end, from the pen position: centring on these puts the ink in the
@@ -157,11 +126,11 @@ pub fn text4_ink(s: &[u8], f: &Font4) -> Option<(i32, i32)> {
     let (mut pen, mut ink) = (0, None::<(i32, i32)>);
     for c in Chars(s) {
         let g = glyph4(f, c);
-        if let Some((a, b)) = glyph_cols(f, g) {
-            let (l, r) = (pen + g.x as i32 + a, pen + g.x as i32 + b);
+        if g.w() != 0 {
+            let (l, r) = (pen + g.x(), pen + g.x() + g.w()); // (glyphs are cut to their ink)
             ink = Some(ink.map_or((l, r), |(x, y)| (x.min(l), y.max(r))));
         }
-        pen += g.adv as i32;
+        pen += g.adv();
     }
     ink
 }
@@ -188,10 +157,10 @@ pub(crate) fn text_row(line: &mut [u16], lut: &[u16; 16], s: &[u8], f: &Font4, x
     let mut pen = x;
     for (k, c) in Chars(s).enumerate() {
         let g = glyph4(f, c);
-        let gy = row - (baseline + g.y as i32);
-        if gy >= 0 && gy < g.h as i32 && f.rle {
+        let gy = row - (baseline + g.y());
+        if gy >= 0 && gy < g.h() && f.rle {
             let (mut p, mut d) = if k < RLE_CHARS { (rle.at[k] as usize, rle.done[k] as i32) } else { (0, 0) };
-            let w = (g.w as usize).min(RLE_W);
+            let w = (g.w() as usize).min(RLE_W);
             crate::prof::count(crate::prof::ROWS_DECODED, (gy + 1 - d).max(0) as u32);
             crate::prof::count(crate::prof::ROWS_DRAWN, 1);
             while d <= gy {
@@ -199,7 +168,7 @@ pub(crate) fn text_row(line: &mut [u16], lut: &[u16; 16], s: &[u8], f: &Font4, x
                     // a font on the SPI part (ferrite#463): the row from the character's window, the rows to this
                     // one and the band's after it left to decode
                     Some(win) => {
-                        let left = (g.h as i32 - d) as usize;
+                        let left = (g.h() - d) as usize;
                         let rows = ((gy - d) as usize + win.rows as usize).min(left);
                         win.decode(f, k, g, &mut p, (rows, left), w, &mut grow, crate::names::read);
                     }
@@ -211,23 +180,23 @@ pub(crate) fn text_row(line: &mut [u16], lut: &[u16; 16], s: &[u8], f: &Font4, x
                 (rle.at[k], rle.done[k]) = (p as u16, d as u8);
             }
             for (i, &v) in grow[..w].iter().enumerate() {
-                let px = pen + g.x as i32 + i as i32;
+                let px = pen + g.x() + i as i32;
                 if px >= x0 && px < x1 {
                     let slot = &mut cov[(px - x0) as usize];
                     *slot = (*slot).max(v); // overlapping glyphs: strongest ink
                 }
             }
-        } else if gy >= 0 && gy < g.h as i32 {
-            for i in 0..g.w as i32 {
-                let px = pen + g.x as i32 + i;
+        } else if gy >= 0 && gy < g.h() {
+            for i in 0..g.w() {
+                let px = pen + g.x() + i;
                 if px >= x0 && px < x1 {
-                    let v = nib(&f.bits[g.off as usize..], (gy * g.w as i32 + i) as usize);
+                    let v = nib(&f.bits[g.off as usize..], (gy * g.w() + i) as usize);
                     let slot = &mut cov[(px - x0) as usize];
                     *slot = (*slot).max(v); // overlapping glyphs: strongest ink
                 }
             }
         }
-        pen += g.adv as i32;
+        pen += g.adv();
     }
     for (px, &c) in line.iter_mut().zip(&cov[..n]) {
         *px = lut[c as usize];
@@ -586,11 +555,11 @@ mod tests {
     /// One pixel of a glyph, decoded on its own: a run-length glyph from its top every time.
     fn glyph_px(f: &Font4, g: &Glyph4, gx: i32, gy: i32) -> u8 {
         if !f.rle {
-            return nib(&f.bits[g.off as usize..], (gy * g.w as i32 + gx) as usize);
+            return nib(&f.bits[g.off as usize..], (gy * g.w() + gx) as usize);
         }
         let (mut row, mut pos) = ([0u8; RLE_W], 0);
         for _ in 0..=gy {
-            rle_row(&f.bits[g.off as usize..], &mut pos, g.w as usize, &mut row);
+            rle_row(&f.bits[g.off as usize..], &mut pos, g.w() as usize, &mut row);
         }
         row[gx as usize]
     }
@@ -600,11 +569,11 @@ mod tests {
         let (mut best, mut pen) = (0, x);
         for &c in codes {
             let g = f.glyph(c).unwrap();
-            let (gx, gy) = (px - (pen + g.x as i32), py - (base + g.y as i32));
-            if gx >= 0 && gx < g.w as i32 && gy >= 0 && gy < g.h as i32 {
+            let (gx, gy) = (px - (pen + g.x()), py - (base + g.y()));
+            if gx >= 0 && gx < g.w() && gy >= 0 && gy < g.h() {
                 best = best.max(glyph_px(f, g, gx, gy));
             }
-            pen += g.adv as i32;
+            pen += g.adv();
         }
         blend(bg, fg, best)
     }
@@ -627,7 +596,7 @@ mod tests {
         // past the characters that keep their place: same pixels, decoded from the top
         let long = [b'8'; RLE_CHARS + 3];
         let lc = [b'8' as u32; RLE_CHARS + 3];
-        let adv = DIG_28.glyph(b'8' as u32).unwrap().adv as i32;
+        let adv = DIG_28.glyph(b'8' as u32).unwrap().adv();
         text_like_reference(&long, &lc, &DIG_28, 20 - RLE_CHARS as i32 * adv); // the last three on the screen
         assert!(NAME_26.rle && DIG_46.rle && !BODY.rle && !TITLE.rle && !DIG_17.rle);
         let mut fb = FrameBuffer::new();
@@ -640,7 +609,7 @@ mod tests {
         fb.px.fill(0x5555);
         let base = 100;
         let w = fb.text4(x, base, s, f, TEXT, SURFACE);
-        let want_w: i32 = codes.iter().map(|&c| f.glyph(c).unwrap().adv as i32).sum();
+        let want_w: i32 = codes.iter().map(|&c| f.glyph(c).unwrap().adv()).sum();
         assert_eq!(w, want_w);
         assert_eq!(text4_width(s, f), want_w);
         let top = base - f.ascent as i32;
@@ -668,8 +637,8 @@ mod tests {
             for (i, g) in f.glyphs.iter().enumerate() {
                 let end = f.glyphs.get(i + 1).map_or(f.bits.len(), |n| n.off as usize);
                 let (mut row, mut pos) = ([0u8; RLE_W], 0);
-                for _ in 0..g.h {
-                    rle_row(&f.bits[g.off as usize..], &mut pos, g.w as usize, &mut row);
+                for _ in 0..g.h() {
+                    rle_row(&f.bits[g.off as usize..], &mut pos, g.w() as usize, &mut row);
                 }
                 assert_eq!(g.off as usize + pos, end, "glyph {i}");
             }
