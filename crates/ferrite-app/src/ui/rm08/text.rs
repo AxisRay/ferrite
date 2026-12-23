@@ -43,7 +43,7 @@ pub(super) fn render(this: Text, app: &mut App, lcd: &mut impl Panel) {
                     Kind::Pattern => b"any",
                     _ => b"",
                 },
-                if this.mode == 0 { b"digits" } else { b"letters" },
+                if this.mode == 0 { b"123" } else { b"ABC" },
             )
         } else {
             (b"space", MODES[this.next_mode() as usize].as_bytes())

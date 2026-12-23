@@ -147,5 +147,5 @@ pub(crate) fn render_ch(this: Tones, app: &mut App, lcd: &mut impl Panel, _cx: &
             w::field(lcd, 8, W - 16, 216, 233, 229, note, const { &w::st(&BODY, DIM, BG, Align::Center) });
         }
     }
-    app.help_txt(lcd, HELP.0, HELP.1, txt!("This channel's end tone and tail removal."), b"MENU 4");
+    app.help_txt(lcd, HELP.0, HELP.1, txt!("This channel's end tone and tail removal.", xl = "This channel's end tone and tail."), b"MENU 4");
 }

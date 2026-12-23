@@ -9,6 +9,9 @@ use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
+/// The quick messages' heading (TEXT-7).
+pub(crate) const QUICK_HEAD: &[u8] = b"On an empty message";
+
 /// [`Compose`]'s drawing.
 pub(super) fn render_compose(this: Compose, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     let d = cx.store.data().draft();
@@ -104,10 +107,13 @@ pub(super) fn render_compose(this: Compose, app: &mut App, lcd: &mut impl Panel,
                     all.push(word.as_bytes());
                     let at = all.len();
                     all.push(&full.as_bytes()[head.len().min(full.len())..]);
-                    wrap_in(lcd, 14, y + 22, W - 28, y + 18 + h - 4, all.as_bytes(), bg);
+                    // TEXT-12: the box holds a line or two, so it shows the one the cursor is on, not always the first
+                    let from = from_line(all.as_bytes(), at, W - 28, ((h - 8) / 17).max(1));
+                    let (shown, at) = (&all.as_bytes()[from..], at - from);
+                    wrap_in(lcd, 14, y + 22, W - 28, y + 18 + h - 4, shown, bg);
                     if focus {
                         let under = if !word.is_empty() { text4_width(word.as_bytes(), &BODY) } else if pending_tap { 7 } else { 0 };
-                        caret(lcd, all.as_bytes(), at, 14, y + 22, W - 28, under, if matched { BLUE } else { AMBER });
+                        caret(lcd, shown, at, 14, y + 22, W - 28, under, if matched { BLUE } else { AMBER });
                     }
                 }
             });
@@ -278,4 +284,23 @@ const LAND_TO: (i32, i32) = (w::SBAR_H + 2, 26);
 fn relayout(app: &mut App, lcd: &mut impl Panel) {
     lcd.fill(0, w::SBAR_H, W, w::HINT_Y - w::SBAR_H, BG);
     app.drawn.hash[R_HINT + 1..R_PAGE].fill(0);
+}
+
+/// Where the first line shown starts, for the line the cursor (`at`) is on to be one of the `n` in the box.
+fn from_line(text: &[u8], at: usize, w_: i32, n: i32) -> usize {
+    let mut from = 0;
+    loop {
+        // the end of the n lines from here, and of the first of them
+        let (mut end, mut first) = (from, from);
+        for i in 0..n {
+            end += cut_line(&text[end..], w_);
+            if i == 0 {
+                first = end;
+            }
+        }
+        if at < end || end >= text.len() || first == from {
+            return from;
+        }
+        from = first;
+    }
 }

@@ -40,6 +40,8 @@ pub(crate) mod forms {
     pub(crate) const UNDER: i32 = 3;
     /// The mark under a letter a key can still change, under the descenders: down from the baseline.
     pub(crate) const TAP_DY: i32 = 4;
+    /// From a keypad key's name to what it types.
+    pub(crate) const LEGEND_GAP: i32 = 8;
     pub(crate) const PICK_CUT: i32 = 0;
 
     /// The editor head's rows (top, bottom, baseline) and the head's left edge; the head's width bounds (the RM-08's
@@ -237,6 +239,8 @@ pub(crate) mod link {
 
 /// screens/autoreply.rs
 pub(crate) mod autoreply {
+    /// The heading line.
+    pub(crate) const HEAD: &[u8] = b"Answers messages to you";
     /// The help box (top, height): above the hint bar.
     pub(crate) const HELP: (i32, i32) = (ferrite_ui::widgets::HINT_Y - 52, 48);
 }

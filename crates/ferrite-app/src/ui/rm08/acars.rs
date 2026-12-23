@@ -56,12 +56,8 @@ pub(crate) fn render_detail(this: Acars, app: &mut App, lcd: &mut impl Panel, cx
             lcd.text4(8, 61 + w::TOP_DY, w::fit(who.as_bytes(), &BODY, HW - 16), &BODY, SUB, BG);
             lcd.fill(0, 89 + w::TOP_DY, HW, 1, LINE);
         });
-        // a meaning too long for the column ends at its last whole word ("To the cock" was a cut "To the cockpit")
-        let fit = w::fit(chip.as_bytes(), &BODY_B, HW - 30);
-        let fit = match fit.iter().rposition(|&c| c == b' ') {
-            Some(i) if fit.len() < chip.len() && i > 5 => &fit[..i],
-            _ => fit,
-        };
+        // a meaning too long beside its label's code has the chip alone ("To the cockpit"), or its first whole words
+        let fit = if text4_width(chip.as_bytes(), &BODY_B) <= HW - 30 { chip.as_bytes() } else { w::fit_name(meaning, &BODY_B, HW - 30) };
         crate::screens::parts::path_chip(lcd, 8, 67 + w::TOP_DY, fit, BG);
     }
     // the rows: label, value, colour (each a line, two for a long airline name)
