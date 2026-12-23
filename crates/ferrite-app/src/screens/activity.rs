@@ -418,6 +418,9 @@ impl App {
             self.go_home();
         }
         let want = self.wanted_mode();
+        if want != Mode::Scope {
+            self.link_scope = 0; // LINK-84.4: the scope left, however: the session that had it is told so
+        }
         // The broadcast: in its own mode, or beside the strip (MODE-5). Stopped before, started after the mode's
         // change (MODE-2's order), and left playing while the strip comes and goes.
         let fm = want == Mode::Fm || want == Mode::Strip && self.bcast_plays();
