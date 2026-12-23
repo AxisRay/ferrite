@@ -682,7 +682,6 @@ pub async fn task() {
                 }
                 capturing = want; #[cfg(feature = "usb-audio")] if crate::tasks::link::head_tx_on() { head_tx(capturing, &mut dec, listen).await } // LINK-13.2: the RM-08's remote head
             }
-            Either4::First(DspCmd::Beep { .. }) => {} // beeps are the BK4829's (SND-11)
             Either4::Second(None) => {
                 // APRS-56.7: running with no samples: started again from scratch, and counted
                 audio::capture_stop();

@@ -40,10 +40,6 @@ pub const fn scope_rx(mode: u8) -> (bool, bool) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RadioCmd {
-    /// Receive on a frequency (the Radio task picks the chip and path from the band).
-    Tune(Freq10),
-    /// Squelch level 0-9.
-    Squelch(u8),
     /// Battery Save: the receiver sleep cycle.
     BatterySave(crate::rxsleep::Level),
     /// A key or knob: counts as activity for receiver sleep.
@@ -381,7 +377,6 @@ pub enum DspCmd {
     /// the DSP task sends its blocks. The `AUDIO` request's mode: 0 off, 1 the 12 kHz µ-law stream, 2 or 3 the bench's
     /// raw stream (LINK-13.9, [`crate::rawaudio`]).
     Audio(u8),
-    Beep { hz: u16, ms: u16 },
     /// TERM-44 (decision 315, a bench test): the receive level meter on (zeroed) or off; the capture runs for it too.
     /// Only a bench build sends it.
     Meter(bool),
