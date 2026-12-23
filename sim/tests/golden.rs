@@ -95,11 +95,29 @@ fn check(name: &str, px: &[u32]) -> Option<String> {
     Some(format!("{name}: {changed} pixels differ (see {})", out.display()))
 }
 
-/// A screen of the jump list on a fresh radio, a second after it opened.
+/// A screen of the jump list on a fresh radio, a second after it opened. Four of them need more than opening: the
+/// emergency prompt (TX-3) lasts 5 s from a refused PTT, the squelch (SQL-10) as long as SIDE1 is held, the alert
+/// (WX-5) is about a warning heard, and HF mode loads its patch first.
 fn shot_jump(i: usize) -> Vec<u32> {
     let mut r = Radio::new();
-    r.sim.jump(i);
-    r.wait(1000);
+    let name = jump_names().nth(i).unwrap();
+    let is = |n: &str| name.split_once(' ').is_some_and(|(_, t)| t == n);
+    if is("Emergency frequency") {
+        // simplex, and Extend TX on: a distress beacon's 406.025 asks instead of being refused as out of band
+        r.run("hold 7; knob -2; press OK; wait 300ms");
+        r.sim.app_mut().set_region(Some(ferrite_core::txplan::Region::Canada), true);
+        r.sim.app_mut().set_vfo(0, 40_602_500);
+        r.run("home; wait 500ms; down PTT; wait 100ms; up PTT; wait 1s; expect screen \"Emergency frequency\"");
+    } else if is("Squelch") {
+        // B, idle: the noise floor read (with a station on it: `squelch_with_a_station_fits`)
+        r.run("press SLOT; down SIDE1; wait 300ms; knob 1; wait 1s; expect screen \"Squelch\"");
+    } else if is("Alert") {
+        r.event(Event::Alert);
+        r.wait(1000).expect_screen("Alert");
+    } else {
+        r.sim.jump(i);
+        r.wait(if is("HF mode") { 9000 } else { 1000 });
+    }
     r.sim.screen_rgb()
 }
 
@@ -551,6 +569,158 @@ fn acars_matches_its_goldens() {
     r.wait(1000);
     failures.extend(check("acars-squitter", &r.sim.screen_rgb()));
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// States a person meets that opening a screen from the jump list doesn't show: warnings, errors, a long name, an empty
+/// list, a mode running. HOME-9 (a toast), KEY-14 (locked), SBAR-9 (the battery or supply low), TX-1.1 (half a minute
+/// into a transmission), SQL-9.2 (monitor), XB-2 and XB-19 (the crossband repeater refused, passing, and an alert's
+/// banner on it), SCAN-1 (a scan on a hit), CHAN-5 (a 16-character name in each layout and the browser), HF-14 and
+/// HF-20 (HF options; no SSB patch), LINK-9 (a write part way), GPS-3 (no fix), APRS-18 (typing a message), SAT-17.1
+/// (a pass, before and while it's up), and empty lists on a radio just installed.
+#[test]
+fn states_match_their_goldens() {
+    use ferrite_core::keys::Key;
+    let sat = jump_names().position(|n| n.ends_with("Satellites")).unwrap();
+    let gps = jump_names().position(|n| n.ends_with("GPS position")).unwrap();
+    let mut failures = Vec::new();
+    let mut shot = |name: &str, r: &Radio| failures.extend(check(&format!("state-{name}"), &r.sim.screen_rgb()));
+
+    for (name, script) in [
+        ("toast", "press SLOT; hold 9; press OK"),
+        ("locked", "hold HASH; wait 4s; press OK; wait 300ms"),
+        ("battery-low", "event battery; wait 1s"),
+        ("transmit-30s", "down PTT; wait 30s; expect screen \"Transmit\""),
+        ("monitor", "press SIDE1; wait 1s"),
+        ("crossband-passing", "event crossband; press HASH; wait 2s"),
+        ("crossband-alert", "event crossband; press HASH; wait 2s; event alert; wait 1s"),
+        ("crossband-one-chip", "press SLOT; press VM; type 14694; press OK; wait 500ms; event crossband; wait 1s"),
+        ("channel-editor", "press SLOT; hold SLOT; wait 1s; expect screen \"Channel editor\""),
+        ("hf-options", "menu 0 3 3; wait 9s; hold OK; wait 1s"),
+    ] {
+        let mut r = Radio::new();
+        r.run(script);
+        shot(name, &r);
+        if name == "transmit-30s" {
+            r.run("up PTT; wait 500ms");
+        }
+    }
+
+    let mut r = Radio::new();
+    r.run("press SIDE2; wait 500ms; expect screen \"Scan\"");
+    while !r.sim.radio().live.slots[0].squelch_open {
+        r.wait(20);
+    }
+    r.wait(500);
+    shot("scan-hit", &r);
+
+    let mut r = Radio::new();
+    r.sim.term_feed(b"\x1b"); // the terminal, from its menu
+    r.wait(200);
+    r.sim.term_feed(b"\r:ch 50 \"Westside Repeat1\" 146.94 zone=1\r");
+    r.wait(500).home();
+    r.press(Key::VfoMem).wait(300);
+    r.run("type 50; press OK; wait 1s");
+    for l in 0..3 {
+        shot(&format!("long-name-layout{l}"), &r);
+        r.event(Event::Layout);
+        r.home().wait(1000);
+    }
+    r.run("menu 0 2 1; press OK; wait 300ms");
+    for _ in 0..40 {
+        if r.has("Westside") {
+            break;
+        }
+        r.press(Key::Down);
+    }
+    r.wait(500);
+    shot("long-name-browser", &r);
+
+    let mut r = Radio::new();
+    r.sim.device_mut().selftest.ssb_patch = false;
+    r.run("menu 0 3 3; wait 9s; expect screen \"HF mode\"");
+    shot("hf-no-ssb-patch", &r);
+
+    let mut r = Radio::new();
+    r.event(Event::LinkWrite).wait(400); // the fake link's 2 % a frame
+    r.expect_screen("Writing");
+    shot("writing-part-way", &r);
+
+    let mut r = Radio::new();
+    r.event(Event::Gps).event(Event::Gps); // fix, off, searching
+    r.sim.jump(gps);
+    r.wait(1000);
+    shot("gps-searching", &r);
+
+    let mut r = Radio::new();
+    r.run("menu 0 5 3; press OK; home; wait 3s");
+    r.sim.app_mut().select_slot(2);
+    r.run("down PTT; wait 300ms; up PTT; wait 300ms; expect screen \"Compose message\"; type 43; press DOWN; type 43; wait 1s");
+    shot("compose-typed", &r);
+
+    let mut r = Radio::new();
+    r.sim.jump(sat);
+    r.wait(1000).press(Key::Menu).wait(1000);
+    shot("sat-pass", &r);
+    r.press(Key::Exit).wait(500);
+    r.wait(64 * 60_000).press(Key::Menu).wait(1000); // the ISS up
+    shot("sat-pass-up", &r);
+    r.press(Key::Digit(0)).wait(1000);
+    shot("sat-pointing", &r);
+
+    #[cfg(feature = "radio-rm08")]
+    {
+        // MENU 0 7 3 5: the drive view, on
+        let mut r = Radio::new();
+        r.menu("0 7 3 5").knob(1).wait(300);
+        r.expect_text("Always").home().wait(1000);
+        shot("drive-view", &r);
+        // SBAR-9.4: the supply very low, in red (the RT-950's battery is in Low Power Mode by then)
+        let mut r = Radio::new();
+        r.event(Event::Battery).event(Event::Battery).wait(1000);
+        shot("supply-very-low", &r);
+    }
+
+    let mut r = Radio::blank();
+    r.run("press HASH; press OK; wait 1s; home; wait 4s");
+    shot("new-radio-home", &r);
+    for (name, title) in [("empty-zones", "Zones"), ("empty-messages", "APRS messages"), ("empty-event-log", "Event log"), ("empty-waypoints", "Waypoints")] {
+        r.sim.jump(jump_names().position(|n| n.ends_with(title)).unwrap());
+        r.wait(1000);
+        shot(name, &r);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// SQL-12: squelch from home while a station is heard: "Noise floor -121 dBm, signal +28 dB" and "Open: you hear it"
+/// fit whole (the drop checks the cuts).
+#[test]
+#[ignore = "open: the line is 245 px in 224 on the RT-950, 350 in 224 on Ferrite XL, 350 in 304 on the RM-08"]
+fn squelch_with_a_station_fits() {
+    let mut r = Radio::new();
+    r.run("press SLOT; wait 15s; down SIDE1; wait 300ms; knob 1");
+    while !r.sim.radio().live.slots[1].squelch_open {
+        r.wait(20);
+    }
+    r.wait(1000).expect_screen("Squelch");
+    if let Some(f) = check("state-squelch-open", &r.sim.screen_rgb()) {
+        println!("{f}"); // no golden yet: add it with the fix
+    }
+}
+
+/// BOOT-9: the boot screen with a check that failed and its note (not on Ferrite XL: see the boot golden).
+#[cfg(not(feature = "ui-rt950xl"))]
+#[test]
+fn boot_screen_with_a_failed_check_matches_its_golden() {
+    use ferrite_ui::boot::{draw, BootInfo, Check, State};
+    let checks = [Check { label: "MCU", value: "AT32F403A", state: State::Ok }, Check { label: "BK4829 UHF", value: "no answer", state: State::Fail }];
+    let info = BootInfo { version: "v1.0.0", callsign: None, line: None, owner: None, checks: &checks, note: None };
+    let mut fb = ferrite_ui::fb::FrameBuffer::new();
+    ferrite_ui::widgets::clip_frame();
+    draw(&mut fb, &info);
+    let px: Vec<u32> = (0..H as i32).flat_map(|y| (0..W as i32).map(move |x| (x, y))).map(|(x, y)| ferrite_sim::simcore::rgb565_to_rgb(fb.at(x, y))).collect();
+    if let Some(f) = check("boot-failed-check", &px) {
+        panic!("{f}");
+    }
 }
 
 /// The RM-08's Bluetooth group (MENU 0 3 9) and its device pages, with the module on and two devices found and one
