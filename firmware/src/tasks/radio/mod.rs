@@ -746,22 +746,7 @@ impl Radio {
         }
     };
     if self.si.mode() != Some(mode) {
-        if self.si.mode().is_some() {
-            self.si.power_down(d)?;
-        }
-        si_input(mode);
-        SI_RST.write(false);
-        Timer::after_millis(10).await;
-        SI_RST.write(true);
-        Timer::after_millis(10).await;
-        self.si.power_up_start(mode)?;
-        let t0 = now_ms();
-        while !self.si.ready()? {
-            if now_ms() - t0 > SI_TUNE_MAX_MS {
-                return Err(si4732::Error::Timeout);
-            }
-            Timer::after_millis(5).await;
-        }
+        self.si_up_in(mode).await?;
         // DEC-7.2 (ferrite#583): the crystal's settling through the decoders' turns, as a sound's wait, so a page
         // or SAME header on slot C keeps its FIFO read while the broadcast comes on
         self.sound_wait(500_000).await;
@@ -786,18 +771,45 @@ impl Radio {
     if let Some(f) = freq {
         self.si.tune_start(f, Sideband::Usb, d)?;
     }
-    // MODE-7: a plain tune completes in tens of ms; never longer than SI_TUNE_MAX_MS here.
-    let t0 = now_ms();
-    loop {
-        if let Some(t) = self.si.tune_poll(d)? {
-            return Ok(t.freq);
-        }
-        if now_ms() - t0 > SI_TUNE_MAX_MS {
-            return Err(si4732::Error::Timeout);
-        }
-        Timer::after_millis(10).await;
-    }
+    self.si_tuned().await
 }
+
+    /// The SI4732 powered up in `mode` from whatever it did: off, stock's input path for the mode, a reset pulse,
+    /// POWER_UP, and it answers.
+    async fn si_up_in(&mut self, mode: SiMode) -> Result<(), si4732::Error> {
+        if self.si.mode().is_some() {
+            self.si.power_down(&mut BusyDelay)?;
+        }
+        si_input(mode);
+        SI_RST.write(false);
+        Timer::after_millis(10).await;
+        SI_RST.write(true);
+        Timer::after_millis(10).await;
+        self.si.power_up_start(mode)?;
+        let t0 = now_ms();
+        while !self.si.ready()? {
+            if now_ms() - t0 > SI_TUNE_MAX_MS {
+                return Err(si4732::Error::Timeout);
+            }
+            Timer::after_millis(5).await;
+        }
+        Ok(())
+    }
+
+    /// The tune just started, done: where the receiver is. MODE-7: a plain tune completes in tens of ms; never longer
+    /// than SI_TUNE_MAX_MS here.
+    async fn si_tuned(&mut self) -> Result<u16, si4732::Error> {
+        let t0 = now_ms();
+        loop {
+            if let Some(t) = self.si.tune_poll(&mut BusyDelay)? {
+                return Ok(t.freq);
+            }
+            if now_ms() - t0 > SI_TUNE_MAX_MS {
+                return Err(si4732::Error::Timeout);
+            }
+            Timer::after_millis(10).await;
+        }
+    }
 }
 
 /// BCR-32, HF-35 (decision 292): the receive settings for the mode the SI4732 runs in. FM: de-emphasis by region
