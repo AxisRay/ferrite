@@ -17,15 +17,14 @@
 //! beacons alone go out, on C. Bluetooth KISS waits for roadmap 3d. The digipeater
 //! follows 0 5 7 (off by default, APRS-12, APRS-26).
 
-use super::dsp::{Frame, Heard, AFSK_DONE, AFSK_TX, APRS_RX};
+use super::dsp::{Heard, AFSK_DONE, AFSK_TX, APRS_RX};
 use crate::chan::DSP;
 use crate::store::Store;
 use ferrite_app::aprs_live::uaprs::kiss;
-use ferrite_app::aprs_live::{Clear, ClearWait, KissQueue, CLEAR_WAIT_MS, FRAME_MAX};
+use ferrite_app::aprs_live::{Clear, ClearWait, KissQueue, CLEAR_WAIT_MS};
 use ferrite_app::data::{Data, Event, MsgState, Src};
 use ferrite_app::screens::{msgs, transmit};
 use ferrite_app::App;
-use ferrite_core::audio::burst_push;
 use ferrite_core::msg::{DecoderKind, DspCmd, LiveAll};
 use ferrite_core::txplan;
 use ferrite_ui::text::Buf;
@@ -42,9 +41,9 @@ const TXDELAY_10MS: u8 = 30;
 
 enum Tx {
     Idle,
-    /// [`Aprs::frame`] (a `what`) waits for a clear moment (APRS-10, APRS-29).
+    /// The frame in [`AFSK_TX`] (a `what`) waits for a clear moment (APRS-10, APRS-29).
     Clearing { what: &'static str },
-    /// Keyed for [`Aprs::frame`] (a `what`: a beacon goes on APRS-53's Sent page, a KISS frame on the KISS
+    /// Keyed for it (a `what`: a beacon goes on APRS-53's Sent page, a KISS frame on the KISS
     /// card's count), waiting for the Radio task; its refusal count when asked (TX-50: a new one is ours).
     Keying { at_ms: u32, what: &'static str, refusals: u8 },
     Playing { at_ms: u32 },
@@ -54,8 +53,6 @@ pub struct Aprs {
     on: bool,
     last_s: u32,
     tx: Tx,
-    /// The frame being sent.
-    frame: Frame,
     /// The KISS TNC (chapter 26): the port's bytes in, the app's settings, the frames waiting to go (KISS-14), and
     /// their channel access.
     kiss: kiss::Decoder,
@@ -74,7 +71,7 @@ pub struct Aprs {
 impl Aprs {
     pub fn new() -> Self {
         let params = kiss::Params { tx_delay: TXDELAY_10MS, ..kiss::Params::default() };
-        Aprs { on: false, last_s: u32::MAX, tx: Tx::Idle, frame: Frame { len: 0, txdelay_10ms: 0, fx25: 0, level: 1, b: [0; FRAME_MAX] }, kiss: kiss::Decoder::new(), params, kiss_q: KissQueue::new(), was: (false, false), kiss_at: None, access: kiss::Access::default(), clear: ClearWait::default(), seed: 0x2545_F491 }
+        Aprs { on: false, last_s: u32::MAX, tx: Tx::Idle, kiss: kiss::Decoder::new(), params, kiss_q: KissQueue::new(), was: (false, false), kiss_at: None, access: kiss::Access::default(), clear: ClearWait::default(), seed: 0x2545_F491 }
     }
 
     /// A byte from the KISS port, the cable or Bluetooth (KISS-6; TERM-2's route on the cable).
@@ -314,25 +311,22 @@ impl Aprs {
             &Tx::Keying { at_ms, what, refusals } => {
                 if live.tx.keyed && live.tx.slot == SLOT_C && AFSK_TX.free() {
                     // KISS-14: the client's frames waiting now, as many as one key-up takes, back to back
-                    let (own, q) = (&self.frame, &mut self.kiss_q);
-                    let sent = AFSK_TX.fill(|out| {
-                        (out.txdelay_10ms, out.fx25, out.level) = (own.txdelay_10ms, own.fx25, own.level);
-                        let (used, frames) = if what == "KISS" {
-                            let (used, n, txdelay) = q.pop_burst(&mut out.b)?;
-                            (out.txdelay_10ms, out.fx25, out.level) = (txdelay, 0, 1);
-                            (used, n)
-                        } else {
-                            (burst_push(&mut out.b, 0, own.bytes())?, 1)
-                        };
-                        out.len = used as u16;
-                        Some((used, out.txdelay_10ms, frames))
+                    let q = &mut self.kiss_q;
+                    let sent = AFSK_TX.write(|out| {
+                        if what != "KISS" {
+                            return Some((out.len as usize, out.txdelay_10ms, 1)); // ours, there since it was made
+                        }
+                        let (used, n, txdelay) = q.pop_burst(&mut out.b)?;
+                        (out.len, out.txdelay_10ms, out.fx25, out.level) = (used as u16, txdelay, 0, 1);
+                        Some((used, txdelay, n))
                     });
-                    let Some((used, txdelay, frames)) = sent else {
+                    let Some((used, txdelay, frames)) = sent.flatten() else {
                         // KISS turned off while keying: nothing left to send
                         transmit::data_unkey(app, SLOT_C);
                         self.tx = Tx::Idle;
                         return;
                     };
+                    AFSK_TX.send();
                     if what == "Beacon" {
                         extra.aprs.beacon_sent(now_s); // APRS-53: on the Sent page
                         extra.changed();
@@ -420,12 +414,21 @@ impl Aprs {
                 self.last_s = now_s;
                 extra.aprs.paused();
             }
-            Tx::Idle if now_s != self.last_s => {
+            Tx::Idle if now_s != self.last_s && AFSK_TX.free() => {
                 self.last_s = now_s;
                 let relay_ok = txplan::relay_ok(app.tuned_freq(app.active()), app.aprs_freq());
                 let cfg = extra.cfg();
-                let mut out = [0u8; FRAME_MAX];
-                let t = extra.aprs.tick(now_s, send, relay_ok, me.as_bytes(), app.beacon_fix(extra.fix()), &cfg, &mut out);
+                // Made where it is played from, behind its length (KISS-14's layout); the last one is out (`free`)
+                let made = AFSK_TX.write(|b| {
+                    let (len, frame) = b.b.split_first_chunk_mut::<2>()?;
+                    let t = extra.aprs.tick(now_s, send, relay_ok, me.as_bytes(), app.beacon_fix(extra.fix()), &cfg, frame.first_chunk_mut()?);
+                    *len = (t.len as u16).to_le_bytes();
+                    // APRS-45: our own frames as FX.25 when 0 5 9 5 says so (a digipeat goes out plain).
+                    // APRS-48, APRS-49: 0 5 9 3's delay and 0 5 9 4's level for our own frames (KISS's frames keep the host's)
+                    (b.len, b.txdelay_10ms, b.fx25, b.level) = (t.len as u16 + 2, cfg.txdelay_10ms(), cfg.fx25_for(t.what), cfg.tx_level.min(2));
+                    Some(t)
+                });
+                let Some(t) = made.flatten() else { return };
                 for (peer, text, st) in t.states.into_iter().flatten() {
                     store.message_state(peer.as_bytes(), text.as_bytes(), st);
                 }
@@ -433,10 +436,6 @@ impl Aprs {
                     extra.changed();
                 }
                 if t.len > 0 {
-                    // APRS-45: our own frames as FX.25 when 0 5 9 5 says so (a digipeat goes out plain).
-                    // APRS-48, APRS-49: 0 5 9 3's delay and 0 5 9 4's level for our own frames (KISS's frames keep the host's)
-                    self.frame = Frame { len: t.len as u16, txdelay_10ms: cfg.txdelay_10ms(), fx25: cfg.fx25_for(t.what), level: cfg.tx_level.min(2), b: [0; FRAME_MAX] };
-                    self.frame.b[..t.len].copy_from_slice(&out[..t.len]);
                     self.clear.start(now_ms);
                     self.tx = Tx::Clearing { what: t.what };
                 } else if let Some(why) = match t.what {

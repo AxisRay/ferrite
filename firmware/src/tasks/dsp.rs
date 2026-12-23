@@ -27,16 +27,10 @@ use ferrite_core::audio::{afsk_tx_at, burst_bits, to_dac, uafsk, Decim, TxBits, 
 use ferrite_core::decoders::{Claim, Decoder, Found, Page};
 use ferrite_core::msg::{DecoderKind, DspCmd};
 
-/// An AX.25 frame without its FCS, as the demodulator gives it and the modulator takes it.
+/// An AX.25 frame without its FCS, as the demodulator gives it.
 #[derive(Clone, Copy)]
 pub struct Frame {
     pub len: u16,
-    /// Transmit: the flags ahead of it, in 10 ms (KISS's TX delay; 30 = 300 ms, KISS-2's default).
-    pub txdelay_10ms: u8,
-    /// Transmit: FX.25 check bytes (16, 32, 64), or 0 for plain AX.25 (APRS-45).
-    pub fx25: u8,
-    /// Transmit: the AFSK level (APRS-49: 0 Low, 1 Mid, 2 High).
-    pub level: u8,
     pub b: [u8; FRAME_MAX],
 }
 
@@ -83,7 +77,7 @@ pub struct BurstSlot {
     go: Signal<M, ()>,
 }
 
-// SAFETY: `b` is only reached through `fill` (the UI task's, while `full` is false) and `burst` (this task's, while it
+// SAFETY: `b` is only reached through `write` (the UI task's, while `full` is false) and `burst` (this task's, while it
 // is true); each side gives it up with a release store of `full` that the other's acquire load sees.
 unsafe impl Sync for BurstSlot {}
 
@@ -97,22 +91,22 @@ impl BurstSlot {
         !self.full.load(Acquire)
     }
 
-    /// The next burst written by `f` and sent, or not when `f` says None (or the last is still playing). The UI task's
-    /// alone.
-    pub fn fill<R>(&self, f: impl FnOnce(&mut Burst) -> Option<R>) -> Option<R> {
-        if !self.free() {
-            return None;
-        }
+    /// The next burst written by `f`, to go with [`BurstSlot::send`]; None while the last is still playing. The UI
+    /// task's alone.
+    pub fn write<R>(&self, f: impl FnOnce(&mut Burst) -> R) -> Option<R> {
         // SAFETY: `full` is false, so this task's half isn't reading it, and the UI task (the only caller) is one task.
-        let r = f(unsafe { &mut *self.b.get() })?;
+        self.free().then(|| f(unsafe { &mut *self.b.get() }))
+    }
+
+    /// The burst written, to play now.
+    pub fn send(&self) {
         self.full.store(true, Release);
         self.go.signal(());
-        Some(r)
     }
 
     /// The burst handed over (after `go`), None if there is none.
     fn burst(&self) -> Option<&Burst> {
-        // SAFETY: `full` is true, so `fill` doesn't write it until `done`, which this task calls after its last use.
+        // SAFETY: `full` is true, so `write` doesn't touch it until `done`, which this task calls after its last use.
         (!self.free()).then(|| unsafe { &*self.b.get() })
     }
 
@@ -489,7 +483,7 @@ fn cw_found(c: u8) {
 #[inline(never)]
 fn frame_found(b: &[u8], acars: bool) {
     FRAMES.fetch_add(1, Relaxed);
-    let empty = Frame { len: 0, txdelay_10ms: 0, fx25: 0, level: 1, b: [0; FRAME_MAX] };
+    let empty = Frame { len: 0, b: [0; FRAME_MAX] };
     let mut h = if acars { Heard::Acars(empty) } else { Heard::Frame(empty) };
     if let Heard::Acars(fr) | Heard::Frame(fr) = &mut h {
         fr.len = b.len().min(FRAME_MAX) as u16;
