@@ -55,7 +55,8 @@ fn frequency_entry() {
 #[test]
 fn star_enters_a_frequency() {
     let mut r = Radio::new();
-    r.run("type 146*5; expect screen \"Frequency entry\"; expect text \"146.5\"; expect text \"*/OK\"");
+    r.run("type 146*5; expect screen \"Frequency entry\"; expect text \"146.5\"");
+    r.expect_text(if ferrite_ui::fonts::UI == "rm08" { "*/Push" } else { "*/OK" });
     r.run("type 2*; wait 300ms; expect screen \"Home\"; expect text \"146.520\"");
     assert_eq!(r.sim.app().slot(0).freq(), mhz(146) + 52_000);
     r.run("type 129**6; expect text \"1296\"; type *0*; wait 300ms; expect screen \"Home\"");

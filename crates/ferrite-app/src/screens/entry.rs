@@ -408,7 +408,8 @@ pub(crate) fn refuse(f: Freq10) -> Option<&'static str> {
     if f < LO {
         Some("< 18 MHz: HF mode, MENU 0 3 3") // VFO-14
     } else if f > HI || !ferrite_core::freq::receivable(f) {
-        Some("Can't tune: 18-630, 756-1300 MHz")
+        // (the RM-08's one-line toast has no room for the unit; the page's head says MHz)
+        Some(if ferrite_ui::fonts::UI == "rm08" { "Can't tune: 18-630, 756-1300" } else { "Can't tune: 18-630, 756-1300 MHz" })
     } else {
         None
     }

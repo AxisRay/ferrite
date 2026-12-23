@@ -257,9 +257,10 @@ impl Board<'_> {
                     continue;
                 }
                 let kind = if *name && !cut_value(whole, cut.len()) && !loose(whole, cut) { "fitted" } else { "short" };
-                let on = |a: &Tx, b: &Tx| b.k != a.k && b.base > a.base - 2 && rest.trim_ascii().starts_with(b.s);
+                // (among everything drawn: a toast may lie over the second line)
+                let on = |a: &Tx, k: usize| matches!(&self.items[k].op, Op::Text { base, s, .. } if k != a.k && *base > a.base - 2 && !s.trim_ascii().is_empty() && rest.trim_ascii().starts_with(s.trim_ascii()));
                 let shown = || t.iter().filter(|a| a.s == cut.trim_ascii());
-                if shown().any(|a| t.iter().any(|b| on(a, b))) {
+                if shown().any(|a| (0..self.items.len()).any(|k| on(a, k))) {
                     continue; // it goes on in the next line
                 }
                 if let Some(a) = shown().next() {
@@ -433,6 +434,10 @@ mod tests {
     /// [`w::fit_name`] ends at a part or a word that leaves half of the room, with no loose separator.
     #[test]
     fn names_end_cleanly() {
+        for n in 8..22 {
+            let c = w::fit_name("13 min ago \u{b7} 9 times".as_bytes(), &BODY, n * crate::fonts::BODY_ADV);
+            assert!(!c.ends_with("\u{b7}".as_bytes()) && !c.ends_with(b" "), "{n}: {:?}", String::from_utf8_lossy(c));
+        }
         let f = |s: &'static str, n: i32| core::str::from_utf8(w::fit_name(s.as_bytes(), &BODY, n * crate::fonts::BODY_ADV)).unwrap();
         assert_eq!(f("Calling 70 cm", 9), "Calling");
         assert_eq!(f("Calling 70 cm", 10), "Calling"); // not "Calling 70"

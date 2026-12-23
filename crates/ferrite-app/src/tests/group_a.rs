@@ -841,7 +841,7 @@ fn unreceivable_frequency_is_refused() {
     t.digits("650000");
     assert!(matches!(t.app.screen(), Screen::Entry(_)), "the entry stays: {:?}", t.app.screen());
     assert_eq!(t.app.slots[0].vfo, before, "nothing tuned");
-    assert!(t.app.toast.is_some_and(|x| x.head.as_bytes() == b"Can't tune" && x.body.as_bytes() == b"18-630, 756-1300 MHz"));
+    assert!(t.app.toast.is_some_and(|x| x.head.as_bytes() == b"Can't tune" && x.body.as_bytes().starts_with(b"18-630, 756-1300")));
     assert!(ferrite_core::freq::receivable(ferrite_core::freq::mhz(446)) && !ferrite_core::freq::receivable(ferrite_core::freq::mhz(700)));
 }
 
