@@ -1308,7 +1308,7 @@ fn zones_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, z: screens::zones::Zones,
         l.push(b"head ");
         q(l, head_text(st).as_bytes());
     }
-    let near = nearby_now(app, st);
+    let near = nearby(app, st);
     let on_near = z.on_nearby() && near.is_some();
     if let Some(n) = near {
         if let Some(l) = d.ln() {
