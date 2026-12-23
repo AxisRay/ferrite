@@ -156,7 +156,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
 /// HF-3's patch box in the 16 px text: "Loading SSB patch" bold, the bar with the percent beside it (beside the
 /// title it has no room), the note under them.
 fn patch_box(lcd: &mut impl Panel) {
-    ferrite_ui::canvas::banded(lcd, 0, 120, W, 62, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         lcd.text4(16, 140, b"Loading SSB patch", &ferrite_ui::fonts::BODY_B, TEXT, SURFACE);

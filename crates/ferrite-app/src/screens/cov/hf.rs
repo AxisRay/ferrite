@@ -368,3 +368,42 @@ fn badge_letters_inside() {
     // the rounded corners take the first and last rows
     assert!(full(&(first + 1)) && full(&(first + 2)) && full(&(last - 1)), "{rows:?}");
 }
+
+/// HF-15: the band strip's edges and parts are written clear of it: nothing cuts its last rows (the 16 px text's
+/// background did).
+#[test]
+fn band_strip_uncut() {
+    let mut t = open(100);
+    t.app.set.hf.freq = mhz(14) + 10_000;
+    hf_live(&mut t, 255);
+    t.wait(9_000); // no message over it
+    t.shows("data");
+    let bg = |t: &T, y| t.px(y, y + 1, ferrite_ui::gfx::BG);
+    assert_eq!((bg(&t, 126), bg(&t, 130), bg(&t, 131)), (24, 24, 24), "the strip runs edge to edge");
+    // the RM-08's line of held keys starts under the meter's segments
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        assert_eq!(bg(&t, 166), ferrite_ui::panel::W as usize, "a clear row under the meter");
+    }
+}
+
+/// HF-12, HF-19: the mode row's box and the SSB patch's have whole borders, with nothing of the band strip's marker
+/// left over them; the patch's bar is clear of the line under it.
+#[test]
+fn boxes_whole() {
+    let w = ferrite_ui::panel::W as usize;
+    let blue = |t: &T| t.px(121, 122, ferrite_ui::gfx::BLUE);
+    let mut t = open(100);
+    t.app.set.hf.freq = mhz(14) + 10_000;
+    hf_live(&mut t, 255);
+    t.wait(9_000);
+    t.tap(Key::Side(2));
+    t.shows("USB");
+    assert!(blue(&t) >= w - 24, "the mode row's top edge: {}", blue(&t));
+    assert_eq!(t.px(119, 120, ferrite_ui::gfx::BG), w, "the marker's top gone");
+    let t = open(40);
+    assert!(matches!(t.screen(), Screen::Hf(Hf { loaded: false, .. })));
+    assert!(blue(&t) >= w - 24, "the patch box's top edge: {}", blue(&t));
+    if ferrite_ui::panel::W > ferrite_ui::panel::H {
+        assert_eq!(t.px(158, 159, ferrite_ui::gfx::SURFACE), w - 18, "a clear row under the bar");
+    }
+}

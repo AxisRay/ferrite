@@ -222,22 +222,25 @@ fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32, f: &'stati
         };
         lcd.fill(marker - 1, 119, 3, 16, TEXT);
         let (l, r) = (crate::slot::mhz3(lo), crate::slot::mhz3(hi));
-        lcd.text4(12, 148, l.as_bytes(), f, DIM, BG);
+        // (in their own rows, 132 down: the 16 px text's background would nick the strip)
+        lcd.text4_rows(12, 148, l.as_bytes(), f, DIM, BG, 132, 158);
         let rw = text4_width(r.as_bytes(), f);
-        lcd.text4(W - 12 - rw, 148, r.as_bytes(), f, DIM, BG);
+        lcd.text4_rows(W - 12 - rw, 148, r.as_bytes(), f, DIM, BG, 132, 158);
         let mw = text4_width(mid, f);
-        lcd.text4(W / 2 - mw / 2, 148, mid, f, DIM, BG);
+        lcd.text4_rows(W / 2 - mw / 2, 148, mid, f, DIM, BG, 132, 158);
     });
 }
 
 /// HF-12: SIDE2's row of the modes this frequency allows, the one picked lit.
 #[inline(never)]
 fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
-    // below the step and signal line (its field ends at y 120), so a new reading never cuts the box's top
-    ferrite_ui::canvas::banded(lcd, 0, 120, W, 62, BG, |lcd| {
+    // from the step and signal line's end (y 119), so a new reading never cuts the box's top and nothing of the band
+    // strip's marker (from 119) is left over it
+    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
-        lcd.text4(16, 136, by_radio!(b"MODE   SIDE2 next", rm08 = b"MODE   P2 next"), &BODY, SUB, SURFACE);
+        // (the texts in rows clear of the frames: the 16 and 18 px ones' background would cut them)
+        lcd.text4_rows(16, 136, by_radio!(b"MODE   SIDE2 next", rm08 = b"MODE   P2 next"), &BODY, SUB, SURFACE, 122, 144);
         let modes = MODE_ORDER.iter().copied().filter(|&m| h.allowed(m, patch));
         let n = modes.clone().count().max(1) as i32;
         let bw = (W - 32 - 4 * (n - 1)) / n;
@@ -251,21 +254,21 @@ fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
             }
             let t = mode_name(m).as_bytes();
             let tw = text4_width(t, &TITLE);
-            lcd.text4(x + (bw - tw) / 2, 165, t, &TITLE, if on { BG } else { SUB }, if on { c } else { SURFACE });
+            lcd.text4_rows(x + (bw - tw) / 2, 165, t, &TITLE, if on { BG } else { SUB }, if on { c } else { SURFACE }, 145, 173);
         }
     });
 }
 
 /// HF-3, HF-19: the SSB patch's progress, in the mode row's box (over the band strip and the meter), so the
-/// rest of the screen stays as it is while it streams.
+/// rest of the screen stays as it is while it streams; its bar from row `bar_y`.
 #[inline(never)]
 #[allow(dead_code)] // (Ferrite XL draws its own)
-fn patch_box(lcd: &mut impl Panel) {
-    ferrite_ui::canvas::banded(lcd, 0, 120, W, 62, BG, |lcd| {
+fn patch_box(lcd: &mut impl Panel, bar_y: i32) {
+    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
-        lcd.text4(16, 140, b"Loading SSB patch", &TITLE, TEXT, SURFACE);
-        lcd.fill_r(16, 154, W - 32, 8, 3, LINE);
+        lcd.text4_rows(16, 140, b"Loading SSB patch", &TITLE, TEXT, SURFACE, 122, bar_y);
+        lcd.fill_r(16, bar_y, W - 32, 8, 3, LINE);
         lcd.text4(16, 174, b"For USB, LSB and CW", &BODY, SUB, SURFACE);
     });
 }
@@ -273,8 +276,8 @@ fn patch_box(lcd: &mut impl Panel) {
 /// [`patch_box`]'s bar and percent at `pct`.
 #[inline(never)]
 #[allow(dead_code)] // (Ferrite XL draws its own)
-fn patch_progress(lcd: &mut impl Panel, pct: u8) {
-    lcd.fill_r(16, 154, ((W - 32) * pct.min(100) as i32 / 100).max(6), 8, 3, BLUE);
+fn patch_progress(lcd: &mut impl Panel, bar_y: i32, pct: u8) {
+    lcd.fill_r(16, bar_y, ((W - 32) * pct.min(100) as i32 / 100).max(6), 8, 3, BLUE);
     let mut t = Buf::<8>::new();
     let _ = uwrite!(t, "{} %", pct);
     w::field(lcd, W - 70, 54, 128, 144, 140, t.as_bytes(), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });

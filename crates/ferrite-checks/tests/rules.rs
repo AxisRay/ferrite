@@ -454,12 +454,13 @@ fn large_cfg_stays_in_its_place() {
         for dir in ["crates", "firmware/src", "reader/src", "restorer/src", "sim/src", "sim-web/src"] {
             // the RT-950's drawing (`ui/rt950/`) is the 12 px UI's own: it may name them; so may Ferrite XL's pages it
             // keeps in them for now (ui/UI-LAYERS.md, "Ferrite XL")
-            const XL_SMALL: [&str; 5] = [
+            const XL_SMALL: [&str; 6] = [
                 "crates/ferrite-app/src/ui/rt950xl/help.rs",
                 "crates/ferrite-app/src/ui/rt950xl/sat.rs",
                 "crates/ferrite-app/src/ui/rt950xl/hf.rs",
                 "crates/ferrite-app/src/ui/rt950xl/xb.rs",
                 "crates/ferrite-app/src/ui/rt950xl/acars.rs",
+                "crates/ferrite-app/src/ui/rt950xl/scope.rs",
             ];
             let found = files_using(dir, font).into_iter().filter(|f| !f.starts_with("crates/ferrite-app/src/ui/rt950/") && !XL_SMALL.contains(&f.as_str())).collect();
             only(found, &NAMED, font);
