@@ -196,6 +196,7 @@ impl View for Save {
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+        app.page(lcd, self.kind); // DISP-31: from Add repeater straight to Save as channel, its rows go
         layout::render(self, app, lcd, cx);
     }
 
