@@ -38,8 +38,30 @@ fn near(i: u32) -> Pos {
 
 /// Every table at its limit, the rings full (built once): the sample's settings and slots, APRS on, a callsign.
 fn full_flash() -> SimFlash {
+    SimFlash::from_image(full_image())
+}
+
+/// The full image with stored bytes damaged all over (bits cleared as a cut write leaves them, or any value), each
+/// used sector hit about `per` times.
+fn damaged_flash(seed: u64, per: usize) -> SimFlash {
+    let r = &mut Rng::new(seed ^ 0xDA3A);
+    let mut img = full_image().to_vec();
+    for s in img.chunks_mut(4096).filter(|s| s.iter().any(|&b| b != 0xFF)) {
+        for _ in 0..r.below(2 * per + 1) {
+            let at = r.below(s.len());
+            let run = if r.one_in(4) { r.range(2, 200) } else { 1 };
+            let any = r.one_in(2);
+            for b in s[at..].iter_mut().take(run) {
+                *b = if any { r.byte() } else { *b & r.byte() };
+            }
+        }
+    }
+    SimFlash::from_image(&img)
+}
+
+fn full_image() -> &'static [u8] {
     static IMG: OnceLock<Vec<u8>> = OnceLock::new();
-    let img = IMG.get_or_init(|| {
+    IMG.get_or_init(|| {
         let mut sim = SimCore::with_flash(1, false, Stored::Sample);
         for t in 0..200 {
             sim.step(t * 20);
@@ -81,8 +103,7 @@ fn full_flash() -> SimFlash {
         }
         sim.flush();
         sim.flash_image()
-    });
-    SimFlash::from_image(img)
+    })
 }
 
 /// The packets heard: positions near here from 70 stations, Mic-E, messages to us and to all, acks, objects.
@@ -321,7 +342,9 @@ impl World {
         };
         // near a new year, a leap day, or no clock yet
         let unix = [1_798_761_500, 1_835_394_900, 1_792_000_000][(seed / 3) as usize % 3];
-        World { rig: Some(Rig::new(full_flash(), t0)), gps: None, unix, fixed_at: 0 }
+        // one session in four on damaged records (the replays' seed 1 isn't one)
+        let flash = if seed % 4 == 3 { damaged_flash(seed, 1 << (seed / 4 % 5)) } else { full_flash() };
+        World { rig: Some(Rig::new(flash, t0)), gps: None, unix, fixed_at: 0 }
     }
 
     fn rig(&self) -> &Rig {
@@ -598,9 +621,9 @@ fn replay(steps: &[Step], max_ms: f64) {
 }
 
 /// Live View on over the cable, as Console asks for it (LINK-48).
-fn live_view() -> Step {
+fn live_view(flags: u8) -> Step {
     let mut bytes = vec![0]; // the cable from the terminal to the link
-    for (i, (ty, p)) in [(msg::HELLO, &[1u8][..]), (msg::SUBSCRIBE, &[wire::event::SUB_UI, 2])].into_iter().enumerate() {
+    for (i, (ty, p)) in [(msg::HELLO, &[1u8][..]), (msg::SUBSCRIBE, &[wire::event::SUB_UI, 2, flags])].into_iter().enumerate() {
         let mut b = [0u8; wire::MAX_WIRE];
         let n = wire::build(ty, i as u8, p, &mut b).unwrap();
         bytes.extend(&b[..n]);
@@ -616,13 +639,31 @@ fn dest(d: nav::Dest) -> Step {
 /// per line of the readback (4 to 13 s a pass, a watchdog restart).
 #[test]
 fn live_view_on_zones_while_moving() {
-    replay(&[Step::Gps { fix: true, dlat: 9000, dlon: 9000 }, live_view(), Step::Wait(1000), Step::Key(Key::Digit(7), 60), Step::Key(Key::VfoMem, 1910), Step::Wait(3000)], 1000.0);
+    replay(&[Step::Gps { fix: true, dlat: 9000, dlon: 9000 }, live_view(0), Step::Wait(1000), Step::Key(Key::Digit(7), 60), Step::Key(Key::VfoMem, 1910), Step::Wait(3000)], 1000.0);
 }
 
 /// GPS-15.4: Live View on the position page with 2,000 waypoints: one search per fix.
 #[test]
 fn live_view_on_position_while_moving() {
-    replay(&[Step::Gps { fix: true, dlat: 9000, dlon: 9000 }, live_view(), Step::Wait(1000), dest(nav::Dest::GpsPosition), Step::Wait(10_000)], 1000.0);
+    replay(&[Step::Gps { fix: true, dlat: 9000, dlon: 9000 }, live_view(0), Step::Wait(1000), dest(nav::Dest::GpsPosition), Step::Wait(10_000)], 1000.0);
+}
+
+/// LINK-47: Live View of every screen on a full radio, as lines and as the screen's texts (LINK-19.5), while moving.
+#[test]
+fn live_view_on_every_screen() {
+    hook();
+    let mut bad = Vec::new();
+    for flags in [0, wire::event::TEXTS] {
+        for i in 0..nav::ALL.len() {
+            let v = [Step::Gps { fix: true, dlat: 9000, dlon: 9000 }, live_view(flags), Step::Wait(1000), Step::Open(i), Step::Wait(1500), Step::Key(Key::Down, 60), Step::Wait(1500)];
+            let (f, slow, _) = session(1, &v, false);
+            let w = slow.iter().map(|s| (s.ms, s.screen, s.parts[1])).fold((0.0, "", 0.0), |a, b| if b.0 > a.0 { b } else { a });
+            if f.is_some() || w.0 > 1500.0 {
+                bad.push(format!("texts={flags} {:?}: {:?} {}", nav::ALL[i], w, f.map_or(String::new(), |f| f.why)));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} screens:\n{}", bad.len(), bad.join("\n"));
 }
 
 /// KEY-4: an arrow held where a step is slow never makes the next pass slower still.

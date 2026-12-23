@@ -46,6 +46,9 @@ pub struct Slow {
 }
 
 thread_local! {
+    /// A pass (or a store job's stretch without one) over this is a failure: the watchdog's 4.4 s at the least,
+    /// less what the model leaves out.
+    static MAX_MS: Cell<f64> = Cell::new(std::env::var("FERRITE_SOAK_MAX_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(3000.0));
     /// The rig whose UI the store's waits run (SAFE-8.6: the main loop's nested polls).
     static RIG: Cell<*const Rig> = const { Cell::new(std::ptr::null()) };
 }
@@ -169,8 +172,6 @@ pub struct Ui {
     /// The passes over `note_ms`, and the current step's name.
     pub slow: Vec<Slowp>,
     pub note_ms: f64,
-    /// A pass over this is a failure: the watchdog's 4.4 s at the least, less what the model leaves out.
-    pub max_ms: f64,
     pub step: String,
     mark: (u64, u64, u64),
     parts: [f64; 8],
@@ -260,7 +261,6 @@ fn power_on(store: &'static Store, t: u64) -> Ui {
         seed: 0x2545_F491,
         slow: Vec::new(),
         note_ms: 100.0,
-        max_ms: std::env::var("FERRITE_SOAK_MAX_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(3000.0),
         step: String::new(),
         mark: (0, 0, 0),
         parts: [0.0; 8],
@@ -421,7 +421,7 @@ impl Ui {
             self.slow.push(Slowp { screen: self.app.screen().name(), step: self.step.clone(), ms, parts: self.parts, reads, cpu_us });
         }
         self.t += ms as u64;
-        if ms > self.max_ms {
+        if ms > MAX_MS.get() {
             let part = (0..8).max_by(|&a, &b| self.parts[a].total_cmp(&self.parts[b])).unwrap();
             panic!("a pass of {ms:.0} ms, {} reads at {}/{}", store.nor().f.reads - before, self.app.screen().name(), PARTS[part]);
         }
@@ -659,6 +659,10 @@ impl Rig {
         let mut w = self.job_worst.borrow_mut();
         if ms > w.0 {
             *w = (ms, self.job_name.borrow().clone());
+        }
+        // the main loop runs nothing else meanwhile, the watchdog's feeding included
+        if ms > MAX_MS.get() {
+            panic!("a pass of {ms:.0} ms, {} reads at store/{}", n.f.reads - r, self.job_name.borrow());
         }
     }
 

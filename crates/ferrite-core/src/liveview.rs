@@ -265,9 +265,10 @@ impl Track {
     }
 
     /// The next UI event's payload (after its kind byte) into `out` (at most `out.len()` bytes): the lines that
-    /// changed since the last one, as many whole line updates as fit, from `line(i, buf)` (readback line `i`'s raw
-    /// text into `buf`, its length; None past the last). None when nothing changed (or nothing fits).
-    pub fn update(&mut self, mut line: impl FnMut(u16, &mut [u8; 256]) -> Option<usize>, out: &mut [u8]) -> Option<usize> {
+    /// changed since the last one, as many whole line updates as fit, from `lines` (which gives each readback line's
+    /// raw text in order: the screen is described once an update, not once a line). None when nothing changed (or
+    /// nothing fits).
+    pub fn update(&mut self, lines: impl FnOnce(&mut dyn FnMut(&[u8])), out: &mut [u8]) -> Option<usize> {
         if out.len() < HEAD + 2 + LINE_ROOM {
             return None;
         }
@@ -276,19 +277,20 @@ impl Track {
             self.restart();
         }
         let (mut o, mut ops, mut complete, mut check, mut n) = (HEAD, 0usize, true, FNV0, 0usize);
-        let mut raw = [0u8; 256];
         let mut c = [0u8; 256];
         let mut op = [0u8; 256];
-        while n < LINES {
-            let Some(k) = line(n as u16, &mut raw) else { break };
-            let cl = compact(&raw[..k.min(256)], &mut c);
+        lines(&mut |raw| {
+            if n >= LINES {
+                return;
+            }
+            let cl = compact(&raw[..raw.len().min(256)], &mut c);
             let t = &c[..cl];
             let i = n;
             n += 1;
             check = fnv(fnv(check, t), b"\n");
             let had = i < self.n as usize;
             if !complete || had && self.rec[i].hash == fnv(FNV0, t) {
-                continue;
+                return;
             }
             let m = match self.kept(i).filter(|_| had) {
                 Some(old) => tokens_op(i as u8, old, t, &mut op).filter(|&m| m < 2 + encoded_len(t)),
@@ -305,7 +307,7 @@ impl Track {
             };
             if o + m > out.len() {
                 complete = false;
-                continue;
+                return;
             }
             out[o..o + m].copy_from_slice(&op[..m]);
             (o, ops) = (o + m, ops + 1);
@@ -313,7 +315,7 @@ impl Track {
                 self.rec[i] = EMPTY;
             }
             self.set(i, t);
-        }
+        });
         // lines the PC drops (past the new count); new ones not sent yet are empty there, as `rec` has them
         for i in n..self.n as usize {
             self.drop_line(i);

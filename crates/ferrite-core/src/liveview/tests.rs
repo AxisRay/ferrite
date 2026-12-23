@@ -39,11 +39,10 @@ fn ev(t: &mut Track, screen: &str, room: usize) -> Option<Vec<u8>> {
     let lines: Vec<&str> = screen.lines().collect();
     let mut out = std::vec![0u8; room];
     let n = t.update(
-        |i, b| {
-            let l = lines.get(i as usize)?.as_bytes();
-            let l = &l[..l.len().min(255)]; // as the readback's line buffer
-            b[..l.len()].copy_from_slice(l);
-            Some(l.len())
+        |f| {
+            for l in lines {
+                f(&l.as_bytes()[..l.len().min(255)]); // as the readback's line buffer
+            }
         },
         &mut out,
     )?;
