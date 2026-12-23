@@ -135,7 +135,7 @@ impl Save {
     /// Why it can't be saved, if it can't.
     fn refuse(self, app: &App) -> Option<&'static str> {
         if self.kind == Kind::Repeater && self.freq_of(app) < super::hf::CHIP1_FROM {
-            Some("Below 18 MHz: save it from HF mode (hold 9 there).") // CHAN-26, CHAN-26.4
+            Some("Below 18 MHz: save it in HF mode (hold 9).") // CHAN-26, CHAN-26.4
         } else if self.num >= MAX_CHANNELS {
             Some("No free number: all 4000 channels are used.")
         } else {

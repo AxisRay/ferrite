@@ -121,9 +121,9 @@ pub(crate) fn preview(this: &mut App, lcd: &mut impl Panel, p: &Preview) {
             b.fill(0, PV_Y, 240, PV_HEAD_H, PV_BAND);
             b.fill(0, PV_Y, 240, 2, DIM);
             let sw = text4_width(p.state.as_bytes(), &UI_12);
-            b.text4_rows(232 - sw, PV_Y + 16, p.state.as_bytes(), &UI_12, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+            b.text4_rows(232 - sw, PV_Y + 16, p.state.as_bytes(), &UI_12, SUB, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1); // (night red outlines the band: its last row)
             let name = w::fit(p.head.as_bytes(), &UI_12B, 232 - sw - 8 - 8);
-            b.text4_rows(8, PV_Y + 16, name, &UI_12B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H);
+            b.text4_rows(8, PV_Y + 16, name, &UI_12B, TEXT, PV_BAND, PV_Y + 2, PV_Y + PV_HEAD_H - 1);
         });
     }
     let dist = p.dist_col();

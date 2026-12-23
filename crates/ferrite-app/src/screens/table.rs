@@ -125,6 +125,7 @@ impl App {
                 (&t.style, t.h as i32, b.as_bytes())
             };
             if y + w::kv_h(st, v, h) > TABLE_END {
+                w::clip_note(|| ("dropped", label.as_bytes(), TABLE_END - y, h)); // (host tests: this row and the rest never show)
                 break;
             }
             y = self.kv(lcd, i - top, y, h, st, label.as_bytes(), v, c, sel == Some(i as u8));

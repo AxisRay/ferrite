@@ -196,7 +196,7 @@ pub(super) fn render_refused(this: TxRefused, app: &mut App, lcd: &mut impl Pane
     let n = parts::lines(a.as_bytes(), &UI_12, 204, 4);
     let m = parts::lines(more, &UI_12, 204, 2);
     let fixes = fx.is_some();
-    let h = 38 + 17 * n + if m > 0 { 15 * m + 4 } else { 0 } + if fixes { 26 } else { 0 };
+    let h = 38 + 17 * n + if m > 0 { 15 * m + 4 } else { 0 } + if fixes { 30 } else { 0 };
     let y = 150 - h / 2;
     parts::dialog(lcd, y, h, b"Can't transmit", RED);
     wrap(lcd, 19, 204, y + 45, 17, n, a.as_bytes(), &UI_12, TEXT, SURFACE);

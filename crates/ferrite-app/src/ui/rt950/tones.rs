@@ -13,6 +13,9 @@ use ferrite_ui::widgets as w;
 
 /// [`Tones`]'s drawing.
 pub(super) fn render(this: Tones, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+    // the two pages' rows, pickers and notes are in different places: a page starts from blank (the other's showed
+    // around this one's)
+    app.new_page(lcd, this.row as u32 / 2 + 1);
     app.editor_head(lcd, cx);
     let (rx, tx) = (get(app, true), get(app, false));
     let page = this.row / 2;

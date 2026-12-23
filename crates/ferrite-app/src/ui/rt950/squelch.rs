@@ -45,6 +45,6 @@ pub(super) fn render(this: Squelch, app: &mut App, lcd: &mut impl Panel, cx: &Cx
     if app.dirty(3, 1) {
         let mut b = Buf::<40>::new();
         b.push(b"Per band: MENU 0 9 9 1");
-        parts::wrap(lcd, 8, 224, 240, 17, 1, b.as_bytes(), &UI_12, DIM, BG);
+        parts::wrap(lcd, 8, 224, 248, 17, 1, b.as_bytes(), &UI_12, DIM, BG);
     }
 }

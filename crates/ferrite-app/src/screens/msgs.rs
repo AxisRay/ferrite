@@ -1382,7 +1382,7 @@ impl View for QuickMsgs {
         if !app.gate((self, cx.store.data().version())) {
             return;
         }
-        app.list_head(lcd, "Shown on an empty message".as_bytes(), b"");
+        app.list_head(lcd, if const { ferrite_ui::fonts::LARGE } { b"On an empty message" } else { b"Shown on an empty message" }, b"");
         let rows = self.cur.rows(crate::words::QUICK as u16, ROWS2, &ALL, |r, i| {
             let mut n = Buf::<4>::new();
             let _ = uwrite!(n, "{}", i + 1);

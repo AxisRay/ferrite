@@ -20,7 +20,7 @@ pub(super) fn render(this: Setup, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
     app.new_page(lcd, Mix::new().h(&page).get()); // the region page's cue too: drawn again on a return
     // Top bar: "Setup 2 of 8" and eight dashes, the pages so far in blue.
     if app.dirty(R_LINE, Mix::new().h(&page).h(&single).get()) {
-        ferrite_ui::canvas::banded(lcd, 0, 0, 240, 19, BG, move |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, 0, 240, 20, BG, move |lcd| {
             let x = 8 + lcd.text4(8, 14, b"Setup", &UI_12B, TEXT, BG);
             if !single {
                 let mut t = Buf::<12>::new();

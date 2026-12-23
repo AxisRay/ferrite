@@ -2394,7 +2394,7 @@ impl App {
             .unwrap_or(v)
     }
 
-    /// A channel field's refusal as a toast: its label and why ("Offset", "TX outside 64 to 1000 MHz"); TX-37's
+    /// A channel field's refusal as a toast: its label and why ("Offset", "TX 64 to 1000 MHz only"); TX-37's
     /// as [`App::relay_toast`].
     pub(crate) fn refusal_toast(&mut self, r: chfield::Refusal) {
         match r.field() {

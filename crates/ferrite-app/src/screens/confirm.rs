@@ -80,7 +80,7 @@ pub(crate) fn words(ask: Ask) -> (&'static str, Option<Txt>, Txt, &'static str) 
     match ask {
         Ask::Reset { armed } => (
             if armed { "Hold # for 3 s to reset" } else { "Reset the radio?" },
-            Some(txt!("Every setting and the PIN, channels, zones, range presets, the home channel, messages, the event log, waypoints. Setup runs again.")),
+            Some(txt!("Every setting and the PIN, channels, zones, range presets, the home channel, messages, the event log, waypoints. Setup runs again.", rm08 = "Settings, PIN, channels, zones, ranges, messages, event log, home channel, waypoints. Setup runs again.")),
             txt!("Calibration, the SSB patch, the bootloader."),
             "Reset",
         ),

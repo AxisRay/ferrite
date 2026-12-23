@@ -365,6 +365,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
         lcd.fill(0, y, 6, h, BG);
         lcd.fill(234, y, 6, h, BG);
     };
+    let mut whole = false; // a card was drawn whole
     for s in order {
         let t0 = ferrite_ui::prof::now();
         let p = s as usize;
@@ -390,6 +391,7 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
                 (app.drawn.hash, app.drawn.meter, app.drawn.card) = (hash0, meter0, card0);
                 draw_card(app, b, cx, s);
             });
+            whole = true;
         }
         if gaps && s == a {
             gap(lcd, s);
@@ -399,6 +401,11 @@ pub(super) fn render(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl Channel
     if gaps {
         let (y, h) = card(SLOTS as u8 - 1, a);
         lcd.fill(0, y + h, 240, 300 - y - h, BG);
+    }
+    // DISP-18: night red's active card has a heavier outline, its second line in the gaps: over them, once they are drawn
+    if whole && ferrite_ui::theme::get() == ferrite_ui::theme::NIGHT_RED && card_kind(app, a) != 3 {
+        app.drawn.hash[R_FRAME + a as usize] = 1; // (the card itself is drawn: its border alone)
+        draw_card(app, lcd, cx, a);
     }
 }
 
@@ -495,6 +502,8 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
             lcd.fill(cx, cy, 3, 3, BG);
         }
         lcd.fill_r(6, y, 228, h, 3, SURFACE);
+        // (night red's second line is outside this region but for its corners: `render` draws it whole)
+        let _outline = w::overlap_ok();
         w::card_border(lcd, 6, y, 228, h, border, big, BG);
         for r in [R_HEAD, R_FREQ, R_INFO, R_SUB] {
             app.drawn.hash[r + p] = 0;

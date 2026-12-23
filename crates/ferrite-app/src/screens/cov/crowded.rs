@@ -89,9 +89,6 @@ fn every_screen() {
             if i % 3 != n {
                 continue; // (each screen on one of the bands: the sweeps draw them all in ordinary states)
             }
-            if ferrite_ui::fonts::UI == "rt950" && matches!(d, Dest::Status) {
-                continue; // (its Scan row, one line, has no room for three slots' frequencies: a wording to pick)
-            }
             let mut t = T::ready();
             crowd(&mut t, bands, true);
             hear(&mut t, (i % 4) as u8);
@@ -102,9 +99,6 @@ fn every_screen() {
             }
             t.knob(1);
             t.knob(-1);
-            if ferrite_ui::fonts::UI == "rt950" && matches!(d, Dest::SaveChannel) {
-                continue; // (its refusal, "TX outside 64 to 1000 MHz", is cut in the RT-950's toast: a wording to pick)
-            }
             t.tap(Key::Menu);
         }
     }

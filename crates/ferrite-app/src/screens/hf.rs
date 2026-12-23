@@ -269,7 +269,7 @@ fn patch_box(lcd: &mut impl Panel, bar_y: i32) {
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         lcd.text4_rows(16, 140, b"Loading SSB patch", &TITLE, TEXT, SURFACE, 122, bar_y);
         lcd.fill_r(16, bar_y, W - 32, 8, 3, LINE);
-        lcd.text4(16, 174, b"For USB, LSB and CW", &BODY, SUB, SURFACE);
+        lcd.text4_rows(16, 174, b"For USB, LSB and CW", &BODY, SUB, SURFACE, bar_y + 9, 179); // (the bar's edge whole)
     });
 }
 

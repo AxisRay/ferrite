@@ -24,10 +24,14 @@ pub(super) fn render(this: Entry, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
                 Some(p) if this.freq_mode() => t.len().min(p + 4),
                 _ => t.len(),
             };
-            let mut x = 8 + lcd.text4_rows(8, 96, &t[..cut], &DIG_46, TEXT, BG, 48, 100);
-            if cut < t.len() {
-                x += lcd.text4_rows(x, 96, &t[cut..], &DIG_28, TEXT, BG, 48, 100);
-            }
+            let x = {
+                let _number = w::overlap_ok(); // one number in two sizes, as w::freq draws it
+                let mut x = 8 + lcd.text4_rows(8, 96, &t[..cut], &DIG_46, TEXT, BG, 48, 100);
+                if cut < t.len() {
+                    x += lcd.text4_rows(x, 96, &t[cut..], &DIG_28, TEXT, BG, 48, 100);
+                }
+                x
+            };
             lcd.fill(x + 3, 92, 16, 4, BLUE);
             lcd.fill(0, 112, 240, 1, LINE);
         });

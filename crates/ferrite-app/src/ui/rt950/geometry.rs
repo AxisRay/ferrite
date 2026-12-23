@@ -45,7 +45,7 @@ pub(crate) mod forms {
     /// The editor head's rows (top, bottom, baseline) and the head's left edge; the head's width bounds (the RM-08's
     /// 16 px: "VFO · Airband" is 130 px).
     pub(crate) const EH: (i32, i32, i32, i32) = (21, 39, 35, 26);
-    pub(crate) const HC: (i32, i32) = (66, 94);
+    pub(crate) const HC: (i32, i32) = (66, 98);
 
     /// How much further left the entry head's badge sits (the 16 px head is wider).
     pub(crate) const BADGE_DX: i32 = 0;
@@ -130,8 +130,9 @@ pub(crate) mod lists {
 
     /// A two-line row's metrics, normal and compact ([`crate::screens::lists::Row2`]).
     pub(crate) static GEO: [Geo; 2] = [
-            Geo { h: ROW2_H, tag: (4, 15, 16, 5, 18), arrow: 12, base: 17, rows: (1, 21), sub: (29, 18) },
-            Geo { h: ROW2C_H, tag: (0, 13, 10, 1, 12), arrow: 6, base: 10, rows: (0, 13), sub: (22, 13) },
+            // (the second line's descenders clear of the row's rule, the first's of the second line; a tag's of its frame)
+            Geo { h: ROW2_H, tag: (1, 18, 14, 2, 18), arrow: 9, base: 14, rows: (1, 18), sub: (27, 17) },
+            Geo { h: ROW2C_H, tag: (0, 13, 11, 1, 12), arrow: 6, base: 10, rows: (0, 13), sub: (20, 10) },
         ];
 }
 

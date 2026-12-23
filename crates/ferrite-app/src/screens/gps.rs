@@ -317,7 +317,8 @@ fn waypoints(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, fix: Option<F
     let rows = cur.rows(n, ROWS2, &ALL, |row, i| {
         if let Some(wp) = data.waypoint(i) {
             let (mut d, mut p) = (Buf::<16>::new(), Buf::<32>::new());
-            pos_text(wp.pos, app.set.coord_fmt, &mut p);
+            // (Ferrite XL: the grid square, so the distance has room beside it; the coordinates are on its page)
+            pos_text(wp.pos, if const { ferrite_ui::fonts::SBAR_SQUEEZE } { 3 } else { app.set.coord_fmt }, &mut p);
             let arrow = fix.map(|f| {
                 let (m, deg) = dist_bearing(f.pos, wp.pos);
                 dist_u(m, units, &mut d);

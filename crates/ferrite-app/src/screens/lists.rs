@@ -289,6 +289,7 @@ pub(crate) fn sym_icon(lcd: &mut impl Panel, x: i32, y: i32, key: u32, c: u16, b
         return false;
     }
     let ix = x + (TAG_W - 8 - ferrite_ui::aprs_sym::SIZE) / 2;
+    let _symbol = w::overlap_ok(); // the overlay character stands on the icon
     lcd.sym_icon(ix, y, alt, code, c, bg);
     if overlay != 0 {
         let s = [overlay];
