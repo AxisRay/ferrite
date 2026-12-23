@@ -253,10 +253,11 @@ pub(crate) mod fox {
 /// screens/map.rs
 pub(crate) mod map {
     // 240 x 320, 16 px text: as the RT-950's, the rings smaller for the taller lines (the hint bar from row 296).
-    /// The rings' middle and the outer one's radius; the map's top row and right edge (the picked one's name stays in).
+    /// The rings' middle and the outer one's radius; the map's top row and right edge (the picked one's name stays in; a
+    /// pick on the outer ring, 7 px each way, stays clear of the texts and rules).
     pub(crate) const CX: i32 = 120;
-    pub(crate) const CY: i32 = 146;
-    pub(crate) const R: i32 = 88;
+    pub(crate) const CY: i32 = 140;
+    pub(crate) const R: i32 = 85;
     pub(crate) const MAP_TOP: i32 = 47;
     pub(crate) const MAP_RIGHT: i32 = 238;
     /// Rules: under the counts, over the lines about the one picked.

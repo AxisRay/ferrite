@@ -464,7 +464,9 @@ pub trait Gfx: Panel {
     }
 
     /// A 1 px circle about (x, y), radius r (the map's rings, APRS-60).
+    #[cfg_attr(feature = "clipcheck", track_caller)]
     fn circle(&mut self, x: i32, y: i32, r: i32, c: u16) {
+        overlap_at!();
         if let Some(rec) = self.rec() {
             return rec.circle(x, y, r, c); // DISP-29
         }

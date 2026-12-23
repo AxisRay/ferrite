@@ -363,6 +363,10 @@ impl dyn Record + '_ {
     }
 
     pub(crate) fn circle(&mut self, x: i32, y: i32, r: i32, c: u16) {
+        #[cfg(feature = "clipcheck")]
+        if crate::overlap::recording() {
+            return crate::overlap::circle(x, y, r, c);
+        }
         self.put(&[OP_CIRCLE]);
         self.put_i(&[x, y, r]);
         self.put(&c.to_le_bytes());

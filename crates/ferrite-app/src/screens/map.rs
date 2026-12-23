@@ -418,11 +418,6 @@ impl Page {
             l.fill(x, y, rw, rh, LINE);
             let (x, y, rw, rh) = LOWER_RULE;
             l.fill(x, y, rw, rh, LINE);
-            if vis(CY - R, CY + R + 1) {
-                (1..=RINGS).for_each(|k| l.circle(CX, CY, R * k / RINGS, DIM));
-                l.fill(CX - 4, CY, 9, 1, TEXT); // you
-                l.fill(CX, CY - 4, 1, 9, TEXT);
-            }
         }
         // the picked one's name: its left, baseline and width
         let name = self.name();
@@ -431,29 +426,16 @@ impl Page {
             (nx, base, text4_width(name, &BODY_B))
         });
         // a line of text, its ink's rows alone (a 16 px font's box reaches past them)
-        let mut text = |x: i32, base: i32, s: &[u8], f: &'static ferrite_ui::font4::Font4, c: u16| {
+        let text = |lcd: &mut Option<&mut Band>, m: &mut Mix, x: i32, base: i32, s: &[u8], f: &'static ferrite_ui::font4::Font4, c: u16| {
             let (a, b) = (base - INK_UP, base + INK_DOWN);
             if s.is_empty() || !vis(a, b) {
                 return;
             }
-            m = m.n(x as u32).n(base as u32).b(s);
-            if let Some(l) = &mut lcd {
+            *m = m.n(x as u32).n(base as u32).b(s);
+            if let Some(l) = lcd {
                 l.text4_rows(x, base, s, f, c, BG, a, b);
             }
         };
-        // each ring's distance on it, south-east; N on the outer one
-        for k in 1..=RINGS {
-            let t = self.ring_text(k);
-            let d = R * k * 71 / (RINGS * 100);
-            let tw = text4_width(t.as_bytes(), &BODY);
-            let (x, base) = ((CX + d - tw / 2).min(MAP_RIGHT - tw), CY + d + BODY_MID);
-            // (left out where the picked one's name would cut it in half)
-            let cut = label.is_some_and(|(lx, lb, lw)| x < lx + lw && x + tw > lx && (base - lb).abs() < INK_UP + INK_DOWN);
-            if !cut {
-                text(x, base, t.as_bytes(), &BODY, SUB);
-            }
-        }
-        text(CX - BODY_ADV / 2, CY - R + BODY_MID, b"N", &BODY_B, SUB);
         for (i, t) in self.text.iter().enumerate() {
             let (x, wd, base, right) = TEXT_AT[i];
             if wd == 0 {
@@ -466,8 +448,28 @@ impl Page {
                 _ => (&BODY, SUB),
             };
             let s = w::fit(t.as_bytes(), f, wd);
-            text(if right { x + wd - text4_width(s, f) } else { x }, base, s, f, c);
+            text(&mut lcd, &mut m, if right { x + wd - text4_width(s, f) } else { x }, base, s, f, c);
         }
+        // the map itself: its names and distances go over its rings and marks, not over the texts beside it
+        let _over = w::overlap_ok();
+        if let Some(l) = lcd.as_mut().filter(|_| vis(CY - R, CY + R + 1)) {
+            (1..=RINGS).for_each(|k| l.circle(CX, CY, R * k / RINGS, DIM));
+            l.fill(CX - 4, CY, 9, 1, TEXT); // you
+            l.fill(CX, CY - 4, 1, 9, TEXT);
+        }
+        // each ring's distance on it, south-east; N on the outer one
+        for k in 1..=RINGS {
+            let t = self.ring_text(k);
+            let d = R * k * 71 / (RINGS * 100);
+            let tw = text4_width(t.as_bytes(), &BODY);
+            let (x, base) = ((CX + d - tw / 2).min(MAP_RIGHT - tw), CY + d + BODY_MID);
+            // (left out where the picked one's name would cut it in half)
+            let cut = label.is_some_and(|(lx, lb, lw)| x < lx + lw && x + tw > lx && (base - lb).abs() < INK_UP + INK_DOWN);
+            if !cut {
+                text(&mut lcd, &mut m, x, base, t.as_bytes(), &BODY, SUB);
+            }
+        }
+        text(&mut lcd, &mut m, CX - BODY_ADV / 2, CY - R + BODY_MID, b"N", &BODY_B, SUB);
         for &(x, y, kind) in &self.marks[..self.n as usize] {
             let (x, y) = (CX + x as i32, CY - y as i32);
             if vis(y - 3, y + 4) {
@@ -598,7 +600,8 @@ fn draw(me: Map, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>
         let y0 = w::SBAR_H + i as i32 * STRIP;
         let y1 = (y0 + STRIP).min(w::HINT_Y);
         if app.dirty(R_ROW + i, p.paint(None, y0, y1)) {
-            ferrite_ui::canvas::banded(lcd, 0, y0, W, y1 - y0, BG, |b| {
+            // (its texts go on in the next strip)
+            ferrite_ui::canvas::banded_part(lcd, 0, y0, W, y1 - y0, BG, |b| {
                 p.paint(Some(b), y0, y1);
             });
         }

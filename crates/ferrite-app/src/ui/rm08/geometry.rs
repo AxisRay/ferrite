@@ -260,8 +260,9 @@ pub(crate) mod fox {
 pub(crate) mod map {
     // 320 x 240, 16 px text: the rings at the left, the counts and the one picked in a column at the right (the hint
     // bar from row 216).
-    /// The rings' middle and the outer one's radius; the map's top row and right edge (the picked one's name stays in).
-    pub(crate) const CX: i32 = 95;
+    /// The rings' middle and the outer one's radius; the map's top row and right edge (the picked one's name stays in; a
+    /// pick on the outer ring, 7 px each way, stays clear of the texts and rules).
+    pub(crate) const CX: i32 = 93;
     pub(crate) const CY: i32 = 121;
     pub(crate) const R: i32 = 86;
     pub(crate) const MAP_TOP: i32 = 24;

@@ -322,6 +322,26 @@ fn crowded_with_long_names() {
     }
 }
 
+/// APRS-60.1, APRS-60.4: picked on the outer ring, at every bearing, near its edge or an arrow for one beyond it, the
+/// pick stays clear of the counts, the rules and the lines beside the rings (the render check judges each).
+#[test]
+fn picked_all_round_the_outer_ring() {
+    let mut t = T::ready();
+    for deg in (0..360).step_by(5) {
+        let (sin, cos) = (deg as f64).to_radians().sin_cos();
+        let to = |m: f64| off((m * sin) as i32, (m * cos) as i32);
+        let far = (0..45).map(|k| chan(k, "Far", off(140_000, k as i32 * 50))).collect::<Vec<_>>();
+        for (s, zoom) in [
+            (around(std::vec![station("VE3AAA-15", 60, to(14_900.0))], Vec::new()), 0),
+            (around(std::vec![station("VE3AAA-15", 60, to(80_000.0))], far), 1),
+        ] {
+            t.app.screen = Screen::Map(Map { zoom, ..Map::at_station(b"VE3AAA-15") });
+            let d = t.texts_in(&s);
+            assert!(d.contains("VE3AAA-15"), "{deg}: {d}");
+        }
+    }
+}
+
 /// APRS-60.1: a channel put north of here through the records shows on the map where it is said to be.
 #[test]
 fn a_channel_just_placed() {
