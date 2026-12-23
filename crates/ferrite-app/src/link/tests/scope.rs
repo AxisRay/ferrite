@@ -188,6 +188,7 @@ fn starts_changes_and_stops() {
     let h = r.scope(BT, &start(0, 0, 0));
     assert_eq!((h.flags, h.centre, h.step, h.bars), (ls::RUNNING | ls::YOURS, 14_652_000, 2500, 60));
     assert!(r.on_scope());
+    let own = (r.app.set.scope_step, r.app.set.scope_bars);
     let sweeps = |r: &Rig| r.cmds.iter().filter(|c| matches!(c, RadioCmd::Sweep { on: true, .. })).count();
     assert_eq!(sweeps(&r), 1);
     assert_eq!(r.scope(BT, &start(0, 0, 0)), h);
@@ -196,13 +197,18 @@ fn starts_changes_and_stops() {
     let h = r.scope(BT, &start(44_600_000, 1250, 120));
     assert_eq!((h.centre, h.step, h.bars), (44_600_000, 1250, 120));
     assert!(r.cmds.contains(&RadioCmd::Sweep { centre: 44_600_000, step: 1250, on: true }));
-    assert_eq!((screen::step_of(&r.app), screen::bars_n(&r.app)), (1250, 120), "the radio's settings, as 1 and 3 change them");
+    assert_eq!((screen::step_of(&r.app), screen::bars_n(&r.app)), (1250, 120));
+    assert_eq!((r.app.set.scope_step, r.app.set.scope_bars), own, "the radio's settings stay");
     let h = r.scope(BT, &start(44_610_000, 0, 0));
     assert_eq!((h.centre, h.step, h.bars), (44_610_000, 1250, 120), "0 keeps");
     let h = r.scope(BT, &[ls::STOP]);
     assert_eq!((h.flags, h.centre), (0, 0));
     assert!(matches!(r.app.screen, Screen::Home) && r.live.mode == ModeLive::Off);
+    assert_eq!((h.step, h.bars), (2500, 60), "the radio's own again");
     assert_eq!(r.scope(BT, &[ls::STOP]).flags, 0, "stop twice is fine");
+    let h = r.scope(BT, &start(0, 1250, 240));
+    assert_eq!((h.step, h.bars), (1250, 240), "from the first sweep");
+    assert!(r.cmds.contains(&RadioCmd::ScopeCfg { bars: 240, dwell: r.app.set.scope_dwell, strip: false }));
     let first = {
         r.cmds.clear();
         r.scope(BT, &start(14_500_000, 0, 0));
@@ -449,6 +455,28 @@ fn the_persons_scope_stays() {
     r.app.back();
     r.pass(100);
     assert!(r.on_scope());
+}
+
+/// LINK-84.1: a head's step and bars are its own: a person's scope goes back to the radio's when the head goes, and a
+/// value picked on the radio meanwhile (1, 3) is the radio's from then on.
+#[test]
+fn the_heads_step_and_bars_are_not_saved() {
+    let mut r = rig();
+    r.app.open(Dest::BandScope);
+    r.radio();
+    r.scope(CABLE, &start(0, 1250, 240));
+    assert_eq!((screen::step_of(&r.app), screen::bars_n(&r.app)), (1250, 240));
+    r.cmds.clear();
+    r.scope(CABLE, &[ls::STOP]);
+    assert!(r.on_scope());
+    assert_eq!((screen::step_of(&r.app), screen::bars_n(&r.app)), (2500, 60));
+    assert!(r.cmds.iter().any(|c| matches!(c, RadioCmd::ScopeCfg { bars: 60, .. })), "swept again with them");
+    // from 30, one press of 1 is 60: the setting it had, and still the person's
+    r.scope(CABLE, &start(0, 1250, 30));
+    r.tap(Key::Digit(1));
+    assert_eq!((r.app.set.scope_bars, screen::bars_n(&r.app), screen::step_of(&r.app)), (1, 60, 1250));
+    r.scope(CABLE, &[ls::STOP]);
+    assert_eq!((screen::step_of(&r.app), screen::bars_n(&r.app)), (2500, 60));
 }
 
 /// LINK-84.4, LINK-84.2: every key on the radio works: BACK leaves the scope and the head is told once that it stopped;

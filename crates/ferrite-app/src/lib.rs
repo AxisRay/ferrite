@@ -470,6 +470,9 @@ pub struct App {
     pub cable_link: bool,
     /// LINK-84: the link session that has the band scope, and whether it opened it ([`link`]'s `scope`); 0 none.
     pub(crate) link_scope: u8,
+    /// LINK-84.1: that session's bars and step (indexes) over the radio's settings, each with the setting it stands over;
+    /// nothing is saved, and it ends with the session's scope ([`App::link_scope_over`]).
+    pub(crate) link_scope_set: [[u8; 2]; 2],
     /// Refusal beeps sent since power-on (SND-4), wrapping: the refused screen's readback shows it (`beeps=`), as
     /// the 80 ms beep is too short to catch with `gpio` samples over the link.
     pub(crate) refusal_beeps: u8,
@@ -690,6 +693,7 @@ impl App {
             speaker_off: false,
             cable_link: false,
             link_scope: 0,
+            link_scope_set: [[255; 2]; 2],
             refusal_beeps: 0,
             timeout_beep: 0,
             cw_sent: 0,

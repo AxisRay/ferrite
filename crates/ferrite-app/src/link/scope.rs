@@ -46,6 +46,13 @@ impl App {
         self.link_scope & OPENED != 0
     }
 
+    /// The bars (`i` 0) or step (1) index in use: the session's while it has the scope and the radio's setting is still
+    /// the one it stands over, else the setting (LINK-84.1).
+    pub(crate) fn link_scope_over(&self, i: usize, set: u8) -> u8 {
+        let [over, to] = self.link_scope_set[i];
+        if self.link_scope != 0 && over == set { to } else { set }
+    }
+
     /// LINK-84.4: `by`'s session lets the scope go: the screen it opened closes, unless a person has gone on from it
     /// (its options, a typed centre): then it is theirs. One a person had opened stays.
     pub(crate) fn link_scope_end(&mut self, by: u8) {
@@ -53,9 +60,16 @@ impl App {
             return;
         }
         let close = self.link_scope_opened() && matches!(self.screen, Screen::Scope(_));
+        let was = (screen::step_ix(self), screen::bars_n(self));
         self.link_scope = 0;
         if close {
             self.go_home();
+        } else if self.radio.mode == Mode::Scope && was != (screen::step_ix(self), screen::bars_n(self)) {
+            // the scope that stays goes on with the radio's own settings (LINK-84.1)
+            match self.screen {
+                Screen::Scope(s) => self.screen = screen::recentre(self, s, self.radio.centre),
+                _ => screen::send_sweep(self, self.radio.centre),
+            }
         }
     }
 
@@ -97,13 +111,19 @@ impl App {
             0 => None,
             b => Some(SCOPE_BAR_COUNTS.iter().position(|&x| x == b).ok_or(txt!("bars: 30, 60, 120 or 240"))?),
         };
-        // the settings only when they differ (they are saved, as 1 and 3 on the screen save them: SCOPE-3)
+        // only for this session's scope: the radio's settings stay as they are
+        if self.link_scope == 0 {
+            self.link_scope_set = [[255; 2]; 2];
+        }
         let mut new = false;
         if let Some(i) = step.filter(|&i| i != screen::step_ix(self)) {
-            (self.set.scope_step, new) = (i as u8, true);
+            (self.link_scope_set[1], new) = ([self.set.scope_step, i as u8], true);
         }
         if let Some(i) = bars.filter(|_| bars.map(|i| SCOPE_BAR_COUNTS[i] as usize) != Some(screen::bars_n(self))) {
-            (self.set.scope_bars, new) = (i as u8, true);
+            (self.link_scope_set[0], new) = ([self.set.scope_bars, i as u8], true);
+        }
+        if self.link_scope == 0 {
+            self.link_scope = (by + 1) | if running { 0 } else { OPENED };
         }
         if let (Screen::Scope(s), true) = (self.screen, running) {
             let to = if centre != 0 { centre } else { self.radio.centre };
@@ -118,9 +138,6 @@ impl App {
             }
             self.reconcile_mode(); // MODE-2: its sweep starts, once
             self.toast_t(b"Scope", txt!("opened over the link"));
-        }
-        if self.link_scope == 0 {
-            self.link_scope = (by + 1) | if running { 0 } else { OPENED };
         }
         Ok(())
     }
