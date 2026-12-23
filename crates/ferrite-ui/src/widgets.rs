@@ -121,6 +121,16 @@ pub fn cut_ok<'a>(s: &'a [u8], _: &Font4, _: i32) -> &'a [u8] {
 #[cfg(feature = "clipcheck")]
 pub use fit as cut_ok;
 
+/// A fixed text of ours (a label, a help line), written to its room `w`: the radio doesn't measure it; host tests fail
+/// where it doesn't fit ([`fit`]).
+#[cfg(not(feature = "clipcheck"))]
+#[inline(always)]
+pub fn fixed<'a>(s: &'a [u8], _: &Font4, _: i32) -> &'a [u8] {
+    s
+}
+#[cfg(feature = "clipcheck")]
+pub use fit as fixed;
+
 /// A line too long for `w` split in two for two lines (an e-mail, SETUP-11): before its '@' when both parts fit,
 /// else where the first line is full; the second is cut to `w` too. Short enough: the line and nothing.
 pub fn two_lines<'a>(s: &'a [u8], f: &Font4, w: i32) -> (&'a [u8], &'a [u8]) {
@@ -585,103 +595,14 @@ pub fn key_line(lcd: &mut impl Panel, x: i32, x_end: i32, baseline: i32, key: &s
 /// The hint bar holds at most this many key + label pairs (KEY-9): more overflow 240 px in the 12 px font.
 pub const HINT_MAX: usize = 3;
 
-/// The hint bar's width for these pairs, with the smallest gap (8 px) between them; it fits when this is at
-/// most 224 (8 px margins).
+/// The hint bar's width for these pairs, with the smallest gap between them; it fits when this is at most W - 16 (8 px
+/// margins).
 pub fn hint_width(lcd: &mut impl Panel, items: &[(&str, &str)]) -> i32 {
-    if crate::fonts::LARGE {
-        let (n, _, w) = hint_plan(lcd, items);
-        return w[..n].iter().sum::<i32>() + HINT_GAP * (n as i32 - 1).max(0);
-    }
-    let n = items.len().min(HINT_MAX);
-    let w: i32 = items[..n].iter().map(|(k, l)| key_label(lcd, 0, 0, k, l, BG, false)).sum();
-    w + 8 * (n as i32 - 1).max(0)
+    items.iter().map(|(k, l)| key_label(lcd, 0, 0, k, l, BG, false) + HINT_GAP).sum::<i32>() - HINT_GAP
 }
 
-/// Ferrite Large's hint bar: a hint's shorter word, for a bar its own is too long for.
-fn short_hint(l: &str) -> &str {
-    match l {
-        "again: 4-digit MHz" => "4 digits",
-        "Calibration" => "Cal",
-        "Change" => "Set",
-        "Clear all" => "Clear",
-        "Delete" => "Del",
-        "Direction" => "Dir",
-        "Do it" => "Do",
-        "Full menu" => "Menu",
-        "Go on" => "Next",
-        "Insert" => "Add",
-        "Listen" => "Hear",
-        "Marker" => "Mark",
-        "Message" => "Msg",
-        "On/off" => "On",
-        "Picture" => "Pic",
-        "Prev/next" => "Page",
-        "Region default" => "Region",
-        "Release: done" => "Done",
-        "Satellite" => "Sat",
-        "Skip always" => "Always",
-        "Turn off" => "Off",
-        "Type it" => "Type",
-        "Use heard" => "Use",
-        l => l,
-    }
-}
-
-/// Which hint a bar too narrow for all does without first (0 first): the arrows move, the digits type or pick, and Hold
-/// MENU is every screen's more; 4 is a hint the bar never leaves out while another can go.
-fn spare(k: &str) -> u8 {
-    match k.as_bytes() {
-        [0x18..=0x1b, ..] => 0,
-        [b'0', b'-', ..] => 1,
-        _ if k == "Any key" => 2,
-        _ if k == "Hold MENU" => 3,
-        _ => 4,
-    }
-}
-
-/// The least between two hints in Ferrite Large's bar.
-const HINT_GAP: i32 = 6;
-
-/// Ferrite Large's hint bar: the pairs as they fit the bigger text. A key is never drawn without its word, but BACK
-/// (its name says it). When all of them don't fit: BACK's word goes, then the others take their shorter words, from the
-/// last back; still too long, one pair goes whole ([`spare`]): the first whose going is enough. Returns how many pairs,
-/// each one, and its width.
-fn hint_plan<'a>(lcd: &mut impl Panel, items: &[(&'a str, &'a str)]) -> (usize, [(&'a str, &'a str); HINT_MAX], [i32; HINT_MAX]) {
-    let mut n = items.len().min(HINT_MAX);
-    let (mut t, mut w) = ([("", ""); HINT_MAX], [0i32; HINT_MAX]);
-    let mut wide = |t: (&str, &str)| key_label(lcd, 0, 0, t.0, t.1, BG, false);
-    for i in 0..n {
-        t[i] = items[i];
-        w[i] = wide(t[i]);
-    }
-    let over = |n: usize, w: &[i32; HINT_MAX]| w[..n].iter().sum::<i32>() + HINT_GAP * (n as i32 - 1).max(0) > W - 16;
-    for step in 0..2 {
-        for i in (0..n).rev() {
-            if !over(n, &w) {
-                break;
-            }
-            let back = t[i].0 == "BACK" && t[i].1 != "Delete";
-            if step == 0 && back {
-                t[i].1 = "";
-            } else if step == 1 {
-                t[i].1 = short_hint(t[i].1);
-            }
-            w[i] = wide(t[i]);
-        }
-    }
-    while over(n, &w) && n > 1 {
-        let fits = |i: &usize| {
-            let mut v = w;
-            v[*i] = -HINT_GAP;
-            !over(n, &v)
-        };
-        let gone = (0..n).filter(fits).min_by_key(|&i| spare(t[i].0)).unwrap_or(n - 1);
-        t.copy_within(gone + 1..n, gone);
-        w.copy_within(gone + 1..n, gone);
-        n -= 1;
-    }
-    (n, t, w)
-}
+/// The least between two hints.
+pub const HINT_GAP: i32 = if crate::fonts::LARGE { 6 } else { 8 };
 
 /// Something drawn in the hint bar's place (the RM-08's C strip): host tests' clip check counts its writes to those
 /// rows as the hint bar's (a zero-size guard on the radio).
@@ -750,6 +671,21 @@ pub fn over_screen() -> OverScreen {
     )
 }
 
+/// Host tests: a line of values wrapped at `cut` with a number's unit alone on the next line ("10.0" / "ms"; running
+/// text may break there); nothing on the radio.
+#[inline(always)]
+#[allow(unused_variables)]
+pub fn lone_unit(s: &[u8], cut: usize) {
+    #[cfg(feature = "clipcheck")]
+    if cut < s.len() && s[..cut].last().is_some_and(u8::is_ascii_digit) {
+        let rest = s[cut..].trim_ascii_start();
+        let (word, after) = rest.split_at(rest.iter().position(|&c| c == b' ').unwrap_or(rest.len()));
+        if (after.is_empty() || after.starts_with(" \u{b7}".as_bytes())) && [b"ms".as_slice(), b"s", b"min", b"h", b"Hz", b"kHz", b"MHz", b"dB", b"dBm", b"m", b"km", b"mi", b"ft", b"V", b"W"].contains(&word) {
+            crate::clipcheck::note("unit", s, cut as i32, 0);
+        }
+    }
+}
+
 /// A clipped text, for drawing code outside this crate: `note` gives the kind (as [`crate::clipcheck`] has them),
 /// the text, its room and its width. Called only in host tests: nothing on the radio, not even the arguments.
 #[inline(always)]
@@ -776,23 +712,24 @@ fn hint_bar_now(lcd: &mut impl Panel, items: &[(&str, &str)]) {
     let base = HINT_Y + HINT_BASE; // text rows HINT_Y + 2 .. HINT_Y + HINT_H - 1
     lcd.fill(0, HINT_Y + 1, W, 1, BG);
     lcd.fill(0, HINT_Y + HINT_H - 1, W, 1, BG);
-    if crate::fonts::LARGE {
-        hint_bar_large(lcd, items);
-    } else {
-        hint_bar_std(lcd, base, items);
-    }
+    hint_bar_pairs(lcd, base, items);
     // KEY-9.2: the rule last: Ferrite Large's labels reach up to HINT_Y (their baseline 14 rows down, the bezel's
     // margin below), and drawn after it they broke it above each label.
     lcd.fill(0, HINT_Y, W, 1, RULE);
 }
 
-fn hint_bar_std(lcd: &mut impl Panel, base: i32, items: &[(&str, &str)]) {
+fn hint_bar_pairs(lcd: &mut impl Panel, base: i32, items: &[(&str, &str)]) {
     let n = items.len().min(HINT_MAX);
     let mut w = [0i32; HINT_MAX];
     for i in 0..n {
         w[i] = key_label(lcd, 0, base, items[i].0, items[i].1, BG, false);
     }
     let total: i32 = w[..n].iter().sum();
+    // host tests: the set is made to fit where it is written (the app's `hints!`)
+    #[cfg(feature = "clipcheck")]
+    if total + (if crate::fonts::LARGE { HINT_GAP } else { 4 }) * (n as i32 - 1) > W - 16 || items.iter().any(|&(k, l)| l.is_empty() && k != "BACK") {
+        crate::clipcheck::note("hintword", items.iter().map(|(k, l)| std::format!("{k} {l}")).collect::<std::vec::Vec<_>>().join(" | ").as_bytes(), W - 16, total);
+    }
     let gap = if n > 1 { (W - 16 - total) / (n as i32 - 1) } else { 0 };
     let (mut x, mut end) = (8, 0);
     for i in 0..n {
@@ -801,34 +738,6 @@ fn hint_bar_std(lcd: &mut impl Panel, base: i32, items: &[(&str, &str)]) {
         }
         lcd.fill(end, HINT_Y + 2, x - end, HINT_H - 3, BG);
         key_label(lcd, x, base, items[i].0, items[i].1, BG, true);
-        end = x + w[i];
-        x = end + gap;
-    }
-    lcd.fill(end, HINT_Y + 2, W - end, HINT_H - 3, BG);
-}
-
-/// [`hint_bar_now`] in Ferrite Large: the pairs as [`hint_plan`] fits them.
-fn hint_bar_large(lcd: &mut impl Panel, items: &[(&str, &str)]) {
-    let base = HINT_Y + HINT_BASE;
-    let (n, t, w) = hint_plan(lcd, items);
-    // host tests: a key drawn without its word (but BACK's), or a pair left out that isn't one to spare
-    #[cfg(feature = "clipcheck")]
-    for &(k, l) in items {
-        let as_drawn = t[..n].iter().find(|t| t.0 == k);
-        if as_drawn.map_or(spare(k) == 4, |d| d.1.is_empty() && !l.is_empty() && k != "BACK") {
-            let all = items.iter().map(|(k, l)| std::format!("{k} {l}")).collect::<std::vec::Vec<_>>().join(" | ");
-            crate::clipcheck::note("hintword", std::format!("{k} {l} of {all}").as_bytes(), W - 16, 0);
-        }
-    }
-    let total: i32 = w[..n].iter().sum();
-    let gap = if n > 1 { (W - 16 - total) / (n as i32 - 1) } else { 0 };
-    let (mut x, mut end) = (8, 0);
-    for i in 0..n {
-        if i == n - 1 && n > 1 {
-            x = W - 8 - w[i];
-        }
-        lcd.fill(end, HINT_Y + 2, x - end, HINT_H - 3, BG);
-        key_label(lcd, x, base, t[i].0, t[i].1, BG, true);
         end = x + w[i];
         x = end + gap;
     }
@@ -931,6 +840,7 @@ pub fn wrap(lcd: &mut impl Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i3
                 }
             }
         }
+        lone_unit(rest, cut);
         let line = &rest[..cut];
         // (Ferrite Large: the bigger lines' boxes overlap by 3 rows, so each keeps its descenders and the next starts
         // under them)
@@ -1922,76 +1832,48 @@ impl StatusBar {
     }
 }
 
+/// The status bar's short names ([`squeeze_name`]): a name, its short form, each ended by a NUL.
+const SHORT_NAMES: ferrite_core::strtab::List = ferrite_core::strtab::List(
+    "Band scope\0Scope\0Busy lock\0Busy\0Bluetooth\0BT\0APRS log\0APRS\0Heard\0APRS\0Smart\0APRS\0\
+     Traffic\0APRS\0Advanced\0Adv\0Backlight\0Disp\0Display\0Disp\0Callsign\0Call\0Channel\0Chan\0\
+     Channels\0Chan\0Compose\0New\0Counter\0Freq\0Frequency\0Freq\0DTMF mem\0DTMF\0Decoders\0Dec\0\
+     Distress\0DSC\0Event\0Log\0Event log\0Log\0Events\0Log\0Fox hunt\0Fox\0Key test\0Keys\0\
+     Shortcut\0Keys\0Location\0Loc\0Mailbox\0Mail\0Message\0Msg\0Messages\0Msgs\0Options\0Opts\0\
+     POCSAG\0Page\0Passes\0Sat\0Position\0Pos\0Repeater\0Rptr\0Search\0Find\0Squelch\0SQL\0\
+     Status\0Stat\0System\0Sys\0Tones\0Tone\0Refused\0TX\0Transmit\0TX\0Waypoint\0Wpts\0",
+);
+/// Those whose short form is this bar's own. (Ferrite XL: names of 8 letters or fewer too, whole beside the mail badge in
+/// 12 px, short only at 16 px.)
+const SHORT_NAMES_HERE: ferrite_core::strtab::List = ferrite_core::strtab::List(if crate::fonts::SBAR_SQUEEZE {
+    "My station\0Stn\0Battery\0Batt\0Beacon\0Bcn\0Checks\0Test\0Confirm\0Conf\0Contacts\0Cont\0Digipeat\0Digi\0\
+     Extend\0Ext\0Manual\0Help\0Mic gain\0Mic\0Offset\0Shift\0Ranges\0Range\0Recent\0HF\0\
+     RX tone\0Tone\0Reverse\0Rev\0Side+PTT\0Side\0Sounds\0Sound\0Update\0Upd\0Weather\0WX\0\
+     Menu nos\0Menu\0EDIT A\0EDIT\0EDIT B\0EDIT\0EDIT C\0EDIT\0Writing\0Link\0Permit\0TX\0"
+} else {
+    "My station\0Station\0"
+});
+
+/// `name`'s short form: one loop over the two tables.
+fn short_name(name: &[u8]) -> &'static [u8] {
+    if name.starts_with(b"MENU ") {
+        return b"Menu";
+    }
+    let mut t = ferrite_core::strtab::items(SHORT_NAMES.0).chain(ferrite_core::strtab::items(SHORT_NAMES_HERE.0));
+    while let (Some(long), Some(short)) = (t.next(), t.next()) {
+        if long.as_bytes() == name {
+            return short.as_bytes();
+        }
+    }
+    b""
+}
+
 /// The status bar: a screen's name in `room` px beside the marks: whole, else in four letters at most, else
 /// nothing (never part of a word: "Squel").
 pub fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
     if text4_width(name, &BODY) <= room {
         return name;
     }
-    let s: &[u8] = match name {
-        b"Band scope" => b"Scope",
-        b"Busy lock" => b"Busy",
-        b"Bluetooth" => b"BT",
-        b"APRS log" | b"Heard" | b"Smart" | b"Traffic" => b"APRS",
-        b"Advanced" => b"Adv",
-        b"Backlight" | b"Display" => b"Disp",
-        b"Callsign" => b"Call",
-        b"Channel" | b"Channels" => b"Chan",
-        b"Compose" => b"New",
-        b"Counter" | b"Frequency" => b"Freq",
-        b"DTMF mem" => b"DTMF",
-        b"Decoders" => b"Dec",
-        b"Distress" => b"DSC",
-        b"Event" | b"Event log" | b"Events" => b"Log",
-        b"Fox hunt" => b"Fox",
-        b"Key test" | b"Shortcut" => b"Keys",
-        b"Location" => b"Loc",
-        b"Mailbox" => b"Mail",
-        b"Message" => b"Msg",
-        b"My station" if crate::fonts::SBAR_SQUEEZE => b"Stn",
-        b"My station" => b"Station",
-        b"Messages" => b"Msgs",
-        b"Options" => b"Opts",
-        b"POCSAG" => b"Page",
-        b"Passes" => b"Sat",
-        b"Position" => b"Pos",
-        b"Repeater" => b"Rptr",
-        b"Search" => b"Find",
-        b"Squelch" => b"SQL",
-        b"Status" => b"Stat",
-        b"System" => b"Sys",
-        b"Tones" => b"Tone",
-        b"Refused" | b"Transmit" => b"TX",
-        b"Waypoint" => b"Wpts",
-        _ if name.starts_with(b"MENU ") => b"Menu",
-        // (8 letters or fewer: whole beside the mail badge in 12 px, short only at 16 px)
-        _ if crate::fonts::SBAR_SQUEEZE => match name {
-            b"Battery" => b"Batt",
-            b"Beacon" => b"Bcn",
-            b"Checks" => b"Test",
-            b"Confirm" => b"Conf",
-            b"Contacts" => b"Cont",
-            b"Digipeat" => b"Digi",
-            b"Extend" => b"Ext",
-            b"Manual" => b"Help",
-            b"Mic gain" => b"Mic",
-            b"Offset" => b"Shift",
-            b"Ranges" => b"Range",
-            b"Recent" => b"HF",
-            b"RX tone" => b"Tone",
-            b"Reverse" => b"Rev",
-            b"Side+PTT" => b"Side",
-            b"Sounds" => b"Sound",
-            b"Update" => b"Upd",
-            b"Weather" => b"WX",
-            b"Menu nos" => b"Menu",
-            b"EDIT A" | b"EDIT B" | b"EDIT C" => b"EDIT",
-            b"Writing" => b"Link",
-            b"Permit" => b"TX",
-            _ => b"",
-        },
-        _ => b"",
-    };
+    let s = short_name(name);
     if text4_width(s, &BODY) <= room {
         // (five letters go only beside ten unread or more, at 16 px)
         if s.is_empty() && name.len() > if crate::fonts::SBAR_SQUEEZE { 5 } else { 8 } && room >= text4_width(b"Scan", &BODY) {
@@ -2075,7 +1957,7 @@ fn sat_icon(lcd: &mut impl Panel, x: i32, y: i32, c: u16) {
 /// differently ([`rm08_key`]). A constant check, so the RT-950's build has none of it. Tests expect hint text through
 /// this too.
 #[inline(always)]
-pub fn shown_key(k: &str) -> &str {
+pub const fn shown_key(k: &str) -> &str {
     if const { ferrite_core::model::MODEL.id == 2 } {
         rm08_key(k)
     } else {
@@ -2088,20 +1970,20 @@ pub fn shown_key(k: &str) -> &str {
 /// mic's P1 and P2, the mic's PTT is PTT A and there is no PTT B, and the only sideways key is BAND (right). Every
 /// other key is printed as the RT-950's.
 #[inline(always)]
-fn rm08_key(k: &str) -> &str {
-    match k {
-        "OK" => "Push",
-        "*/OK" => "*/Push",
-        "BACK" => "EXIT",
-        "Hold MENU" => "Hold Push",
-        "Hold BACK" => "Hold mic EXIT",
-        "ABC" => "A/B",
-        "Hold ABC" => "Hold A/B",
-        "SIDE1" | "PF1" => "P1",
-        "SIDE2" | "PF2" => "P2",
-        "PTT A" => "PTT", // one PTT, the mic's: the RT-950's PTT A
-        "PTT B" => "",    // no key on the RM-08
-        "\x1b\x1a" => "BAND",
+const fn rm08_key(k: &str) -> &str {
+    match k.as_bytes() {
+        b"OK" => "Push",
+        b"*/OK" => "*/Push",
+        b"BACK" => "EXIT",
+        b"Hold MENU" => "Hold Push",
+        b"Hold BACK" => "Hold mic EXIT",
+        b"ABC" => "A/B",
+        b"Hold ABC" => "Hold A/B",
+        b"SIDE1" | b"PF1" => "P1",
+        b"SIDE2" | b"PF2" => "P2",
+        b"PTT A" => "PTT", // one PTT, the mic's: the RT-950's PTT A
+        b"PTT B" => "",    // no key on the RM-08
+        b"\x1b\x1a" => "BAND",
         _ => k,
     }
 }

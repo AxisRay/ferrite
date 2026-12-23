@@ -11,6 +11,7 @@
 use super::shared::*;
 use super::{Cx, HintList, Hints, View};
 use crate::chan::{ChannelStore, MAX_CHANNELS};
+use crate::hints;
 use crate::keys::{KeyEvent, Press};
 use crate::slot::{band_name, band_of, band_near, chan_label, STEPS};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
@@ -18,7 +19,8 @@ use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
-use ferrite_ui::panel::Panel;
+use ferrite_ui::fonts::LARGE;
+use ferrite_ui::panel::{Panel, W};
 use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
@@ -488,23 +490,33 @@ impl View for Entry {
 impl Entry {
     /// The hint bar (KEY-9): built at run time, so not a packed set ([`super::Screen::hints`]).
     pub(crate) fn hint_list(self) -> HintList {
-        let back = if self.n == 0 { ("BACK", "Back") } else { ("BACK", "Delete") };
+        // (each with BACK's two words: a set is packed as this radio's bar shows it, `hintplan`)
+        macro_rules! back {
+            ($($h:tt)+) => {
+                if self.n == 0 { hints!($($h)+, "BACK" "Back") } else { hints!($($h)+, "BACK" "Delete") }.list()
+            };
+        }
         if self.accepts_star() {
-            HintList::new(&[("*/OK", "Go"), back]) // VFO-24
+            back!("*/OK" "Go") // VFO-24
         } else if self.wide_next() {
-            HintList::new(&[("*", "again: 4-digit MHz"), back]) // VFO-21: "129." on 100-130
+            hints!("*" "again: 4-digit MHz", "BACK" "Delete").list() // VFO-21: "129." on 100-130
         } else if self.freq_mode() && self.wide && self.n == 3 {
-            // VFO-21: "129" after \* \*: the fourth MHz digit's range (130 has only 1300 in reach)
-            let range = wide(self.three());
-            HintList::new(&[(if self.three() == 130 { "0" } else { "0-9" }, range), back])
+            // VFO-21: "129" after \\* \\*: the fourth MHz digit's range (130 has only 1300 in reach)
+            if self.three() == 130 {
+                hints!("0" "1300 MHz", "BACK" "Delete").list()
+            } else if const { LARGE && W < 320 } {
+                hints!("0-9" "1000-1009 MHz", "BACK" "Delete").list() // (Ferrite XL: no room for the range, BACK alone)
+            } else {
+                HintList::new(&[("0-9", wide(self.three())), ("BACK", "Delete")])
+            }
         } else if self.to == EntryFor::OffsetAmount && !self.accepts_star() {
-            HintList::new(&[("^v", "+/-"), ("OK", "Go"), back]) // VFO-26.5
+            back!("^v" "+/-", "OK" "Go") // VFO-26.5
         } else if self.n == 0 && self.to == EntryFor::Setting(FreqSet::Aprs) {
-            HintList::new(&[("#", "Region default"), ("OK", "Go"), back]) // APRS-15.1
+            hints!("#" "Region default", "OK" "Go", "BACK" "Back").list() // APRS-15.1
         } else if self.freq_mode() {
-            HintList::new(&[("*", "Point"), ("OK", "Go"), back])
+            back!("*" "Point", "OK" "Go")
         } else {
-            HintList::new(&[("0-9", "Number"), ("OK", "Go"), back])
+            back!("0-9" "Number", "OK" "Go")
         }
     }
 }

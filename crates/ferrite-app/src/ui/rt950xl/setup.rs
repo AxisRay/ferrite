@@ -223,7 +223,7 @@ fn choice(lcd: &mut impl Panel, y: i32, h: i32, name: &[u8], note: &[u8], sel: b
         // the note as wide as it is ("UTC+1, GPS" is 100 px), the name the rest ("United Kingdom" is 140)
         let nw = text4_width(note, &BODY);
         let room = W - 34 - nw - if nw > 0 { 8 } else { 0 };
-        w::field(lcd, 17, room, y + 1, y + h - 1, base, w::fit(name, &BODY, room), &w::st(&BODY, TEXT, bg, Align::Left));
+        w::field(lcd, 17, room, y + 1, y + h - 1, base, w::fixed(name, &BODY, room), &w::st(&BODY, TEXT, bg, Align::Left));
         w::field(lcd, W - 17 - nw, nw, y + 1, y + h - 1, base, note, &w::st(&BODY, SUB, bg, Align::Right));
     });
 }

@@ -133,7 +133,7 @@ pub(crate) fn keypad(lcd: &mut impl Panel, y: i32, legend: impl Fn(u8) -> &'stat
             let kw = lcd.text4_rows(cx + 6, cy + 16, key, &BODY_B, TEXT, BG, cy + 1, cy + 21);
             // (the 16 px text's "space" and "comma" whole)
             const GAP: i32 = crate::screens::geometry::forms::LEGEND_GAP;
-            let t = w::fit(text, &BODY, KW - 4 - GAP - kw);
+            let t = w::fixed(text, &BODY, KW - 4 - GAP - kw);
             lcd.text4_rows(cx + GAP + kw, cy + 16, t, &BODY, SUB, BG, cy + 1, cy + 21);
         });
     }

@@ -422,7 +422,7 @@ fn aprs_card(app: &mut App, lcd: &mut impl Panel, data: &dyn Data, s: u8, y: i32
                 let rf = if k.countdown { rw + 6 } else { room };
                 w::field(lcd, W - 14 - rf, rf, y + 23, y + 43, y + 40, k.right.as_bytes(), &w::st(&BODY_B, rc, SURFACE, Align::Right));
                 if k.countdown {
-                    w::field(lcd, W - 14 - room, room - rw - 6, y + 23, y + 43, y + 40, w::fit(b"Beacon in", &BODY, room - rw - 6), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
+                    w::field(lcd, W - 14 - room, room - rw - 6, y + 23, y + 43, y + 40, w::fixed(b"Beacon in", &BODY, room - rw - 6), const { &w::st(&BODY, SUB, SURFACE, Align::Right) });
                 }
             });
         }

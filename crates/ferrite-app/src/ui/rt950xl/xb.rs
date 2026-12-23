@@ -321,7 +321,7 @@ fn cell12(lcd: &mut impl Panel, x: i32, y: i32, wd: i32, h: i32, label: &[u8], v
     let (bg, border, lc) = if focused { (FOCUS, BLUE, BLUE) } else { (BG, LINE, SUB) };
     ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
         lcd.fill(x, y, wd, h, bg);
-        let lw = lcd.text4_rows(x + 6, y + 12, w::fit(label, &UI_12, wd - 10), &UI_12, lc, bg, y + 2, y + 14);
+        let lw = lcd.text4_rows(x + 6, y + 12, w::fixed(label, &UI_12, wd - 10), &UI_12, lc, bg, y + 2, y + 14);
         if focused && lw + 14 < wd - 6 {
             w::knob_mark(lcd, x + 6 + lw + 4, y + 3, BLUE, bg);
         }

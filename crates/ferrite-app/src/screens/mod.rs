@@ -134,6 +134,8 @@ pub mod scan;
 pub mod scanlists;
 pub mod scope;
 pub mod setup;
+#[doc(hidden)]
+pub mod hintplan;
 pub(crate) mod shared;
 pub mod shortcut;
 pub mod squelch;
@@ -558,11 +560,11 @@ impl Screen {
     /// The hint bar's pairs (KEY-9): the screen's packed set, or the list the few screens that build theirs make.
     pub(crate) fn hints(self, app: &App) -> HintList {
         match self {
-            Screen::Home => home::Home.hint_list(app),
+            Screen::Home if app.lpm_home() => home::Home.hint_list(app), // (Low Power Mode's band fits them its own way)
+            Screen::Home => home::Home.hint_list(app).fitted(),
             Screen::Entry(s) => s.hint_list(),
             Screen::Text(s) => s.hint_list(app),
             Screen::Compose(s) => s.hint_list(app),
-            Screen::Pin(s) => s.hint_list(),
             _ => each!(self, s => s.hints(app)).list(),
         }
     }

@@ -364,7 +364,9 @@ fn card_static(lcd: &mut impl Panel, b: &BootInfo, o: &Owner) {
     if !NOTE_OVER {
         lcd.text4(12, HINT_Y - 23, b"FERRITE", &BODY_B, TEXT, BG);
     }
-    hint_bar(lcd, &[("Any key", "skip"), ("", "Set in Console")]);
+    // (Ferrite XL's bar has no room for both)
+    let hints = [("Any key", "skip"), ("", "Set in Console")];
+    hint_bar(lcd, if const { LARGE && W < 320 } { &hints[1..] } else { &hints });
 }
 
 #[cfg(test)]

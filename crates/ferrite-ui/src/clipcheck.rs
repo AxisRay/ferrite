@@ -47,7 +47,7 @@ impl fmt::Display for Clip {
     }
 }
 
-const RULES: &[&str] = &["margin", "marginv", "tightx", "tighty", "boxcut", "row", "centrey", "centrex", "short", "near", "words", "hintword", "dropped", "ended", "fitted"];
+const RULES: &[&str] = &["margin", "marginv", "tightx", "tighty", "boxcut", "row", "centrey", "centrex", "short", "near", "words", "hintword", "dropped", "ended", "unit", "fitted"];
 
 /// How many findings are noted so far.
 pub(crate) fn count() -> usize {

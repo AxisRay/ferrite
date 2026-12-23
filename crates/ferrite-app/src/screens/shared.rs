@@ -51,7 +51,7 @@ pub struct Cx<'a, S: ChannelStore> {
 ///
 /// A hint set is fixed text: [`hints!`] packs it into one string ("OK|Open|BACK|Back|" and a [`HINT_END`]), so a screen's
 /// `hints` hands back one pointer (ferrite#470), and choosing between two sets chooses no length (0.5 KB over the
-/// screens). The few sets put together at run time (home's, the
+/// screens). Ferrite Large's shorter words are in it already ([`super::hintplan`]). The few sets put together at run time (home's, the
 /// entry pads') are a [`HintList`] made by the screen's own `hint_list` ([`super::Screen::hints`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Hints(*const u8);
@@ -74,6 +74,14 @@ impl HintList {
         h
     }
 
+    /// The pairs without the last where Ferrite Large's bar has no room for all of them.
+    pub(crate) fn fitted(mut self) -> Self {
+        if ferrite_ui::fonts::LARGE && super::hintplan::too_wide(self.as_slice()) {
+            self.n -= 1;
+        }
+        self
+    }
+
     pub fn as_slice(&self) -> &[(&'static str, &'static str)] {
         &self.items[..self.n as usize]
     }
@@ -82,7 +90,7 @@ impl HintList {
 /// A packed hint set's separator: never in a key or a label.
 pub(crate) const HINT_SEP: u8 = b'|';
 /// A packed hint set's last byte. Not a NUL: the compiler puts C strings in a section of their own, in the fast flash.
-const HINT_END: u8 = 0x7F;
+pub(crate) const HINT_END: u8 = 0x7F;
 
 /// The key as [`hints!`] takes it: `LR`, `UD` and `ARROWS` for the arrow glyphs, else the literal.
 #[macro_export]
@@ -152,7 +160,7 @@ macro_rules! hint_pair {
 
 /// The pairs most hint sets share, each packed as one byte (1 to 13): [`hint_pair!`]'s first rules, in order.
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static HINT_COMMON: [(&str, &str); 13] = [
+pub(crate) static HINT_COMMON: [(&str, &str); 13] = [
     ("BACK", "Back"),
     ("BACK", "Cancel"),
     ("Knob", "Change"),
@@ -172,19 +180,23 @@ static HINT_COMMON: [(&str, &str); 13] = [
 #[macro_export]
 macro_rules! hints {
     ($($k:tt $l:tt),+ $(,)?) => {
-        const { $crate::screens::Hints::check(concat!($($crate::hint_pair!($k $l)),+, '\x7f')) }
+        const {
+            use $crate::screens::hintplan::{planned, planned_len};
+            const SET: &str = concat!($($crate::hint_pair!($k $l)),+, '\x7f');
+            const SHOWN: &[u8] = &planned::<{ planned_len(SET) }>(SET);
+            $crate::screens::Hints::check(SHOWN)
+        }
     };
 }
 
 impl Hints {
     /// No hints (the power-off pages; a screen whose set is a [`HintList`]).
     #[allow(clippy::useless_concat)] // a string literal with the end byte would read as text the screens draw
-    pub const NONE: Hints = const { Hints::check(concat!('\x7f')) };
+    pub const NONE: Hints = const { Hints::check(concat!('\x7f').as_bytes()) };
 
     /// A [`hints!`] set, checked when the build makes it: whole pairs, at most three (KEY-9), and [`HINT_END`] at its end
     /// and nowhere else ([`Hints::list`] stops there).
-    pub const fn check(s: &'static str) -> Hints {
-        let b = s.as_bytes();
+    pub const fn check(b: &'static [u8]) -> Hints {
         assert!(b[b.len() - 1] == HINT_END);
         let (mut seps, mut pairs) = (0, 0);
         let mut i = 0;
@@ -201,7 +213,7 @@ impl Hints {
             i += 1;
         }
         assert!(seps % 2 == 0 && pairs <= w::HINT_MAX, "at most three hints (KEY-9)");
-        Hints(s.as_ptr())
+        Hints(b.as_ptr())
     }
 
     /// The pairs, in the order they show.

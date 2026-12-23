@@ -180,7 +180,7 @@ pub(super) fn render_compose(this: Compose, app: &mut App, lcd: &mut impl Panel,
             };
             // (on two lines where it needs them)
             if callsign.is_none() && !this.quick_edit_on() {
-                lcd.text4(8, y + 79, w::fit(help, &BODY, W - 16), &BODY, DIM, BG);
+                lcd.text4(8, y + 79, w::fixed(help, &BODY, W - 16), &BODY, DIM, BG);
             } else {
                 w::wrap(lcd, 8, W - 16, y + 44, w::HINT_Y, y + 60, BODY_STEP, help, &BODY, DIM, BG);
             }
@@ -210,7 +210,7 @@ fn book_rows(app: &mut App, lcd: &mut impl Panel, d: &dyn crate::data::Data, b: 
             let cw = text4_width(c.as_bytes(), &BODY);
             // ("Address" alone beside the longest group and count: "12/14 Services")
             let head: &[u8] = if text4_width(b"Address book", &BODY) + 4 + cw <= W - 16 { b"Address book" } else { b"Address" };
-            lcd.text4(8, y + 13, w::fit(head, &BODY, W - 16 - 4 - cw), &BODY, SUB, BG);
+            lcd.text4(8, y + 13, w::fixed(head, &BODY, W - 16 - 4 - cw), &BODY, SUB, BG);
             lcd.text4(W - 8 - cw, y + 13, c.as_bytes(), &BODY, SUB, BG);
         });
     }

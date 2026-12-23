@@ -186,7 +186,9 @@ The same recording is measured for faults where nothing overlaps (`overlap/rules
   `w::start_of` cuts without a check, for a caller that shows the rest itself (a scrolling name, a second line).
 - **ended:** a help text with lines left over (`help_box`, notes; measure with `wrap_start`, which notes nothing, not
   `wrap_prefix`). **dropped:** a table's row, a chip or a hint's item the
-  screen offers and doesn't draw. **hintword:** a hint's key drawn without its word (BACK and EXIT may go without).
+  screen offers and doesn't draw. **hintword:** a hint's key drawn without its word (BACK and EXIT may go without), or a bar
+  too long (`hints!` settles each set when it is built: `screens/hintplan.rs`). **unit:** a text wrapped between a
+  number and its unit ("10.0" / "ms").
 - **margin**, **marginv:** a text's ink too near the screen's edge. **tightx**, **tighty:** 1 px from a box or a bar.
   **near:** two calls' texts closer than a space. **row:** two texts side by side with baselines 1-2 px apart (2 px in the 12 px
   UI). **centrey**, **centrex:** the one text of a box 4 px or more off its middle.

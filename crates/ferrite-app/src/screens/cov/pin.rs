@@ -133,7 +133,7 @@ fn off_and_ptt() {
     let mut t = with_pin(1234);
     show_pin(&mut t, Pin::off());
     t.shows("Current PIN");
-    t.reads("\"OK\" \"Turn off\"");
+    t.reads("hints \"0-9\" \"Type\" \"OK\" \"Turn off\" \"BACK\" \"Cancel\"");
     show_pin(&mut t, Pin::unlock());
     t.reads("\"OK\" \"Unlock\"");
     t.ptt(true);

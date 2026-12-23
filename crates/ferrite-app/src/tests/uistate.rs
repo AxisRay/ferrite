@@ -551,10 +551,10 @@ fn readback_lines_pinned() {
     let want = if ferrite_core::model::MODEL.id == 2 {
         PINNED
             .replace("battery=81 low=1 cutoff=0", "supply=7900 tier=2")
-            .replace(r#"hints "Hold ABC" "Edit" "OK" "Quick" "<>" "Band""#, r#"hints "Hold A/B" "Edit" "Push" "Quick" "BAND" "Band""#)
+            .replace(r#"hints "Hold ABC" "Edit" "OK" "Quick" "<>" "Band""#, r#"hints "Hold A/B" "Edit" "Push" "Quick""#)
     } else if ferrite_ui::fonts::LARGE {
-        // Ferrite XL: home's OK says "Qck" (its 16 px hint bar's room)
-        PINNED.replace(r#""OK" "Quick""#, r#""OK" "Qck""#)
+        // Ferrite XL: home's OK says "Qck" (its 16 px hint bar's room), with no room for the arrows
+        PINNED.replace(r#""OK" "Quick" "<>" "Band""#, r#""OK" "Qck""#)
     } else {
         PINNED.to_owned()
     };

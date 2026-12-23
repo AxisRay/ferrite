@@ -86,7 +86,7 @@ pub(crate) fn render_detail(this: Acars, app: &mut App, lcd: &mut impl Panel, cx
             Some(k) => {
                 let mut f = Buf::<16>::new();
                 mhz_text(k * 100, &mut f);
-                let _ = uwrite!(b, "{} MHz", Txt(f.as_bytes()));
+                b.set(f.as_bytes()); // (its unit was alone on the next line)
             }
             None if s.rest.is_empty() => b.set(b"-"),
             // its first line, on one line of the row
