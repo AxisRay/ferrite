@@ -727,6 +727,7 @@ pub(crate) fn choice(app: &App, p: &[u8], i: u8, b: &mut Buf<24>) -> bool {
         // 0 7 3 2: the owner's own text stands for "Text"
         Kind::Pick(_) if p == [7, 3, 2] && i == 2 && !app.set.pon_text.is_empty() => b.set(app.set.pon_text.as_bytes()),
         Kind::Flip(l) => return list(b, l),
+        Kind::Names(l) | Kind::Stops(l) => return list(b, l),
         Kind::Pick(l) if n < l.len() => b.set(l.at(n).as_bytes()),
         Kind::Round(top, text) if i < top => text(i, b),
         Kind::Level(lo, hi, step, text) => {
@@ -744,25 +745,11 @@ pub(crate) fn choice(app: &App, p: &[u8], i: u8, b: &mut Buf<24>) -> bool {
                 let d = if i < 10 { i + 1 } else { (i - 8) * 10 };
                 let _ = uwrite!(b, "{}.{} ms", d / 10, d % 10);
             }
-            [4, 2, 2] | [5, 6, 2] | [5, 6, 4] | [5, 7, 1] => return list(b, &ON_OFF),
+            [4, 2, 2] | [5, 7, 1] => return list(b, &ON_OFF),
             [5, 9, 9] => return list(b, &ON_OFF),
             [5, 3] => return list(b, &crate::settings::APRS_MODES),
             [5, 8] => return list(b, &crate::settings::KISS_VIA),
-            [5, 5, 1] if i < 16 => {
-                let _ = uwrite!(b, "{} ", i);
-                b.push(aprs::SSID_NAMES[n].as_bytes());
-            }
-            [5, 5, 2] => match aprs::SYMBOLS.get(n) {
-                Some(s) => b.set(s.0.as_bytes()),
-                None => return false,
-            },
-            [5, 5, 4] => return list(b, &["GPS", "Fixed"]),
-            [5, 5, 6] => return list(b, &aprs::AMBIGUITY_NAMES),
-            [5, 5, 7] => return list(b, &aprs::MIC_E_NAMES),
             [5, 6, 1] => return app.beacon_choice(n, b),
-            [5, 6, 3] => return list(b, &aprs::POWERS),
-            [5, 6, 5] => return list(b, &aprs::TEXT_EVERY),
-            [5, 6, 6] => return list(b, &aprs::SB_NAMES),
             [5, 7, 2] => return list(b, &aprs::DIGI_ALIASES),
             [5, 7, 3] if i <= aprs::DIGI_WAIT_MAX => {
                 let _ = uwrite!(b, "{} s", i);
@@ -775,14 +762,6 @@ pub(crate) fn choice(app: &App, p: &[u8], i: u8, b: &mut Buf<24>) -> bool {
                 }
                 None => return false,
             },
-            [5, 9, 3] => {
-                let v = aprs::TXDELAY_MIN as u32 + n as u32 * 5;
-                if v > aprs::TXDELAY_MAX as u32 {
-                    return false;
-                }
-                let _ = uwrite!(b, "{} ms", v * 10);
-            }
-            [5, 9, 4] => return list(b, &aprs::TX_LEVELS),
             [5, 9, 5] => return list(b, &aprs::FX25_NAMES),
             [6, 6] if i < 4 => {
                 b.set(CLOCKS[n / 2].as_bytes());
@@ -803,10 +782,10 @@ pub(crate) fn choice(app: &App, p: &[u8], i: u8, b: &mut Buf<24>) -> bool {
                 }
             }
             [7, 7, 2] => return list(b, &LPM_MODES),
-            [8, 8, 1] => return list(b, &crate::settings::TONE_LEVELS),
             _ => return false,
         },
-        _ => return false,
+        // past the last one (every kind named: a new one must say its values here, or `set` steps through them live)
+        Kind::Pick(_) | Kind::Round(..) => return false,
     }
     true
 }
