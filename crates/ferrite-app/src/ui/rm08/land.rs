@@ -198,13 +198,7 @@ fn kv2_h(wd: i32, h: i32, h2: i32, label: &[u8], value: &[u8]) -> i32 {
 impl App {
     /// A table without a selection ([`App::table`]) in a column from x, `wd` wide: each row on one line, `h` tall, or
     /// on two, `h2`, or three when its value doesn't fit beside its label. Returns where the next row would start.
-    #[allow(clippy::too_many_arguments)]
-    #[inline(always)]
-    pub(crate) fn table_in<C>(&mut self, lcd: &mut impl Panel, t: &super::table::Table<C>, live: &ferrite_core::msg::LiveAll, dev: &ferrite_core::msg::Device, cx: &C, x: i32, wd: i32, h2: i32) -> i32 {
-        self.table_upto(lcd, t, live, dev, cx, x, wd, h2, BOTTOM, false)
-    }
-
-    /// [`App::table_in`] with the rows ending above `bottom`: a row that would run past it is left out on purpose,
+    /// The rows end above `bottom`: a row that would run past it is left out on purpose,
     /// with every row after it (a page with more rows than the 16 px text holds keeps its first ones); with `some`, a
     /// later one that fits still shows.
     #[allow(clippy::too_many_arguments)]

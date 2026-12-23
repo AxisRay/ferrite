@@ -77,10 +77,13 @@ fn steps() -> impl Iterator<Item = Step> {
     taps.chain(holds).chain([Step::Knob(1), Step::Knob(-1), Step::Ptt])
 }
 
+/// A place's name and the way there.
+type Place = (&'static str, fn(&mut T));
+
 /// Where the walks start besides: what a key press alone doesn't lead to (a message comes, the tone hint, the slot on a
 /// channel or on APRS), and pages so deep that the way there isn't walked. [`every_screen_and_page_is_reached`] says when
 /// one is missing.
-const PLACES: &[(&str, fn(&mut T))] = &[
+const PLACES: &[Place] = &[
     ("an emergency frequency", |t| {
         t.tune(mhz(121) + 50_000);
         t.app.screen = Screen::Emergency(crate::screens::transmit::Emergency { slot: 0, aprs: false });
@@ -534,9 +537,9 @@ type World = [u8; FACTORS.len()];
 /// run).
 fn worlds() -> Vec<World> {
     let mut left: BTreeSet<(usize, u8, usize, u8)> = BTreeSet::new();
-    for a in 0..FACTORS.len() {
-        for b in a + 1..FACTORS.len() {
-            left.extend((0..FACTORS[a].1).flat_map(|x| (0..FACTORS[b].1).map(move |y| (a, x, b, y))));
+    for (a, fa) in FACTORS.iter().enumerate() {
+        for (b, fb) in FACTORS.iter().enumerate().skip(a + 1) {
+            left.extend((0..fa.1).flat_map(|x| (0..fb.1).map(move |y| (a, x, b, y))));
         }
     }
     let mut seed = 0xD15F_3131_u64;
@@ -623,7 +626,7 @@ fn part(n: usize) {
     for (i, st) in states.iter().enumerate().skip(n).step_by(PARTS) {
         let on = drawn(&mut t, st);
         faults.look(&mut t, |_, _| path_text(&st.path));
-        for (_, s) in steps().enumerate().filter(|(k, _)| (i / PARTS + k) % every == 0) {
+        for (_, s) in steps().enumerate().filter(|(k, _)| (i / PARTS + k).is_multiple_of(every)) {
             put(&mut t, &on);
             go(&mut t, s);
             presses += 1;

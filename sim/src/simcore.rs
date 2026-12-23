@@ -277,6 +277,9 @@ pub struct SimCore {
     cut_restart: bool,
 }
 
+/// Rows of the panel (first, end), if any.
+pub type Rows = Option<(u16, u16)>;
+
 /// DISP-31 after every render, at the cost of a hash: ferrite-ui's `overlap` has the screen as drawn from blank already
 /// (its functions, given by the tests: the simulators are built without them).
 #[derive(Clone, Copy)]
@@ -286,9 +289,9 @@ pub struct LeftCheck {
     /// `overlap::drew`: this render had one.
     pub drew: fn() -> bool,
     /// `overlap::differs`: the panel isn't that screen, but for the rows given.
-    pub differs: fn(&[u16], Option<(u16, u16)>) -> bool,
+    pub differs: fn(&[u16], Rows) -> bool,
     /// `overlap::left`: notes what an earlier frame left there.
-    pub left: fn(&[u16], Option<(u16, u16)>),
+    pub left: fn(&[u16], Rows),
 }
 
 /// One render whose screen differed from a fresh repaint of the same state ([`SimCore::check_repaint`]).

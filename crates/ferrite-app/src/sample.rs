@@ -560,9 +560,7 @@ impl ChannelStore for Sample {
         self.zones.get()
     }
     fn zone_name(&self, zone: ZoneId) -> Option<Name> {
-        let r = (|| {
-            (zone < self.zones.get()).then(|| self.zone_names[zone as usize].get())
-        })();
+        let r = (zone < self.zones.get()).then(|| self.zone_names[zone as usize].get());
         self.wide(r, |r| {
             *r = Name::from(b"Gypsy Wm Qpyj,gW".as_slice());
         })

@@ -516,10 +516,16 @@ impl App {
         if !self.dirty(R_SCROLL, (Mix::new().h(&under).h(&y).h(&h).h(&more).h(&top).h(&shown).h(&n).get() & !1) | more as u32) {
             return;
         }
-        if more {
+        // (one that starts or ends elsewhere, a fix giving Zones its Nearby row, starts over too: the rows had their part
+        // of the old one, which stayed at the new one's round corners)
+        let moved = more && prev & 1 != 0 && rows.1 > 0 && (self.drawn.cue.y as i32, self.drawn.cue.h as i32) != (y, h);
+        if more && !moved {
             self.drawn.cue = w::Cue::new(y, h, top, shown, n);
             w::scroll_cue(lcd, self.drawn.cue);
         } else if prev & 1 != 0 {
+            if moved {
+                self.drawn.hash[R_SCROLL] = 0; // drawn again after the rows
+            }
             lcd.fill(w::CUE_X, y, 3, h, BG);
             // the picked row's colour goes under the cue: the rows are drawn again without it, in this same frame
             // (`render_all`; the fill left a notch in the row)

@@ -63,7 +63,7 @@ impl Radio {
             use ferrite_ui::overlap::{ages_wait, differs, drew, forget, left};
             ages_wait();
             ferrite_ui::clipcheck::start(); // text cut off fails the test (Drop below)
-            r.sim.left = Some(ferrite_sim::simcore::LeftCheck { forget, drew, differs, left: |px, skip| drop(left(px, skip)) });
+            r.sim.left = Some(ferrite_sim::simcore::LeftCheck { forget, drew, differs, left: |px, skip| { left(px, skip); } });
         }
         r.wait(3000);
         r

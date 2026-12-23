@@ -308,9 +308,11 @@ pub fn frame(draw: impl FnOnce(&mut dyn Panel)) {
 struct Past {
     screen: String,
     over: String,
-    /// (over it, its pixels' hash, what drew it, the pixels once they were asked for)
-    frames: Vec<(String, u64, std::rc::Rc<Rec>, std::cell::OnceCell<Vec<u16>>)>,
+    frames: Vec<PastFrame>,
 }
+
+/// What was over it, its pixels' hash, what drew it, and the pixels once they were asked for.
+type PastFrame = (String, u64, std::rc::Rc<Rec>, std::cell::OnceCell<Vec<u16>>);
 
 /// How many frames of a screen are kept.
 const PAST_FRAMES: usize = 90;
