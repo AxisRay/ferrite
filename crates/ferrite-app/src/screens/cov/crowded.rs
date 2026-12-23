@@ -188,6 +188,7 @@ fn hf() {
     t.open(Dest::HfMode);
     for f in [mhz(1) + 80_000, mhz(7), mhz(7) + 30_000, mhz(14) + 35_000, mhz(17) + 99_999, mhz(24) + 99_000, mhz(29) + 70_000] {
         t.app.set.hf.freq = f;
+        t.app.set.hf.agc = if t.app.set.hf.agc == 0 { crate::settings::AGC_MAX } else { 0 }; // (its chip was left out on Ferrite XL)
         for (rssi, snr, si, loading) in [(-123, 0, true, 255), (-33, 45, true, 255), (-123, 0, false, 255), (-73, 12, true, 47)] {
             t.live.mode = ModeLive::Hf { freq: f, rssi, snr, si4732: si, loading };
             t.wait(200);

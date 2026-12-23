@@ -155,9 +155,11 @@ fn disp_15_9_dark_after_greyed_without_dim() {
 
 /// SBAR-5: with one unread message in the bar, every screen's title is whole, or a short form of its own: never the
 /// start of a word ("My statio") and never missing. (The RM-08's bar has another drawing.)
-#[cfg(not(feature = "radio-rm08"))]
 #[test]
 fn titles_fit_beside_the_mail_badge() {
+    if ferrite_ui::fonts::UI == "rm08" {
+        return;
+    }
     use crate::slot::Item::{self, *};
     use ferrite_ui::fonts::{BODY_B, SBAR_GAP, SBAR_SQUEEZE};
     use ferrite_ui::gfx::text4_width;

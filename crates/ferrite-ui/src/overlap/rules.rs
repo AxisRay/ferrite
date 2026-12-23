@@ -128,7 +128,7 @@ impl Board<'_> {
     fn tight(&self, t: &[Tx]) {
         for a in t {
             let (x0, y0, x1, y1) = a.ink;
-            let run = |x: i32| (0..W).contains(&x).then(|| (y0..=y1).filter_map(|y| self.mark(x, y, a)).collect::<Vec<_>>()).unwrap_or_default();
+            let run = |x: i32| if (0..W).contains(&x) { (y0..=y1).filter_map(|y| self.mark(x, y, a)).collect::<Vec<_>>() } else { Vec::new() };
             for (d, x) in [(1, x0 - 2), (1, x1 + 2)] {
                 let v = run(x);
                 if v.len() as i32 * 2 > y1 - y0 && !self.meant(v[0], a.k) && !self.meant(a.k, v[0]) {
@@ -292,9 +292,11 @@ fn cut_value(whole: &[u8], n: usize) -> bool {
     number && [&b"MHz"[..], b"kHz", b"Hz", b"MH", b"km", b"km/h", b"mi", b"mph", b"m", b"ft", b"min", b"s", b"h", b"days", b"V", b"W", b"mA", b"dB", b"dBm", b"%"].contains(&next)
 }
 
+type Cut = (Vec<u8>, Vec<u8>, bool);
+
 std::thread_local! {
     /// The texts cut to their room on purpose this frame: whole, as cut, and by [`crate::widgets::fit_name`].
-    static CUTS: RefCell<Vec<(Vec<u8>, Vec<u8>, bool)>> = const { RefCell::new(Vec::new()) };
+    static CUTS: RefCell<Vec<Cut>> = const { RefCell::new(Vec::new()) };
 }
 
 /// A text cut to its room ([`crate::widgets::fit`]) while a frame is recorded.

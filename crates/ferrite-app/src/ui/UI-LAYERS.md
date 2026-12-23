@@ -252,7 +252,7 @@ The check, per split (builds with a fixed build id, `FERRITE_COMMIT=cmp0000`):
 
 | Ferrite XL's own drawing (Dec 16, 2026) | 0 (tx image 803,036 B before and after; SPI parts identical) | none: renames (closures renumbered, `value::render` and `squelch` moved into the layout); the seams are constants the RT-950 keeps its old values in | XL's screens drawn in its own files, the RT-950's untouched |
 
-| the overlap check's kinds failing on the RT-950 too (Dec 23, 2026) | tx +1,784 (768,404 to 770,188 B), XL tx +1,000 | `fit_name` (cuts at a word) and its callers; the squelch page's taller region; `field`'s ground in night red; text rows in setup, lists, chedit, xb, transmit | the faults those kinds found, fixed: this delta changes the drawing on purpose |
+| the overlap check's kinds failing on the RT-950 too (Dec 23, 2026) | tx +2,104 (768,404 to 770,508 B), XL tx about +2,300 | `fit_name` (cuts at a word) and its callers; the squelch page's taller region; `field`'s ground in night red; text rows in setup, lists, chedit, xb, transmit | the faults those kinds found, fixed: this delta changes the drawing on purpose |
 
 A split that moves a screen's texts into its UI files renumbers the pack once (texts are numbered in reading
 order); that costs no bytes, and each such split is listed here.

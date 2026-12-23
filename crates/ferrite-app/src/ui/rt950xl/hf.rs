@@ -35,6 +35,11 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
     let chip1 = h.chip1();
     let mut agc = Buf::<24>::new();
     agc_text(h.agc, &mut agc);
+    if h.agc != 0 {
+        // "Fixed 10" doesn't fit between the filter and the band in 16 px, and was left out
+        agc.clear();
+        let _ = ufmt::uwrite!(agc, "G{}", h.agc.min(crate::settings::AGC_MAX));
+    }
     // Row 1: the mode as a badge, the filter and AGC as chips, the band at the right.
     if app.dirty(R_HEAD, Mix::new().h(&h.mode).b(h.bw_text().as_bytes()).b(agc.as_bytes()).b(band.as_bytes()).get()) {
         ferrite_ui::canvas::banded(lcd, 0, 23, 240, 24, BG, |lcd| {

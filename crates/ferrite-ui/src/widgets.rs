@@ -1361,6 +1361,9 @@ fn kv_large(lcd: &mut impl Panel, y: i32, h: i32, st: &KvStyle, label: &[u8], va
     let vw = W - 8 - vx;
     let y1 = y + h - st.line as i32;
     let mut v = fit(value, &BODY, vw);
+    if !st.wrap && v.len() < value.len() {
+        v = fit_name(value, &BODY, vw); // one line: its last parts go ("9 min ago · 9 times")
+    }
     // a centred style's value on two lines: the first centred in the row's first line (in the whole row, the
     // second's baseline was past the row's end and only the tops of its letters showed)
     let mid = if st.wrap && v.len() < value.len() { h.min(KV_LINE) } else { h };
@@ -1898,28 +1901,7 @@ pub fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
     }
     let s: &[u8] = match name {
         b"Band scope" => b"Scope",
-        b"Battery" => b"Batt",
-        b"Beacon" => b"Bcn",
         b"Busy lock" => b"Busy",
-        b"Confirm" => b"Conf",
-        b"Writing" => b"Link",
-        b"Contacts" => b"Cont",
-        b"Digipeat" => b"Digi",
-        b"Checks" => b"Test",
-        b"EDIT A" | b"EDIT B" | b"EDIT C" => b"EDIT",
-        b"Extend" => b"Ext",
-        b"Manual" => b"Help",
-        b"Menu nos" => b"Menu",
-        b"Side+PTT" => b"Side",
-        b"Mic gain" => b"Mic",
-        b"Offset" => b"Shift",
-        b"Ranges" => b"Range",
-        b"Recent" => b"HF",
-        b"RX tone" => b"Tone",
-        b"Reverse" => b"Rev",
-        b"Sounds" => b"Sound",
-        b"Update" => b"Upd",
-        b"Weather" => b"WX",
         b"APRS log" | b"Heard" | b"Smart" | b"Traffic" => b"APRS",
         b"Advanced" => b"Adv",
         b"Backlight" | b"Display" => b"Disp",
@@ -1949,14 +1931,40 @@ pub fn squeeze_name(name: &[u8], room: i32) -> &[u8] {
         b"Status" => b"Stat",
         b"System" => b"Sys",
         b"Tones" => b"Tone",
-        b"Permit" | b"Refused" | b"Transmit" => b"TX",
+        b"Refused" | b"Transmit" => b"TX",
         b"Waypoint" => b"Wpts",
         _ if name.starts_with(b"MENU ") => b"Menu",
+        // (8 letters or fewer: whole beside the mail badge in 12 px, short only at 16 px)
+        _ if crate::fonts::SBAR_SQUEEZE => match name {
+            b"Battery" => b"Batt",
+            b"Beacon" => b"Bcn",
+            b"Checks" => b"Test",
+            b"Confirm" => b"Conf",
+            b"Contacts" => b"Cont",
+            b"Digipeat" => b"Digi",
+            b"Extend" => b"Ext",
+            b"Manual" => b"Help",
+            b"Mic gain" => b"Mic",
+            b"Offset" => b"Shift",
+            b"Ranges" => b"Range",
+            b"Recent" => b"HF",
+            b"RX tone" => b"Tone",
+            b"Reverse" => b"Rev",
+            b"Side+PTT" => b"Side",
+            b"Sounds" => b"Sound",
+            b"Update" => b"Upd",
+            b"Weather" => b"WX",
+            b"Menu nos" => b"Menu",
+            b"EDIT A" | b"EDIT B" | b"EDIT C" => b"EDIT",
+            b"Writing" => b"Link",
+            b"Permit" => b"TX",
+            _ => b"",
+        },
         _ => b"",
     };
     if text4_width(s, &BODY) <= room {
         // (five letters go only beside ten unread or more, at 16 px)
-        if s.is_empty() && name.len() > 5 && room >= text4_width(b"Scan", &BODY) {
+        if s.is_empty() && name.len() > if crate::fonts::SBAR_SQUEEZE { 5 } else { 8 } && room >= text4_width(b"Scan", &BODY) {
             clip_note(|| ("dropped", name, room, text4_width(name, &BODY))); // a short form is missing above
         }
         s
