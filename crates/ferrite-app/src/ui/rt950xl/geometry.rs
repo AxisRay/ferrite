@@ -16,7 +16,7 @@ pub(crate) mod permit {
     /// The text lines: the state (y, bottom, baseline), the column heads, the total, the note under it. The state and
     /// the total on two lines ("On: plays at each PTT key-up", "160 ms of 500, then the mic": 280 and 270 px).
     pub(crate) const STATE_Y: (i32, i32, i32) = (w::SBAR_H + 2, w::SBAR_H + 24, w::SBAR_H + 20);
-    pub(crate) const HEAD_Y: (i32, i32, i32) = (64, 86, 82);
+    pub(crate) const HEAD_Y: (i32, i32, i32) = (65, 86, 82);
     pub(crate) const TOTAL_Y: (i32, i32, i32) = (222, 242, 238);
     /// The state's and the total's lines.
     pub(crate) const STATE_LINES: i32 = 2;
@@ -34,6 +34,13 @@ pub(crate) mod forms {
     use crate::screens::forms::*;
     #[allow(unused_imports)]
     use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// The rows a wrapped line or a picker's row keeps under its baseline for the descenders where it is shorter than
+    /// the font's own line (the 16 px text's need it), and the last row a picker's middle cell leaves to its bar.
+    pub(crate) const UNDER: i32 = 3;
+    /// The mark under a letter a key can still change, under the descenders: down from the baseline.
+    pub(crate) const TAP_DY: i32 = 4;
+    pub(crate) const PICK_CUT: i32 = 0;
 
     // (the editor head is XL's own drawing, ui/rt950xl/forms.rs)
 
@@ -129,6 +136,9 @@ pub(crate) mod zones {
     use crate::screens::lists::LIST_Y;
     #[allow(unused_imports)]
     use ferrite_ui::{fonts::*, panel::{H, W}, widgets as w};
+
+    /// A chip in a list row: down from the row's top, and its height.
+    pub(crate) const CHIP_BOX: (i32, i32) = (2, 17);
 
     /// The list's rows: seven of 22 px in the 16 px text, the preview under them.
     pub(crate) const ZROWS: u16 = ((w::HINT_Y - PV_FOOT_H - PV_ROWS as i32 * PV_ROW_H - PV_HEAD_H - LIST_Y) / ZH) as u16;
@@ -238,4 +248,33 @@ pub(crate) mod fox {
     pub(crate) const GRAPH: (i32, i32) = (138, 264);
     /// The row under the graph (its scale, its length): top, bottom, baseline.
     pub(crate) const FOOT: (i32, i32, i32) = (270, 292, 287);
+}
+
+/// screens/map.rs
+pub(crate) mod map {
+    // 240 x 320, 16 px text: as the RT-950's, the rings smaller for the taller lines (the hint bar from row 296).
+    /// The rings' middle and the outer one's radius; the map's top row and right edge (the picked one's name stays in; a
+    /// pick on the outer ring, 7 px each way, stays clear of the texts and rules).
+    pub(crate) const CX: i32 = 120;
+    pub(crate) const CY: i32 = 140;
+    pub(crate) const R: i32 = 85;
+    pub(crate) const MAP_TOP: i32 = 47;
+    pub(crate) const MAP_RIGHT: i32 = 238;
+    /// Rules: under the counts, over the lines about the one picked.
+    pub(crate) const UPPER_RULE: (i32, i32, i32, i32) = (0, 45, 240, 1);
+    pub(crate) const LOWER_RULE: (i32, i32, i32, i32) = (0, 251, 240, 1);
+    pub(crate) use ferrite_ui::fonts::BODY_B as NAME_FONT;
+    /// The texts, in `screens::map`'s order (counts, channels, farther, north, name, its second line, distance,
+    /// direction, age or frequency): x, width (0: not drawn), baseline, right-aligned.
+    pub(crate) const TEXT_AT: [(i32, i32, i32, bool); crate::screens::map::TEXTS] = [
+        (8, 224, 40, false),
+        (0, 0, 0, false),
+        (132, 100, 246, true),
+        (8, 100, 246, false),
+        (8, 162, 268, false),
+        (0, 0, 0, false),
+        (172, 60, 268, true),
+        (8, 80, 289, false),
+        (92, 140, 289, true),
+    ];
 }

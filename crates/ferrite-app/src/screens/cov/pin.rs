@@ -19,6 +19,7 @@ fn digits(t: &mut T, ds: &[u8]) {
 fn show_pin(t: &mut T, p: Pin) {
     t.app.open(Dest::Pin);
     t.app.screen = Screen::Pin(p);
+    t.app.redraw_all(); // a new PIN page never follows another one
     t.draw();
 }
 

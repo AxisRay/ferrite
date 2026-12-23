@@ -149,9 +149,32 @@ fn checks(app: &App, batt: u8, out: &mut [(Check, Buf<40>); 4]) -> Option<usize>
     }
     // Simplex only in Both mode (XB-18); one-way mode allows the transmitting side's configured TX offset/split.
     let tx_at = |f| app.radio.tx_built && txplan::check(f, app.set.tx_region(), app.set.extend_tx).is_ok();
+    // XB-2: what the Radio task would refuse every pass for, said before the start: the side that would transmit is a
+    // receive-only channel, on AM, or on an emergency frequency (TX-3: only a person's second PTT goes there).
+    let never = |side: usize, f: ferrite_core::freq::Freq10| -> Option<&'static [u8]> {
+        let s = slots[side];
+        if app.rx_only(s) {
+            Some(b"receive only")
+        } else if crate::slot::mode_am(app.slot(s).cfg().mode) {
+            Some(b"AM, receive only")
+        } else if txplan::emergency(f) {
+            Some(b"emergency frequency")
+        } else {
+            None
+        }
+    };
+    let blocked = match one_way {
+        Some((side, tx)) => never(side, tx).map(|w| (side, w)),
+        None => never(0, f1).map(|w| (0, w)).or_else(|| never(1, f2).map(|w| (1, w))),
+    };
     if !app.radio.tx_built {
         // Decision 93: the repeater keys only in the `tx` build.
         put(1, Check::Fail, ferrite_core::xb::Stop::NoTx.text().as_bytes(), &mut fail);
+    } else if let Some((side, why)) = blocked {
+        b.clear();
+        let _ = uwrite!(b, "Side {}: ", side + 1);
+        b.push(why);
+        put(1, Check::Fail, b.as_bytes(), &mut fail);
     } else if let Some((side, tx)) = one_way {
         if !tx_at(tx) {
             b.clear();
@@ -439,6 +462,21 @@ pub(crate) fn send_start(app: &mut App) {
     };
     app.out.push(RadioCmd::TxPlan { tx, region, extend: app.set.extend_tx, confirmed: false });
     app.out.push(RadioCmd::Crossband(Some(app.set.xb)));
+}
+
+/// A side card's band beside its tag. Where the card hasn't its `room`: "Air" for "Airband", else "VHF" or "UHF" ("1.25 m",
+/// "Marine").
+#[allow(dead_code)] // (not every UI's card)
+fn card_band(f: crate::Freq10, room: i32, font: &ferrite_ui::font4::Font4) -> &'static str {
+    let name = crate::slot::band_name(f);
+    if text4_width(name.as_bytes(), font) <= room {
+        return name;
+    }
+    match name {
+        "Airband" => "Air",
+        _ if f < mhz(300) => "VHF",
+        _ => "UHF",
+    }
 }
 
 // The drawing, one file per UI (ui/UI-LAYERS.md). Its contract: `render_start`, `render_running`.

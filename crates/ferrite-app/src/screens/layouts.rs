@@ -53,7 +53,7 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let ww = (text4_width(ht.as_bytes(), &BODY) + 2).max(HEARD_W);
         // HOME-4.3: the header takes what the state leaves (a 16-character zone name fits), at least 140 px
         let hw = if ht.is_empty() { (W - 8 - 6 - super::home::head_right_w(true, state, &Buf::new()) - 26).max(140) } else { W - 8 - ww - 26 };
-        w::field(lcd, 26, hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, w::fit(h.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) });
+        w::field(lcd, 26, hw, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, w::cut_ok(h.as_bytes(), &BODY, hw), const { &w::st(&BODY, SUB, BG, Align::Left) });
         canvas::banded(lcd, 26 + hw, 22 + w::TOP_DY, W - 26 - hw, 20, BG, |lcd| {
             if !ht.is_empty() {
                 w::field(lcd, W - 8 - ww, ww, 22 + w::TOP_DY, 40 + w::TOP_DY, 36 + w::TOP_DY, ht.as_bytes(), &w::st(&BODY, sc, BG, Align::Right));
@@ -152,7 +152,7 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let (x, y) = (8 + (i as i32 % 3) * ((W - 12) / 3), 96 + (i as i32 / 3) * 36);
         if !bcast && app.dirty(3 + i, Mix::new().h(&v[i]).get()) {
             w::field(lcd, x, (W - 12) / 3 - 2, y, y + 16, y + 12, l.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
-            w::field(lcd, x, (W - 12) / 3 - 2, y + 16, y + 34, y + 30, v[i].as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+            w::field(lcd, x, (W - 12) / 3 - 2, y + 16, y + 34, y + 30, tight_tx(&v[i], &BODY_B, (W - 12) / 3 - 2).as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
         }
     }
     // S-meter with its scale. A broadcast slot's is the SI4732's signal on the FM screen's scale (0-70 dBuV, as
@@ -253,7 +253,7 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         if !app.held(11 + i) && app.dirty(11 + i, Mix::new().h(&o).h(&t).h(&st).get()) {
             w::badge(lcd, 8, y + 2, o, false, BG);
             // a long channel name cut on purpose, to the room the state leaves
-            w::field(lcd, 28, W - 100, y, y + 18, y + 14, w::fit(t.as_bytes(), &BODY, W - 100), const { &w::st(&BODY, TEXT, BG, Align::Left) });
+            w::field(lcd, 28, W - 100, y, y + 18, y + 14, w::cut_ok(t.as_bytes(), &BODY, W - 100), const { &w::st(&BODY, TEXT, BG, Align::Left) });
             w::field(lcd, W - 72, 64, y, y + 18, y + 14, st.as_bytes(), &w::st(&BODY, c, BG, Align::Right)); // "scanning" whole
         }
     }
@@ -310,7 +310,7 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
             let f = if state == "RX" { &BODY_B } else { &BODY };
             // HOME-4.3: the state's own width (40 px to the heard state's, "RX -127 dBm" whole), so a zone name in the header has the rest
             let sw = if state == "heard" || state == "DTMF" || state == "CW" || state.len() > 8 { (text4_width(stt.as_bytes(), &BODY) + 2).max(HEARD_W) } else { (text4_width(stt.as_bytes(), f) + 6).clamp(40, HEARD_W) };
-            w::field(lcd, 34, W - 48 - sw, y + 4, y + 21, y + 17, w::fit(head.as_bytes(), &BODY, W - 48 - sw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
+            w::field(lcd, 34, W - 48 - sw, y + 4, y + 21, y + 17, w::cut_ok(head.as_bytes(), &BODY, W - 48 - sw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
             w::field(lcd, W - 14 - sw, sw, y + 4, y + 21, y + 17, stt.as_bytes(), &w::st(f, sc, SURFACE, Align::Right));
         }
         let f = app.shown_freq(s, live);
@@ -407,4 +407,14 @@ pub(crate) fn activity_place(app: &mut App, s: u8, live: &LiveAll, store: &impl 
 /// HOME-19: whether the place fits the activity layout's value line between `tone` and `power`.
 pub(crate) fn place_fits(pl: &[u8], tone: &[u8], power: &[u8]) -> bool {
     !pl.is_empty() && text4_width(pl, &BODY) + 8 <= W - 26 - text4_width(power, &BODY) - 51 - text4_width(tone, &BODY)
+}
+
+/// A split's "TX 1303.725" without its space where the column is a digit too narrow for it (23 cm).
+pub(crate) fn tight_tx(v: &Buf<16>, f: &ferrite_ui::font4::Font4, room: i32) -> Buf<16> {
+    let mut t = *v;
+    if text4_width(v.as_bytes(), f) > room && v.as_bytes().starts_with(b"TX ") {
+        t.set(b"TX");
+        t.push(&v.as_bytes()[3..]);
+    }
+    t
 }

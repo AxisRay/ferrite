@@ -158,7 +158,7 @@ fn side_card_short(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, bo
         lcd.text4_rows(x + 24, y + 18, band_name(f).as_bytes(), &BODY, SUB, fill, y + 4, y + 22);
         w::field(lcd, x + (CARD_W - 54), 48, y + 4, y + 22, y + 18, tag.0, &w::st(&BODY_B, tag.1, fill, Align::Right));
         let fq = w::freq3(f);
-        w::field(lcd, x + 6, wd - 10, y + 20, y + 42, y + 40, fq.as_bytes(), &w::st(&DIG_26, TEXT, fill, Align::Left));
+        w::field(lcd, x + 6, wd - 10, y + 21, y + 42, y + 40, fq.as_bytes(), &w::st(&DIG_26, TEXT, fill, Align::Left));
         let mut t = Buf::<16>::new();
         tone_text(app.slot(slot).cfg().tx_tone, &mut t);
         if t.is_empty() {
@@ -211,16 +211,17 @@ fn side_card_large(app: &App, lcd: &mut impl Panel, x: i32, y: i32, slot: u8, f:
         lcd.fill_r(x, y, wd, h, 3, fill);
         lcd.frame_r(x, y, wd, h, 3, border);
         w::badge(lcd, x + 5, y + 4, slot, true, fill);
-        lcd.text4_rows(x + 27, y + 18, band_name(f).as_bytes(), &BODY, SUB, fill, y + 3, y + 22);
-        w::field(lcd, x + CARD_W - 68, 62, y + 3, y + 22, y + 18, tag.0, &w::st(&BODY_B, tag.1, fill, Align::Right));
+        let tw = text4_width(tag.0, &BODY_B); // the tag's own width: the band's name is beside it
+        lcd.text4_rows(x + 27, y + 18, card_band(f, wd - 39 - tw, &BODY).as_bytes(), &BODY, SUB, fill, y + 3, y + 22);
+        w::field(lcd, x + wd - 6 - tw, tw, y + 3, y + 22, y + 18, tag.0, &w::st(&BODY_B, tag.1, fill, Align::Right));
         let fq = w::freq3(f);
-        w::field(lcd, x + 6, wd - 10, y + 22, y + 42, y + 41, fq.as_bytes(), &w::st(&DIG_26, TEXT, fill, Align::Left));
+        w::field(lcd, x + 6, wd - 10, y + 22, y + 43, y + 42, fq.as_bytes(), &w::st(&DIG_26, TEXT, fill, Align::Left));
         let mut t = Buf::<16>::new();
         tone_text(app.slot(slot).cfg().tx_tone, &mut t);
         if t.is_empty() {
             t.set(b"no tone");
         }
-        w::field(lcd, x + 6, wd - 10, y + 42, y + 57, y + 56, t.as_bytes(), &w::st(&BODY, TEXT, fill, Align::Left));
+        w::field(lcd, x + 6, wd - 10, y + 43, y + 57, y + 56, t.as_bytes(), &w::st(&BODY, TEXT, fill, Align::Left));
         if !last.is_empty() {
             w::field(lcd, x + 6, wd - 10, y + 57, y + 73, y + 71, w::fit(last, &BODY, wd - 10), &w::st(&BODY, SUB, fill, Align::Left));
         }
@@ -329,10 +330,9 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive, slots: &[ferri
             (LINE, (b"", SUB))
         };
         let mut last = Buf::<16>::new();
-        let mut col = SUB;
         if is_out {
             if x.reduced {
-                (last, col) = (Buf::from(b"Power reduced"), AMBER);
+                last.set(b" "); // its place: "Power reduced" in amber below
             } else {
                 last.set(b"TX ");
                 let mut l = Buf::<16>::new();
@@ -354,7 +354,6 @@ fn running_large(app: &mut App, lcd: &mut impl Panel, x: &XbLive, slots: &[ferri
                 last.push(tn.as_bytes());
             }
         }
-        let _ = col;
         side_card_large(app, lcd, px, 49, slot, freq, border, tag, last.as_bytes(), SURFACE);
         if is_in || is_rx {
             parts::segs(lcd, px + 20, 49 + 61, 8, lit, 6, 8, 6, GREEN, SURFACE);

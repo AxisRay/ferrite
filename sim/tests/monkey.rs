@@ -434,6 +434,14 @@ fn message_gone_under_the_open_page() {
     found(&[Jump(j), Wait(300), Event(E::FmStation), Tap(Key::Left), Wait(300), Tap(Key::Left), Wait(300)]);
 }
 
+/// Seed 1002 once the map (C3c) joined the jump list: * on ACARS leaves a list that fits, and clearing its scroll cue
+/// cut the rows' right edge (DISP-31). An older bug, not the map's.
+#[test]
+fn acars_filter_clears_the_cue_not_the_rows() {
+    let acars = jump_names().position(|n| n == "B26 ACARS").expect("B26");
+    found(&[Jump(acars), Wait(300), Tap(Key::Star), Wait(300), Tap(Key::Star), Wait(300)]);
+}
+
 /// ferrite#516: the log cleared from outside (Console) while an event's detail was open; "No such event" is drawn on a
 /// fresh page, not over the old event's rows (DISP-31).
 #[test]
