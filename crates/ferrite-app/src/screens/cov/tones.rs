@@ -21,6 +21,7 @@ fn tx(t: &T) -> u16 {
 fn modes_and_kinds() {
     let mut t = T::new();
     open(&mut t);
+    t.shows(by_radio!("RX and TX are set apart", rm08 = "RX and TX are set apart.")); // the RM-08's one line, whole
     t.tap(Key::Right); // CTCSS
     t.shows("CTCSS");
     for d in [1, 2, 3, 4] {

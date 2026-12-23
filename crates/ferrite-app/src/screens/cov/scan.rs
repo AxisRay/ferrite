@@ -56,6 +56,17 @@ fn band_scan_as_drawn() {
     t.shows("stopped");
 }
 
+/// SCAN-7: on the RM-08's half-width rows a band scan's position has its unit ("137 to 156 MHz" lost it).
+#[test]
+fn band_position_with_its_unit_rm08() {
+    if !(ferrite_ui::widgets::SHORT && ferrite_ui::fonts::LARGE) {
+        return;
+    }
+    let mut t = T::ready();
+    scanning(&mut t);
+    t.shows("Range 137-156 MHz");
+}
+
 /// SCAN-16: on a hit, the hint bar offers skip and go on; \u{25b2}\u{25bc} leave it ("Skipped").
 #[test]
 fn hints_on_a_hit() {
