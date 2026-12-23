@@ -21,7 +21,7 @@
 
 use crate::io::Flash;
 use crate::logs::{self, Contacts, Ring, Waypoints};
-use crate::members::{zkey, At, Members, ALL, DIRTY_WORDS, FREE, ZCACHE};
+use crate::members::{zkey, At, Counts, Members, ALL, FREE};
 use crate::records::*;
 use crate::settings::{self, FlashSource, MAX_PAYLOAD, SAVE_LEN};
 use crate::{block, scratch, Crc32, Nor, NorError, Result, SECTOR};
@@ -183,18 +183,14 @@ pub struct FlashStore<N: Nor, D: Data> {
     pub extra: D,
     pub(crate) zones: Cell<ZoneId>,
     /// Decision 333 ([`crate::members`]): the member lists of the slots' zones, the zones the slots are on,
-    /// the channels in all and in no zone, zone counts not written yet (and which zones wait for theirs, since
+    /// the channels in all and in no zone, each zone's (and which zone sectors wait for theirs, a bit each, since
     /// when), and where the last page through flash ended (all channels, and a zone).
     pub(crate) lists: RefCell<[Members; 3]>,
     pub(crate) slot_zones: Cell<[ZoneId; 3]>,
     pub(crate) count: Cell<u16>,
     pub(crate) loose: Cell<u16>,
-    pub(crate) zcache: Cell<[(ZoneId, u16); ZCACHE]>,
-    pub(crate) zcache_next: Cell<u8>,
-    pub(crate) dirty: Cell<[u32; DIRTY_WORDS]>,
-    /// CHAN-36.1: some channel may name a zone past the last one (left by a deleted zone, or found at mount), so a
-    /// new zone's count needs a pass; false, a new zone holds none.
-    pub(crate) orphans: Cell<bool>,
+    pub(crate) counts: Counts,
+    pub(crate) dirty: Cell<u8>,
     pub(crate) counts_at: Cell<Option<u32>>,
     counts_queued: Cell<bool>,
     pub(crate) at_all: Cell<At>,
@@ -298,10 +294,8 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                 slot_zones: Cell::new([FREE; 3]),
                 count: Cell::new(0),
                 loose: Cell::new(0),
-                zcache: Cell::new([(FREE, 0); ZCACHE]),
-                zcache_next: Cell::new(0),
-                dirty: Cell::new([0; DIRTY_WORDS]),
-                orphans: Cell::new(true), // until the mount's pass says
+                counts: Counts::new(),
+                dirty: Cell::new(0),
                 counts_at: Cell::new(None),
                 counts_queued: Cell::new(false),
                 at_all: Cell::new(At::NONE),
@@ -397,7 +391,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
         // written again once things are quiet); the slots' lists are built when the App names their zones.
         self.mount_counts()?;
         self.rehash(); // LINK-71: the zones' and presets' sectors (the channels' came with the counts)
-        self.counts_at.set(self.first_dirty().map(|_| 0));
+        self.counts_at.set(self.counts_pending().then_some(0));
         *self.lists.borrow_mut() = [Members::empty(FREE), Members::empty(FREE), Members::empty(FREE)];
         self.slot_zones.set([FREE; 3]);
         self.events.mount(&self.f)?;
@@ -771,7 +765,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
 
     /// CHAN-36: zone records wait for their channel count (the tests).
     pub fn counts_pending(&self) -> bool {
-        self.first_dirty().is_some()
+        self.dirty.get() != 0
     }
 
     pub fn mounted(&self) -> Mounted {
@@ -1325,16 +1319,28 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
     pub(crate) fn splice(&self, addr: u32, new: Option<&[u8]>, len: u32) -> Result {
         let sector = addr - addr % SECTOR;
         let off = addr - sector;
-        // Decision 227: channel writes queued behind this one for the same sector go in the same rewrite.
-        let mut more = [None; QUEUE];
-        let n = if CHANNELS.contains(&sector) { self.take_merges(sector, &mut more)? } else { 0 };
         scratch::rewrite(&self.f, sector, &|o, piece| {
             for (i, b) in piece.iter_mut().enumerate() {
                 let a = o + i as u32;
                 if (off..off + len).contains(&a) {
                     *b = new.map_or(0xFF, |n| n[(a - off) as usize]);
                 }
-                for &(num, rec, _) in more[..n].iter().flatten() {
+            }
+        })
+    }
+
+    /// Channel `num`'s record written over the one there, or erased (None), `old` its zone key until now: its sector's
+    /// rewrite, with the channel writes queued behind it for the same sector in it (decision 227), then the counts and
+    /// lists brought up to all of them, in order.
+    fn splice_ch(&self, num: u16, rec: Option<[u8; CH_LEN]>, old: ZoneId) -> Result {
+        let sector = ch_addr(num) - ch_addr(num) % SECTOR;
+        let mut all = [None; QUEUE + 1];
+        all[0] = Some((num, rec, old));
+        let n = self.take_merges(sector, &mut all)?;
+        scratch::rewrite(&self.f, sector, &|o, piece| {
+            for (i, b) in piece.iter_mut().enumerate() {
+                let a = o + i as u32;
+                for &(num, rec, _) in all[..n].iter().flatten() {
                     let at = ch_addr(num) - sector;
                     if (at..at + CH_LEN as u32).contains(&a) {
                         *b = rec.map_or(0xFF, |r: [u8; CH_LEN]| r[(a - at) as usize]);
@@ -1342,7 +1348,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
                 }
             }
         })?;
-        for &(num, rec, old) in more[..n].iter().flatten() {
+        for &(num, rec, old) in all[..n].iter().flatten() {
             self.note(num, old, rec.map_or(FREE, |r| key(&r)));
         }
         Ok(())
@@ -1448,12 +1454,14 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
     }
 
     /// Decision 227: takes the plain channel writes (a put that doesn't move a channel, or a delete) from the
-    /// front of the queue that land in `sector`, as the records they would write, in queue order; it stops at the
-    /// first job of another kind, so nothing is reordered past it. Writes to other sectors stay queued.
-    fn take_merges(&self, sector: u32, out: &mut [Option<Merge>; QUEUE]) -> Result<usize> {
+    /// front of the queue that land in `sector`, as the records they would write, in queue order, behind the write
+    /// that runs (`out[0]`: a second write to its channel starts from it, and it counts against its zone); it stops at
+    /// the first job of another kind, so nothing is reordered past it. Writes to other sectors stay queued. How many
+    /// `out` holds.
+    fn take_merges(&self, sector: u32, out: &mut [Option<Merge>; QUEUE + 1]) -> Result<usize> {
         let (head, queued) = (self.head.get() as usize, self.queued.get() as usize);
         let mut jobs = self.jobs.borrow_mut();
-        let mut n = 0;
+        let mut n = 1;
         // the jobs merged, by place after the head (bit i): kept no copy of the others (SAFE-8.6: 1.4 KB of stack
         // under the store's wait); they move up in place below, once nothing can fail
         let mut merged_at = 0u8;
@@ -1495,7 +1503,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
         }
         // The jobs kept (those of the run not merged, then the rest after it) move up in order over the merged ones,
         // from the head: a job only ever moves to a place already read.
-        if n > 0 {
+        if n > 1 {
             let mut k = 0;
             for i in 0..queued {
                 if merged_at & (1 << i) == 0 {
@@ -1583,7 +1591,10 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
     fn write_ch(&self, num: u16, rec: &[u8; CH_LEN]) -> Result {
         let was = self.raw_ch(num)?;
         if *rec != was {
-            self.put_rec(ch_addr(num), rec)?;
+            if was != [0xFF; CH_LEN] {
+                return self.splice_ch(num, Some(*rec), key(&was));
+            }
+            self.f.program_record(ch_addr(num), rec)?;
         }
         self.note(num, key(&was), key(rec));
         Ok(())
@@ -1593,9 +1604,11 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
         if num >= MAX_CHANNELS {
             return Err(NorError);
         }
-        let was = key(&self.raw_ch(num)?);
-        self.clear(ch_addr(num), CH_LEN as u32)?;
-        self.note(num, was, FREE);
+        let was = self.raw_ch(num)?;
+        if was != [0xFF; CH_LEN] {
+            return self.splice_ch(num, None, key(&was));
+        }
+        self.note(num, FREE, FREE);
         Ok(())
     }
 
@@ -1624,10 +1637,10 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
         // every zone record's count to 0, a sector at a time (not a rewrite per zone)
         for s in ZONES.step_by(SECTOR as usize) {
             if !self.f.blank(s, SECTOR)? {
-                self.patch_counts(s, &|_| Some(0))?;
+                self.patch_counts(s)?;
             }
         }
-        self.dirty.set([0; DIRTY_WORDS]);
+        self.dirty.set(0);
         Ok(())
     }
 
@@ -1635,7 +1648,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
     fn channels_gone(&self) {
         self.count.set(0);
         self.loose.set(0);
-        self.zcache.set([(FREE, 0); ZCACHE]);
+        self.counts.clear();
         self.at_all.set(At::NONE);
         self.at_zone.set(At::NONE);
         for l in self.lists.borrow_mut().iter_mut() {
@@ -1645,68 +1658,40 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
         self.cver.set(self.cver.get().wrapping_add(1));
     }
 
-    /// Rewrites the zone sector at `sector` once, giving each zone record in it the count `count_for` names (None:
-    /// left as it is). Records are 32 bytes, so none crosses a rewrite's 256-byte piece.
-    fn patch_counts(&self, sector: u32, count_for: &dyn Fn(ZoneId) -> Option<u16>) -> Result {
-        let first = ((sector - ZONES.start) / SECTOR * ZONES_PER_SECTOR) as ZoneId;
+    /// Rewrites the zone sector at `sector` once, giving each zone record in it its count as it is now. Records are 32
+    /// bytes, so none crosses a rewrite's 256-byte piece.
+    fn patch_counts(&self, sector: u32) -> Result {
+        let first = (sector - ZONES.start) / SECTOR * ZONES_PER_SECTOR;
         scratch::rewrite(&self.f, sector, &|off, piece| {
-            for r in (0..piece.len()).step_by(ZONE_LEN) {
-                let k = (off + r as u32) / ZONE_LEN as u32;
-                let Ok(rec) = <&mut [u8; ZONE_LEN]>::try_from(&mut piece[r..r + ZONE_LEN]) else { continue };
-                if k >= ZONES_PER_SECTOR || zone_decode(rec).is_none() {
-                    continue;
-                }
-                if let Some(n) = count_for(first + k as ZoneId) {
-                    set_zone_count(rec, n);
+            for (r, rec) in piece.as_chunks_mut::<ZONE_LEN>().0.iter_mut().enumerate() {
+                let k = off / ZONE_LEN as u32 + r as u32;
+                let z = (first + k) as ZoneId;
+                if k < ZONES_PER_SECTOR && z < MAX_ZONES && self.count_wrong(z, rec) {
+                    set_zone_count(rec, self.counts.get(z));
                 }
             }
         })
     }
 
-    /// CHAN-36: the zones waiting for their count get it written, a sector at a time: up to [`ZCACHE`] of a
-    /// sector's zones counted (those not counted in RAM by a pass), then one rewrite; a zone changed meanwhile
-    /// stays marked for the next time.
+    /// CHAN-36: the zones waiting for their count get it written: one rewrite of each marked sector that holds a wrong
+    /// one (CHAN-36.1: none for counts back where they were), never one for a few zones at a time (ferrite#780: 512
+    /// zones took 64 rewrites and as many passes, the link silent for 12 s).
     fn write_counts(&self) -> Result {
-        while let Some(z) = self.first_dirty() {
-            let sector = zone_addr(z) - zone_addr(z) % SECTOR;
-            let first = ((sector - ZONES.start) / SECTOR * ZONES_PER_SECTOR) as ZoneId;
-            let last = (first + ZONES_PER_SECTOR as ZoneId).min(MAX_ZONES);
-            // Up to ZCACHE of the sector's zones counted: from RAM or a list where known, the rest by one pass
-            // between them (CHAN-36.1)
-            let (mut took, mut pass, mut np) = (0, [FREE; ZCACHE], 0);
-            for k in first..last {
-                if self.dirty(k) && took < ZCACHE {
-                    match self.known_len(k) {
-                        Some(n) => self.cache_count(k, n),
-                        None => {
-                            pass[np] = k;
-                            np += 1;
-                        }
-                    }
-                    took += 1;
-                }
+        for k in 0..ZONE_SECTORS as u32 {
+            let (bit, first) = (1 << k, k * ZONES_PER_SECTOR);
+            if self.dirty.get() & bit == 0 {
+                continue;
             }
-            if np > 0 {
-                let counts = self.tally_many(&pass);
-                for (k, n) in pass.iter().zip(counts).take(np) {
-                    self.cache_count(*k, n);
-                }
+            let mut r = [0xFFu8; ZONE_LEN];
+            let mut wrong = false;
+            for z in first..(first + ZONES_PER_SECTOR).min(MAX_ZONES as u32) {
+                self.f.read(zone_addr(z as ZoneId), &mut r)?;
+                wrong |= self.count_wrong(z as ZoneId, &r);
             }
-            let snap = self.zcache.get();
-            let pick = |k: ZoneId| if self.dirty(k) { snap.iter().find(|e| e.0 == k).map(|e| e.1) } else { None };
-            if (first..last).all(|k| pick(k).is_none_or(|n| self.stored_count(k) == Some(n))) {
-                // nothing to change in this sector (a count back where it was)
-            } else {
-                self.patch_counts(sector, &pick)?;
+            if wrong {
+                self.patch_counts(ZONES.start + k * SECTOR)?;
             }
-            for k in first..last {
-                if let Some(n) = pick(k) {
-                    // still the count written: done (one changed meanwhile stays marked)
-                    if self.zcache.get().iter().any(|e| e.0 == k && e.1 == n) {
-                        self.set_dirty(k, false);
-                    }
-                }
-            }
+            self.dirty.set(self.dirty.get() & !bit);
         }
         self.counts_queued.set(false);
         Ok(())
@@ -1738,7 +1723,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
         self.aprs_changed.set(None);
         self.draft.set(Draft::default());
         self.channels_gone();
-        self.dirty.set([0; DIRTY_WORDS]);
+        self.dirty.set(0);
         self.mounted.set(Mounted::FirstBoot);
         Ok(())
     }
@@ -1779,29 +1764,15 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
         if z + 1 == self.zones.get() {
             self.clear(zone_addr(z), ZONE_LEN as u32)?;
             self.zones.set(z);
-            self.set_dirty(z, false);
-            self.orphans.set(true); // CHAN-36.1: its channels may still name it
         } else if let Some((name, cfg)) = self.read_zone(z) {
             self.write_zone(z, name.as_bytes(), &cfg)?; // its count, 0 now
         }
         Ok(())
     }
 
-    /// A zone record written with its channel count as it is now (CHAN-36), so it waits for no count write.
+    /// A zone record written with its channel count as it is now (CHAN-36).
     fn write_zone(&self, z: ZoneId, name: &[u8], cfg: &ZoneCfg) -> Result {
-        // CHAN-36.1: a new zone holds no channel unless some channel names a zone past the last
-        let n = if z < self.zones.get() {
-            self.zone_len_of(z)
-        } else if self.orphans.get() {
-            self.tally(z)
-        } else {
-            0
-        };
-        self.put_rec(zone_addr(z), &zone_encode(name, cfg, n))?;
-        if self.zcache.get().iter().any(|e| e.0 == z && e.1 == n) || !self.dirty(z) {
-            self.set_dirty(z, false);
-        }
-        Ok(())
+        self.put_rec(zone_addr(z), &zone_encode(name, cfg, self.counts.get(z)))
     }
 
     fn new_zone(&self, name: &[u8], cfg: &ZoneCfg) -> Result {
