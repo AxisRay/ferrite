@@ -89,7 +89,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         } else if picking {
             mode_row(lcd, &h, app.radio.ssb_patch);
         } else {
-            band_strip(lcd, band_i, marker);
+            band_strip(lcd, band_i, marker, &UI_12);
             // the meter's row beside its segments, where the mode row was
             lcd.fill(0, 158, 12, 8, BG);
             lcd.fill(12 + w::METER_W, 158, 228 - w::METER_W, 8, BG);
