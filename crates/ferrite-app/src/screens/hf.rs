@@ -199,7 +199,7 @@ fn strip_x(f: Freq10, lo: Freq10, hi: Freq10) -> i32 {
 #[inline(never)]
 fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32, f: &'static ferrite_ui::font4::Font4) {
     // down to the meter (y 158), so nothing of the mode row (HF-12) is left between them
-    ferrite_ui::canvas::banded(lcd, 0, 118, W, 40, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 118, W, 40, BG, move |lcd| {
         let Some(b) = band else {
             lcd.text4(12, 136, b"Between bands", f, DIM, BG);
             return;
@@ -236,7 +236,7 @@ fn band_strip(lcd: &mut impl Panel, band: Option<usize>, marker: i32, f: &'stati
 fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
     // from the step and signal line's end (y 119), so a new reading never cuts the box's top and nothing of the band
     // strip's marker (from 119) is left over it
-    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, move |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         // (the texts in rows clear of the frames: the 16 and 18 px ones' background would cut them)
@@ -264,7 +264,7 @@ fn mode_row(lcd: &mut impl Panel, h: &HfMem, patch: bool) {
 #[inline(never)]
 #[allow(dead_code)] // (Ferrite XL draws its own)
 fn patch_box(lcd: &mut impl Panel, bar_y: i32) {
-    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, move |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
         lcd.text4_rows(16, 140, b"Loading SSB patch", &TITLE, TEXT, SURFACE, 122, bar_y);

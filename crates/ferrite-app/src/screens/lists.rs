@@ -306,6 +306,7 @@ pub(crate) fn row2(lcd: &mut impl Panel, y: i32, r: &Row2, cue: w::Cue) {
     });
 }
 
+#[inline(never)]
 fn row2_now(lcd: &mut impl Panel, y: i32, r: &Row2) {
     // (a UI that draws its own: Ferrite XL's 16 px lines need the second line's room)
     if layout::OWN_ROW2 {
@@ -458,7 +459,7 @@ pub(crate) fn head(lcd: &mut impl Panel, left: &[u8], right: &[u8]) {
 pub(crate) struct Txt<'a>(pub &'a [u8]);
 impl ufmt::uDisplay for Txt<'_> {
     fn fmt<W: ufmt::uWrite + ?Sized>(&self, f: &mut ufmt::Formatter<'_, W>) -> Result<(), W::Error> {
-        f.write_str(core::str::from_utf8(self.0).unwrap_or("?"))
+        f.write_str(ferrite_core::strtab::utf8(self.0).unwrap_or("?"))
     }
 }
 

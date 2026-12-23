@@ -13,7 +13,7 @@ use ferrite_ui::widgets as w;
 pub fn bar(lcd: &mut impl Panel, x: i32, y: i32, wd: i32, h: i32, num: u32, den: u32, fg: u16, bg: u16) {
     let f = (wd as u32 * num.min(den)).checked_div(den).unwrap_or(0) as i32;
     // in bands, so a moving bar never shows its blank track (DISP-25)
-    ferrite_ui::canvas::banded(lcd, x, y, wd, h, bg, |lcd| {
+    ferrite_ui::canvas::banded(lcd, x, y, wd, h, bg, move |lcd| {
         lcd.fill_r(x, y, wd, h, h / 2, LINE);
         if f > 0 {
             lcd.fill_r(x, y, f.max(h), h, h / 2, fg);
@@ -88,7 +88,7 @@ pub fn lines(s: &[u8], f: &Font4, wd: i32, max: i32) -> i32 {
 
 /// A card: SURFACE, rounded, a 1 px border.
 pub fn card(lcd: &mut impl Panel, x: i32, y: i32, wd: i32, h: i32, border: u16) {
-    ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, x, y, wd, h, BG, move |lcd| {
         lcd.fill_r(x, y, wd, h, 3, SURFACE);
         lcd.frame_r(x, y, wd, h, 3, border);
     });
@@ -96,7 +96,7 @@ pub fn card(lcd: &mut impl Panel, x: i32, y: i32, wd: i32, h: i32, border: u16) 
 
 /// A dialog: a card with a coloured title band ("Can't transmit"). The body is the caller's, on SURFACE.
 pub fn dialog(lcd: &mut impl Panel, y: i32, h: i32, title: &[u8], c: u16) {
-    ferrite_ui::canvas::banded(lcd, 10, y, W - 20, h, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, 10, y, W - 20, h, BG, move |lcd| {
         card(lcd, 10, y, W - 20, h, c);
         lcd.fill_r(11, y + 1, W - 22, 24, 2, c);
         lcd.fill(11, y + 14, W - 22, 11, c);
@@ -118,7 +118,7 @@ pub const PATH_CHIP_B: i32 = 13 + 2 * LARGE as i32;
 pub fn path_chip(lcd: &mut impl Panel, x: i32, y: i32, s: &[u8], bg: u16) -> i32 {
     // 17 px tall like the chips, so the 9 px capitals centre (DISP-19); 20 in the 16 px text, its descenders inside
     let wd = text4_width(s, &BODY_B) + 12;
-    ferrite_ui::canvas::banded(lcd, x, y, wd, PATH_CHIP_H + 1, bg, |lcd| {
+    ferrite_ui::canvas::banded(lcd, x, y, wd, PATH_CHIP_H + 1, bg, move |lcd| {
         w::field(lcd, x, wd, y, y + PATH_CHIP_H, y + PATH_CHIP_B, s, &w::st(&BODY_B, BLUE, bg, Align::Center));
         lcd.frame_r(x, y, wd, PATH_CHIP_H, 1, BLUE);
     });
@@ -152,7 +152,7 @@ pub fn arrow2(lcd: &mut impl Panel, x: i32, y: i32, len: i32, c: u16) {
 
 /// A filled dot (status lights).
 pub fn dot(lcd: &mut impl Panel, x: i32, y: i32, d: i32, c: u16, bg: u16) {
-    ferrite_ui::canvas::banded(lcd, x, y, d, d, bg, |lcd| lcd.fill_r(x, y, d, d, d / 2, c));
+    ferrite_ui::canvas::banded(lcd, x, y, d, d, bg, move |lcd| lcd.fill_r(x, y, d, d, d / 2, c));
 }
 
 /// Level 0-255 (dBm + 160) as a bar height out of `h`, from -130 dBm (empty) to -40 dBm (full).

@@ -307,7 +307,8 @@ fn modes_no_automatic_transmission_in_exclusive_modes() {
 /// also through a person's key-up under the scope or HF mode, and not on home or the crossband screen.
 #[test]
 fn auto_tx_paused_follows_the_mode_screens() {
-    for (d, paused) in DESTS.iter().zip([true, true, true, true, true, false, false]) {
+    // (ACARS too, ferrite#759: a beacon would cut into what it listens for)
+    for (d, paused) in DESTS.iter().chain(&[Dest::Acars]).zip([true, true, true, true, true, false, false, true]) {
         let mut t = app();
         assert!(!t.app.auto_tx_paused());
         t.open(*d);
