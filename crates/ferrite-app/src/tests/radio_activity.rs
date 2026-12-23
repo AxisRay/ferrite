@@ -2992,12 +2992,41 @@ fn card_shows_dtmf_heard() {
     for c in [1, 0, 1, 15] {
         d.push(c);
     }
-    t.live.slots[0].dtmf = d;
+    t.live.slots[0].signal = d.into();
     t.wait(100);
     let l = line_of(&t, "card A");
     assert!(l.contains("state=\"DTMF\" hint=\"DTMF 101#\""), "{l}");
     assert_eq!(t.app.state(0, &t.live).1, ferrite_ui::gfx::GREEN);
-    t.live.slots[0].dtmf = ferrite_core::dtmfrx::Heard::NONE;
+    t.live.slots[0].signal = ferrite_core::dtmfrx::Signal::default();
+    t.wait(100);
+    assert!(line_of(&t, "card A").contains("hint=\"Heard 88.5\""));
+}
+
+#[test]
+fn card_shows_mdc_heard() {
+    let mut t = T::new();
+    t.live.slots[0].squelch_open = true;
+    t.live.slots[0].heard_tone = 885;
+    t.live.slots[0].signal = ferrite_core::mdcrx::Heard::from_packet(ferrite_core::mdcrx::Packet {
+        op: ferrite_core::mdcrx::OP_PTT_ID,
+        arg: 0x00,
+        id: 0x1234,
+    })
+    .into();
+    t.wait(100);
+    let l = line_of(&t, "card A");
+    assert!(l.contains("state=\"MDC\" hint=\"MDC 1234\""), "{l}");
+    assert_eq!(t.app.state(0, &t.live).1, ferrite_ui::gfx::GREEN);
+    assert!(crate::screens::home::rx_border("MDC", true) && !crate::screens::home::rx_border("MDC", false));
+    t.live.slots[0].signal = ferrite_core::mdcrx::Heard::from_packet(ferrite_core::mdcrx::Packet {
+        op: ferrite_core::mdcrx::OP_EMERGENCY,
+        arg: 0x80,
+        id: 0x0042,
+    })
+    .into();
+    t.wait(100);
+    assert!(line_of(&t, "card A").contains("hint=\"MDC E 0042\""));
+    t.live.slots[0].signal = ferrite_core::dtmfrx::Signal::default();
     t.wait(100);
     assert!(line_of(&t, "card A").contains("hint=\"Heard 88.5\""));
 }
@@ -3020,10 +3049,10 @@ fn card_shows_cw_heard() {
     assert!(crate::screens::home::rx_border("CW", true) && !crate::screens::home::rx_border("CW", false), "the receiving border");
     let mut d = ferrite_core::dtmfrx::Heard::NONE;
     d.push(5);
-    t.live.slots[0].dtmf = d;
+    t.live.slots[0].signal = d.into();
     t.wait(100);
     assert!(line_of(&t, "card A").contains("hint=\"DTMF 5\""), "DTMF first");
-    t.live.slots[0].dtmf = ferrite_core::dtmfrx::Heard::NONE;
+    t.live.slots[0].signal = ferrite_core::dtmfrx::Signal::default();
     t.live.slots[0].cw = ferrite_core::cwrx::Heard::NONE;
     t.wait(100);
     assert!(line_of(&t, "card A").contains("hint=\"Heard 88.5\""));
@@ -3065,7 +3094,7 @@ fn dtmf_heard_keeps_the_rx_border() {
     assert_eq!(border(&mut t), green, "receiving: green");
     let mut d = ferrite_core::dtmfrx::Heard::NONE;
     d.push(4);
-    t.live.slots[0].dtmf = d;
+    t.live.slots[0].signal = d.into();
     t.wait(100);
     assert!(line_of(&t, "card A").contains("hint=\"DTMF 4\""), "{}", line_of(&t, "card A"));
     assert_eq!(border(&mut t), green, "DTMF shown while receiving: still green");
@@ -3099,7 +3128,7 @@ fn dtmf_heard_keeps_the_rx_border_in_the_activity_layout() {
     assert_eq!(border(&mut t), green, "receiving: green");
     let mut d = ferrite_core::dtmfrx::Heard::NONE;
     d.push(3);
-    t.live.slots[0].dtmf = d;
+    t.live.slots[0].signal = d.into();
     t.wait(100);
     assert_eq!(t.app.state(0, &t.live).0, "DTMF");
     assert_eq!(border(&mut t), green, "DTMF shown while receiving: still green");
