@@ -204,6 +204,51 @@ fn full_browser_views() {
     judge(&costs.borrow());
 }
 
+/// HF mode's memories (HF-37) on a full radio: V/M there, the arrows, the knob turned fast, a memory's actions and editor, the
+/// recall, with none of the channels below 64 MHz, with three far apart (a step passes a thousand others), and with hundreds.
+#[test]
+fn full_hf_memories() {
+    let costs: Costs = Rc::default();
+    let step = Rc::new(RefCell::new(String::new()));
+    for every in [0u16, 1500, 9] {
+        let mut r = full_radio(&costs, &step);
+        for num in (0..MAX_CHANNELS).filter(|n| every > 0 && n % every == 5) {
+            let c = Channel { rx: 710_000 + num as u32 * 100, ..r.sim.store().get(num).unwrap() };
+            let c = Channel { cfg: ferrite_app::slot::SlotCfg { mode: 2, ..c.cfg }, ..c };
+            assert!(r.sim.store().put_with_position(c, None));
+        }
+        for num in 0..MAX_CHANNELS {
+            if let Some(c) = r.sim.store().get(num).filter(|c| c.is_hf() && (every == 0 || num % every != 5)) {
+                assert!(r.sim.store().put_with_position(Channel { rx: 14_500_000, cfg: ferrite_app::slot::DEFAULT_CFG, ..c }, None));
+            }
+        }
+        *step.borrow_mut() = format!("every {every}: open HF");
+        r.run("menu 0 3 3; wait 9s; expect screen \"HF mode\"");
+        costs.borrow_mut().clear();
+        *step.borrow_mut() = format!("every {every}: V/M");
+        r.press(Key::VfoMem).wait(400);
+        r.expect_screen("Channel browser");
+        for (name, k) in [("Down", Key::Down), ("Up", Key::Up), ("Up", Key::Up)] {
+            *step.borrow_mut() = format!("every {every}: {name}");
+            r.press(k).wait(300);
+        }
+        for d in [20, -40] {
+            *step.borrow_mut() = format!("every {every}: knob {d}");
+            r.knob(d).wait(500);
+        }
+        *step.borrow_mut() = format!("every {every}: editor");
+        r.press(Key::Slot).wait(300);
+        r.press(Key::Menu).wait(300);
+        r.press(Key::Down).press(Key::Down).knob(3).wait(300);
+        *step.borrow_mut() = format!("every {every}: back and OK");
+        r.press(Key::Exit).wait(300);
+        r.press(Key::Exit).wait(300);
+        r.press(Key::Menu).wait(500);
+        quiet(r);
+        judge(&costs.borrow());
+    }
+}
+
 /// The zones page with the Nearby row (hold V/M, KEY-23), OK on it: the users' crash.
 #[test]
 fn full_nearby_from_hold_vm() {

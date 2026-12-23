@@ -31,6 +31,7 @@ mod fox;
 mod gps;
 mod groups;
 mod hf;
+mod hfmem;
 mod info;
 mod home;
 mod keytest;
