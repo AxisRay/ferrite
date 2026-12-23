@@ -290,8 +290,10 @@ def fill(run, only=None):
     link, now = run.r.link, int(time.time()) - 946_684_800
     for w, name in ((fl.WAYPOINT, "waypoints"), (fl.CONTACT, "contacts")):  # added, not by number: start from none
         have = link.read_many(w)[0] if not only or name in only else []
-        if have:
-            link.write_many(w, [(i, b"") for i, _ in reversed(have)])
+        # newest waypoint, last callsign first: a sector rewritten each; the other end rewrites the whole list (~3 s)
+        gone = [(0, b"")] * len(have) if w == fl.WAYPOINT else [(0xFFFF, rec[:-1] + b"\1") for _, rec in reversed(have)]
+        for at in range(0, len(gone), 20):
+            link.write_many(w, gone[at:at + 20])
     todo = [("zones", fl.ZONE, [(i, zone(i)) for i in range(512)]), ("channels", fl.CHANNEL, [(i, channel(i)) for i in range(4000)]),
             ("positions", fl.POSITION, [(i, position(i)) for i in range(4000)]),
             ("contacts", fl.CONTACT, [(0xFFFF, contact(i)) for i in range(1016)]),
@@ -692,12 +694,12 @@ def main():
                 acts = json.load(f)["actions"][a.first:a.last] * a.times
         else:
             acts = make(names, a.seed, a.count)
-        run.save(acts, dict(scenarios=names, seed=a.seed, build=run.r.build, with_=a.with_))
         state = None if a.no_restore else uitest.State(run.r)
         base = state and state.nondefault()
         if a.pos:
             lat, lon = (round(float(x) * 1e7) for x in a.pos.split(","))
             acts = [x for i, y in enumerate(acts) for x in ([["pos", struct.pack("<iihHH", lat + i * 500, lon + i * 900, 70, 10, 0).hex()], y] if i % 10 == 0 else [y])]
+        run.save(acts, dict(scenarios=names, seed=a.seed, build=run.r.build, with_=a.with_))
         for s in filter(None, (x.strip() for x in a.with_.split(";"))):
             run.do(["cmd", "set " + s])
         bt = None
