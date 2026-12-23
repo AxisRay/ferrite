@@ -413,6 +413,8 @@ pub const AFTER_TX_MS: u32 = 5000;
 pub enum DecoderKind {
     Off,
     Afsk,
+    /// Not in the radio yet (`decoders::Decoder::Dsc`).
+    #[cfg(not(target_os = "none"))]
     Dsc,
     /// DEC-25: keyed-tone Morse on the slot heard ([`DspCmd::Cw`]); never while APRS wants the slot (DEC-18).
     Cw,

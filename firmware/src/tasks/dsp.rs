@@ -465,7 +465,6 @@ fn feed(slot: &mut Decoder, x: &[i16], level: u16, heard: &mut bool, since_cap: 
         Found::Frame(b) => frame_found(b),
         Found::Fx25(b) => fx25_found(b),
         Found::Miss(m) => miss_found(m, level),
-        Found::Call(_) => {} // DSC: roadmap 6c
         Found::SstvStart(_) | Found::SstvLine(..) | Found::SstvEnd(_) => sstv_found(f),
         Found::Acars(b) => acars_found(b),
         Found::Cw(c) => cw_found(c),
