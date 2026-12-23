@@ -139,6 +139,8 @@ pub static PAGES: Channel<M, Page, 2> = Channel::new();
 pub static CW_RX: Channel<M, u8, 16> = Channel::new();
 /// MDC1200 packets and the audio session they came from.
 pub static MDC_RX: Channel<M, (u32, ferrite_core::mdcrx::Packet), 4> = Channel::new();
+#[cfg(feature = "tx")]
+pub static MDC_PLAY_DONE: Signal<M, (u64, bool)> = Signal::new();
 /// LINK-13.4: blocks made; dropped (the queue below full: the cable's ring had no room for 128 ms); and the times
 /// a block waited (the ring full, or a thread-mode writer mid-frame). The readback's `audio` line.
 pub static AUDIO_MADE: AtomicU32 = AtomicU32::new(0);
@@ -613,6 +615,24 @@ pub async fn task() {
         };
         match select4(DSP.receive(), half, select(AFSK_TX.go.wait(), SSTV_TX.wait()), test).await {
             Either4::First(DspCmd::SstvForce(vis)) => slot.sstv_force(vis, sstv_found),
+            #[cfg(feature = "tx")]
+            Either4::First(DspCmd::MdcPlay { id, output, deadline }) => {
+                if embassy_time::Instant::now().as_millis() >= deadline {
+                    continue;
+                }
+                if capturing {
+                    audio::capture_stop();
+                }
+                let sent = OwnFrame(play_mdc(id, output, embassy_time::Instant::from_millis(deadline))).await;
+                MDC_PLAY_DONE.signal((deadline, sent));
+                if capturing {
+                    dec = decim(listen);
+                    mdc.reset();
+                    audio::capture_start();
+                }
+            }
+            #[cfg(not(feature = "tx"))]
+            Either4::First(DspCmd::MdcPlay { .. }) => {}
             Either4::First(cmd @ (DspCmd::Decoder(_) | DspCmd::Audio(_) | DspCmd::Meter(_) | DspCmd::Squelch(_) | DspCmd::Sstv(_) | DspCmd::Acars(_) | DspCmd::Cw(_) | DspCmd::Mdc)) => {
                 match cmd {
                     DspCmd::Sstv(on) => sstv = on,
@@ -880,6 +900,72 @@ impl<F: core::future::Future> core::future::Future for OwnFrame<F> {
         // SAFETY: a plain projection to the only field, which is never moved out of the pinned wrapper.
         unsafe { self.map_unchecked_mut(|s| &mut s.0) }.poll(cx)
     }
+}
+
+#[cfg(feature = "tx")]
+async fn play_mdc(id: u16, output: ferrite_core::msg::MdcOutput, deadline: embassy_time::Instant) -> bool {
+    use embassy_time::{with_deadline, Duration, Instant, Timer};
+    use ferrite_core::audio::{AFSK_AMP, DAC_HZ};
+    use ferrite_core::msg::MdcOutput;
+    const MDC_NFM_AMP: i16 = 2_320; // +1.5 dB over the previous 1,950 DAC sample peak
+    const DAC_SETTLE_HALVES: usize = (DAC_HZ as usize * 30 / 1000).div_ceil(BLOCK_DAC);
+    const AMP_SETTLE_HALVES: usize = (DAC_HZ as usize * 10 / 1000).div_ceil(BLOCK_DAC);
+    if with_deadline(deadline, clock::for_audio()).await.is_err()
+        || crate::chan::SHUTTING_DOWN.load(Relaxed)
+    {
+        return false;
+    }
+    let (amp, tx) = match output {
+        MdcOutput::Transmit { narrow } => (if narrow { MDC_NFM_AMP } else { AFSK_AMP }, true),
+        MdcOutput::Speaker { level } => (((16i32 << level.min(11)) - 1) as i16, false),
+    };
+    let mut samples = ferrite_core::mdctx::PostIdAudio::new(id, amp);
+    // Like a key beep: establish DAC bias with the amp off, then let the amp settle in silence.
+    let mut silent_halves = if tx { 0 } else { DAC_SETTLE_HALVES + AMP_SETTLE_HALVES };
+    let mut fill = |half: usize| {
+        let silence = silent_halves != 0;
+        silent_halves = silent_halves.saturating_sub(1);
+        let mut more = true;
+        for d in &audio::DAC_BUF[half * BLOCK_DAC..(half + 1) * BLOCK_DAC] {
+            let sample = if silence { Some(0) } else { samples.next() };
+            more &= sample.is_some();
+            d.store(to_dac(sample.unwrap_or(0)), Relaxed);
+        }
+        more
+    };
+    fill(0);
+    let mut more = fill(1);
+    audio::DAC_HALF.reset();
+    audio::play_start_to(tx);
+    let mut tail = 2;
+    let mut halves = 0;
+    let sent = loop {
+        let until = deadline.min(Instant::now() + Duration::from_millis(15));
+        let Either::First(half) = select(audio::DAC_HALF.wait(), Timer::at(until)).await else { break false };
+        if Instant::now() >= deadline || crate::chan::SHUTTING_DOWN.load(Relaxed) {
+            break false;
+        }
+        halves += 1;
+        if !tx && halves == DAC_SETTLE_HALVES {
+            super::radio::speaker(true);
+        }
+        let next = fill(half as usize);
+        if !more {
+            tail -= 1;
+            if tail == 0 {
+                break true;
+            }
+        }
+        more = next;
+    };
+    if !tx && halves >= DAC_SETTLE_HALVES {
+        super::radio::speaker(false);
+        if sent {
+            Timer::at(deadline.min(Instant::now() + Duration::from_millis(30))).await;
+        }
+    }
+    audio::play_stop();
+    sent
 }
 
 /// One frame out of DAC1: both halves filled, then each half refilled as it goes out; mid-scale after the last

@@ -140,7 +140,7 @@ static SPEAKER_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBo
 
 /// Speaker amplifier and the shared audio stage (both roles likely, from stock).
 #[inline(never)]
-fn speaker(on: bool) {
+pub(super) fn speaker(on: bool) {
     SPEAKER_ON.store(on, core::sync::atomic::Ordering::Relaxed);
     pb8(on);
     // The RM-08's PE4 is its local audio path, held high as stock holds it whenever it isn't transmitting (switching
@@ -578,6 +578,10 @@ struct Tx {
     /// this transmission is one (no end tone or CW ID after it: TONE-11).
     dtmf: (u8, u8),
     digits: [u8; 16],
+    /// 0 8 6 3: MDC1200 unit ID sent when 0 8 4 is MDC1200.
+    mdc_end_id: u16,
+    /// The exact ID of the software burst that was sent, for local playback after unkey.
+    mdc_sent_id: u16,
     dialled: bool,
     /// DTMF-1: the sequence being dialled ([`Radio::dial_step`]).
     dial: Option<Dial>,
@@ -1110,6 +1114,8 @@ fn make(slot: &'static mut core::mem::MaybeUninit<Radio>, bus: I2c) -> &'static 
                 sidetone: true,
                 dtmf: (100, 30),
                 digits: [0; 16],
+                mdc_end_id: ferrite_core::mdctx::DEFAULT_ID,
+                mdc_sent_id: 0,
                 dialled: false,
                 dial: None,
                 chip: None,

@@ -438,7 +438,7 @@ impl Radio {
             #[cfg(feature = "tx")]
             Param::Power => return self.tx.power[slot as usize % 4] = value.clamp(0, 2) as u8,
             #[cfg(feature = "tx")]
-            Param::EndTone => return self.tx.end[slot as usize % 4] = (value as u8).min(tonegen::END_TONES.len() as u8 - 1),
+            Param::EndTone => return self.tx.end[slot as usize % 4] = tonegen::end_tone(value as u8),
             Param::Tail => {
                 s.rx_tail = value & 1 != 0;
                 #[cfg(feature = "tx")]
