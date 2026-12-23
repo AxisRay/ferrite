@@ -14,7 +14,7 @@ const NAME: &[u8; 16] = b"Glengarry Qpyj,g";
 
 /// Settings that fill every tag: narrow FM, a DCS code both ways, a split, busy lockout.
 fn full(rx: Freq10) -> SlotCfg {
-    SlotCfg { mode: 1, narrow: true, rx_tone: DCS_FLAG | 0o754, tx_tone: DCS_FLAG | 0o754, offset: rx as i32 + 7_600_00, split: true, busy: 1, power: 2, ..crate::slot::DEFAULT_CFG }
+    SlotCfg { mode: 1, narrow: true, rx_tone: DCS_FLAG | 0o754, tx_tone: DCS_FLAG | 0o754, offset: rx as i32 + 760_000, split: true, busy: 1, power: 2, ..crate::slot::DEFAULT_CFG }
 }
 
 /// The three slots on `f`: B on a channel with the longest name, A and C as VFOs with the clarifier.

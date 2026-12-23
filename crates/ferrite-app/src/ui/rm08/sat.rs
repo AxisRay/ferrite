@@ -792,13 +792,12 @@ fn keyed_down_short(lcd: &mut impl Panel, df: &Buf<12>, ds: &Buf<12>, su: i16, o
 
 // ---- the pointing page (B24, SAT-17 to SAT-19) ----
 
-/// One of the pointing page's two blocks from `y` (azimuth at 24, 86 high; elevation at 112, 84 high): its label,
-/// the angle large with its degree ring and `side` after it, and the line under it in green.
+/// One of the pointing page's two blocks from `y` (azimuth at 24, elevation at 112, each 86 high: "falling" keeps its
+/// g): its label, the angle large with its degree ring and `side` after it, and the line under it in green.
 #[inline(never)]
 fn big_angle(lcd: &mut impl Panel, y: i32, label: &[u8], deg: u32, side: &[u8], under: &[u8]) {
-    let h = if y == 24 { 86 } else { 84 };
     // (on the short screen the left column: the compass, the sun and the frequency in the right one, from PT_X)
-    ferrite_ui::canvas::banded(lcd, 0, y, if w::SHORT { PT_X - 4 } else { W }, h, BG, |lcd| {
+    ferrite_ui::canvas::banded(lcd, 0, y, if w::SHORT { PT_X - 4 } else { W }, 86, BG, |lcd| {
         line(lcd, 16, y + 16, label, &BODY, SUB, BG);
         let mut b = Buf::<4>::new();
         let _ = uwrite!(b, "{}", deg);
