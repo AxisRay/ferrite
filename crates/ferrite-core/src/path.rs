@@ -154,6 +154,7 @@ impl Default for Steps {
 }
 
 impl Steps {
+    #[inline(never)] // 50 callers
     pub fn push(&mut self, a: Act) {
         // Every plan here is at most 15 steps; a full list keeps its last step (the tests check the lengths).
         let i = (self.n as usize).min(15);
