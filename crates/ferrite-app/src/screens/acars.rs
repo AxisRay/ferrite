@@ -350,7 +350,9 @@ impl View for Acars {
             app.screen = Screen::Acars(me);
             return me.render(app, lcd, cx);
         }
-        app.page(lcd, (self.detail, self.strip));
+        // DISP-31: a message gone from the log takes its page's rows with it
+        let gone = self.detail && st.data().acars().is_none_or(|a| a.get(self.cur.sel, &mut []).is_none());
+        app.page(lcd, (self.detail, self.strip, gone));
         if self.strip && !self.detail {
             Self::strip(app, lcd, cx.live);
         }
