@@ -301,6 +301,7 @@ impl Radio {
             RadioCmd::Same(on) => self.same_on = on,
             RadioCmd::Pager(baud) => self.pager.baud = baud, // DEC-23
             RadioCmd::DtmfRx(on) => self.dtmf_on = on,
+            RadioCmd::MdcRx(on) => self.mdc_on = on,
             RadioCmd::CwRx(on) => self.cw_on = on,
             RadioCmd::PermitVol(v) => self.permit_vol = v.clamp(ferrite_core::permit::VOL_MIN, ferrite_core::permit::VOL_MAX),
             RadioCmd::PermitStep { i, hz, ms } => {

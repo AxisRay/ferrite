@@ -121,6 +121,10 @@ impl Radio {
         }
         // SQL-18.10: light only from a receive tune this chip is still in (awake, tuned, not since used otherwise)
         let old = self.tuned[n as usize];
+        if self.mdc_live.is_some() && self.mdc_live == old {
+            self.mdc_audio = None;
+            self.mdc_tick(now_ms() as u32);
+        }
         let from = old.is_some() || kept; // BCR-23.1: a kept chip returns light too
         let receiving = !asleep && self.rx_set[n as usize].is_some();
         self.light[n as usize] = (from && receiving).then(|| old.map(|o| o.0) == want.map(|w| w.0));

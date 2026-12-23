@@ -118,6 +118,10 @@ pub static TERM_OUT_LOCK: AtomicBool = AtomicBool::new(false);
 /// task, read by the DSP task as it frames each block.
 pub static AUDIO_SRC: AtomicU16 = AtomicU16::new(0x00FF);
 
+/// MDC1200 audio session: low two bits are slot + 1 (zero means closed), remaining bits
+/// distinguish successive openings and retunes. The Radio task writes it, the DSP task reads it.
+pub static MDC_AUDIO: AtomicU32 = AtomicU32::new(0);
+
 /// The Radio task: what is heard now, into [`AUDIO_SRC`] (`ferrite_core::rxaudio::source`).
 pub fn heard_now(open: [bool; 3], bcast: Option<u8>, hf: bool) {
     AUDIO_SRC.store(ferrite_core::rxaudio::source(open, bcast, hf), core::sync::atomic::Ordering::Relaxed);

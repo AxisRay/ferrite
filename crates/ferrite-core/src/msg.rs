@@ -178,6 +178,8 @@ pub enum RadioCmd {
     Pager(u16),
     /// DEC-6: the BK4829's DTMF detector on (0 4 3).
     DtmfRx(bool),
+    /// MDC1200 receive decode (0 4 9): on or off.
+    MdcRx(bool),
     /// DEC-25: CW decode wanted (0 4 6 on, and nothing that needs the audio capture: DEC-25.4).
     CwRx(bool),
     /// HF mode: enter on a frequency and mode (as [`Param::Mode`]), retune, or leave (HF-3, HF-4). Entering
@@ -401,6 +403,8 @@ pub enum DspCmd {
     /// DEC-25: the slot whose squelch is open, for the CW decoder ([`DecoderKind::Cw`]: the capture runs while
     /// it is set), or [`CW_NONE`]. The Radio task sends it while 0 4 6 is on.
     Cw(u8),
+    /// The squelch-gated MDC1200 audio source changed (its current session is shared with the DSP task).
+    Mdc,
 }
 
 /// [`DspCmd::Cw`]: no slot to decode.
@@ -473,10 +477,20 @@ pub struct SlotLive {
     pub skips: u8,
     /// The tone hint (TSRCH-13): the tone word heard on a carrier the slot's tone squelch keeps shut, 0 none.
     pub heard_tone: u16,
-    /// DTMF heard on the slot (DEC-6.1): the digits its card shows for a while.
-    pub dtmf: crate::dtmfrx::Heard,
+    /// Signalling heard on the slot (0 4 3: DTMF digits or MDC1200 unit ID, sharing 7 bytes).
+    pub signal: crate::dtmfrx::Signal,
     /// CW heard on the slot (DEC-25.1): the Morse its card shows for a while.
     pub cw: crate::cwrx::Heard,
+}
+
+impl SlotLive {
+    pub fn dtmf(&self) -> crate::dtmfrx::Heard {
+        self.signal.dtmf()
+    }
+
+    pub fn mdc(&self) -> crate::mdcrx::Heard {
+        self.signal.mdc()
+    }
 }
 
 /// All three slots, published by the Radio task as one snapshot; [`Live`] stays the single-receiver view.
