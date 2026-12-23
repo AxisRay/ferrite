@@ -191,6 +191,7 @@ fn stop_and_send_again() {
     assert_eq!(t.toast(), "Not sending / VA3RTX", "the sample's own rows can't change");
     t.tap(Key::Menu); // OK: a reply
     assert_eq!(t.name(), "Compose message");
+    t.tap(Key::Exit);
     compose(&mut t, b"VA3RTX", b"Test");
     t.tap(Key::Menu);
     assert_eq!(t.toast(), "Message queued / VA3RTX");

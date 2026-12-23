@@ -265,11 +265,11 @@ impl Event {
     }
 }
 
-/// Where a wrapped line of `s` ends: before the last space that leaves it whole in `w`, else (a word longer than the
+/// Where a wrapped line of `s` ends: before the last space that leaves it whole in `px`, else (a word longer than the
 /// line) where it no longer fits. The next line starts after that space.
 #[inline(never)]
-pub(crate) fn wrap_cut(s: &[u8], w: i32) -> usize {
-    let fit = ferrite_ui::widgets::fit(s, &BODY, w).len();
+pub(crate) fn wrap_cut(s: &[u8], px: i32) -> usize {
+    let fit = w::start_of(s, &BODY, px).len();
     if fit == s.len() {
         return fit;
     }

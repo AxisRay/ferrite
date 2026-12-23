@@ -296,6 +296,7 @@ fn full_log_inbox() {
 /// the list, a long conversation and moving in both read under 150 ms of flash a frame.
 #[test]
 fn full_ring_messages() {
+    ferrite_ui::overlap::off(); // it draws each screen again: its reads aren't the radio's
     let costs: Costs = Rc::default();
     let step = Rc::new(RefCell::new(String::new()));
     let r = Radio::with(Stored::Sample);
