@@ -436,9 +436,15 @@ pub trait Gfx: Panel {
         if x1 <= x0 || y1 <= y0 {
             return w;
         }
+        #[cfg(feature = "contrast")]
+        let given = (fg, bg);
         // themed before blending, so the anti-aliasing runs between the colours actually shown
         let bg = crate::theme::map_bg(bg);
         let fg = crate::theme::ink_on(crate::theme::map(fg), bg); // DISP-18: black on night red's solid red
+        #[cfg(feature = "contrast")]
+        if crate::contrast::on() && text4_ink(s, f).is_some() {
+            crate::contrast::note(crate::contrast::Kind::Text, s, x, baseline, given, (fg, bg));
+        }
         let mut lut = [0u16; 16];
         for (a, v) in lut.iter_mut().enumerate() {
             *v = blend(bg, fg, a as u8);
@@ -502,8 +508,12 @@ pub trait Gfx: Panel {
         if x1 <= x0 || y1 <= y0 {
             return;
         }
+        #[cfg(feature = "contrast")]
+        let given = (c1, bg);
         let bg = crate::theme::map_bg(bg);
         let (c1, m2) = (crate::theme::ink_on(crate::theme::map(c1), bg), m2.map(|(m, c)| (m, crate::theme::ink_on(crate::theme::map(c), bg))));
+        #[cfg(feature = "contrast")]
+        crate::contrast::note(crate::contrast::Kind::Icon, b"(mask)", x, y, given, (c1, bg));
         let mut lut = [0u16; 16];
         for (a, v) in lut.iter_mut().enumerate() {
             *v = blend(bg, c1, a as u8);
@@ -555,8 +565,12 @@ fn sym_icon_now(p: &mut (impl Panel + ?Sized), x: i32, y: i32, alternate: bool, 
     if x1 <= x0 || y1 <= y0 {
         return;
     }
+    #[cfg(feature = "contrast")]
+    let given = (c, bg);
     let bg = crate::theme::map_bg(bg);
     let c = crate::theme::ink_on(crate::theme::map(c), bg);
+    #[cfg(feature = "contrast")]
+    crate::contrast::note(crate::contrast::Kind::Icon, &[b'(', code, b')'], x, y, given, (c, bg));
     let mut lut = [0u16; 16];
     for (a, v) in lut.iter_mut().enumerate() {
         *v = blend(bg, c, a as u8);
