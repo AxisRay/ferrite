@@ -46,7 +46,8 @@ pub(super) struct ChipBus {
 impl ChipBus {
     /// Both chips on `wire`, not found yet.
     pub(super) fn both(wire: super::Wire) -> [bk4829::Bk4829<Self>; 2] {
-        [(wire.clone(), 0), (wire, 1)].map(|(wire, n)| bk4829::Bk4829::new(ChipBus { wire, cs: super::Out(super::BK_CS[n]), shadow: Shadow::default() }))
+        let chip = |wire, n: usize| bk4829::Bk4829::new(ChipBus { wire, cs: super::Out(super::BK_CS[n]), shadow: Shadow::default() });
+        [chip(wire.clone(), 0), chip(wire, 1)]
     }
 
     /// The chip looked for ([`super::ThreeWire::detect`]): it answered.
