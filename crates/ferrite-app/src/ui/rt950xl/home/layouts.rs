@@ -123,6 +123,11 @@ pub(crate) fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         ModeLive::Fm { ps, rt, rssi, snr, stereo, .. } if bcast && app.bcast_slot() == Some(a) && app.radio.fm_on => (ps, rt, rssi, snr, stereo),
         _ => ([b' '; 8], [0; 64], 0, 0, false),
     };
+    if app.dirty(13, Mix::new().h(&bcast).get()) {
+        // the broadcast's rows or the settings gone whole: neither covers all of the other
+        lcd.fill(0, SET_Y, W, 80, BG);
+        app.drawn.hash[3..9].fill(0);
+    }
     if bcast {
         // The signal and SNR with the stereo pilot under the frequency, as the cards and the FM screen show them;
         // then the RDS text wrapped in the settings' place (three lines hold the 64 characters).
@@ -151,9 +156,6 @@ pub(crate) fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
             app.dirty(i, Mix::new().h(&2u8).get()); // drawn again when the slot leaves the band
         }
     }
-    if app.dirty(13, Mix::new().h(&bcast).get()) && !bcast {
-        lcd.fill(8, SET_Y, W - 16, 80, BG); // the broadcast's rows gone whole, gaps between the fields too
-    }
     // the columns as wide as what they hold: the middle one the widest (Offset's "TX 145.920", 100 px), the left
     // one Step's "100 Hz", the right one "Squelch"
     // (6 px margins here: "100 Hz", "TX 145.920" and "Squelch" need 230 of the 240 px)
@@ -163,7 +165,9 @@ pub(crate) fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         let y = SET_Y + (i as i32 / 3) * 40;
         if !bcast && app.dirty(3 + i, Mix::new().h(&v[i]).get()) {
             w::field(lcd, x, cw, y, y + 20, y + 16, l.as_bytes(), const { &w::st(&BODY, SUB, BG, Align::Left) });
-            w::field(lcd, x, cw, y + 20, y + 40, y + 36, v[i].as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
+            // (23 cm's "TX 1303.725" is a digit wider than the column: without the space)
+            let t = crate::screens::layouts::tight_tx(&v[i], &BODY_B, cw);
+            w::field(lcd, x, cw, y + 20, y + 40, y + 36, t.as_bytes(), const { &w::st(&BODY_B, TEXT, BG, Align::Left) });
         }
     }
     // S-meter with its scale. A broadcast slot's is the SI4732's signal on the FM screen's scale (0-70 dBuV, as
@@ -334,7 +338,7 @@ pub(crate) fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl Channel
         } else if !name.is_empty() {
             right.set(w::freq3(fl).as_bytes());
         }
-        let (x, c, fo) = if name.is_empty() { (150, TEXT, &BODY_B) } else { (150, SUB, &BODY) };
+        let (x, c, fo) = if name.is_empty() { (150, TEXT, &BODY_B) } else { (146, SUB, &BODY) }; // (146: "1240.987")
         let info = app.dirty(R_INFO + p, Mix::new().h(&right).get());
         if app.dirty(R_FREQ + p, Mix::new().h(&fl).h(&name).get()) {
             // Off-screen, sent once with the text at its right, which shares the rows (DISP-25).
@@ -344,8 +348,10 @@ pub(crate) fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl Channel
                 } else {
                     let nb = name.as_bytes();
                     // 22 px where the name fits, else the title's 20, else the 16 px bold ("Calling 2 m")
-                    let font = if text4_width(nb, &NAME_22) <= 130 { &NAME_22 } else if text4_width(nb, &TITLE) <= 130 { &TITLE } else { &BODY_B };
-                    w::field(b, 15, 132, y + 24, y + 52, y + 48, w::fit(nb, font, 130), &w::st(font, TEXT, SURFACE, Align::Left));
+                    // (124: "1240.987" at the right starts where 130 ends)
+                    let nw = if text4_width(w::freq3(fl).as_bytes(), &BODY) > 70 { 124 } else { 130 };
+                    let font = if text4_width(nb, &NAME_22) <= nw { &NAME_22 } else if text4_width(nb, &TITLE) <= nw { &TITLE } else { &BODY_B };
+                    w::field(b, 15, 130, y + 24, y + 52, y + 48, w::fit(nb, font, nw), &w::st(font, TEXT, SURFACE, Align::Left));
                 }
                 w::field(b, x, W - 14 - x, y + 28, y + 52, y + 48, right.as_bytes(), &w::st(fo, c, SURFACE, Align::Right));
             });

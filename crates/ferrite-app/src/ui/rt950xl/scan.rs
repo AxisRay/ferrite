@@ -62,7 +62,7 @@ pub(super) fn render(this: Scan, app: &mut App, lcd: &mut impl Panel, cx: &Cx<im
         let hb = head.as_bytes();
         let hb = if text4_width(hb, &BODY) > hw { hb.strip_prefix("SCAN \u{b7} ".as_bytes()).unwrap_or(hb) } else { hb };
         w::field(lcd, 34, hw, y + 2, y + 22, y + 18, w::fit(hb, &BODY, hw), const { &w::st(&BODY, SUB, SURFACE, Align::Left) });
-        ferrite_ui::canvas::banded(lcd, 34 + hw, y + 2, W - 12 - 34 - hw, 20, SURFACE, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 34 + hw, y + 2, W - 12 - 34 - hw, w::TAG_H + 2, SURFACE, |lcd| {
             if state == "RX" {
                 w::tag(lcd, W - 14, y + 3, b"RX", GREEN, SURFACE);
             } else {

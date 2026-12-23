@@ -52,7 +52,7 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         w::freq(lcd, 12, 232, 92, h.freq, &DIG_46, &DIG_28, TEXT, SUB, BG);
     }
     let (ux, uw) = digit_under(h.freq, h.step());
-    if app.dirty(R_LINE, Mix::new().h(&h.freq).h(&h.step).get()) {
+    if app.dirty(R_LINE, Mix::new().h(&h.freq).h(&h.step()).get()) {
         ferrite_ui::canvas::banded(lcd, 12, 96, 220, 3, BG, |lcd| lcd.fill(ux, 96, uw, 3, BLUE)); // one pass: no flicker
     }
     // The step and receiver, and the signal in S units (with the SNR on the SI4732).
@@ -71,8 +71,9 @@ pub(super) fn render(this: Hf, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl
         let _ = if exp || step.len() > 6 { uwrite!(t, "{} \u{b7} {}", step, rx) } else { uwrite!(t, "{} step \u{b7} {}", step, rx) };
         // DISP-31: to y 119, above the band strip (from 118, its marker from 119): to 120 each signal change cut the
         // marker's top pixel row
-        w::field(lcd, 12, 140, 104, 119, 116, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
-        w::field(lcd, 152, 80, 104, 119, 116, su.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
+        let (sw, s) = su_room(su.as_bytes(), &UI_12B, text4_width(t.as_bytes(), &UI_12), 220, 80);
+        w::field(lcd, 12, 220 - sw, 104, 119, 116, t.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        w::field(lcd, 232 - sw, sw, 104, 119, 116, s, const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
     }
     // SIDE2's mode row for a moment (HF-12), over the band strip and the meter; else those.
     // HF-3, HF-19: the patch's progress in a box of the same place while it streams.
@@ -159,15 +160,19 @@ fn patch_box(lcd: &mut impl Panel) {
     ferrite_ui::canvas::banded(lcd, 0, 119, W, 63, BG, |lcd| {
         lcd.fill_r(8, 121, W - 16, 59, 4, BLUE);
         lcd.fill_r(9, 122, W - 18, 57, 4, SURFACE);
-        lcd.text4(16, 140, b"Loading SSB patch", &ferrite_ui::fonts::BODY_B, TEXT, SURFACE);
+        lcd.text4_rows(16, 140, b"Loading SSB patch", &ferrite_ui::fonts::BODY_B, TEXT, SURFACE, 123, 146);
         lcd.fill_r(16, 148, W - 32 - 56, 8, 3, LINE);
-        lcd.text4(16, 175, b"For USB, LSB and CW", &ferrite_ui::fonts::BODY, SUB, SURFACE);
+        lcd.text4_rows(16, 174, b"For USB, LSB and CW", &ferrite_ui::fonts::BODY, SUB, SURFACE, 160, 179); // inside the frame
     });
 }
 
 /// [`patch_box`]'s bar and percent at `pct`.
 fn patch_progress(lcd: &mut impl Panel, pct: u8) {
-    lcd.fill_r(16, 148, ((W - 32 - 56) * pct.min(100) as i32 / 100).max(6), 8, 3, BLUE);
+    // (with its track: a second load starts at 0 again)
+    ferrite_ui::canvas::banded(lcd, 16, 148, W - 32 - 56, 8, SURFACE, |lcd| {
+        lcd.fill_r(16, 148, W - 32 - 56, 8, 3, LINE);
+        lcd.fill_r(16, 148, ((W - 32 - 56) * pct.min(100) as i32 / 100).max(6), 8, 3, BLUE);
+    });
     let mut t = Buf::<8>::new();
     let _ = uwrite!(t, "{} %", pct);
     w::field(lcd, W - 16 - 50, 50, 142, 162, 158, t.as_bytes(), const { &w::st(&ferrite_ui::fonts::BODY, SUB, SURFACE, Align::Right) });

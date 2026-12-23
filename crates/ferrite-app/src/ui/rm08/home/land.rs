@@ -467,7 +467,7 @@ fn single(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>) {
             } else {
                 let nb = name.as_bytes();
                 let font = if text4_width(nb, &NAME_26) <= mw { &NAME_26 } else { &NAME_22 };
-                w::field(lcd, 8, mw, 46, 76, 72, w::fit(nb, font, mw), &w::st(font, TEXT, BG, Align::Left));
+                w::field(lcd, 8, mw, 46, 76, 70, w::fit(nb, font, mw), &w::st(font, TEXT, BG, Align::Left));
                 w::freq(lcd, 8, 8 + 110, 93, fl, &DIG_17, &DIG_17, SUB, SUB, BG);
                 crate::screens::home::place_field(lcd, RIGHT_X - 4, 79, 95, 93, pl.as_bytes(), BG);
             }
@@ -1115,7 +1115,7 @@ fn m_col(b: &mut impl Gfx, y: i32, r: &MRow) {
 }
 
 /// The second line's rows: from its top, how many.
-const M_LINE: (i32, i32) = (M_BASE.3 - 14, 19);
+const M_LINE: (i32, i32) = (M_BASE.3 - 15, 20);
 
 /// A row's second line, its rows whole (the selection bar's part too): the lead in the slot's colour, the name, the
 /// values (or the state) at the right.

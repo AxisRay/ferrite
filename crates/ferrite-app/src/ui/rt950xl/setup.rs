@@ -41,7 +41,7 @@ pub(super) fn render(this: Setup, app: &mut App, lcd: &mut impl Panel, cx: &Cx<i
     // Top bar: "Setup 2 of 8" and eight dashes, the pages so far in blue, in the status bar's rows.
     if app.dirty(R_LINE, Mix::new().h(&page).h(&single).get()) {
         const SB: i32 = w::SBAR_H - 1;
-        ferrite_ui::canvas::banded(lcd, 0, 0, W, SB, BG, |lcd| {
+        ferrite_ui::canvas::banded(lcd, 0, 0, W, SB + 1, BG, |lcd| {
             let x = 8 + lcd.text4(8, SBAR_BASE, b"Setup", &BODY_B, TEXT, BG);
             if !single {
                 let mut t = Buf::<12>::new();
@@ -246,10 +246,10 @@ fn text_box(lcd: &mut impl Panel, y: i32, h: i32, label: &[u8], text: &[u8], foc
     let edge = if focused { BLUE } else { LINE };
     ferrite_ui::canvas::banded(lcd, 0, y - 1, W, h + 2, BG, |lcd| {
         lcd.frame_r(10, y, W - 20, h, 2, edge);
-        lcd.text4_rows(18, y + 17, label, &BODY, SUB, BG, y + 1, y + 21);
+        lcd.text4_rows(18, y + 16, label, &BODY, SUB, BG, y + 1, y + 19);
         let (f, base) = if big { (&TITLE, y + h - 8) } else { (&BODY, y + h - 7) };
         let shown = if focused { fit_end(text, f, W - 50) } else { w::fit(text, f, W - 44) }; // room for the cursor
-        let tw = lcd.text4_rows(18, base, shown, f, TEXT, BG, y + 21, y + h - 1);
+        let tw = lcd.text4_rows(18, base, shown, f, TEXT, BG, y + 19, y + h - 1); // ("/" is taller than the capitals)
         if focused {
             let ch = if big { 16 } else { 14 };
             lcd.fill(19 + tw, base - ch + 2, if big { 6 } else { 5 }, ch, TEXT);
