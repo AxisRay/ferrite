@@ -2790,6 +2790,9 @@ pub(crate) const NO_BSAVE: bool = ferrite_core::model::MODEL.id == 2;
 /// The RM-08: C is its data receiver (APRS, the pager), not a third slot to tune. Home shows A and B as its rows and
 /// C as a strip, and the A/B key toggles A and B; C keeps its settings in the APRS and pager menus.
 pub const C_DATA_ONLY: bool = ferrite_core::model::MODEL.id == 2;
+/// No sideways arrows on this radio: the RM-08's mic has UP and DOWN only. Where the knob is ◀▶'s job alone
+/// (KEY-19) and ▲▼ have none (a setting's value editor, the SSTV pictures), ▲▼ step it there too.
+pub(crate) const UD_ONLY: bool = ferrite_core::model::MODEL.id == 2;
 /// Why 0 7 7 1 Battery Save is greyed where there is none.
 pub(crate) const NO_BSAVE_WHY: &str = "RT-950 only";
 /// Battery Save's default level: 1 on the RT-950 Pro, off where there is none.
