@@ -25,7 +25,8 @@ fn running(x: XbLive) -> T {
     t
 }
 
-/// XB-3, XB-9: the grid's timeout steps through its list (30 s to 10 min) and power stays at Low or Mid.
+/// XB-3, XB-9: the grid's timeout steps through its list (30 s to 10 min) and power stays at Low or Mid, on the
+/// RM-08 at Low, a Mid stored by an earlier build included.
 #[test]
 fn grid_timeout_and_power() {
     let mut t = start_page();
@@ -41,7 +42,16 @@ fn grid_timeout_and_power() {
     t.shows("10 min");
     t.tap(Key::Left); // power
     t.knob(3);
-    assert_eq!(t.app.set.xb.power, 1, "never above Mid");
+    if ferrite_core::model::MODEL.id == 2 {
+        assert_eq!(t.app.set.xb.power, 0, "the RM-08: Low only");
+        t.shows("Low");
+        t.app.set.xb.power = 1;
+        assert_eq!(t.app.set.xb.level(), 0, "a stored Mid keys Low");
+        t.knob(-1);
+        t.shows("Low");
+        return;
+    }
+    assert_eq!((t.app.set.xb.power, t.app.set.xb.level()), (1, 1), "never above Mid");
     t.shows("Mid");
 }
 

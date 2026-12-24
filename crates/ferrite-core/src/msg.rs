@@ -255,7 +255,7 @@ pub struct XbCfg {
     /// The two slots, 0-2 each.
     pub side1: u8,
     pub side2: u8,
-    /// 0 low, 1 mid (XB-3: never above mid).
+    /// 0 low, 1 mid, as set: what keys is [`XbCfg::level`].
     pub power: u8,
     /// Per-pass timeout in 10 s units (30 s - 10 min).
     pub timeout_10s: u8,
@@ -267,6 +267,13 @@ pub struct XbCfg {
 }
 
 impl XbCfg {
+    /// XB-3: the power a pass keys at, the setting under the radio's cap ([`crate::model::XB_TOP_POWER`]): a Mid stored
+    /// by an earlier build keys Low on the RM-08.
+    #[inline(always)]
+    pub fn level(&self) -> u8 {
+        self.power.min(crate::model::XB_TOP_POWER)
+    }
+
     pub const TONE_GATE: u8 = 1;
     pub const ID: u8 = 2;
     pub const SPEAKER: u8 = 4;
