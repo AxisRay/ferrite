@@ -316,7 +316,7 @@ fn turned_off_powers_down_and_drops_the_route() {
 /// command from the read-only / audio set, and the audio route; Bluetooth PTT, BLE PTT buttons and accessory keys
 /// are counted and nothing else.
 #[test]
-fn bluetooth_ptt_never_keys() {
+fn bluetooth_ptt_sends_nothing_to_the_module() {
     let mut b = Bench::started();
     let mut outs = vec![];
     let feed = |b: &mut Bench, outs: &mut Vec<Out>, text: &[u8]| {
@@ -558,4 +558,68 @@ fn the_name_question() {
     assert_eq!(b.bt.status().version(), b"+NAME:walkie-talkie");
     b.run(3000);
     assert!(b.take().is_empty());
+}
+
+/// LINK-36.4: a headset's PTT keys the radio only with 0 3 9 8 on, a headset there, and a press that began after it
+/// connected; a headset that goes away, or the module off or for a phone, lets go at once.
+#[test]
+fn a_headsets_ptt_keys_only_when_allowed() {
+    use crate::stuck::{PTT_A, PTT_B};
+    let mut b = Bench::started();
+    b.bt.ptt_lines(true, true);
+    assert_eq!(b.bt.ptt_keys(true), 0, "nothing connected: the lines mean nothing");
+    b.rx(b"+IM_BT_CONN\r\n");
+    b.bt.ptt_lines(true, true);
+    assert_eq!(b.bt.ptt_keys(true), 0, "low since before it connected: not a press");
+    b.bt.ptt_lines(false, false);
+    assert_eq!(b.bt.ptt_keys(true), 0);
+    b.bt.ptt_lines(true, false);
+    assert_eq!((b.bt.ptt_keys(true), b.bt.ptt_keys(false)), (PTT_A, 0));
+    b.bt.ptt_lines(false, true);
+    assert_eq!((b.bt.ptt_keys(true), b.bt.ptt_keys(false)), (PTT_B, 0));
+    b.rx(b"+IM_BT_DISCN\r\n");
+    assert_eq!(b.bt.ptt_keys(true), 0, "out of range while held: let go");
+    b.rx(b"+IM_BT_CONN\r\n");
+    b.bt.ptt_lines(false, true);
+    assert_eq!(b.bt.ptt_keys(true), 0, "back, still held: a new press is needed");
+
+    // A PTT button without audio (BLE) counts as stock has it.
+    let mut b = Bench::started();
+    b.rx(b"+IM_BLEPTT_CONN\r\n");
+    b.bt.ptt_lines(false, false);
+    b.bt.ptt_lines(true, false);
+    assert_eq!(b.bt.ptt_keys(true), PTT_A);
+    // Switched to a phone while held.
+    b.bt.set_use(Use::Data);
+    assert_eq!(b.bt.ptt_keys(true), 0);
+
+    let mut b = Bench::started();
+    b.rx(b"+IM_BT_CONN\r\n");
+    b.bt.ptt_lines(false, false);
+    b.bt.ptt_lines(true, false);
+    assert_eq!(b.bt.ptt_keys(true), PTT_A);
+    b.want = false;
+    b.run(20);
+    b.bt.ptt_lines(true, false);
+    assert_eq!(b.bt.ptt_keys(true), 0, "Bluetooth off");
+}
+
+/// LINK-36.4: PC8 is the headset's PTT line and, for a key-up with the hand mic, the radio's own output: never driven
+/// for a transmission the headset started, or its release would never be seen.
+#[test]
+fn the_ptt_line_is_never_held_over_the_headsets_own_press() {
+    let mut h = PttHold::default();
+    // the hand mic, headset connected: held for the whole key-up
+    assert!(!h.turn(false, true, 0));
+    assert!(h.turn(true, true, 0));
+    assert!(!h.turn(false, true, 0));
+    // no headset audio: never
+    assert!(!h.turn(true, false, 0));
+    assert!(!h.turn(false, false, 0));
+    // the headset's press: not held, nor in the moment between its release and the unkey
+    assert!(!h.turn(false, true, 1));
+    assert!(!h.turn(true, true, 1));
+    assert!(!h.turn(true, true, 0));
+    assert!(!h.turn(false, true, 0));
+    assert!(h.turn(true, true, 0), "the next one is the hand mic's");
 }

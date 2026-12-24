@@ -8,10 +8,11 @@
 //! - **The data pipe** ([`Bt::data`], stock's data mode: the module as classic receiver and BLE slave): FFE1's bytes go
 //!   to the UI task (`BT_IN`) and its answers back (`BT_OUT`), for the link, the terminal or KISS, as the RT-950's link
 //!   task does with the BT513. No speed unlock: the module runs at 115200 from power-on (LINK-15.1).
-//! - **Never a transmission of its own.** This task sends nothing to the Radio task. The module's PTT lines (PC8 "PTT 1", PC7
-//!   "PTT 2", pulled up) are only read and counted while it is on. While the radio is keyed with the mic and a headset
+//! - **A headset's PTT** (LINK-36.4): the module's lines (PC8 "PTT 1", PC7 "PTT 2", pulled up) are read and counted while
+//!   it is on. With MENU 0 3 9 8 on they are PTT A and B to the input and Radio tasks (`board::BT_PTT`), as stock:
+//!   every check a PTT press meets applies. While the radio is keyed with the mic and a headset
 //!   has the audio, PC8 is held low, as stock (0x08009E4C), which seems to be how the module is told to send its
-//!   mic; at the release it goes high, then back to an input. A BLE PTT button and an accessory's channel keys are counted the same way.
+//!   mic; at the release it goes high, then back to an input. An accessory's channel keys are only counted.
 //! - MENU 0 3 9 (the App's requests and the two levels, [`ui_turn`]) and the terminal's `bt` ([`answer`]; every
 //!   RM-08 app build has the line commands) search, connect, disconnect, set the levels and what the module is for; `bt role` the classic role alone. Every line to and from the module goes to the cable log (TERM-28) in
 //!   builds that have one (the bench builds, which don't fit the RM-08's flash yet).
@@ -26,7 +27,7 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::blocking_mutex::Mutex;
 use embassy_time::{Instant, Timer};
 use ferrite_core::link::{BtPace, BtPacer};
-use ferrite_core::rm08bt::{Bt, Dev, Out, Pipe, Status, Use, BAUD, CMD_MAX, DEVICES};
+use ferrite_core::rm08bt::{Bt, Dev, Out, Pipe, PttHold, Status, Use, BAUD, CMD_MAX, DEVICES};
 
 /// PC8 / PC7: the module's "PTT 1" / "PTT 2" lines, low = pressed (stock 0x08009EDC). Inputs with pull-up, PC8 but for a key-up.
 const PTT1: Pin = pin(GPIOC, 8);
@@ -45,6 +46,9 @@ static GAINS: core::sync::atomic::AtomicU16 =
 
 /// MENU 0 3 9 7: the module is for headsets.
 static HEADSET: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// MENU 0 3 9 8: a headset's PTT keys the radio.
+static PTT_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// A session runs on Bluetooth (the UI task's ports).
 pub static LINK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -70,6 +74,7 @@ pub fn ui_turn(app: &mut ferrite_app::App) {
     }
     let (mic, dac) = ferrite_app::z_bluetooth::gains(app.settings());
     HEADSET.store(ferrite_app::z_bluetooth::uses(app.settings()) == Use::Headset, Relaxed);
+    PTT_ON.store(ferrite_app::z_bluetooth::ptt(app.settings()), Relaxed);
     GAINS.store((mic as u16) << 8 | dac as u16, Relaxed);
 }
 
@@ -82,6 +87,7 @@ pub async fn task() {
     let mut bt = Bt::new();
     let mut lines = ferrite_core::rm08bt::Lines::new();
     let mut held = false; // PC8 driven low
+    let mut hold = PttHold::default();
     let mut pipe = Pipe::new();
     let mut pacer = BtPacer::default();
     loop {
@@ -111,10 +117,13 @@ pub async fn task() {
         }
         let o = bt.poll(now_ms(), want, None);
         apply(o).await;
-        let hold = crate::board::VOICE_KEYED.load(Relaxed) && crate::board::bt_routed();
-        if hold != held {
-            held = hold;
-            if hold {
+        bt.ptt_lines(!held && !PTT1.read(), !PTT2.read());
+        let ptt = bt.ptt_keys(PTT_ON.load(Relaxed));
+        crate::board::BT_PTT.store(ptt, Relaxed);
+        let now = hold.turn(crate::board::VOICE_KEYED.load(Relaxed), crate::board::bt_routed(), ptt);
+        if now != held {
+            held = now;
+            if held {
                 PTT1.output(false, Mode::OutPp);
             } else {
                 PTT1.write(true);
@@ -122,7 +131,6 @@ pub async fn task() {
                 PTT1.config(Mode::InPu);
             }
         }
-        bt.ptt_lines(!held && !PTT1.read(), !PTT2.read());
         SEEN.lock(|s| {
             let mut s = s.borrow_mut();
             s.0 = *bt.status();

@@ -575,6 +575,8 @@ pub struct Bt {
     search_until: u32,
     /// The module's PTT lines as last seen (PC8, PC7 pressed).
     ptt: (bool, bool),
+    /// Which PTT lines have read released since an accessory connected ([`Bt::ptt_keys`]).
+    ptt_ok: (bool, bool),
     /// The address of the last `AT+CONN=` asked, until its `BT_CONN` (or its failure).
     connecting: Option<[u8; ADDR_LEN]>,
     /// `AT+MICGAIN=` and `AT+DACGAIN=` at each connect.
@@ -584,6 +586,21 @@ pub struct Bt {
     /// What the module is for, and whether that changed since it was started.
     uses: Use,
     changed: bool,
+}
+
+/// Whether the radio holds PC8 low: for a key-up with its own mic while a headset has the audio, as stock.
+#[derive(Default)]
+pub struct PttHold {
+    /// The key-up is the headset's own press.
+    theirs: bool,
+}
+
+impl PttHold {
+    /// One turn: the radio keyed for voice, the headset has the audio, and [`Bt::ptt_keys`].
+    pub fn turn(&mut self, keyed: bool, routed: bool, ptt: u8) -> bool {
+        self.theirs = ptt != 0 || self.theirs && keyed;
+        keyed && routed && !self.theirs
+    }
 }
 
 impl Default for Bt {
@@ -603,6 +620,7 @@ impl Bt {
             pause_until: None,
             search_until: 0,
             ptt: (false, false),
+            ptt_ok: (false, false),
             connecting: None,
             gains: (MIC_GAIN, DAC_GAIN),
             not_pipe: 0,
@@ -733,7 +751,7 @@ impl Bt {
     }
 
     /// The module's PTT lines (PC8 "PTT 1", PC7 "PTT 2", true = pulled low): a press is counted while the module
-    /// is on, and that is all (stock keys the transmitter on them).
+    /// is on; [`Bt::ptt_keys`] says whether it keys the radio.
     pub fn ptt_lines(&mut self, pc8: bool, pc7: bool) {
         if self.st.phase == Phase::Off {
             self.ptt = (false, false);
@@ -743,6 +761,19 @@ impl Bt {
             self.st.ptt_presses = self.st.ptt_presses.wrapping_add(1);
         }
         self.ptt = (pc8, pc7);
+        // the module moves these lines with nothing connected too (bench, Dec 24, 2026): only a press that starts
+        // with an accessory there is one
+        let there = self.st.audio || self.st.ble_ptt;
+        self.ptt_ok = (there && (self.ptt_ok.0 || !pc8), there && (self.ptt_ok.1 || !pc7));
+    }
+
+    /// LINK-36.4: the PTTs an accessory holds now ([`crate::stuck::PTT_A`] for PTT 1, [`crate::stuck::PTT_B`] for
+    /// PTT 2, as stock), with MENU 0 3 9 8 on (`allow`). None once it is gone: a lost headset lets go.
+    pub fn ptt_keys(&self, allow: bool) -> u8 {
+        if !allow || self.uses != Use::Headset || self.st.phase != Phase::Ready || !(self.st.audio || self.st.ble_ptt) {
+            return 0;
+        }
+        (if self.ptt.0 && self.ptt_ok.0 { crate::stuck::PTT_A } else { 0 }) | (if self.ptt.1 && self.ptt_ok.1 { crate::stuck::PTT_B } else { 0 })
     }
 
     /// One turn at `now` (ms): `want` is 0 9 2 1 (the module on), `line` a line just received, if any.
@@ -853,7 +884,7 @@ impl Bt {
         }
         (self.st.audio, self.st.ble_ptt, self.st.searching, self.st.peer) = (false, false, false, None);
         self.connecting = None;
-        self.ptt = (false, false);
+        (self.ptt, self.ptt_ok) = ((false, false), (false, false));
     }
 
     /// The module stopped answering: off, and on again after [`RESTART_OFF_MS`], or given up.
@@ -958,7 +989,10 @@ impl Bt {
                     self.st.peer = None;
                 }
             }
-            Msg::BlePtt(on) => self.st.ble_ptt = on,
+            Msg::BlePtt(on) => {
+                self.st.ble_ptt = on;
+                self.ptt_ok = (false, false); // LINK-36.4: a new press is needed
+            }
             Msg::ChKey(_) => self.st.ch_keys = self.st.ch_keys.wrapping_add(1),
             Msg::Role(r) => self.st.role = Some(r),
             Msg::Ble(b) => {
@@ -994,6 +1028,9 @@ impl Bt {
     }
 
     fn audio(&mut self, on: bool, o: &mut Out) {
+        if self.st.audio != on {
+            self.ptt_ok = (false, false); // LINK-36.4: a new press is needed
+        }
         if on != self.st.audio {
             self.st.audio = on;
             o.route = Some(on);
@@ -1061,7 +1098,7 @@ pub fn status_line(st: &Status, devs: &[Dev], list: bool, i: u8, out: &mut [u8; 
             put(if st.ble_ptt { b"connected" } else { b"none" });
         }
         4 => {
-            put(b"  ignored: PTT ");
+            put(b"  pressed: PTT ");
             put(decimal(st.ptt_presses.min(255) as u8, &mut num));
             put(b", channel keys ");
             put(decimal(st.ch_keys.min(255) as u8, &mut num));

@@ -652,7 +652,11 @@ impl Radio {
 fn ptt_pressed() -> u8 {
     use crate::board::{KEY_PTT, KEY_SIDE1, KEY_SIDE2};
     use ferrite_radio::ptt;
-    (if KEY_PTT.read() { 0 } else { ptt::PTT_A }) | (if KEY_SIDE1.read() { 0 } else { ptt::PTT_B }) | (if KEY_SIDE2.read() { 0 } else { ptt::PTT_EXT })
+    #[cfg(feature = "bt-audio")]
+    let bt = crate::board::BT_PTT.load(core::sync::atomic::Ordering::Relaxed); // LINK-36.4
+    #[cfg(not(feature = "bt-audio"))]
+    let bt = 0;
+    bt | (if KEY_PTT.read() { 0 } else { ptt::PTT_A }) | (if KEY_SIDE1.read() { 0 } else { ptt::PTT_B }) | (if KEY_SIDE2.read() { 0 } else { ptt::PTT_EXT })
 }
 
 /// SND-12: a speaker mic plugged in (the input task's debounced detect).

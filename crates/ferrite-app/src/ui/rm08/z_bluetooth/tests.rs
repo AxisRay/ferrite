@@ -136,7 +136,7 @@ fn levels_and_saved_devices_in_the_spare_bytes() {
 fn the_group_is_0_3_9() {
     let r = Rig::new();
     let names: Vec<&str> = crate::screens::groups::items(3, 9).iter().map(|e| e.name()).collect();
-    assert_eq!(names, ["Bluetooth", "Search devices", "Devices", "Disconnect", "BT volume", "BT mic gain", "Use for"]);
+    assert_eq!(names, ["Bluetooth", "Search devices", "Devices", "Disconnect", "BT volume", "BT mic gain", "Use for", "Headset PTT"]);
     assert_eq!(crate::screens::groups::items(3, 0).at(8).name(), "Bluetooth");
     assert!(!r.app.settings().bt, "off at first");
 }
@@ -219,11 +219,12 @@ fn search_connect_save_forget_disconnect() {
     );
 }
 
-/// The hard rule on the menu's side: a BLE PTT button, the module's PTT lines and an accessory's keys, with every
+/// With 0 3 9 8 off, as it is at first (LINK-36.4): a BLE PTT button, the module's PTT lines and an accessory's keys, with every
 /// Bluetooth screen open, never lead to a transmission (nor to anything sent to the module).
 #[test]
 fn bluetooth_ptt_never_keys_from_the_menu() {
     let mut r = Rig::on();
+    assert!(!ptt(r.app.settings()), "off until picked");
     for d in [Dest::Sub(3, 9), Dest::BtSearch, Dest::BtDevices] {
         r.app.open(d);
         r.run(20);
@@ -231,6 +232,7 @@ fn bluetooth_ptt_never_keys_from_the_menu() {
         r.rx(b"+IM_BLEPTT_CONN\r\n+IM_DEVKEY_CH+\r\n+IM_DEVKEY_CH-\r\n");
         for _ in 0..20 {
             r.bt.ptt_lines(true, true);
+            assert_eq!(r.bt.ptt_keys(ptt(r.app.settings())), 0);
             r.run(10);
             r.bt.ptt_lines(false, false);
             r.run(10);
@@ -269,4 +271,21 @@ fn use_for_is_picked_in_the_menu() {
     r.rx(b"+IM_BT_RECEIVER\r\n+IM_BLE_SLAVE\r\n");
     r.run(20);
     assert_eq!(r.take(), vec![b"AT+BT=EMITTER\r\n".to_vec()]);
+}
+
+/// LINK-36.4: 0 3 9 8 is On and Off in the menu; a damaged byte is Off.
+#[test]
+fn headset_ptt_is_picked_in_the_menu() {
+    let mut r = Rig::on();
+    for _ in 0..7 {
+        r.key(Key::Down);
+    }
+    r.app.knob(1, r.t, &store());
+    assert!(ptt(r.app.settings()));
+    r.app.knob(1, r.t, &store());
+    assert!(!ptt(r.app.settings()));
+    for b in [2, 0x80, 0xFF] {
+        set_ptt(r.app.settings_mut(), b);
+        assert!(!ptt(r.app.settings()));
+    }
 }
