@@ -160,7 +160,7 @@ impl Session {
         // every bit of the mask is used (Hybrid mode's 128 the last, LINK-83): any byte is a mask
         let Some(&mask) = p.first() else { return Status::BadArg };
         // LINK-80: no Live View where the screen is mirrored as pixels over USB: the answer's mask says it isn't given
-        #[cfg(feature = "pixel-mirror")]
+        #[cfg(all(feature = "pixel-mirror", not(feature = "screen-readback")))]
         let mask = mask & !ev::SUB_UI;
         // LINK-83, KISS-10: one engine. KISS already carries the app's frames, so Hybrid mode waits for it to go off,
         // and one app at a time, whichever port it is on: the other session's subscription has to end first.
@@ -296,9 +296,9 @@ impl Session {
         if self.scope.on && self.sub.budget >= 0 {
             self.scope_event(app, live, now, out); // LINK-84.2
         }
-        #[cfg(feature = "pixel-mirror")]
+        #[cfg(all(feature = "pixel-mirror", not(feature = "screen-readback")))]
         let _ = ui; // LINK-80: never subscribed (see `subscribe`)
-        #[cfg(not(feature = "pixel-mirror"))]
+        #[cfg(any(not(feature = "pixel-mirror"), feature = "screen-readback"))]
         if let Some(t) = ui.filter(|_| self.sub.mask & ev::SUB_UI != 0) {
             let since = now.wrapping_sub(self.sub.ui_at);
             let s = self.sub;

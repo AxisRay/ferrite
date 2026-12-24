@@ -62,6 +62,20 @@ CROP = tuple(int(v) for v in os.environ.get("FERRITE_CAMERA_CROP", "700,760,340,
 # `calibrate` starts looking.
 QUAD = [[150, 48], [642, 28], [652, 725], [35, 730]]
 
+# The RM-08's own: its panel lies on its side, and the camera stands elsewhere (Dec 23, 2026, in the box).
+RM08_CROP = (960, 720, 520, 0)
+RM08_QUAD = [[47, 30], [927, 21], [898, 690], [55, 678]]
+
+
+def aim(radio):
+    """The panel's shape, where the camera sees it and its calibration, for the radio in front of it."""
+    global CROP, QUAD, CAL
+    if radio == "rm08":
+        camlook.panel(320, 240)
+        CROP = CROP if "FERRITE_CAMERA_CROP" in os.environ else RM08_CROP
+        QUAD, CAL = RM08_QUAD, os.path.expanduser("~/.config/ferrite/camera-rm08.json")
+
+
 SLOWEST = 600  # the longest exposure `calibrate` takes: dark greys show, a full blue row isn't burnt out yet
 # The focus is a little short of the sharpest (`find_focus`): there the panel's own pixels make stripes with the camera's
 # in every filled row, 30 levels deep (measured Dec 23, 2026; in the box 7 short still showed them).
@@ -210,6 +224,8 @@ LIVE = {
             dict(box=(8, 128, 232, 270), why="the graph of the last seconds' levels"),
             dict(box=(8, 274, 130, 292), why="the graph's scale, set by those levels")],
 }
+# The RM-08's, on its 320 x 240 panel.
+LIVE_RM08 = {}
 STRIP = [dict(box=(0, 200, 240, 235), why="the band strip's levels, off the air")]
 
 SCANNING = [dict(box=(12, 50, 234, 94), why="the frequency a running scan is on: many a second, each radio at its own")]
@@ -217,6 +233,8 @@ SCANNING = [dict(box=(12, 50, 234, 94), why="the frequency a running scan is on:
 
 def live(ui, radio):
     """The masks for the screen a readback shows (LIVE, and home's band strip while it sweeps)."""
+    if radio == "rm08":
+        return LIVE_RM08.get(ui["screen"].get("title") if ui["screen"].get("id") == "Info" else ui["screen"].get("id"), [])
     if ui.get("state", {}).get("mode") == "strip":
         return STRIP
     if str(ui.get("bar", {}).get("scan", "0")) == "1" and ui["screen"].get("id") in ("Scan", "Home"):
@@ -323,11 +341,11 @@ def caught(pairs, look, rim):
     rng, out, faults = np.random.default_rng(7), {}, []
     for res, panel, want, masks in pairs:
         plain_ = np.median(want, axis=(0, 1))
-        text = np.argwhere(camlook.box(np.abs(want - plain_).max(-1), 1)[25:295, 12:228] > 100)
+        text = np.argwhere(camlook.box(np.abs(want - plain_).max(-1), 1)[25:camlook.H - 25, 12:camlook.W - 12] > 100)
         if not len(text):
             continue
         y, x = text[rng.integers(len(text))] + np.array([25, 12])
-        line, spot = rng.integers(30, 290, 2)
+        line, spot = rng.integers(30, camlook.H - 30, 2)
         for what, change in {
             "a letter gone": lambda s: s.__setitem__((slice(y - 7, y + 7), slice(x - 4, x + 4)), want[y - 7, x - 4]),
             "20 x 14 px moved by 1": lambda s: s.__setitem__((slice(y - 7, y + 7), slice(x - 10, x + 10)), np.roll(want[y - 7:y + 7, x - 10:x + 10], 1, 1)),
@@ -351,6 +369,7 @@ def judge(folder, log=say):
     """A finished run's screens judged again from its saved pictures, by the comparison as it is now; no radio."""
     with open(os.path.join(folder, "results.json")) as f:
         d = json.load(f)
+    aim(d.get("radio"))
     rim = rim_map(d["rim_map"]) if d.get("rim_map") else (saved() or {}).get("rim") and rim_map(saved()["rim"])
     pairs, read = [], lambda p: np.asarray(Image.open(p).convert("RGB")).astype(np.float32)
     for r in d["screens"]:
@@ -702,7 +721,7 @@ class Watched:
         try:
             masks = live(u.d, self.booth.radio)
             if time.time() - self.started < 30:
-                masks = masks + [dict(box=(202, 3, 239, 17), why="the battery just after a restart: dashes until its reading settles (SBAR-9.3), "
+                masks = masks + [dict(box=(camlook.W - 38, 3, camlook.W - 1, 17), why="the battery just after a restart: dashes until its reading settles (SBAR-9.3), "
                                                                  "which the readback doesn't say")]
             self.booth.shoot(f"{self.test}-{len(self.shown):03d}-{u.id}", masks=masks, tries=1)
         except (OSError, TimeoutError, fl.RadioError) as e:
@@ -917,9 +936,11 @@ def sim_exe(radio, build=None, bench=False):
     if build:
         os.environ["FERRITE_COMMIT"] = build
     keep = uitest.SIM_FEATURES[radio]
-    if bench:
+    # the RM-08 a camera looks at runs its screen test build (mkbinx.sh tx-ui), dry only
+    more = ["ferrite-sim/bench"] * bool(bench) + ["ferrite-core/dry-only"] * (radio == "rm08")
+    if more:
         f = [x for x in keep if x != "--features"]
-        uitest.SIM_FEATURES[radio] = ["--features", ",".join(f + ["ferrite-sim/bench"])]
+        uitest.SIM_FEATURES[radio] = ["--features", ",".join(f + more)]
     try:
         exe = uitest.build_sim(radio)
         # its own copy: another build of the simulator goes over the file while a run lasts
@@ -952,7 +973,8 @@ def commit(r):
 
 
 def flavour(r):
-    return "rt950xl" if fl.hello_flavour(fl.text(r.hello[3:])[1]) == "xl" else "rt950"
+    rest = fl.text(r.hello[3:])[1]
+    return "rm08" if fl.hello_model(rest) == 2 else "rt950xl" if fl.hello_flavour(rest) == "xl" else "rt950"
 
 
 class Rig:
@@ -971,8 +993,9 @@ class Rig:
             self.r = uitest.Radio(self.port)
             twin.set_clock(self.r)
         self.radio = flavour(self.r)
+        aim(self.radio)
         info = self.r.link.ok(fl.INFO)
-        self.info = dict(label=f"{'Ferrite XL ' if self.radio == 'rt950xl' else 'Ferrite '}{fl.text(info)[0]} {self.r.build}, "
+        self.info = dict(label=f"{'Ferrite XL ' if self.radio == 'rt950xl' else 'RM-08, Ferrite ' if self.radio == 'rm08' else 'Ferrite '}{fl.text(info)[0]} {self.r.build}, "
                                f"{'the radio' if not self.stand_in else 'a simulator standing in'}", radio=self.radio,
                          build=self.r.build, commit=commit(self.r), bench=self.r.bench, started=datetime.datetime.now().isoformat(timespec="seconds"))
         cal = None
@@ -995,6 +1018,7 @@ STAND_IN = None  # a twin.Sim in the radio's place: the check of this tool on it
 
 def for_tests(r, radio, out=None, log=say):
     """The booth for tools/uitest.py --camera: this radio, the saved calibration (or one made now)."""
+    aim(radio)
     sim = not isinstance(getattr(r, "spec", ""), str) or r.spec.startswith("tcp:")
     cal = None
     if not sim:
@@ -1030,6 +1054,7 @@ def replay(folder, names=(), out=None, log=say):
     flash, d = twin.load(folder)
     out = out or os.path.join(folder, "pictures")
     os.makedirs(out, exist_ok=True)
+    aim(d.get("radio"))
     exe, got = sim_exe(d.get("radio", "rt950"), d.get("commit"), d.get("bench", False)), {}
 
     def one(sc):
@@ -1077,7 +1102,7 @@ def main(argv=None):
     ap.add_argument("what", choices=["calibrate", "walk", "replay", "redraw", "report", "judge"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--port", help="the radio: a cable, a name from radios.toml, or `sim`: a simulator stands in (no camera)")
-    ap.add_argument("--radio", default="rt950", choices=["rt950", "rt950xl"], help="--port sim: which one")
+    ap.add_argument("--radio", default="rt950", choices=["rt950", "rt950xl", "rm08"], help="--port sim: which one")
     ap.add_argument("--flash", help="--port sim: its flash image (default: the sample data)")
     ap.add_argument("--only", help="walk: names with one of these (comma list)")
     ap.add_argument("--out", help="the results folder")

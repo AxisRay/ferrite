@@ -708,7 +708,7 @@ impl Session {
             // what=2: the compact one-line status (`ui status`), for a slow link; 4 the radio itself (LINK-19.6).
             msg::UI => match p.first().copied().unwrap_or(0) {
                 // LINK-80: the RM-08 mirrors its screen as pixels over USB; the screen's description isn't built
-                #[cfg(feature = "pixel-mirror")]
+                #[cfg(all(feature = "pixel-mirror", not(feature = "screen-readback")))]
                 0 | 3 => Status::Refused,
                 w @ (0..=4) => {
                     self.run = Run::List(UI_LISTS[w as usize], 0);

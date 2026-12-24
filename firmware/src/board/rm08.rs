@@ -18,7 +18,12 @@ use ferrite_core::audioout::rm08_speaker;
 // First key-ups into a dummy load with a meter, Low power first (the RT-950's TX bench rules).
 /// Pins never driven high (`hal::gpio::Pin::set`): none since Dec 15, 2026 (the full transmit build, Alex's call).
 /// They were the transmit enable PE6 and the TX path selects PB1 (VHF), PE7 (UHF), PE14 (HF / CB).
+#[cfg(not(feature = "screen-test"))]
 pub const DRY_LOW: [Pin; 0] = [];
+/// The screen test build (`screen-test`): they are held low again, and the model says dry only.
+#[cfg(feature = "screen-test")]
+pub const DRY_LOW: [Pin; 4] = [TX_EN, pin(GPIOB, 1), pin(GPIOE, 7), pin(GPIOE, 14)];
+const _: () = assert!(ferrite_core::model::DRY_ONLY != DRY_LOW.is_empty(), "dry only by the model and by the pins, or by neither");
 
 // RF: active-high path selects, plus the PA drive (DAC2 output, held at 0 V as a GPIO) and the transmit enable.
 // Stock's rf_path (0x0801E0A4): band 0 PB0 / PB1, 1 and 3 PE12 / PE7, 2 PB2 / PB1, 4 (HF / CB) PE13 / PE14.

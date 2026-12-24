@@ -18,6 +18,12 @@ import numpy as np
 W, H = 240, 320
 
 
+def panel(w, h):
+    """The panel's size, before anything else here is used (the RM-08's lies on its side: 320 x 240)."""
+    global W, H
+    W, H = w, h
+
+
 def rgb565(raw):
     """RGB565 little-endian bytes as an (H, W, 3) float picture."""
     v = np.frombuffer(raw, dtype="<u2").reshape(H, W).astype(np.int32)
