@@ -42,6 +42,7 @@ impl Rig {
             }
             let (mic, dac) = gains(self.app.settings());
             self.bt.set_gains(mic, dac);
+            self.bt.set_use(uses(self.app.settings()));
             let o = self.bt.poll(self.t, self.app.settings().bt, None);
             if let Some(c) = o.send {
                 let mut b = [0; CMD_MAX];
@@ -90,11 +91,14 @@ impl Rig {
     /// 0 3 9 1 on, the module started and its version answered.
     fn on() -> Self {
         let mut r = Rig::new();
+        set_use(r.app.settings_mut(), 1);
         r.app.open(Dest::Sub(3, 9));
         r.app.knob(1, r.t, &store()); // the knob on 0 3 9 1: on
         assert!(r.app.settings().bt, "0 3 9 1 turns Bluetooth on");
         r.run(20);
         r.rx(b"+IM_BT_EMITTER\r\n+IM_BLE_MASTER\r\n");
+        r.run(20);
+        r.rx(b"OK\r\n");
         r.run(20);
         r.rx(b"+VERSION:V1\r\nOK\r\n");
         r.run(20);
@@ -132,7 +136,7 @@ fn levels_and_saved_devices_in_the_spare_bytes() {
 fn the_group_is_0_3_9() {
     let r = Rig::new();
     let names: Vec<&str> = crate::screens::groups::items(3, 9).iter().map(|e| e.name()).collect();
-    assert_eq!(names, ["Bluetooth", "Search devices", "Devices", "Disconnect", "BT volume", "BT mic gain"]);
+    assert_eq!(names, ["Bluetooth", "Search devices", "Devices", "Disconnect", "BT volume", "BT mic gain", "Use for"]);
     assert_eq!(crate::screens::groups::items(3, 0).at(8).name(), "Bluetooth");
     assert!(!r.app.settings().bt, "off at first");
 }
@@ -237,4 +241,32 @@ fn bluetooth_ptt_never_keys_from_the_menu() {
     assert!(r.cmds.iter().all(|c| !matches!(c, RadioCmd::Transmit { .. } | RadioCmd::TransmitData { .. })));
     assert!(r.sent.iter().all(|s| s.starts_with(b"AT+SCAN") || s.starts_with(b"AT+SCANATCN")), "{:?}", r.sent);
     assert_eq!(r.app.bt.st.ptt_presses, 60);
+}
+
+/// LINK-36.3: 0 3 9 7 is Phone / PC at first; the menu's Headset reaches the module, and a search before that says where
+/// to look.
+#[test]
+fn use_for_is_picked_in_the_menu() {
+    let mut r = Rig::new();
+    assert_eq!(uses(r.app.settings()), Use::Data);
+    r.app.open(Dest::Sub(3, 9));
+    r.app.knob(1, r.t, &store());
+    r.run(20);
+    r.rx(b"+IM_BT_RECEIVER\r\n+IM_BLE_SLAVE\r\n");
+    r.run(20);
+    r.rx(b"+VERSION:V1\r\nOK\r\n");
+    r.run(20);
+    r.take();
+    r.key(Key::Digit(2));
+    assert!(r.take().is_empty(), "no search for headsets while it is for a phone");
+    r.app.open(Dest::Sub(3, 9));
+    for _ in 0..6 {
+        r.key(Key::Down);
+    }
+    r.app.knob(1, r.t, &store());
+    assert_eq!(uses(r.app.settings()), Use::Headset);
+    r.run(700);
+    r.rx(b"+IM_BT_RECEIVER\r\n+IM_BLE_SLAVE\r\n");
+    r.run(20);
+    assert_eq!(r.take(), vec![b"AT+BT=EMITTER\r\n".to_vec()]);
 }

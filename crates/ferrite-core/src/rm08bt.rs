@@ -10,8 +10,8 @@
 //!   keys (`+IM_DEVKEY_CH+/-`) are only counted ([`Status`]), where stock keys the transmitter and moves the channel.
 //! - **Nothing that changes how the module talks or what it runs.** [`Cmd`] has no `AT+BAUD`, `AT+OTAEN`, `AT+RST`,
 //!   `AT+PAIRCLR` (stock sends it before every search: Ferrite doesn't), `AT+TXPTT`, `AT+RXTRG`, `+++` or `ATO`.
-//!   The role ([`Cmd::Role`], which the module keeps) is sent only when asked by hand, never at start-up; stock's
-//!   `AT+BLE=` and `AT+SLEEP=0` at start-up are left out.
+//!   The roles ([`Cmd::Role`], [`Cmd::Ble`]; the module keeps them) are sent as stock does: at start-up, when the
+//!   ones it reports aren't those of the use picked ([`Use`], MENU 0 3 9 7).
 //! - The module stays off until 0 9 2 1 turns it on ([`Bt::poll`]'s `want`).
 
 /// The longest line kept from the module (stock's buffer is 64); longer ones are dropped whole.
@@ -62,7 +62,26 @@ pub enum Role {
     Receiver,
 }
 
-/// The module's BLE role (only reported: Ferrite never sets it).
+/// What the module is for (MENU 0 3 9 7): it can't be both at once. Stock's two modes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Use {
+    /// A phone or a PC over the data pipe (stock's "Bluetooth Data": classic receiver, BLE slave).
+    #[default]
+    Data,
+    /// Headsets and speakers (stock's "Bluetooth Audio": classic emitter, BLE master).
+    Headset,
+}
+
+impl Use {
+    fn roles(self) -> (Role, BleRole) {
+        match self {
+            Use::Data => (Role::Receiver, BleRole::Slave),
+            Use::Headset => (Role::Emitter, BleRole::Master),
+        }
+    }
+}
+
+/// The module's BLE role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BleRole {
     Master,
@@ -75,9 +94,15 @@ pub enum BleRole {
 pub enum Cmd {
     /// `AT+GMR`: the module's firmware version (`+VERSION:`). Read only.
     Version,
+    /// `AT+NAME?`: the module's name, if it knows the question (stock never asks). Read only.
+    Name,
     /// `AT+BT=EMITTER` / `AT+BT=RECEIVER`. The module keeps it (it reports its role at every power-up): sent only
-    /// when asked by hand.
+    /// when it is another one.
     Role(Role),
+    /// `AT+BLE=MASTER` / `AT+BLE=SLAVE`, the same.
+    Ble(BleRole),
+    /// `AT+SLEEP=0`: stock's, at each start for headsets.
+    SleepOff,
     /// `AT+SCANATCN=0`: stock's step before every search (no connecting by itself while searching, by its name).
     /// Always 0, as stock.
     ScanAutoConnOff,
@@ -106,6 +131,10 @@ impl Cmd {
         let mut num = [0u8; 3];
         match *self {
             Cmd::Version => put(b"GMR"),
+            Cmd::Name => put(b"NAME?"),
+            Cmd::Ble(BleRole::Master) => put(b"BLE=MASTER"),
+            Cmd::Ble(BleRole::Slave) => put(b"BLE=SLAVE"),
+            Cmd::SleepOff => put(b"SLEEP=0"),
             Cmd::Role(Role::Emitter) => put(b"BT=EMITTER"),
             Cmd::Role(Role::Receiver) => put(b"BT=RECEIVER"),
             Cmd::ScanAutoConnOff => put(b"SCANATCN=0"),
@@ -133,7 +162,10 @@ impl Cmd {
     pub fn name(&self) -> &'static str {
         match self {
             Cmd::Version => "AT+GMR",
+            Cmd::Name => "AT+NAME?",
             Cmd::Role(_) => "AT+BT",
+            Cmd::Ble(_) => "AT+BLE",
+            Cmd::SleepOff => "AT+SLEEP",
             Cmd::ScanAutoConnOff => "AT+SCANATCN",
             Cmd::Scan => "AT+SCAN",
             Cmd::ScanStop => "AT+SCAN=0",
@@ -491,6 +523,7 @@ pub struct Out {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Req {
     Version,
+    Name,
     Search,
     StopSearch,
     /// Connect to the found device with this index.
@@ -510,6 +543,7 @@ pub fn refused(st: &Status, r: Req) -> Option<&'static str> {
         return Some("a Bluetooth link is using the module");
     }
     match r {
+        Req::Search | Req::Connect(_) | Req::ConnectAddr(_) if st.role == Some(Role::Receiver) => Some("set 0 3 9 7 to Headset"),
         Req::Connect(i) if i >= st.found => Some("no such device: bt search, then bt list"),
         Req::Disconnect if !st.audio => Some("nothing is connected"),
         Req::StopSearch if !st.searching => Some("no search runs"),
@@ -547,6 +581,9 @@ pub struct Bt {
     gains: (u8, u8),
     /// When the module last wasn't a pipe ([`Bt::data`]).
     not_pipe: u32,
+    /// What the module is for, and whether that changed since it was started.
+    uses: Use,
+    changed: bool,
 }
 
 impl Default for Bt {
@@ -569,6 +606,8 @@ impl Bt {
             connecting: None,
             gains: (MIC_GAIN, DAC_GAIN),
             not_pipe: 0,
+            uses: Use::Data,
+            changed: false,
         }
     }
 
@@ -605,6 +644,7 @@ impl Bt {
         }
         match r {
             Req::Version => self.push(Job::Send(Cmd::Version)),
+            Req::Name => self.push(Job::Send(Cmd::Name)),
             Req::Search => {
                 // Stock's search (0x08009E20, sub-step 2), without its AT+PAIRCLR (it wipes the module's pairings).
                 if self.st.searching {
@@ -663,6 +703,13 @@ impl Bt {
         pipe && now.wrapping_sub(self.not_pipe) >= PIPE_AFTER_MS
     }
 
+    /// MENU 0 3 9 7. Another use starts the module again, as stock does: with a phone connected a command would go to
+    /// the phone, and the module takes its roles before anyone connects.
+    pub fn set_use(&mut self, u: Use) {
+        self.changed |= u != self.uses;
+        self.uses = u;
+    }
+
     /// Whether a session runs over the pipe (the UI task knows): [`Status::link`].
     pub fn set_link(&mut self, on: bool) {
         self.st.link = on && self.st.phase == Phase::Ready;
@@ -702,6 +749,11 @@ impl Bt {
     pub fn poll(&mut self, now: u32, want: bool, line: Option<&[u8]>) -> Out {
         let mut o = Out::default();
         let since = |t: u32| now.wrapping_sub(t);
+        if core::mem::take(&mut self.changed) && want && self.st.phase != Phase::Off {
+            self.power_off(&mut o);
+            (self.st.phase, self.st.restarts, self.st.found, self.at) = (Phase::Restarting, 0, 0, now);
+            return o;
+        }
         // On and off.
         match (want, self.st.phase) {
             (false, Phase::Off) => return o,
@@ -725,7 +777,13 @@ impl Bt {
             _ => {}
         }
         if let Some(l) = line {
-            self.line(now, parse(l), &mut o);
+            let m = parse(l);
+            if m == Msg::Other && !l.is_empty() && self.out.is_some_and(|x| x.0 == Cmd::Name) {
+                // the answer's form isn't known: kept as it came, where `bt` shows the version
+                self.text(l);
+                self.done();
+            }
+            self.line(now, m, &mut o);
         }
         if o.power.is_some() {
             return o;
@@ -806,10 +864,27 @@ impl Bt {
         self.at = now;
     }
 
-    /// Started: the version asked once (read only).
+    /// Started: the roles of the use picked, those that aren't the module's already, then the version once (read
+    /// only).
     fn ready(&mut self) {
         self.st.phase = Phase::Ready;
+        let (role, ble) = self.uses.roles();
+        if self.st.role != Some(role) {
+            self.push(Job::Send(Cmd::Role(role)));
+        }
+        if self.st.ble != Some(ble) {
+            self.push(Job::Send(Cmd::Ble(ble)));
+        }
+        if self.uses == Use::Headset {
+            self.push(Job::Send(Cmd::SleepOff));
+        }
         self.push(Job::Send(Cmd::Version));
+    }
+
+    fn text(&mut self, v: &[u8]) {
+        let n = v.len().min(VERSION_MAX);
+        self.st.version[..n].copy_from_slice(&v[..n]);
+        self.st.version_n = n as u8;
     }
 
     fn done(&mut self) {
@@ -831,6 +906,10 @@ impl Bt {
                 }
                 Some(Cmd::Role(r)) => {
                     self.st.role = Some(r);
+                    self.done();
+                }
+                Some(Cmd::Ble(b)) => {
+                    self.st.ble = Some(b);
                     self.done();
                 }
                 Some(Cmd::Disconnect) => {
@@ -856,9 +935,7 @@ impl Bt {
                 }
             }
             Msg::Version(v) => {
-                let n = v.len().min(VERSION_MAX);
-                self.st.version[..n].copy_from_slice(&v[..n]);
-                self.st.version_n = n as u8;
+                self.text(v);
                 if out == Some(Cmd::Version) {
                     self.done();
                 }

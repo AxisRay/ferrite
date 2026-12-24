@@ -13,7 +13,7 @@
 //!   has the audio, PC8 is held low, as stock (0x08009E4C), which seems to be how the module is told to send its
 //!   mic; at the release it goes high, then back to an input. A BLE PTT button and an accessory's channel keys are counted the same way.
 //! - MENU 0 3 9 (the App's requests and the two levels, [`ui_turn`]) and the terminal's `bt` ([`answer`]; every
-//!   RM-08 app build has the line commands) search, connect, disconnect and set the levels; `bt role` the role. Every line to and from the module goes to the cable log (TERM-28) in
+//!   RM-08 app build has the line commands) search, connect, disconnect, set the levels and what the module is for; `bt role` the classic role alone. Every line to and from the module goes to the cable log (TERM-28) in
 //!   builds that have one (the bench builds, which don't fit the RM-08's flash yet).
 
 use crate::chan::{BT_IN, BT_ON, BT_OUT, TERM_WAKE};
@@ -26,7 +26,7 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::blocking_mutex::Mutex;
 use embassy_time::{Instant, Timer};
 use ferrite_core::link::{BtPace, BtPacer};
-use ferrite_core::rm08bt::{Bt, Dev, Out, Pipe, Status, BAUD, CMD_MAX, DEVICES};
+use ferrite_core::rm08bt::{Bt, Dev, Out, Pipe, Status, Use, BAUD, CMD_MAX, DEVICES};
 
 /// PC8 / PC7: the module's "PTT 1" / "PTT 2" lines, low = pressed (stock 0x08009EDC). Inputs with pull-up, PC8 but for a key-up.
 const PTT1: Pin = pin(GPIOC, 8);
@@ -42,6 +42,9 @@ static ASK: embassy_sync::signal::Signal<CriticalSectionRawMutex, ferrite_core::
 /// The `AT+MICGAIN=` (high byte) and `AT+DACGAIN=` (low byte) values: MENU 0 3 9 5 and 0 3 9 6, from the UI task.
 static GAINS: core::sync::atomic::AtomicU16 =
     core::sync::atomic::AtomicU16::new((ferrite_core::rm08bt::MIC_GAIN as u16) << 8 | ferrite_core::rm08bt::DAC_GAIN as u16);
+
+/// MENU 0 3 9 7: the module is for headsets.
+static HEADSET: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// A session runs on Bluetooth (the UI task's ports).
 pub static LINK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -66,6 +69,7 @@ pub fn ui_turn(app: &mut ferrite_app::App) {
         ASK.signal(r);
     }
     let (mic, dac) = ferrite_app::z_bluetooth::gains(app.settings());
+    HEADSET.store(ferrite_app::z_bluetooth::uses(app.settings()) == Use::Headset, Relaxed);
     GAINS.store((mic as u16) << 8 | dac as u16, Relaxed);
 }
 
@@ -87,6 +91,7 @@ pub async fn task() {
         }
         let g = GAINS.load(Relaxed);
         bt.set_gains((g >> 8) as u8, g as u8);
+        bt.set_use(if HEADSET.load(Relaxed) { Use::Headset } else { Use::Data });
         bt.set_link(LINK.load(Relaxed));
         let data = bt.data(now_ms());
         let mut busy = false;

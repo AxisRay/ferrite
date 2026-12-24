@@ -16,7 +16,9 @@ struct Bench {
 
 impl Bench {
     fn new() -> Self {
-        Bench { bt: Bt::new(), now: 1_000, sent: vec![], powered: false, route: false, want: true }
+        let mut bt = Bt::new();
+        bt.set_use(Use::Headset);
+        Bench { bt, now: 1_000, sent: vec![], powered: false, route: false, want: true }
     }
     fn apply(&mut self, o: Out) {
         if let Some(p) = o.power {
@@ -62,6 +64,9 @@ impl Bench {
         assert!(b.powered);
         b.rx(b"+IM_BT_EMITTER\r\n+IM_BLE_MASTER\r\n");
         b.run(10);
+        assert_eq!(b.last(), b"AT+SLEEP=0\r\n", "as stock, and no role: they are right");
+        b.rx(b"OK\r\n");
+        b.run(20);
         assert_eq!(b.last(), b"AT+GMR\r\n");
         b.rx(b"+VERSION:KDH_BT_V1.2\r\nOK\r\n");
         b.run(20);
@@ -145,6 +150,7 @@ fn stays_off_until_asked() {
 #[test]
 fn start_up_sends_only_the_version() {
     let mut b = Bench::new();
+    b.bt.set_use(Use::Data);
     b.run(10);
     assert!(b.powered);
     assert_eq!(b.bt.status().phase, Phase::Starting);
@@ -153,7 +159,7 @@ fn start_up_sends_only_the_version() {
     assert!(b.sent.is_empty());
     b.rx(b"+IM_BT_RECEIVER\r\n+IM_BLE_SLAVE\r\n");
     b.run(10);
-    // A receiver + slave module is left as it is: no AT+BT=, no AT+BLE=, no AT+SLEEP=.
+    // A receiver + slave module is left as it is: no AT+BT=, no AT+BLE=, and AT+SLEEP= is for headsets.
     assert_eq!(b.take(), vec![b"AT+GMR\r\n".to_vec()]);
     b.rx(b"+VERSION:KDH V1.2\r\nOK\r\n");
     b.run(2_000);
@@ -168,7 +174,8 @@ fn start_up_without_boot_lines() {
     let mut b = Bench::new();
     b.run(BOOT_MS + 20);
     assert_eq!(b.bt.status().phase, Phase::Ready);
-    assert_eq!(b.take(), vec![b"AT+GMR\r\n".to_vec()]);
+    // its roles aren't known: they are set
+    assert_eq!(b.take(), vec![b"AT+BT=EMITTER\r\n".to_vec()]);
 }
 
 #[test]
@@ -232,7 +239,7 @@ fn search_while_connected_disconnects_first_and_never_clears_pairings() {
 }
 
 #[test]
-fn role_only_by_hand() {
+fn role_by_hand() {
     let mut b = Bench::started();
     b.bt.ask(Req::Role(Role::Receiver), b.now).unwrap();
     b.run(10);
@@ -479,4 +486,76 @@ fn pipe_drops_only_the_modules_lines() {
     assert_eq!(run(&[(0, b"+IM_BLE"), (200, b"data")]), b"data", "a cut line doesn't swallow what follows");
     let all: Vec<u8> = (0..=255).collect();
     assert_eq!(run(&[(0, &all)]), all);
+}
+
+/// LINK-36.3: MENU 0 3 9 7. A module left as a phone's data pipe becomes a headset's transmitter, and back: started again
+/// (never a command into a phone's connection), its roles set only where they differ, as stock.
+#[test]
+fn another_use_restarts_and_sets_the_roles() {
+    let mut b = Bench::new();
+    b.bt.set_use(Use::Data);
+    b.run(10);
+    b.rx(b"+IM_BT_RECEIVER\r\n+IM_BLE_SLAVE\r\n");
+    b.run(20);
+    assert_eq!(b.take(), vec![b"AT+GMR\r\n".to_vec()], "right already: no role goes");
+    b.rx(b"+VERSION:V1\r\nOK\r\n");
+    b.run(200);
+    assert!(b.bt.data(b.now));
+    assert_eq!(b.bt.ask(Req::Search, b.now), Err("set 0 3 9 7 to Headset"));
+    b.bt.set_link(true);
+
+    b.bt.set_use(Use::Headset);
+    b.run(10);
+    assert!(!b.powered && !b.bt.data(b.now), "off first: the phone is let go");
+    b.run(600);
+    assert!(b.powered);
+    assert!(b.take().is_empty(), "nothing went to the phone");
+    b.bt.set_link(false);
+    b.rx(b"+IM_BT_RECEIVER\r\n+IM_BLE_SLAVE\r\n");
+    for want in [&b"AT+BT=EMITTER\r\n"[..], b"AT+BLE=MASTER\r\n", b"AT+SLEEP=0\r\n", b"AT+GMR\r\n"] {
+        b.run(20);
+        assert_eq!(b.take(), vec![want.to_vec()]);
+        b.rx(b"OK\r\n");
+    }
+    b.run(20);
+    assert_eq!((b.bt.status().role, b.bt.status().ble), (Some(Role::Emitter), Some(BleRole::Master)));
+    assert!(b.bt.ask(Req::Search, b.now).is_ok());
+    assert_eq!(b.bt.status().restarts, 0, "not counted as a module that stopped answering");
+    b.run(1000);
+    assert!(!b.bt.data(b.now), "no pipe while it is for headsets");
+
+    b.bt.set_use(Use::Data);
+    b.run(700);
+    b.take();
+    b.rx(b"+IM_BT_EMITTER\r\n+IM_BLE_MASTER\r\n");
+    for want in [&b"AT+BT=RECEIVER\r\n"[..], b"AT+BLE=SLAVE\r\n", b"AT+GMR\r\n"] {
+        b.run(20);
+        assert_eq!(b.take(), vec![want.to_vec()]);
+        b.rx(b"OK\r\n");
+    }
+    b.run(200);
+    assert!(b.bt.data(b.now), "a pipe again");
+}
+
+/// Picked while the module is off: nothing starts, and the next start has the roles.
+#[test]
+fn another_use_while_off_starts_nothing() {
+    let mut b = Bench::new();
+    b.want = false;
+    b.bt.set_use(Use::Data);
+    b.run(2000);
+    assert!(!b.powered && b.sent.is_empty());
+}
+
+/// `bt name`: whatever the module says to `AT+NAME?` is shown as it came.
+#[test]
+fn the_name_question() {
+    let mut b = Bench::started();
+    b.bt.ask(Req::Name, b.now).unwrap();
+    b.run(10);
+    assert_eq!(b.take(), vec![b"AT+NAME?\r\n".to_vec()]);
+    b.rx(b"+NAME:walkie-talkie\r\nOK\r\n");
+    assert_eq!(b.bt.status().version(), b"+NAME:walkie-talkie");
+    b.run(3000);
+    assert!(b.take().is_empty());
 }
