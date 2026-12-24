@@ -56,13 +56,16 @@ RESULTS = os.path.join(ROOT, "bench-results")
 CAMERA = os.environ.get("FERRITE_CAMERA", "")  # user@host:/dev/videoN
 CAL = os.path.expanduser("~/.config/ferrite/camera.json")
 # The panel's rectangle in the 1920 x 1080 frame (w, h, x, y), with a few pixels of the bezel round it.
-CROP = (592, 696, 612, 24)
-# The panel's corners in that rectangle as first measured (Dec 23, 2026): where `calibrate` starts looking.
-QUAD = [[60.5, 15.3], [560.7, 23.1], [579.8, 682.2], [17.2, 673.7]]
+# FERRITE_CAMERA_CROP=w,h,x,y sets another when the camera or the radio has moved.
+CROP = tuple(int(v) for v in os.environ.get("FERRITE_CAMERA_CROP", "700,760,340,80").split(","))
+# The panel's corners in that rectangle, from the top left clockwise, as measured in the box (Dec 23, 2026): where
+# `calibrate` starts looking.
+QUAD = [[150, 48], [642, 28], [652, 725], [35, 730]]
 
 SLOWEST = 600  # the longest exposure `calibrate` takes: dark greys show, a full blue row isn't burnt out yet
-# The focus is a little short of the sharpest (65, Dec 23, 2026): there the panel's own pixels make stripes with the
-# camera's in every filled row, 30 levels deep.
+# The focus is a little short of the sharpest (`find_focus`): there the panel's own pixels make stripes with the camera's
+# in every filled row, 30 levels deep (measured Dec 23, 2026; in the box 7 short still showed them).
+SHORT = 11
 
 
 def say(*a):
@@ -662,7 +665,14 @@ class Watched:
         w = line.split()
         if w[:1] == ["set"] or w[:1] == ["slot"] and len(w) > 2:
             return self.booth.cmd(line)
-        return self.booth.r.cmd(line)
+        out = self.booth.r.cmd(line)
+        if w[:1] in (["ch"], ["zone"]) and len(w) > 2:  # a test's own channels and zones, once the radio has taken them
+            self.booth.steps.append(["cmd", line, time.time()])
+            try:
+                self.booth.sim.r.cmd(line)
+            except fl.RadioError as e:
+                self.booth.log(f"  the simulator refused {line!r}: {e}")
+        return out
 
     def begin(self, test):
         """Before a test: both on the same home, or the simulator started again on the radio's flash."""
@@ -750,6 +760,25 @@ def rim_map(s):
     return np.unpackbits(np.frombuffer(base64.b64decode(s), np.uint8)).reshape(camlook.H, camlook.W).astype(bool)
 
 
+def find_focus(cam, log=say):
+    """The camera's focus for where the radio stands now: the sharpest picture, then SHORT of it."""
+    def sharp(f):
+        cam.focus = int(f)
+        cam.set_exposure(cam.exposure)
+        time.sleep(0.4)
+        p = cam.shot(n=3).astype(float).mean(-1)
+        return (np.diff(p, axis=0) ** 2).mean() + (np.diff(p, axis=1) ** 2).mean()
+
+    got = {f: sharp(f) for f in range(30, 121, 10)}
+    top = max(got, key=got.get)
+    got.update({f: sharp(f) for f in (top - 5, top + 5)})
+    top = max(got, key=got.get)
+    cam.focus = top - SHORT
+    cam.set_exposure(cam.exposure)
+    time.sleep(0.5)
+    log(f"  focus {cam.focus}: the sharpest is {top}")
+
+
 def calibrate(booth, log=say):
     """The exposure, the panel's corners and the camera's look, from a few screens; needs only a radio and simulator
     that show the same thing. Returns the calibration (saved by the caller)."""
@@ -772,6 +801,7 @@ def calibrate(booth, log=say):
         else:
             cam.set_exposure(int(min(SLOWEST, max(80, cam.exposure * by))))
         time.sleep(0.5)
+    find_focus(cam, log)
     quad, s = camlook.fit_quad(cam.shot(n=8), quad, want, log)
     log(f"  the panel's corners: {[[round(v, 1) for v in c] for c in quad]}, {s:.3f}")
     if s < 0.8:
@@ -799,9 +829,11 @@ def calibrate(booth, log=say):
     rim = camlook.under_rim(camlook.warp(cam.shot(), quad), camlook.rgb565(booth.sim.frame()[0]))
     booth.home()
     booth.cmd(f"set 0 7 1 1 {was}")
-    if rim.mean() > 0.06:  # (4 to 5 % on black, by the hour: the light on the front's edge)
-        raise SystemExit(f"{100 * rim.mean():.0f} % of the panel is hidden from the camera: aim it again")
-    log(f"  under the radio's rim: {int(rim.sum())} of {rim.size} pixels, rows {np.nonzero(rim.any(1))[0].tolist()}")
+    share = 100 * rim.mean()
+    if share > 10:  # (4 to 7 % on black, by the camera's angle; what is under the rim isn't compared)
+        raise SystemExit(f"{share:.0f} % of the panel is hidden from the camera: aim it again")
+    rows, cols = ([i for i, v in enumerate(rim.mean(k)) if v > 0.5] for k in (1, 0))
+    log(f"  under the radio's rim, not compared: {share:.1f} % of the panel; whole rows {rows}, whole columns {cols}")
     booth.rim = rim
     look = camlook.Looks().fit(pairs)
     look.noise = float(max(1.0, np.mean(noise)))
