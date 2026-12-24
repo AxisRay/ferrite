@@ -133,6 +133,7 @@ impl Radio {
             // any key-up has it (off, or held for a speaker mic, SND-12) and hears the downlink on PE4 alone.
             super::pb8(false);
             AMP_EN[1].write(hear);
+            crate::board::speaker(hear); // the RM-08's mute and audio gate, else as they were at the key-up
         } else {
             speaker(hear);
         }
@@ -248,6 +249,7 @@ impl Radio {
         self.tx.fault = false;
         (self.tx.data, self.tx.slot, self.tx.dialled) = (Some(r.power), SAT_SLOT, false);
         let mic_src = self.mic_route(); // SND-12.7
+        crate::board::voice_key(true);
         self.tx_shows(false, SAT_SLOT, None, mic_src);
         let mut st = Steps::default();
         let k = if fd { self.tx.seq.key_fd(&req, &mut self.path, now, &mut st) } else { self.tx.seq.key(&req, &mut self.path, now, &mut st) };

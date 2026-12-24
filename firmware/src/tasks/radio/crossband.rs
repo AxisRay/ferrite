@@ -171,6 +171,7 @@ impl Radio {
         if self.path.keyed().is_some() {
             AMP_EN[0].write(true); // the audio stage carries the repeat audio (stock: PB8 on)
             AMP_EN[1].write(spk);
+            crate::board::relay_audio(spk); // the RM-08's audio gate open for the pass, its mute by the speaker
         } else {
             speaker(spk);
         }

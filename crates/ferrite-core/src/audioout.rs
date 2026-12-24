@@ -70,8 +70,9 @@ pub struct Rm08Spk {
     pub gate: bool,
 }
 
-pub const fn rm08_speaker(on: bool, link_mute: bool, capturing: bool, keyed: bool) -> Rm08Spk {
-    Rm08Spk { mute: !on || link_mute, gate: on || capturing && !keyed }
+/// `relay`: the crossband repeater passes received audio on; the gate stays open with its speaker off (XB-6).
+pub const fn rm08_speaker(on: bool, link_mute: bool, capturing: bool, keyed: bool, relay: bool) -> Rm08Spk {
+    Rm08Spk { mute: !on || link_mute, gate: on || relay || capturing && !keyed }
 }
 
 #[cfg(test)]
@@ -83,7 +84,7 @@ mod tests {
     #[test]
     fn link_82_mute_is_the_amp_alone() {
         for on in [false, true] {
-            let (plain, muted) = (rm08_speaker(on, false, false, false), rm08_speaker(on, true, false, false));
+            let (plain, muted) = (rm08_speaker(on, false, false, false, false), rm08_speaker(on, true, false, false, false));
             assert!(muted.mute, "muted whatever the speaker asks");
             assert_eq!(muted.gate, plain.gate, "the gate left alone");
             assert_eq!(plain, Rm08Spk { mute: !on, gate: on }, "no mute: as stock's arbiter");
@@ -95,11 +96,12 @@ mod tests {
     #[test]
     fn aprs_2_muted_speaker_keeps_the_decoders_audio() {
         for link_mute in [false, true] {
-            assert_eq!(rm08_speaker(false, link_mute, true, false), Rm08Spk { mute: true, gate: true });
-            assert_eq!(rm08_speaker(false, link_mute, true, true), Rm08Spk { mute: true, gate: false }, "keyed");
+            assert_eq!(rm08_speaker(false, link_mute, true, false, false), Rm08Spk { mute: true, gate: true });
+            assert_eq!(rm08_speaker(false, link_mute, true, true, false), Rm08Spk { mute: true, gate: false }, "keyed");
         }
-        assert_eq!(rm08_speaker(false, false, false, false), Rm08Spk { mute: true, gate: false }, "nothing listens");
-        assert_eq!(rm08_speaker(true, false, true, false), Rm08Spk { mute: false, gate: true }, "heard and decoded");
+        assert_eq!(rm08_speaker(false, false, false, false, false), Rm08Spk { mute: true, gate: false }, "nothing listens");
+        assert_eq!(rm08_speaker(false, false, false, true, true), Rm08Spk { mute: true, gate: true }, "a crossband pass");
+        assert_eq!(rm08_speaker(true, false, true, false, false), Rm08Spk { mute: false, gate: true }, "heard and decoded");
     }
 
     fn h() -> Home {
