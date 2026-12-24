@@ -419,6 +419,8 @@ class Booth:
         self.port_sim = port_sim  # the simulator standing in for the radio (its panel instead of photos)
         self.quad = cal and cal["quad"]
         self.rim = cal and rim_map(cal["rim"])
+        lamp = cal and cal.get("light")
+        camlook.light(np.frombuffer(base64.b64decode(lamp), np.uint8).reshape(camlook.H, camlook.W, 3) / 4 if lamp else None)
         self.look = cal and camlook.Looks(**cal["look"])
         self.results, self.steps, self.base, self.pairs = [], [], [], []
         os.makedirs(os.path.join(out, "shots"), exist_ok=True)
@@ -822,10 +824,30 @@ def find_focus(cam, log=say):
     log(f"  focus {cam.focus}: the sharpest is {top}")
 
 
+def reflected(booth, quad, log=say):
+    """The panel photographed with its backlight off: only what the glass mirrors (camlook.LIGHT). None when the radio
+    doesn't go dark."""
+    was = booth.r.cmd("get 0 7 4 1").split(": ", 1)[1].replace(" (not the default)", "").strip()
+    booth.r.cmd("set 0 7 4 1 5 s")
+    try:
+        for _ in range(30):
+            time.sleep(0.5)
+            if booth.r.ui()["state"]["dark"]:
+                time.sleep(1.5)  # faded out
+                return camlook.blur(camlook.warp(booth.cam.shot(n=8), quad), 0.7)
+        log("  the screen didn't go dark: reflections aren't taken off")
+        return None
+    finally:
+        booth.r.cmd(f"set 0 7 4 1 {was}")
+        booth.r.press("BACK", long=True)
+        time.sleep(1)
+
+
 def calibrate(booth, log=say):
     """The exposure, the panel's corners and the camera's look, from a few screens; needs only a radio and simulator
     that show the same thing. Returns the calibration (saved by the caller)."""
     cam = booth.cam
+    camlook.light(None)
     booth.home()
     time.sleep(0.5)
     booth.world(booth.settle())
@@ -849,6 +871,11 @@ def calibrate(booth, log=say):
     log(f"  the panel's corners: {[[round(v, 1) for v in c] for c in quad]}, {s:.3f}")
     if s < 0.8:
         raise SystemExit(f"the panel isn't where it was, or shows something else (the pictures agree by {s:.2f} only)")
+    mirror = reflected(booth, quad, log)
+    if mirror is not None:
+        g = mirror.max(-1)
+        log(f"  reflected in the glass: {np.median(g):.1f} levels, at most {g.max():.0f}; taken off every photograph")
+    camlook.light(mirror)
     pairs, noise = [], []
     for k in CAL_SCREENS:
         booth.keys(k)
@@ -882,7 +909,7 @@ def calibrate(booth, log=say):
     look.noise = float(max(1.0, np.mean(noise)))
     log(f"  the look: left {look.left:.1f} levels, noise {look.noise:.1f}")
     booth.quad, booth.look = quad, look
-    return dict(quad=quad, rim=pack(rim), look=look.dump(), exposure=cam.exposure, focus=cam.focus, gain=cam.gain, crop=CROP,
+    return dict(quad=quad, rim=pack(rim), light=None if mirror is None else base64.b64encode(np.clip(mirror * 4, 0, 255).astype(np.uint8).tobytes()).decode(), look=look.dump(), exposure=cam.exposure, focus=cam.focus, gain=cam.gain, crop=CROP,
                 at=datetime.datetime.now().isoformat(timespec="seconds"), score=s, left=look.left)
 
 
