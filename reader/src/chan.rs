@@ -6,7 +6,7 @@ use embassy_sync::signal::Signal;
 
 pub static TERM_WAKE: Signal<M, ()> = Signal::new();
 
-#[cfg(feature = "radio-rm08")]
+#[allow(dead_code)] // the RM-08's board file reads it
 pub static RF_STATE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
-#[cfg(feature = "radio-rm08")]
+#[allow(dead_code)]
 pub const RF_BUSY_KEYED: u8 = 1;
