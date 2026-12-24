@@ -225,7 +225,26 @@ LIVE = {
             dict(box=(8, 274, 130, 292), why="the graph's scale, set by those levels")],
 }
 # The RM-08's, on its 320 x 240 panel.
-LIVE_RM08 = {}
+LIVE_RM08 = {
+    "Scope": [dict(box=(0, 44, 320, 91), why="the band's levels, off the air"),
+              dict(box=(0, 110, 320, 151), why="the waterfall: the same levels over time"),
+              dict(box=(234, 156, 308, 174), why="the marker's level"),
+              dict(box=(114, 174, 190, 192), why="the strongest frequency now")],
+    "Value/Squelch": [dict(box=(53, 153, 267, 166), why="the noise bar: finer than the S unit the radio reads back"),
+                      dict(box=(74, 167, 96, 184), why="the S unit's digit: it moves between the readback and the photograph")],
+    "ToneSearch": [dict(box=(8, 103, 208, 113), why="the S meter: finer than the S unit the radio reads back"),
+                   dict(box=(290, 98, 314, 119), why="the S unit: it moves between the readback and the photograph")],
+    "Hf": [dict(box=(208, 103, 316, 119), why="the short-wave chip's S and SNR, changing faster than a photograph"),
+           dict(box=(8, 150, 312, 166), why="the short-wave S meter, the same")],
+    "Fox": [dict(box=(220, 24, 314, 46), why="the peak level of the last seconds"),
+            dict(box=(60, 48, 234, 102), why="the level, in digits"),
+            dict(box=(8, 106, 314, 120), why="the level's bar"),
+            dict(box=(8, 122, 314, 190), why="the graph of the last seconds' levels"),
+            dict(box=(8, 192, 170, 214), why="the graph's scale, set by those levels")],
+    "Info/System": [dict(box=(200, 135, 314, 155), why="the time since power on: each has its own")],
+    "Strip": [dict(box=(0, 146, 320, 178), why="the band strip's levels, off the air")],
+    "Scanning": [dict(box=(12, 54, 306, 92), why="the frequency a running scan is on: many a second, each radio at its own")],
+}
 STRIP = [dict(box=(0, 200, 240, 235), why="the band strip's levels, off the air")]
 
 SCANNING = [dict(box=(12, 50, 234, 94), why="the frequency a running scan is on: many a second, each radio at its own")]
@@ -234,7 +253,12 @@ SCANNING = [dict(box=(12, 50, 234, 94), why="the frequency a running scan is on:
 def live(ui, radio):
     """The masks for the screen a readback shows (LIVE, and home's band strip while it sweeps)."""
     if radio == "rm08":
-        return LIVE_RM08.get(ui["screen"].get("title") if ui["screen"].get("id") == "Info" else ui["screen"].get("id"), [])
+        name = ui["screen"].get("id")
+        if ui.get("state", {}).get("mode") == "strip" and name == "Home":
+            name = "Strip"
+        elif str(ui.get("bar", {}).get("scan", "0")) == "1" and name == "Scan":
+            name = "Scanning"
+        return LIVE_RM08.get(name) or LIVE_RM08.get(f"{name}/{ui['screen'].get('title')}", [])
     if ui.get("state", {}).get("mode") == "strip":
         return STRIP
     if str(ui.get("bar", {}).get("scan", "0")) == "1" and ui["screen"].get("id") in ("Scan", "Home"):
