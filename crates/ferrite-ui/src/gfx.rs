@@ -218,6 +218,20 @@ fn text_rows_part(line: &mut [u16], lut: &[u16; 16], s: &[u8], f: &Font4, (x, x0
     }
 }
 
+/// LINK-80.1: a viewer has the primitive as a command, then it is drawn on the panel with the viewer's copy off.
+macro_rules! teed {
+    ($s:ident, $r:ident => $cmd:expr, $again:expr) => {
+        #[cfg(feature = "tee")]
+        if let Some($r) = $s.tee() {
+            $cmd;
+            $s.tee_mute(true);
+            let v = $again;
+            $s.tee_mute(false);
+            return v;
+        }
+    };
+}
+
 pub trait Gfx: Panel {
     #[cfg_attr(target_os = "none", optimize(speed))] // a hot loop, kept out of the outliner (ferrite#765)
     #[cfg_attr(feature = "clipcheck", track_caller)]
@@ -226,6 +240,7 @@ pub trait Gfx: Panel {
         if let Some(r) = self.rec() {
             return r.fill(x, y, w, h, c); // DISP-29
         }
+        teed!(self, r => r.fill(x, y, w, h, c), self.fill(x, y, w, h, c));
         if w > 2 && h > 2 && crate::theme::outlined(c) {
             // DISP-18: night red draws a dim fill as a red outline, black inside
             self.fill(x + 1, y + 1, w - 2, h - 2, BLACK);
@@ -270,6 +285,7 @@ pub trait Gfx: Panel {
         if let Some(rec) = self.rec() {
             return rec.rounded(true, x, y, w, h, r, c); // DISP-29
         }
+        teed!(self, t => t.rounded(true, x, y, w, h, r, c), self.frame_r(x, y, w, h, r, c));
         if r <= 0 || w < 2 * r + 2 || h < 2 * r + 2 {
             return self.frame(x, y, w, h, c);
         }
@@ -303,6 +319,7 @@ pub trait Gfx: Panel {
         if let Some(rec) = self.rec() {
             return rec.rounded(false, x, y, w, h, r, c); // DISP-29
         }
+        teed!(self, t => t.rounded(false, x, y, w, h, r, c), self.fill_r(x, y, w, h, r, c));
         if w > 2 && h > 2 && crate::theme::outlined(c) {
             // DISP-18: an empty meter segment or a track in night red: a red outline, black inside
             self.fill_r(x + 1, y + 1, w - 2, h - 2, (r - 1).max(0), BLACK);
@@ -398,6 +415,7 @@ pub trait Gfx: Panel {
             r.text(x, baseline, s, f, fg, bg, y0, y1); // DISP-29
             return w;
         }
+        teed!(self, r => r.text(x, baseline, s, f, fg, bg, y0, y1), self.text4_rows_at(x, baseline, s, f, fg, bg, y0, y1, at));
         let top = baseline - f.ascent as i32;
         let (x0, x1) = (x.max(0), (x + w).min(W));
         let (r0, r1) = self.rows();
@@ -460,6 +478,7 @@ pub trait Gfx: Panel {
         if let Some(r) = self.rec() {
             return r.icon(x, y, alternate, code, c, bg); // DISP-29
         }
+        teed!(self, r => r.icon(x, y, alternate, code, c, bg), self.sym_icon(x, y, alternate, code, c, bg));
         sym_icon_now(self, x, y, alternate, code, c, bg);
     }
 
@@ -470,6 +489,7 @@ pub trait Gfx: Panel {
         if let Some(rec) = self.rec() {
             return rec.circle(x, y, r, c); // DISP-29
         }
+        teed!(self, t => t.circle(x, y, r, c), self.circle(x, y, r, c));
         circle_now(self, x, y, r, c);
     }
 
@@ -481,6 +501,7 @@ pub trait Gfx: Panel {
         if let Some(r) = self.rec() {
             return r.mask(x, y, m1, c1, m2, bg); // DISP-29
         }
+        teed!(self, r => r.mask(x, y, m1, c1, m2, bg), self.mask4(x, y, m1, c1, m2, bg));
         let (w, h) = (m1.w as i32, m1.h as i32);
         let (x0, x1) = (x.max(0), (x + w).min(W));
         let (y0, y1) = (y.max(0), (y + h).min(H));
@@ -563,9 +584,14 @@ fn circle_now(p: &mut (impl Panel + ?Sized), x: i32, y: i32, r: i32, c: u16) {
 #[inline(never)]
 fn sym_icon_now(p: &mut (impl Panel + ?Sized), x: i32, y: i32, alternate: bool, code: u8, c: u16, bg: u16) {
     let mut px = [0u8; crate::aprs_sym::ICON];
-    if !crate::aprs_sym::read(alternate, code, &mut px) {
-        return;
+    if crate::aprs_sym::read(alternate, code, &mut px) {
+        sym_icon_px(p, x, y, &px, c, bg);
     }
+}
+
+/// An icon's pixels drawn.
+#[inline]
+pub(crate) fn sym_icon_px(p: &mut (impl Panel + ?Sized), x: i32, y: i32, px: &[u8; crate::aprs_sym::ICON], c: u16, bg: u16) {
     let n = crate::aprs_sym::SIZE;
     let (x0, x1) = (x.max(0), (x + n).min(W));
     let (y0, y1) = (y.max(0), (y + n).min(H));
@@ -577,7 +603,7 @@ fn sym_icon_now(p: &mut (impl Panel + ?Sized), x: i32, y: i32, alternate: bool, 
     let bg = crate::theme::map_bg(bg);
     let c = crate::theme::ink_on(crate::theme::map(c), bg);
     #[cfg(feature = "contrast")]
-    crate::contrast::note(crate::contrast::Kind::Icon, &[b'(', code, b')'], x, y, given, (c, bg));
+    crate::contrast::note(crate::contrast::Kind::Icon, b"(symbol)", x, y, given, (c, bg));
     let mut lut = [0u16; 16];
     for (a, v) in lut.iter_mut().enumerate() {
         *v = blend(bg, c, a as u8);

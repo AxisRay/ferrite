@@ -224,6 +224,11 @@ pub fn mirror_bt(want: bool, start: bool) -> bool {
     })
 }
 
+/// LINK-80.1: the viewer is on Bluetooth: its stream is drawing commands.
+pub fn mirror_is_bt() -> bool {
+    MIRROR_BT.load(Relaxed)
+}
+
 /// LINK-80.1: the stream's next byte for Bluetooth's event; None when none waits or the stream isn't Bluetooth's.
 pub fn mirror_bt_get() -> Option<u8> {
     if MIRROR_BT.load(Relaxed) {

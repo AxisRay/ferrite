@@ -170,6 +170,11 @@ impl Coder {
         !self.lost
     }
 
+    /// Another op of the stream, whole (LINK-80.1: a drawing command): false when it didn't go (lost then).
+    pub fn raw(&mut self, op: &[u8], out: &mut impl FnMut(&[u8]) -> bool) -> bool {
+        !self.lost && self.send(op, out)
+    }
+
     /// Lost now (the ring was emptied under it: a viewer's start): nothing goes until the next [`Coder::sync`].
     pub fn drop_all(&mut self) {
         self.lost = true;
