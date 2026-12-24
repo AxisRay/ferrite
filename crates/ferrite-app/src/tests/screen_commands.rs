@@ -205,6 +205,9 @@ fn every_screen_reaches_a_slow_viewer() {
 }
 
 fn walk(link: usize) {
+    if ferrite_core::model::MODEL.id != 2 {
+        return; // the RM-08 alone sends this stream: `tee::FONTS` has its fonts
+    }
     let mut bad = Vec::new();
     let mut most = (0, std::string::String::new());
     for theme in [0u8, 2] {
