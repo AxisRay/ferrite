@@ -270,6 +270,7 @@ impl XbCfg {
     /// XB-3: the power a pass keys at, the setting under the radio's cap ([`crate::model::XB_TOP_POWER`]): a Mid stored
     /// by an earlier build keys Low on the RM-08.
     #[inline(always)]
+    #[allow(clippy::unnecessary_min_or_max)] // the RM-08's cap is 0
     pub fn level(&self) -> u8 {
         self.power.min(crate::model::XB_TOP_POWER)
     }
