@@ -204,7 +204,7 @@ impl View for ChEdit {
 
     fn title(self, app: &App, b: &mut Buf<10>) {
         // EDIT-1; EDIT-8: no slot's, an HF memory
-        let _ = if self.num.is_some() { uwrite!(b, "EDIT HF") } else { uwrite!(b, "EDIT {}", w::LETTERS[app.active as usize] as char) };
+        let _ = if self.num.is_some() { uwrite!(b, "EDIT") } else { uwrite!(b, "EDIT {}", w::LETTERS[app.active as usize] as char) };
     }
 
     fn timeout(self) -> Option<u32> {

@@ -116,9 +116,11 @@ fn chip1_filter_is_sent() {
     t.app.set.hf.bw = 1; // 4 kHz AM
     t.app.set.hf.freq = 2_960_000 - 100;
     t.app.set.hf.mode = hf::USB;
+    t.blind = true; // (Ferrite XL leaves the AGC chip out beside this filter: its own matter)
     t.tap(Key::Side(2)); // LSB, CW, FM
     t.tap(Key::Side(2));
     t.tap(Key::Side(2));
+    t.blind = false;
     assert_eq!((t.app.set.hf.mode, t.app.set.hf.bw), (hf::FM, 0), "wide until narrowed on chip 1");
     t.cmds();
     t.tap(Key::Star);
