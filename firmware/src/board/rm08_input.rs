@@ -201,6 +201,7 @@ fn mic_poll(m: &mut Mic, ms: u32) {
         let Some((ev, frame)) = m.parser.push(b) else { continue };
         m.reply_due = m.reply_due.saturating_add(1).min(4);
         let code = mic_code(frame[2]);
+        let held = m.held; // with its last frame's time, before this one's
         if let (Some((h, _)), Some(c)) = (m.held, code) {
             if h == c {
                 m.held = Some((h, ms)); // a repeat or long frame: still held
@@ -216,9 +217,12 @@ fn mic_poll(m: &mut Mic, ms: u32) {
             }),
             Some(Event::Up(_)) if code.is_some_and(stepping) => None,
             Some(Event::Down(_)) => code.and_then(|c| {
-                // a down for the key already down is the mic sending its frame again: nothing new
-                if m.held.is_some_and(|(h, _)| h == c) {
-                    return None;
+                match mic::down(held, c, ms) {
+                    mic::Down::Same => return None,
+                    mic::Down::After(h) => {
+                        let _ = INPUT.try_send(Input::Key(keypad::Event::Release(h))); // KEY-25.2: its up never came
+                    }
+                    mic::Down::Press => {}
                 }
                 m.held = Some((c, ms));
                 Some(Input::Key(keypad::Event::Press(c)))
