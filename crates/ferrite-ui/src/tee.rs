@@ -622,6 +622,24 @@ mod tests {
         a.iter().for_each(|&a| v.extend((a as i16).to_le_bytes()));
     }
 
+    /// The guide's example (SCREEN-STREAM.md) is a stream this viewer takes, and draws what the guide says: after a
+    /// change to [`VERSION`] or [`LOOK`], its bytes need the new one too.
+    #[cfg(feature = "radio-rm08")]
+    #[test]
+    fn the_guides_example() {
+        let g = include_str!("../SCREEN-STREAM.md");
+        let hex = g.split("```hex").nth(1).unwrap().split("```").next().unwrap();
+        let s: Vec<u8> = hex.split_whitespace().map(|b| u8::from_str_radix(b, 16).unwrap()).collect();
+        let mut v = View::new();
+        v.feed(&s);
+        assert!(!v.unfit(), "the head in the guide isn't this release's");
+        let (red, c) = (v.px()[(20 * W + 10) as usize], |x: i32, y: i32| v.px()[(y * W + x) as usize]);
+        assert_ne!(red, 0);
+        for (x, y, on) in [(9, 20, false), (109, 69, true), (110, 20, false), (109, 70, false), (115, 20, true), (214, 44, true), (215, 44, false), (115, 45, false)] {
+            assert_eq!(c(x, y), if on { red } else { 0 }, "{x},{y}");
+        }
+    }
+
     /// LINK-80.2: [`LOOK`] is what this code draws: every font's every character, the icons, the shapes, in every theme.
     /// It fails after a change to any of them: put the number it says in [`LOOK`], so an older viewer asks for pixels
     /// and draws no wrong picture. (All inside 240 x 240: the same on every radio's screen.)

@@ -41,5 +41,9 @@ logo-builtin = []
 ufmt.workspace = true
 ferrite-core.workspace = true
 
+[[example]]
+name = "screen_view"
+required-features = ["std", "tee"]
+
 [lints]
 workspace = true
