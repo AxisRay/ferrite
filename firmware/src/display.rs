@@ -22,6 +22,8 @@ pub struct Mirror {
     live: bool,
     /// The panel left alone: the calls go to the viewer only (a strip, or a draw while the panel sleeps).
     pub dark: bool,
+    /// A strip is being drawn: what of it is lost, [`at32_usbd::screen::Strips::done`] sends again.
+    strip: bool,
 }
 
 /// What [`Mirror::pass`] found for this pass of the UI task.
@@ -40,7 +42,7 @@ pub struct MirrorPass {
 #[cfg(feature = "screen-mirror")]
 impl Mirror {
     const fn new() -> Self {
-        Mirror { coder: at32_usbd::screen::Coder::new(), strips: at32_usbd::screen::Strips::new(H), live: false, dark: false }
+        Mirror { coder: at32_usbd::screen::Coder::new(), strips: at32_usbd::screen::Strips::new(H), live: false, dark: false, strip: false }
     }
 
     /// The start of a UI pass, before its drawing: `start`, a viewer's start (the link's `mirror_take_repaint`).
@@ -56,8 +58,6 @@ impl Mirror {
             // the ring was emptied under the coder: the whole screen again, from a SYNC
             self.coder.drop_all();
             self.strips.start();
-        } else if self.coder.lost() {
-            self.strips.lost();
         }
         let strip = !self.strips.idle() && link::mirror_empty();
         if self.coder.lost() && !strip {
@@ -78,15 +78,14 @@ impl Mirror {
     pub fn strip(screen: &mut Screen, draw: impl FnOnce(&mut Screen)) {
         use crate::tasks::link;
         let Some((y0, y1)) = screen.1.strips.strip() else { return };
-        if screen.1.coder.lost() {
-            screen.1.strips.lost(); // the pass's own drawing didn't fit: another round after this one
-        }
         screen.1.coder.rows(y0, y1);
         screen.1.coder.count();
-        screen.1.coder.sync(&mut link::mirror_put);
-        screen.1.dark = true;
+        if screen.1.coder.lost() {
+            screen.1.coder.sync(&mut link::mirror_put);
+        }
+        (screen.1.dark, screen.1.strip) = (true, true);
         draw(screen);
-        screen.1.dark = false;
+        (screen.1.dark, screen.1.strip) = (false, false);
         let m = &mut screen.1;
         let bytes = m.coder.count();
         m.strips.done(!m.coder.lost(), bytes, link::mirror_size());
@@ -106,6 +105,24 @@ impl Mirror {
             }
         }
         more
+    }
+
+    /// A window of the panel's own drawing: what of it the viewer doesn't get goes in a round.
+    fn window(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        self.coder.window(x0, y0, x1, y1);
+        if !self.strip {
+            self.strips.drew(y0, y1 + 1);
+        }
+        self.missed();
+    }
+
+    /// After an op of the panel's own drawing: lost, the window's rows go again.
+    #[inline(always)]
+    fn missed(&mut self) {
+        if self.coder.lost() && !self.strip {
+            let (y0, y1) = self.coder.window_rows();
+            self.strips.missed(y0, y1);
+        }
     }
 
     #[inline(always)]
@@ -145,13 +162,13 @@ impl Panel for Screen {
         // The drawing layer clips before it gets here.
         #[cfg(feature = "screen-mirror")]
         if self.1.dark {
-            self.1.coder.window(x0, y0, x1, y1);
+            self.1.window(x0, y0, x1, y1);
             return;
         }
         self.0.window(x0 as u16, y0 as u16, (x1 - x0 + 1) as u16, (y1 - y0 + 1) as u16);
         #[cfg(feature = "screen-mirror")]
         if self.1.live {
-            self.1.coder.window(x0, y0, x1, y1);
+            self.1.window(x0, y0, x1, y1);
         }
     }
     fn push(&mut self, color: u16, count: u32) {
@@ -164,6 +181,7 @@ impl Panel for Screen {
         #[cfg(feature = "screen-mirror")]
         if self.1.on() {
             self.1.coder.push(color, count, &mut crate::tasks::link::mirror_put);
+            self.1.missed();
         }
     }
     fn push_buf(&mut self, px: &[u16]) {
@@ -176,6 +194,7 @@ impl Panel for Screen {
         #[cfg(feature = "screen-mirror")]
         if self.1.on() {
             self.1.coder.pixels(px, &mut crate::tasks::link::mirror_put);
+            self.1.missed();
         }
     }
     /// SCOPE-14: a key or knob step waiting in the input channel. (Never in a strip for the mirror: a strip is

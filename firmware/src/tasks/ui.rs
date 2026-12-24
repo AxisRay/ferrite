@@ -980,7 +980,7 @@ pub async fn task() {
             {
                 let (want, start) = ports.screen_wanted();
                 mirror_first |= crate::tasks::link::mirror_bt(want, start);
-                if ports.screen(mirror_first, &mut crate::tasks::link::mirror_bt_get, &mut Out(&BT_OUT, true)) {
+                if ports.screen(now_ms(), mirror_first, &mut crate::tasks::link::mirror_bt_get, &mut Out(&BT_OUT, true)) {
                     mirror_first = false;
                 }
             }

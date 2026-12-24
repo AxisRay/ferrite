@@ -93,11 +93,16 @@ pub struct Sub {
     foff: u16,
     /// LINK-77: ACARS's header as last sent (FNV-1a).
     acars: u32,
+    /// LINK-80.1: the event counter after the last one the viewer has, and when a `SCREEN` event last went.
+    #[cfg_attr(not(any(feature = "pixel-mirror", test)), allow(dead_code))]
+    seen: u8,
+    #[cfg_attr(not(any(feature = "pixel-mirror", test)), allow(dead_code))]
+    screen_at: u32,
 }
 
 impl Sub {
     pub const fn new() -> Self {
-        Sub { mask: 0, gap_ms: 0, budget: 0, at: 0, seq: 0, ver: 0, dirty: false, heard: 0, msgs: [(0, 0); WATCHED], msgs_n: 0, log: 0, ui_at: 0, ui_frames: 0, ui_input: 0, ui_more: false, ui_start: false, texts: false, symbols: false, state: [0; 4], state_at: 0, state_all: false, lists: [0; 3], lists_seen: [0; 3], lists_at: 0, fid: 1, foff: 0, acars: 0 }
+        Sub { mask: 0, gap_ms: 0, budget: 0, at: 0, seq: 0, ver: 0, dirty: false, heard: 0, msgs: [(0, 0); WATCHED], msgs_n: 0, log: 0, ui_at: 0, ui_frames: 0, ui_input: 0, ui_more: false, ui_start: false, texts: false, symbols: false, state: [0; 4], state_at: 0, state_all: false, lists: [0; 3], lists_seen: [0; 3], lists_at: 0, fid: 1, foff: 0, acars: 0, seen: 0, screen_at: 0 }
     }
 
     /// LINK-83: this session subscribed to frames, so the app is the APRS engine.
@@ -191,7 +196,9 @@ impl Session {
             let d = st.data();
             let (msgs, msgs_n) = watched(d);
             let ui_start = mask & ev::SUB_UI != 0;
-            self.sub = Sub { mask, gap_ms: gap, at: now, seq: self.sub.seq, ver: d.version(), heard: heard_sig(d), msgs, msgs_n, log: log_top(d), ui_at: now, ui_start, texts, state_all: mask & ev::SUB_STATE != 0, lists: st.lists_versions(), lists_seen: st.lists_versions(), fid: self.sub.fid, foff: self.sub.foff, ..Sub::new() };
+            self.sub = Sub { mask, gap_ms: gap, at: now, seq: self.sub.seq, ver: d.version(), heard: heard_sig(d), msgs, msgs_n, log: log_top(d), ui_at: now, ui_start, texts, state_all: mask & ev::SUB_STATE != 0, lists: st.lists_versions(), lists_seen: st.lists_versions(), fid: self.sub.fid, foff: self.sub.foff, seen: self.sub.seq, ..Sub::new() };
+        } else if let Some(&s) = p.get(3) {
+            self.sub.seen = s.wrapping_add(1);
         }
         self.sub.gap_ms = gap;
         self.sub.symbols = symbols; // LINK-44.1: a renew can change it
@@ -328,6 +335,12 @@ impl Session {
         }
     }
 
+    /// The next event's counter.
+    #[cfg(test)]
+    pub fn event_seq(&self) -> u8 {
+        self.sub.seq
+    }
+
     /// LINK-80.1: a (re)subscription wants the screen from its start, once.
     #[cfg(any(feature = "pixel-mirror", test))]
     pub fn screen_start(&mut self) -> bool {
@@ -339,9 +352,15 @@ impl Session {
     /// byte rate: that is the RT-950 Pro's module's, and the room kept is what the answers need.
     #[cfg(any(feature = "pixel-mirror", test))]
     #[inline(never)]
-    pub fn screen_event(&mut self, start: bool, get: &mut dyn FnMut() -> Option<u8>, out: &mut dyn Sink) -> bool {
+    pub fn screen_event(&mut self, now: u32, start: bool, get: &mut dyn FnMut() -> Option<u8>, out: &mut dyn Sink) -> bool {
         if !self.ui_wanted() || self.have || out.room() < 2 * MAX_WIRE {
             return false;
+        }
+        if self.sub.seq.wrapping_sub(self.sub.seen) >= ev::SCREEN_WINDOW {
+            if now.wrapping_sub(self.sub.screen_at) < ev::SCREEN_WAIT_MS {
+                return false;
+            }
+            self.sub.seen = self.sub.seq;
         }
         let mut p = [0u8; MAX_PAYLOAD];
         (p[0], p[1]) = (ev::SCREEN, if start { ev::SCREEN_START } else { 0 });
@@ -357,6 +376,7 @@ impl Session {
         let budget = self.sub.budget;
         let sent = self.emit(&p[..n], out); // room was checked: it goes
         self.sub.budget = budget;
+        self.sub.screen_at = now;
         sent
     }
 

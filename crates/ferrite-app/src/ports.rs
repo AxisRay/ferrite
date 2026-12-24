@@ -325,12 +325,12 @@ impl Ports {
     /// LINK-80.1: the mirror stream's next bytes to Bluetooth's session (`Session::screen_event`), through its
     /// compression when it has it (LINK-51). True once an event went.
     #[cfg(any(feature = "pixel-mirror", test))]
-    pub fn screen(&mut self, start: bool, get: &mut dyn FnMut() -> Option<u8>, bt: &mut impl Sink) -> bool {
+    pub fn screen(&mut self, now: u32, start: bool, get: &mut dyn FnMut() -> Option<u8>, bt: &mut impl Sink) -> bool {
         let z = &mut self.z;
         if z.owner == Some(1) {
-            self.links[1].screen_event(start, get, &mut link::z::ZOut { z, inner: bt })
+            self.links[1].screen_event(now, start, get, &mut link::z::ZOut { z, inner: bt })
         } else {
-            self.links[1].screen_event(start, get, bt)
+            self.links[1].screen_event(now, start, get, bt)
         }
     }
 

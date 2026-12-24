@@ -935,21 +935,21 @@ fn the_screens_pixels_come_as_events() {
         }
     }
     let mut r = Rig::new();
-    let src: Vec<u8> = (0..600u32).map(|i| i as u8).collect();
+    let src: Vec<u8> = (0..900u32).map(|i| i as u8).collect();
     let mut at = 0;
     let mut get = || {
         at += 1;
         src.get(at - 1).copied()
     };
     let mut out = Full(Out::default(), 2 * MAX_WIRE);
-    assert!(!r.p.screen(true, &mut get, &mut out), "nobody asked");
+    assert!(!r.p.screen(1000, true, &mut get, &mut out), "nobody asked");
     assert_eq!(r.ask_any(Port::Bt, msg::SUBSCRIBE, &[ev::SUB_UI]).0, 0);
     assert_eq!(r.p.screen_wanted(), (true, false), "the rig's polls built the text one, which took the start");
     out.1 -= 1;
-    assert!(!r.p.screen(true, &mut get, &mut out), "no room for an answer beside it");
+    assert!(!r.p.screen(1000, true, &mut get, &mut out), "no room for an answer beside it");
     out.1 += 1;
     let mut n = 0;
-    while r.p.screen(n == 0, &mut get, &mut out) {
+    while r.p.screen(1000, n == 0, &mut get, &mut out) {
         n += 1;
     }
     let mut got = Vec::new();
@@ -961,13 +961,21 @@ fn the_screens_pixels_come_as_events() {
         flags.push(f.payload[1]);
         got.extend_from_slice(&f.payload[2..]);
     }
+    // LINK-80.1: four on their way at most, until the viewer says what it has, or a second passes
+    // (the rig's own text update is one of them)
     assert_eq!((n, flags), (3, std::vec![ev::SCREEN_START, 0, 0]));
-    assert!(got == src, "every byte, in order");
+    assert!(got == src[..got.len()], "every byte, in order");
+    let mut more = |r: &mut Rig, now| (0..9).take_while(|_| r.p.screen(now, false, &mut || Some(1), &mut out)).count();
+    assert_eq!(more(&mut r, 1999), 0);
+    assert_eq!(more(&mut r, 2000), 4, "unheard for a second");
+    let last = r.p.links[1].event_seq().wrapping_sub(1);
+    assert_eq!(r.ask_any(Port::Bt, msg::SUBSCRIBE, &[ev::SUB_UI, 0, ev::RENEW, last.wrapping_sub(2)]).0, 0);
+    assert_eq!(more(&mut r, 2001), 2, "it has all but two");
     assert_eq!(r.ask_any(Port::Bt, msg::SUBSCRIBE, &[0]).0, 0);
     at = 0;
     let mut get = || {
         at += 1;
         src.get(at - 1).copied()
     };
-    assert!(!r.p.screen(true, &mut get, &mut out) && !r.p.screen_wanted().0, "unsubscribed");
+    assert!(!r.p.screen(1000, true, &mut get, &mut out) && !r.p.screen_wanted().0, "unsubscribed");
 }

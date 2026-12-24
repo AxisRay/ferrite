@@ -286,7 +286,7 @@ pub fn mirror_empty() -> bool {
 pub fn mirror_kick() {
     if MIRROR_BT.load(Relaxed) {
         // the UI task's next pass sends it; with an event still going out, the Bluetooth task wakes it (its ring empty)
-        if MIRROR.count() > 0 && crate::chan::BT_OUT.count() == 0 {
+        if MIRROR.count() > 0 && crate::chan::BT_OUT.count() < super::bt08::LOW {
             TERM_WAKE.signal(());
         }
         return;

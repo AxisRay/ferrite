@@ -128,6 +128,9 @@ pub async fn task() {
     }
 }
 
+/// [`BT_OUT`] with fewer bytes than this has room for the next pushed frame and an answer (`2 * MAX_WIRE`).
+pub const LOW: u16 = (512 - 2 * ferrite_core::link::MAX_WIRE - 4) as u16;
+
 /// The pipe's received bytes to the UI task, as many as it has room for (the rest wait in the UART's ring). True if
 /// any came.
 fn receive(pipe: &mut Pipe) -> bool {
@@ -157,6 +160,7 @@ async fn send(pacer: &mut BtPacer) -> bool {
     let now = Instant::now().as_millis();
     let most = pacer.allow(PACE, now).min(CHUNK);
     let mut n = 0;
+    let was = BT_OUT.count();
     while n < most {
         let Some(b) = BT_OUT.get() else { break };
         while !uart::tx_free(UART_BT) {
@@ -166,8 +170,8 @@ async fn send(pacer: &mut BtPacer) -> bool {
         n += 1;
     }
     pacer.sent(PACE, n, Instant::now().as_millis());
-    if n > 0 && BT_OUT.count() == 0 {
-        TERM_WAKE.signal(()); // room again
+    if n > 0 && was >= LOW && was - (n as u16) < LOW {
+        TERM_WAKE.signal(()); // room again: the next frame before this one's end, so the pipe stays full
     }
     BT_OUT.count() > 0
 }

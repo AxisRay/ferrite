@@ -431,6 +431,11 @@ pub mod event {
     pub const SCREEN: u8 = 11;
     /// [`SCREEN`]'s flag: the stream starts over here, from a SYNC; what was left of an op before it is void.
     pub const SCREEN_START: u8 = 1;
+    /// [`SCREEN`] events on their way at most: more overfill the RM-08's module, which then loses bytes. The viewer
+    /// says what it has with a [`RENEW`] whose fourth byte is the last event's counter, every second event or so;
+    /// unheard for [`SCREEN_WAIT_MS`], the radio goes on.
+    pub const SCREEN_WINDOW: u8 = 4;
+    pub const SCREEN_WAIT_MS: u32 = 1000;
     /// The UI's least gap by default: Bluetooth 500 ms, the cable 200 ms; at least 100 ms.
     pub const UI_GAP_BT_MS: u32 = 500;
     pub const UI_GAP_CABLE_MS: u32 = 200;
