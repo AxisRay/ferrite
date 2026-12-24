@@ -227,8 +227,8 @@ impl Tee {
         let was = core::mem::replace(&mut self.last, Near { v, step: if near { dx as i8 } else { 0 } });
         if !near {
             let mut o = [BASE; 11];
-            for (o, v) in o[1..].chunks_exact_mut(2).zip(v) {
-                o.copy_from_slice(&v.to_le_bytes());
+            for (o, v) in o[1..].as_chunks_mut::<2>().0.iter_mut().zip(v) {
+                *o = v.to_le_bytes();
             }
             return out(&o);
         }
