@@ -47,7 +47,7 @@ const GRID: [&str; 6] = ["Power", "Timeout", "Hang", "Tone gate", "ID", "Speaker
 fn grid_value(c: &XbCfg, i: usize, b: &mut Buf<16>) {
     b.clear();
     match i {
-        0 => b.set(if c.power == 0 { b"Low" } else { b"Mid" }),
+        0 => b.set(if c.level() == 0 { b"Low" } else { b"Mid" }),
         1 => {
             let s = c.timeout_10s as u32 * 10;
             if s < 60 {
@@ -95,7 +95,7 @@ fn change(app: &mut App, cell: u8, d: i32) {
             }
             *mine = s as u8;
         }
-        2 => c.power = (c.power as i32 + d).clamp(0, 1) as u8, // XB-3: never above mid
+        2 => c.power = (c.level() as i32 + d).clamp(0, ferrite_core::model::XB_TOP_POWER as i32) as u8, // XB-3
         3 => c.timeout_10s = step_in(&TIMEOUTS, c.timeout_10s, d),
         4 => c.hang_ds = step_in(&HANGS, c.hang_ds, d),
         5 => c.flags ^= XbCfg::TONE_GATE,
@@ -225,8 +225,8 @@ fn checks(app: &App, batt: u8, out: &mut [(Check, Buf<40>); 4]) -> Option<usize>
         put(3, Check::Warn, b.as_bytes(), &mut fail);
         return fail;
     }
-    let hours = batt as u32 * if c.power == 0 { 40 } else { 25 } / 1000;
-    let _ = uwrite!(b, "Battery {}%, ~{} h at {}", batt, hours.max(1), if c.power == 0 { "Low" } else { "Mid" });
+    let hours = batt as u32 * if c.level() == 0 { 40 } else { 25 } / 1000;
+    let _ = uwrite!(b, "Battery {}%, ~{} h at {}", batt, hours.max(1), if c.level() == 0 { "Low" } else { "Mid" });
     // Always a warning: it runs unattended.
     put(3, Check::Warn, b.as_bytes(), &mut fail);
     fail
