@@ -239,10 +239,18 @@ fn bluetooth_goes_quiet() {
     for rate in ferrite_core::link::RATES.into_iter().filter(|&x| x != 115_200) {
         assert_eq!(r.ask(Port::Bt, msg::BAUD, &rate.to_le_bytes()), Status::Refused as u8, "{rate}: not a module rate");
     }
-    assert_eq!(r.ask(Port::Bt, msg::BAUD, &115_200u32.to_le_bytes()), 0, "the unlocked rate");
-    assert_eq!((r.p.take_bt_baud(), r.p.take_baud()), (Some(115_200), None), "Bluetooth's alone");
-    assert_eq!(r.ask(Port::Bt, msg::BAUD, &9_600u32.to_le_bytes()), 0, "back to the resting rate");
-    assert_eq!(r.p.take_bt_baud(), Some(9_600));
+    if ferrite_core::model::BT_ONE_RATE {
+        // LINK-36.2: the RM-08's module has no unlock: refused, so a host never writes the BT513's to it
+        for rate in ferrite_core::link::BT_RATES {
+            assert_eq!(r.ask(Port::Bt, msg::BAUD, &rate.to_le_bytes()), Status::Refused as u8, "{rate}");
+        }
+        assert_eq!((r.p.take_bt_baud(), r.p.take_baud()), (None, None));
+    } else {
+        assert_eq!(r.ask(Port::Bt, msg::BAUD, &115_200u32.to_le_bytes()), 0, "the unlocked rate");
+        assert_eq!((r.p.take_bt_baud(), r.p.take_baud()), (Some(115_200), None), "Bluetooth's alone");
+        assert_eq!(r.ask(Port::Bt, msg::BAUD, &9_600u32.to_le_bytes()), 0, "back to the resting rate");
+        assert_eq!(r.p.take_bt_baud(), Some(9_600));
+    }
     let h = r.p.bt_hellos();
     assert_eq!(r.ask(Port::Bt, msg::HELLO, &[2, 0, 0, 0, 0, 0, 0, 0, 0]), 0);
     assert_eq!(r.p.bt_hellos(), h.wrapping_add(1), "the proof a new rate holds");
