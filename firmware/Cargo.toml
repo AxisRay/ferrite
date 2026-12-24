@@ -31,7 +31,7 @@ usb-audio = []
 # the panel's calls coded onto the USB link). On with radio-rm08 only, features of their own so the shared UI task
 # and display name no radio.
 usb-cat = []
-screen-mirror = []
+screen-mirror = ["ferrite-ui/tee"]
 # The dual-mode Bluetooth audio module (the RM-08's, on USART1): its task (board/rm08_bt.rs, ferrite_core::rm08bt),
 # its menu group and its terminal `bt`. On with radio-rm08 only; a feature of its own so the shared code names
 # no radio (as usb-audio).

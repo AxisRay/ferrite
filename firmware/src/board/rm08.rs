@@ -407,6 +407,9 @@ pub static VOICE_KEYED: AtomicBool = AtomicBool::new(false);
 pub fn voice_key(on: bool) {
     VOICE_KEYED.store(on, Relaxed);
 }
+/// LINK-36.4: the PTTs a Bluetooth headset holds (`ferrite_core::stuck`'s bits; rm08_bt writes it), read with the
+/// wired ones.
+pub static BT_PTT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
 /// The module holds the audio route now.
 pub fn bt_routed() -> bool {
     BT_ROUTE.load(Relaxed)

@@ -123,6 +123,13 @@ pub async fn task() {
                     raw |= 1 << code;
                 }
             }
+            let bt = crate::board::BT_PTT.load(Relaxed);
+            if bt & ferrite_core::stuck::PTT_A != 0 {
+                raw |= 1 << ferrite_core::keys::CODE_PTT_A;
+            }
+            if bt & ferrite_core::stuck::PTT_B != 0 {
+                raw |= 1 << ferrite_core::keys::CODE_PTT_B;
+            }
             if !KNOB_SW.read() {
                 raw |= 1 << KNOB_BIT;
             }

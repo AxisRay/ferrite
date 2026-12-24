@@ -782,6 +782,8 @@
   | set 0 9 9 3 Dynamic               # MCU clock
   | set 0 3 9 5 4                     # BT volume
   | set 0 3 9 6 4                     # BT mic gain
+  | set 0 3 9 7 Phone / PC            # Use for
+  | set 0 3 9 8 Off                   # Headset PTT
   | # 0 9 4 Region: Not set (changes only on the radio)
   | # Zones (a channel's zone=N is one of these)
   | zone 1 "Simplex" scan=off shown=on distance=off resume=radio dwell=radio
@@ -886,7 +888,7 @@
   ! si: not in this build: a bench build has it
 > bt AT
   writes true
-  ! bt, bt list, bt search, bt stop, bt conn N, bt disc, bt ver, bt role emitter|receiver
+  ! bt, bt list, bt search, bt stop, bt conn N, bt disc, bt ver, bt name, bt role emitter|receiver
 > rx both
   writes true
   ! rx: not in this build: a bench build has it
@@ -1057,6 +1059,8 @@
   | set 0 9 9 3 Dynamic               # MCU clock
   | set 0 3 9 5 4                     # BT volume
   | set 0 3 9 6 4                     # BT mic gain
+  | set 0 3 9 7 Phone / PC            # Use for
+  | set 0 3 9 8 Off                   # Headset PTT
   | # 0 9 4 Region: Not set (changes only on the radio)
   | # Zones (a channel's zone=N is one of these)
   | zone 1 "Simplex" scan=off shown=on distance=off resume=radio dwell=radio

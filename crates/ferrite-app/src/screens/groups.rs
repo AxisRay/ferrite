@@ -609,7 +609,8 @@ enum At {
     AprsBool(u16),
     /// A `Kind::Special` row: nothing here.
     None,
-    /// The RM-08's Bluetooth levels (0 3 9 5, 0 3 9 6): 0 BT volume, 1 BT mic gain, in the spare bytes
+    /// The RM-08's Bluetooth levels (0 3 9 5, 0 3 9 6): 0 BT volume, 1 BT mic gain, 2 what it is for (0 3 9 7)
+    /// and 3 a headset's PTT (0 3 9 8), in the spare bytes
     /// ([`crate::z_bluetooth`]).
     #[cfg(feature = "bt-audio")]
     Bt(u8),
@@ -637,7 +638,11 @@ impl Setting {
             #[cfg(feature = "bt-audio")]
             At::Bt(0) => crate::z_bluetooth::vol(s),
             #[cfg(feature = "bt-audio")]
-            At::Bt(_) => crate::z_bluetooth::mic(s),
+            At::Bt(1) => crate::z_bluetooth::mic(s),
+            #[cfg(feature = "bt-audio")]
+            At::Bt(2) => crate::z_bluetooth::use_byte(s),
+            #[cfg(feature = "bt-audio")]
+            At::Bt(_) => crate::z_bluetooth::ptt_byte(s),
             #[cfg(feature = "drive-view")]
             At::Drive => s.drive(),
         }
@@ -660,7 +665,11 @@ impl Setting {
             #[cfg(feature = "bt-audio")]
             At::Bt(0) => crate::z_bluetooth::set_vol(s, v),
             #[cfg(feature = "bt-audio")]
-            At::Bt(_) => crate::z_bluetooth::set_mic(s, v),
+            At::Bt(1) => crate::z_bluetooth::set_mic(s, v),
+            #[cfg(feature = "bt-audio")]
+            At::Bt(2) => crate::z_bluetooth::set_use(s, v),
+            #[cfg(feature = "bt-audio")]
+            At::Bt(_) => crate::z_bluetooth::set_ptt(s, v),
             #[cfg(feature = "drive-view")]
             At::Drive => s.set_drive(v),
         }
@@ -844,7 +853,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 115 + cfg!(feature = "bench") as usize + 3 * cfg!(feature = "bt-audio") as usize + cfg!(feature = "drive-view") as usize] = [
+static SETTINGS: [Setting; 115 + cfg!(feature = "bench") as usize + 5 * cfg!(feature = "bt-audio") as usize + cfg!(feature = "drive-view") as usize] = [
     field!([1, 1, 0], special),
     field!([1, 2, 0], special),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -983,6 +992,10 @@ static SETTINGS: [Setting; 115 + cfg!(feature = "bench") as usize + 3 * cfg!(fea
     Setting { path: [3, 9, 5], kind: Kind::Level(0, 4, 1, level_text), at: At::Bt(0), tell: Tell::Nothing },
     #[cfg(feature = "bt-audio")]
     Setting { path: [3, 9, 6], kind: Kind::Level(0, 5, 1, level_text), at: At::Bt(1), tell: Tell::Nothing },
+    #[cfg(feature = "bt-audio")]
+    Setting { path: [3, 9, 7], kind: Kind::Pick(&crate::z_bluetooth::USES), at: At::Bt(2), tell: Tell::Nothing },
+    #[cfg(feature = "bt-audio")]
+    Setting { path: [3, 9, 8], kind: Kind::Flip(&ON_OFF), at: At::Bt(3), tell: Tell::Nothing },
 ];
 
 /// 0 3 9 5, 0 3 9 6: stock's levels 0-4 / 0-5 shown from 1, as stock's menu.

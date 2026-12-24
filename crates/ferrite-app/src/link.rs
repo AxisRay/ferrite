@@ -614,7 +614,7 @@ impl Session {
                 Some(b) => {
                     let r = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
                     // LINK-15.1: on Bluetooth, the module's two rates (the host unlocks the module after this answer)
-                    let ok = if self.trusted { wire::RATES.contains(&r) && r <= self.max_baud } else { wire::BT_RATES.contains(&r) };
+                    let ok = if self.trusted { wire::RATES.contains(&r) && r <= self.max_baud } else { !ferrite_core::model::BT_ONE_RATE && wire::BT_RATES.contains(&r) };
                     if ok {
                         self.baud = Some(r);
                         Status::Ok

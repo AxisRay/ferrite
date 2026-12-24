@@ -113,8 +113,9 @@ pub const DRY_ONLY: bool = cfg!(feature = "dry-only");
 /// greyed and the mode never comes in. A constant, so the checks fold away.
 pub const NO_LPM: bool = MODEL.id == 2;
 
-/// No Bluetooth link (the RM-08's module is an audio one, its own task): the firmware's link-out ring stays small.
-pub const NO_BT_LINK: bool = MODEL.id == 2;
+/// The Bluetooth module's UART runs at 115200 from power-on and has no speed unlock (the RM-08's): `BAUD` is refused
+/// on Bluetooth, so a host never writes the BT513's unlock to it (LINK-15.1).
+pub const BT_ONE_RATE: bool = MODEL.id == 2;
 
 /// The crossband repeater's highest power (XB-3; 0 Low, 1 Mid): Mid on the RT-950 Pro, as stock; the RM-08 repeats on
 /// Low only (Alex, Dec 23, 2026).

@@ -2747,11 +2747,11 @@ fn gps(t: &mut Toks) -> Result<Done, No> {
 
 #[cfg(all(feature = "line-cmds", feature = "bt-audio"))]
 /// The RM-08's `bt` (its own module, `ferrite_core::rm08bt`): the module's state; `list`; `search`, `stop`, `conn N`,
-/// `disc`, `ver`, `role emitter|receiver`. Nothing that changes the module's rate, firmware or pairings exists.
+/// `disc`, `ver`, `name`, `role emitter|receiver`. Nothing that changes the module's rate, firmware or pairings exists.
 fn bt(t: &mut Toks) -> Result<Done, No> {
     use ferrite_core::msg::Bt08Ask as A;
     use ferrite_core::rm08bt::{Req, Role};
-    const USAGE: &str = "bt, bt list, bt search, bt stop, bt conn N, bt disc, bt ver, bt role emitter|receiver";
+    const USAGE: &str = "bt, bt list, bt search, bt stop, bt conn N, bt disc, bt ver, bt name, bt role emitter|receiver";
     let w = match t.next()? {
         None => return Ok(Done::Debug(Job::new(Kind::Bt08(A::Status)))),
         Some(Tok::Word(w)) => w,
@@ -2767,6 +2767,8 @@ fn bt(t: &mut Toks) -> Result<Done, No> {
         A::Do(Req::Disconnect)
     } else if same(w, b"ver") {
         A::Do(Req::Version)
+    } else if same(w, b"name") {
+        A::Do(Req::Name)
     } else if same(w, b"conn") {
         let Some(Tok::Word(n)) = t.next()? else { return Err(t.say(USAGE)) };
         let Some(n) = number(n).filter(|&n| n < ferrite_core::rm08bt::DEVICES as u32) else { return Err(t.say(USAGE)) };
