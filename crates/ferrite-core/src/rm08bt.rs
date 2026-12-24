@@ -253,6 +253,8 @@ pub struct Pipe {
 }
 
 const PIPE_TAG: &[u8] = b"+IM_";
+/// The module's last words after a command have come by then.
+pub const PIPE_AFTER_MS: u32 = 100;
 /// The module sends a line's bytes back to back (87 us each): a held start older than this isn't its.
 pub const PIPE_HOLD_MS: u32 = 30;
 /// A module's line is at most this long in time: past it the rest passes again.
@@ -543,6 +545,8 @@ pub struct Bt {
     connecting: Option<[u8; ADDR_LEN]>,
     /// `AT+MICGAIN=` and `AT+DACGAIN=` at each connect.
     gains: (u8, u8),
+    /// When the module last wasn't a pipe ([`Bt::data`]).
+    not_pipe: u32,
 }
 
 impl Default for Bt {
@@ -564,6 +568,7 @@ impl Bt {
             ptt: (false, false),
             connecting: None,
             gains: (MIC_GAIN, DAC_GAIN),
+            not_pipe: 0,
         }
     }
 
@@ -647,9 +652,15 @@ impl Bt {
     }
 
     /// The module is a plain pipe now, as in stock's data mode (state 1): what the BLE end writes to FFE1 comes in on
-    /// USART1, and what goes out there is notified to it. Never with a command out or waiting, a search, or audio.
-    pub fn data(&self) -> bool {
-        self.st.phase == Phase::Ready && self.pipe_roles() && self.out.is_none() && self.queue[0].is_none() && self.pause_until.is_none() && !self.st.searching && !self.st.audio
+    /// USART1, and what goes out there is notified to it. Never with a command out or waiting, a search, or audio, nor for
+    /// [`PIPE_AFTER_MS`] after: the `OK` that ends `AT+GMR`'s answer isn't data (it opened a terminal, and showed
+    /// Bluetooth as connected with nobody there).
+    pub fn data(&mut self, now: u32) -> bool {
+        let pipe = self.st.phase == Phase::Ready && self.pipe_roles() && self.out.is_none() && self.queue[0].is_none() && self.pause_until.is_none() && !self.st.searching && !self.st.audio;
+        if !pipe {
+            self.not_pipe = now;
+        }
+        pipe && now.wrapping_sub(self.not_pipe) >= PIPE_AFTER_MS
     }
 
     /// Whether a session runs over the pipe (the UI task knows): [`Status::link`].

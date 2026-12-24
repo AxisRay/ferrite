@@ -88,7 +88,7 @@ pub async fn task() {
         let g = GAINS.load(Relaxed);
         bt.set_gains((g >> 8) as u8, g as u8);
         bt.set_link(LINK.load(Relaxed));
-        let data = bt.data();
+        let data = bt.data(now_ms());
         let mut busy = false;
         if data {
             busy = receive(&mut pipe);

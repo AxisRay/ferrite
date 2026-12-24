@@ -422,21 +422,23 @@ fn saved_device_connect_counts_and_gains() {
 /// no request while a link uses it.
 #[test]
 fn data_pipe_only_as_receiver_and_slave() {
-    assert!(!Bench::started().bt.data(), "emitter and master: headsets");
+    assert!(!Bench::started().bt.data(500), "emitter and master: headsets");
     let mut bt = Bt::new();
     bt.poll(0, true, None);
-    assert!(!bt.data(), "starting");
+    assert!(!bt.data(0), "starting");
     bt.poll(10, true, Some(b"+IM_BT_RECEIVER"));
     let o = bt.poll(20, true, Some(b"+IM_BLE_SLAVE"));
     assert_eq!(o.send, Some(Cmd::Version));
-    assert!(!bt.data(), "the version query is out");
+    assert!(!bt.data(20), "the version query is out");
     bt.poll(30, true, Some(b"+VERSION:X"));
-    assert!(bt.data());
+    assert!(!bt.data(30), "its OK is still to come");
+    bt.poll(32, true, Some(b"OK"));
+    assert!(!bt.data(40) && bt.data(20 + PIPE_AFTER_MS));
     bt.set_link(true);
     assert!(refused(bt.status(), Req::Version).is_some() && refused(bt.status(), Req::Search).is_some());
     bt.set_link(false);
     bt.ask(Req::Version, 40).unwrap();
-    assert!(!bt.data(), "a command waits");
+    assert!(!bt.data(200), "a command waits");
 }
 
 /// A phone that connects at once has the pipe before the version query: no answer, and the module isn't restarted.
@@ -452,7 +454,7 @@ fn unanswered_version_leaves_the_pipe_on() {
         assert_eq!(o.power, None);
         sent += o.send.is_some() as u32;
     }
-    assert_eq!((sent, bt.status().restarts, bt.data()), (TRIES as u32, 0, true));
+    assert_eq!((sent, bt.status().restarts, bt.data(4000)), (TRIES as u32, 0, true));
 }
 
 /// The pipe takes out the module's own lines and nothing else.
