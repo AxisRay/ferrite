@@ -77,8 +77,8 @@ pub const AUDIO_GATE: Pin = pin(GPIOB, 3);
 /// PE9: Bluetooth audio path, high while Bluetooth audio is connected (L). Low: Bluetooth is off.
 pub const BT_AUDIO: Pin = pin(GPIOE, 9);
 /// PA15: stock sets it high once at start and never again (role unknown). The shared code's crossband audio select
-/// (the RT-950's PA15): only a transmit build's crossband repeater lowers it, and the RM-08 has none, so it stays as
-/// stock leaves it.
+/// (the RT-950's PA15), which the crossband repeater lowers. Whether it routes anything here isn't known: stock RM-08
+/// has no crossband repeater.
 pub const REPEAT_AUDIO: Pin = pin(GPIOA, 15);
 /// PC12, DAC1's mic-line switch (owned by the audio HAL), for the bench's `pin` (TERM-46), as on the RT-950.
 #[cfg(feature = "bench")]
@@ -198,14 +198,13 @@ pub const MIC_RX: Pin = pin(GPIOC, 11);
 pub const MIC_BAUD: u32 = 9600;
 
 /// Outputs stock leaves low that sit by RF or audio: the audio gate PB3, APRS TX audio PC12, Bluetooth audio PC9 and PE9, the Bluetooth
-/// control line PA3, the broadcast input PA7, PC5 and PE5 (no use found), PD4-PD7 (unused, stock drives them low).
-static SAFE_LOW: [Pin; 12] = [
+/// control line PA3, PC5 and PE5 (no use found), PD4-PD7 (unused, stock drives them low).
+static SAFE_LOW: [Pin; 11] = [
     AUDIO_GATE,
     pin(GPIOC, 12),
     pin(GPIOC, 9),
     BT_AUDIO,
     BT_CTL,
-    SI_IN[0],
     pin(GPIOC, 5),
     pin(GPIOE, 5),
     pin(GPIOD, 4),
@@ -235,6 +234,8 @@ pub fn safe_state() {
     for p in SAFE_LOW {
         p.output(false, Mode::OutPp);
     }
+    // PA7 high from the start, as stock (0x08016F48); low only for FM broadcast.
+    SI_IN[0].output(true, Mode::OutPp);
     HOLD.output(true, Mode::OutPp);
     // The mic's wire idles high through the pull-ups, as stock's UART4 idle; driven only for a reply to the mic.
     MIC_TX.config(Mode::InPu);
@@ -382,9 +383,33 @@ const STOP_RELEASE_READS: u32 = 6_000;
 pub fn speaker(on: bool) {
     critical_section::with(|_| {
         SPK_ON.store(on, Relaxed);
+        RELAYING.store(false, Relaxed);
         spk_pins();
     });
     bt_speaker(on);
+}
+
+/// XB-6: a crossband pass, keyed: the audio gate stays open for the audio it passes on, the speaker as `on`. The next
+/// [`speaker`] ends it.
+#[cfg(feature = "tx")]
+pub fn relay_audio(on: bool) {
+    critical_section::with(|_| {
+        SPK_ON.store(on, Relaxed);
+        RELAYING.store(true, Relaxed);
+        spk_pins();
+    });
+    bt_speaker(on);
+}
+
+/// A key-up with the mic (`mic_route`) and its end, for the Bluetooth task: a connected headset's mic (rm08_bt).
+pub static VOICE_KEYED: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "tx")]
+pub fn voice_key(on: bool) {
+    VOICE_KEYED.store(on, Relaxed);
+}
+/// The module holds the audio route now.
+pub fn bt_routed() -> bool {
+    BT_ROUTE.load(Relaxed)
 }
 
 /// The capture started or stopped (`hal::audio`, after it set `CAPTURING`): the audio gate (PB3) opens for it with the
@@ -397,13 +422,14 @@ pub fn capture_gate() {
 #[inline(always)]
 fn spk_pins() {
     let keyed = crate::chan::RF_STATE.load(Relaxed) & crate::chan::RF_BUSY_KEYED != 0;
-    let p = rm08_speaker(SPK_ON.load(Relaxed), LINK_MUTE.load(Relaxed), crate::hal::audio::CAPTURING.load(Relaxed), keyed);
+    let p = rm08_speaker(SPK_ON.load(Relaxed), LINK_MUTE.load(Relaxed), crate::hal::audio::CAPTURING.load(Relaxed), keyed, RELAYING.load(Relaxed));
     SPK_MUTE.write(p.mute);
     AUDIO_GATE.write(p.gate);
 }
 
 /// The speaker as [`speaker`] last set it, and the link's speaker mute (LINK-82).
 static SPK_ON: AtomicBool = AtomicBool::new(false);
+static RELAYING: AtomicBool = AtomicBool::new(false);
 static LINK_MUTE: AtomicBool = AtomicBool::new(false);
 
 /// LINK-82: the link's speaker mute (the UI task each pass, `App::speaker_off`): only PE1, the speaker amp's mute.

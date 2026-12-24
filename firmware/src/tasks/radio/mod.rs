@@ -671,8 +671,15 @@ const COUNTER_SLOT: u8 = 4;
 /// AM (and SW, SSB, CW) PA7 = PC5 = 1, the LNA path.
 fn si_input(mode: SiMode) {
     let [a, b] = radio_chip::si_input(mode != SiMode::Fm);
+    si_pins(a, b);
+}
+
+/// PA7 and PC5; the RM-08 has only PA7 (high but for FM broadcast, as its stock), so `b` reaches no pin there.
+fn si_pins(a: bool, b: bool) {
     SI_IN[0].write(a);
-    SI_IN[1].write(b);
+    if ferrite_core::model::MODEL.id != 2 {
+        SI_IN[1].write(b);
+    }
 }
 
 /// The boot check of the SI4732: reset pulse, FM power-up, ready within 500 ms, its revision read, then powered
@@ -732,8 +739,7 @@ impl Radio {
                 self.si.power_down(d)?;
                 SI_RST.write(false); // PWR-23: held in reset while off, as after the boot probe
                 // BCR-20: leaving broadcast puts stock's radio state, PA7 = 1, PC5 = 0 (it stayed 0/0 after FM)
-                SI_IN[0].write(true);
-                SI_IN[1].write(false);
+                si_pins(true, false);
             }
             return Ok(0);
         }

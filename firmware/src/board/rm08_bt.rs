@@ -6,14 +6,15 @@
 //! - 0 3 9 1 / 0 9 2 1 (`chan::BT_ON`, off in Low Power Mode) powers it: USART1 at 115200 8N1, PB9 and PA3 high; off: USART1
 //!   off (its pins analog), PB9 and PA3 low, the route back to the radio. Off at every power-on unless 0 9 2 1 is on.
 //! - **Never a transmission.** This task sends nothing to the Radio task. The module's PTT lines (PC8 "PTT 1", PC7
-//!   "PTT 2", pulled up) are only read and counted while it is on; PC8 is never driven (stock drives it low after a
-//!   transmission: Ferrite has none). A BLE PTT button and an accessory's channel keys are counted the same way.
+//!   "PTT 2", pulled up) are only read and counted while it is on. While the radio is keyed with the mic and a headset
+//!   has the audio, PC8 is held low, as stock (0x08009E4C), which seems to be how the module is told to send its
+//!   mic; at the release it goes high, then back to an input. A BLE PTT button and an accessory's channel keys are counted the same way.
 //! - MENU 0 3 9 (the App's requests and the two levels, [`ui_turn`]) and the terminal's `bt` ([`answer`]; every
 //!   RM-08 app build has the line commands) search, connect, disconnect and set the levels; `bt role` the role. Every line to and from the module goes to the cable log (TERM-28) in
 //!   builds that have one (the bench builds, which don't fit the RM-08's flash yet).
 
 use crate::chan::BT_ON;
-use crate::hal::gpio::{pin, Pin, GPIOC};
+use crate::hal::gpio::{pin, Mode, Pin, GPIOC};
 use crate::hal::uart;
 use crate::report::UART_BT;
 use core::cell::RefCell;
@@ -23,7 +24,7 @@ use embassy_sync::blocking_mutex::Mutex;
 use embassy_time::{Instant, Timer};
 use ferrite_core::rm08bt::{Bt, Dev, Out, Status, BAUD, CMD_MAX, DEVICES};
 
-/// PC8 / PC7: the module's "PTT 1" / "PTT 2" lines, low = pressed (stock 0x08009EDC). Inputs with pull-up, always.
+/// PC8 / PC7: the module's "PTT 1" / "PTT 2" lines, low = pressed (stock 0x08009EDC). Inputs with pull-up, PC8 but for a key-up.
 const PTT1: Pin = pin(GPIOC, 8);
 const PTT2: Pin = pin(GPIOC, 7);
 
@@ -63,6 +64,7 @@ fn now_ms() -> u32 {
 pub async fn task() {
     let mut bt = Bt::new();
     let mut lines = ferrite_core::rm08bt::Lines::new();
+    let mut held = false; // PC8 driven low
     loop {
         let want = BT_ON.load(Relaxed);
         if let Some(r) = ASK.try_take() {
@@ -80,7 +82,18 @@ pub async fn task() {
         }
         let o = bt.poll(now_ms(), want, None);
         apply(o).await;
-        bt.ptt_lines(!PTT1.read(), !PTT2.read());
+        let hold = crate::board::VOICE_KEYED.load(Relaxed) && crate::board::bt_routed();
+        if hold != held {
+            held = hold;
+            if hold {
+                PTT1.output(false, Mode::OutPp);
+            } else {
+                PTT1.write(true);
+                cortex_m::asm::delay(12_000); // 100 us, as stock
+                PTT1.config(Mode::InPu);
+            }
+        }
+        bt.ptt_lines(!held && !PTT1.read(), !PTT2.read());
         SEEN.lock(|s| {
             let mut s = s.borrow_mut();
             s.0 = *bt.status();
