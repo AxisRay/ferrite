@@ -18,6 +18,12 @@ import numpy as np
 W, H = 240, 320
 
 
+def panel(w, h):
+    """The panel's size, before anything else here is used (the RM-08's lies on its side: 320 x 240)."""
+    global W, H
+    W, H = w, h
+
+
 def rgb565(raw):
     """RGB565 little-endian bytes as an (H, W, 3) float picture."""
     v = np.frombuffer(raw, dtype="<u2").reshape(H, W).astype(np.int32)
@@ -62,6 +68,16 @@ def at_quad(photo, quad, x, y):
     return sample(photo, u - 0.5, v - 0.5)
 
 
+# What the camera sees of the panel with its backlight off (camera.py's reflected()): the camera's own lamps and the room
+# mirrored in the glass. Taken off every photograph; it shows no picture, so no fault of one can hide in it.
+LIGHT = None
+
+
+def light(picture):
+    global LIGHT
+    LIGHT = None if picture is None else np.asarray(picture, np.float32)
+
+
 def warp(photo, quad, dx=0.0, dy=0.0, over=3):
     """The photo's panel as a W x H picture: each panel pixel the mean of over x over samples inside it."""
     s = (np.arange(over) + 0.5) / over
@@ -70,7 +86,11 @@ def warp(photo, quad, dx=0.0, dy=0.0, over=3):
         for ox in s:
             x, y = np.meshgrid(np.arange(W) + ox + dx, np.arange(H) + oy + dy)
             out = out + at_quad(photo, quad, x, y)
-    return out / over ** 2
+    out = out / over ** 2
+    if LIGHT is not None:  # (less where the picture is bright: the camera's scale is pressed together there)
+        glass = LIGHT if out.ndim == 3 else grey(LIGHT)
+        out = np.maximum(out - glass * (1 - out / 255), 0)
+    return out
 
 
 def blur(img, s):

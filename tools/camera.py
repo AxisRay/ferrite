@@ -56,13 +56,30 @@ RESULTS = os.path.join(ROOT, "bench-results")
 CAMERA = os.environ.get("FERRITE_CAMERA", "")  # user@host:/dev/videoN
 CAL = os.path.expanduser("~/.config/ferrite/camera.json")
 # The panel's rectangle in the 1920 x 1080 frame (w, h, x, y), with a few pixels of the bezel round it.
-CROP = (592, 696, 612, 24)
-# The panel's corners in that rectangle as first measured (Dec 23, 2026): where `calibrate` starts looking.
-QUAD = [[60.5, 15.3], [560.7, 23.1], [579.8, 682.2], [17.2, 673.7]]
+# FERRITE_CAMERA_CROP=w,h,x,y sets another when the camera or the radio has moved.
+CROP = tuple(int(v) for v in os.environ.get("FERRITE_CAMERA_CROP", "700,760,340,80").split(","))
+# The panel's corners in that rectangle, from the top left clockwise, as measured in the box (Dec 23, 2026): where
+# `calibrate` starts looking.
+QUAD = [[150, 48], [642, 28], [652, 725], [35, 730]]
+
+# The RM-08's own: its panel lies on its side, and the camera stands elsewhere (Dec 23, 2026, in the box).
+RM08_CROP = (960, 720, 520, 0)
+RM08_QUAD = [[47, 30], [927, 21], [898, 690], [55, 678]]
+
+
+def aim(radio):
+    """The panel's shape, where the camera sees it and its calibration, for the radio in front of it."""
+    global CROP, QUAD, CAL
+    if radio == "rm08":
+        camlook.panel(320, 240)
+        CROP = CROP if "FERRITE_CAMERA_CROP" in os.environ else RM08_CROP
+        QUAD, CAL = RM08_QUAD, os.path.expanduser("~/.config/ferrite/camera-rm08.json")
+
 
 SLOWEST = 600  # the longest exposure `calibrate` takes: dark greys show, a full blue row isn't burnt out yet
-# The focus is a little short of the sharpest (65, Dec 23, 2026): there the panel's own pixels make stripes with the
-# camera's in every filled row, 30 levels deep.
+# The focus is a little short of the sharpest (`find_focus`): there the panel's own pixels make stripes with the camera's
+# in every filled row, 30 levels deep (measured Dec 23, 2026; in the box 7 short still showed them).
+SHORT = 11
 
 
 def say(*a):
@@ -207,6 +224,27 @@ LIVE = {
             dict(box=(8, 128, 232, 270), why="the graph of the last seconds' levels"),
             dict(box=(8, 274, 130, 292), why="the graph's scale, set by those levels")],
 }
+# The RM-08's, on its 320 x 240 panel.
+LIVE_RM08 = {
+    "Scope": [dict(box=(0, 44, 320, 91), why="the band's levels, off the air"),
+              dict(box=(0, 110, 320, 151), why="the waterfall: the same levels over time"),
+              dict(box=(234, 156, 308, 174), why="the marker's level"),
+              dict(box=(114, 174, 190, 192), why="the strongest frequency now")],
+    "Value/Squelch": [dict(box=(53, 153, 267, 166), why="the noise bar: finer than the S unit the radio reads back"),
+                      dict(box=(74, 167, 96, 184), why="the S unit's digit: it moves between the readback and the photograph")],
+    "ToneSearch": [dict(box=(8, 103, 208, 113), why="the S meter: finer than the S unit the radio reads back"),
+                   dict(box=(290, 98, 314, 119), why="the S unit: it moves between the readback and the photograph")],
+    "Hf": [dict(box=(208, 103, 316, 119), why="the short-wave chip's S and SNR, changing faster than a photograph"),
+           dict(box=(8, 150, 312, 166), why="the short-wave S meter, the same")],
+    "Fox": [dict(box=(220, 24, 314, 46), why="the peak level of the last seconds"),
+            dict(box=(60, 48, 234, 102), why="the level, in digits"),
+            dict(box=(8, 106, 314, 120), why="the level's bar"),
+            dict(box=(8, 122, 314, 190), why="the graph of the last seconds' levels"),
+            dict(box=(8, 192, 170, 214), why="the graph's scale, set by those levels")],
+    "Info/System": [dict(box=(200, 135, 314, 155), why="the time since power on: each has its own")],
+    "Strip": [dict(box=(0, 146, 320, 178), why="the band strip's levels, off the air")],
+    "Scanning": [dict(box=(12, 54, 306, 92), why="the frequency a running scan is on: many a second, each radio at its own")],
+}
 STRIP = [dict(box=(0, 200, 240, 235), why="the band strip's levels, off the air")]
 
 SCANNING = [dict(box=(12, 50, 234, 94), why="the frequency a running scan is on: many a second, each radio at its own")]
@@ -214,6 +252,13 @@ SCANNING = [dict(box=(12, 50, 234, 94), why="the frequency a running scan is on:
 
 def live(ui, radio):
     """The masks for the screen a readback shows (LIVE, and home's band strip while it sweeps)."""
+    if radio == "rm08":
+        name = ui["screen"].get("id")
+        if ui.get("state", {}).get("mode") == "strip" and name == "Home":
+            name = "Strip"
+        elif str(ui.get("bar", {}).get("scan", "0")) == "1" and name == "Scan":
+            name = "Scanning"
+        return LIVE_RM08.get(name) or LIVE_RM08.get(f"{name}/{ui['screen'].get('title')}", [])
     if ui.get("state", {}).get("mode") == "strip":
         return STRIP
     if str(ui.get("bar", {}).get("scan", "0")) == "1" and ui["screen"].get("id") in ("Scan", "Home"):
@@ -320,11 +365,11 @@ def caught(pairs, look, rim):
     rng, out, faults = np.random.default_rng(7), {}, []
     for res, panel, want, masks in pairs:
         plain_ = np.median(want, axis=(0, 1))
-        text = np.argwhere(camlook.box(np.abs(want - plain_).max(-1), 1)[25:295, 12:228] > 100)
+        text = np.argwhere(camlook.box(np.abs(want - plain_).max(-1), 1)[25:camlook.H - 25, 12:camlook.W - 12] > 100)
         if not len(text):
             continue
         y, x = text[rng.integers(len(text))] + np.array([25, 12])
-        line, spot = rng.integers(30, 290, 2)
+        line, spot = rng.integers(30, camlook.H - 30, 2)
         for what, change in {
             "a letter gone": lambda s: s.__setitem__((slice(y - 7, y + 7), slice(x - 4, x + 4)), want[y - 7, x - 4]),
             "20 x 14 px moved by 1": lambda s: s.__setitem__((slice(y - 7, y + 7), slice(x - 10, x + 10)), np.roll(want[y - 7:y + 7, x - 10:x + 10], 1, 1)),
@@ -348,6 +393,7 @@ def judge(folder, log=say):
     """A finished run's screens judged again from its saved pictures, by the comparison as it is now; no radio."""
     with open(os.path.join(folder, "results.json")) as f:
         d = json.load(f)
+    aim(d.get("radio"))
     rim = rim_map(d["rim_map"]) if d.get("rim_map") else (saved() or {}).get("rim") and rim_map(saved()["rim"])
     pairs, read = [], lambda p: np.asarray(Image.open(p).convert("RGB")).astype(np.float32)
     for r in d["screens"]:
@@ -373,6 +419,8 @@ class Booth:
         self.port_sim = port_sim  # the simulator standing in for the radio (its panel instead of photos)
         self.quad = cal and cal["quad"]
         self.rim = cal and rim_map(cal["rim"])
+        lamp = cal and cal.get("light")
+        camlook.light(np.frombuffer(base64.b64decode(lamp), np.uint8).reshape(camlook.H, camlook.W, 3) / 4 if lamp else None)
         self.look = cal and camlook.Looks(**cal["look"])
         self.results, self.steps, self.base, self.pairs = [], [], [], []
         os.makedirs(os.path.join(out, "shots"), exist_ok=True)
@@ -662,7 +710,14 @@ class Watched:
         w = line.split()
         if w[:1] == ["set"] or w[:1] == ["slot"] and len(w) > 2:
             return self.booth.cmd(line)
-        return self.booth.r.cmd(line)
+        out = self.booth.r.cmd(line)
+        if w[:1] in (["ch"], ["zone"]) and len(w) > 2:  # a test's own channels and zones, once the radio has taken them
+            self.booth.steps.append(["cmd", line, time.time()])
+            try:
+                self.booth.sim.r.cmd(line)
+            except fl.RadioError as e:
+                self.booth.log(f"  the simulator refused {line!r}: {e}")
+        return out
 
     def begin(self, test):
         """Before a test: both on the same home, or the simulator started again on the radio's flash."""
@@ -692,7 +747,7 @@ class Watched:
         try:
             masks = live(u.d, self.booth.radio)
             if time.time() - self.started < 30:
-                masks = masks + [dict(box=(202, 3, 239, 17), why="the battery just after a restart: dashes until its reading settles (SBAR-9.3), "
+                masks = masks + [dict(box=(camlook.W - 38, 3, camlook.W - 1, 17), why="the battery just after a restart: dashes until its reading settles (SBAR-9.3), "
                                                                  "which the readback doesn't say")]
             self.booth.shoot(f"{self.test}-{len(self.shown):03d}-{u.id}", masks=masks, tries=1)
         except (OSError, TimeoutError, fl.RadioError) as e:
@@ -750,10 +805,49 @@ def rim_map(s):
     return np.unpackbits(np.frombuffer(base64.b64decode(s), np.uint8)).reshape(camlook.H, camlook.W).astype(bool)
 
 
+def find_focus(cam, log=say):
+    """The camera's focus for where the radio stands now: the sharpest picture, then SHORT of it."""
+    def sharp(f):
+        cam.focus = int(f)
+        cam.set_exposure(cam.exposure)
+        time.sleep(0.4)
+        p = cam.shot(n=3).astype(float).mean(-1)
+        return (np.diff(p, axis=0) ** 2).mean() + (np.diff(p, axis=1) ** 2).mean()
+
+    got = {f: sharp(f) for f in range(30, 121, 10)}
+    top = max(got, key=got.get)
+    got.update({f: sharp(f) for f in (top - 5, top + 5)})
+    top = max(got, key=got.get)
+    cam.focus = top - SHORT
+    cam.set_exposure(cam.exposure)
+    time.sleep(0.5)
+    log(f"  focus {cam.focus}: the sharpest is {top}")
+
+
+def reflected(booth, quad, log=say):
+    """The panel photographed with its backlight off: only what the glass mirrors (camlook.LIGHT). None when the radio
+    doesn't go dark."""
+    was = booth.r.cmd("get 0 7 4 1").split(": ", 1)[1].replace(" (not the default)", "").strip()
+    booth.r.cmd("set 0 7 4 1 5 s")
+    try:
+        for _ in range(30):
+            time.sleep(0.5)
+            if booth.r.ui()["state"]["dark"]:
+                time.sleep(1.5)  # faded out
+                return camlook.blur(camlook.warp(booth.cam.shot(n=8), quad), 0.7)
+        log("  the screen didn't go dark: reflections aren't taken off")
+        return None
+    finally:
+        booth.r.cmd(f"set 0 7 4 1 {was}")
+        booth.r.press("BACK", long=True)
+        time.sleep(1)
+
+
 def calibrate(booth, log=say):
     """The exposure, the panel's corners and the camera's look, from a few screens; needs only a radio and simulator
     that show the same thing. Returns the calibration (saved by the caller)."""
     cam = booth.cam
+    camlook.light(None)
     booth.home()
     time.sleep(0.5)
     booth.world(booth.settle())
@@ -772,10 +866,16 @@ def calibrate(booth, log=say):
         else:
             cam.set_exposure(int(min(SLOWEST, max(80, cam.exposure * by))))
         time.sleep(0.5)
+    find_focus(cam, log)
     quad, s = camlook.fit_quad(cam.shot(n=8), quad, want, log)
     log(f"  the panel's corners: {[[round(v, 1) for v in c] for c in quad]}, {s:.3f}")
     if s < 0.8:
         raise SystemExit(f"the panel isn't where it was, or shows something else (the pictures agree by {s:.2f} only)")
+    mirror = reflected(booth, quad, log)
+    if mirror is not None:
+        g = mirror.max(-1)
+        log(f"  reflected in the glass: {np.median(g):.1f} levels, at most {g.max():.0f}; taken off every photograph")
+    camlook.light(mirror)
     pairs, noise = [], []
     for k in CAL_SCREENS:
         booth.keys(k)
@@ -799,15 +899,17 @@ def calibrate(booth, log=say):
     rim = camlook.under_rim(camlook.warp(cam.shot(), quad), camlook.rgb565(booth.sim.frame()[0]))
     booth.home()
     booth.cmd(f"set 0 7 1 1 {was}")
-    if rim.mean() > 0.06:  # (4 to 5 % on black, by the hour: the light on the front's edge)
-        raise SystemExit(f"{100 * rim.mean():.0f} % of the panel is hidden from the camera: aim it again")
-    log(f"  under the radio's rim: {int(rim.sum())} of {rim.size} pixels, rows {np.nonzero(rim.any(1))[0].tolist()}")
+    share = 100 * rim.mean()
+    if share > 10:  # (4 to 7 % on black, by the camera's angle; what is under the rim isn't compared)
+        raise SystemExit(f"{share:.0f} % of the panel is hidden from the camera: aim it again")
+    rows, cols = ([i for i, v in enumerate(rim.mean(k)) if v > 0.5] for k in (1, 0))
+    log(f"  under the radio's rim, not compared: {share:.1f} % of the panel; whole rows {rows}, whole columns {cols}")
     booth.rim = rim
     look = camlook.Looks().fit(pairs)
     look.noise = float(max(1.0, np.mean(noise)))
     log(f"  the look: left {look.left:.1f} levels, noise {look.noise:.1f}")
     booth.quad, booth.look = quad, look
-    return dict(quad=quad, rim=pack(rim), look=look.dump(), exposure=cam.exposure, focus=cam.focus, gain=cam.gain, crop=CROP,
+    return dict(quad=quad, rim=pack(rim), light=None if mirror is None else base64.b64encode(np.clip(mirror * 4, 0, 255).astype(np.uint8).tobytes()).decode(), look=look.dump(), exposure=cam.exposure, focus=cam.focus, gain=cam.gain, crop=CROP,
                 at=datetime.datetime.now().isoformat(timespec="seconds"), score=s, left=look.left)
 
 
@@ -885,9 +987,11 @@ def sim_exe(radio, build=None, bench=False):
     if build:
         os.environ["FERRITE_COMMIT"] = build
     keep = uitest.SIM_FEATURES[radio]
-    if bench:
+    # the RM-08 a camera looks at runs its screen test build (mkbinx.sh tx-ui), dry only
+    more = ["ferrite-sim/bench"] * bool(bench) + ["ferrite-core/dry-only"] * (radio == "rm08")
+    if more:
         f = [x for x in keep if x != "--features"]
-        uitest.SIM_FEATURES[radio] = ["--features", ",".join(f + ["ferrite-sim/bench"])]
+        uitest.SIM_FEATURES[radio] = ["--features", ",".join(f + more)]
     try:
         exe = uitest.build_sim(radio)
         # its own copy: another build of the simulator goes over the file while a run lasts
@@ -920,7 +1024,8 @@ def commit(r):
 
 
 def flavour(r):
-    return "rt950xl" if fl.hello_flavour(fl.text(r.hello[3:])[1]) == "xl" else "rt950"
+    rest = fl.text(r.hello[3:])[1]
+    return "rm08" if fl.hello_model(rest) == 2 else "rt950xl" if fl.hello_flavour(rest) == "xl" else "rt950"
 
 
 class Rig:
@@ -939,8 +1044,9 @@ class Rig:
             self.r = uitest.Radio(self.port)
             twin.set_clock(self.r)
         self.radio = flavour(self.r)
+        aim(self.radio)
         info = self.r.link.ok(fl.INFO)
-        self.info = dict(label=f"{'Ferrite XL ' if self.radio == 'rt950xl' else 'Ferrite '}{fl.text(info)[0]} {self.r.build}, "
+        self.info = dict(label=f"{'Ferrite XL ' if self.radio == 'rt950xl' else 'RM-08, Ferrite ' if self.radio == 'rm08' else 'Ferrite '}{fl.text(info)[0]} {self.r.build}, "
                                f"{'the radio' if not self.stand_in else 'a simulator standing in'}", radio=self.radio,
                          build=self.r.build, commit=commit(self.r), bench=self.r.bench, started=datetime.datetime.now().isoformat(timespec="seconds"))
         cal = None
@@ -963,6 +1069,7 @@ STAND_IN = None  # a twin.Sim in the radio's place: the check of this tool on it
 
 def for_tests(r, radio, out=None, log=say):
     """The booth for tools/uitest.py --camera: this radio, the saved calibration (or one made now)."""
+    aim(radio)
     sim = not isinstance(getattr(r, "spec", ""), str) or r.spec.startswith("tcp:")
     cal = None
     if not sim:
@@ -998,6 +1105,7 @@ def replay(folder, names=(), out=None, log=say):
     flash, d = twin.load(folder)
     out = out or os.path.join(folder, "pictures")
     os.makedirs(out, exist_ok=True)
+    aim(d.get("radio"))
     exe, got = sim_exe(d.get("radio", "rt950"), d.get("commit"), d.get("bench", False)), {}
 
     def one(sc):
@@ -1045,7 +1153,7 @@ def main(argv=None):
     ap.add_argument("what", choices=["calibrate", "walk", "replay", "redraw", "report", "judge"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--port", help="the radio: a cable, a name from radios.toml, or `sim`: a simulator stands in (no camera)")
-    ap.add_argument("--radio", default="rt950", choices=["rt950", "rt950xl"], help="--port sim: which one")
+    ap.add_argument("--radio", default="rt950", choices=["rt950", "rt950xl", "rm08"], help="--port sim: which one")
     ap.add_argument("--flash", help="--port sim: its flash image (default: the sample data)")
     ap.add_argument("--only", help="walk: names with one of these (comma list)")
     ap.add_argument("--out", help="the results folder")

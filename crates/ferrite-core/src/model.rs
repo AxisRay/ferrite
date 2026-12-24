@@ -104,7 +104,9 @@ pub const LINK_STOCK_RESTORE: bool = MODEL.id == 1;
 // Dec 15, 2026: Alex asked for the RM-08's full transmit build ("not the dry one"). Its calibration sector reads in
 // the RT-950's layout (the same curves, windows and HF rows; CAL-6.1 locks a band whose curve doesn't pass: on the
 // bench radio UHF (9 points of 13) and 220 (blank)), and TX enable PE6 follows the TX select (`tasks::radio::hw`).
-pub const DRY_ONLY: bool = false;
+// Dec 23, 2026: on again in the RM-08's screen test build (`dry-only`, tools/mkbinx.sh tx-ui) alone: the PC presses its
+// keys for hours, so it must not be able to key the radio.
+pub const DRY_ONLY: bool = cfg!(feature = "dry-only");
 
 /// No Low Power Mode (PWR-24): a mobile on its 13.8 V supply has nothing to save (Alex, Dec 15, 2026: "the rm08
 /// should NOT have a low power mode"; Auto had entered it on a supply dip at transmit). 0 7 7 2 and 0 7 7 3 are

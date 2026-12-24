@@ -170,7 +170,11 @@ def about_without_the_patch(t):
     t.home()
     u = t.keys("OK 0 9 6 OK")
     h = " ".join((u["help"] or {}).get("args", []))
-    t.check("--ssb-from" in h and "Ferrite Console" in h, "the page names the way to install it", h)
+    if t.radio == "rm08":  # (no --ssb-from in its tool, and its stock file is a .binX, not a .BTF)
+        t.check("Ferrite Console" in h and "stock backup" in h and "ssb-from" not in h, "the page names the way to install it", h)
+        t.eq(u.row("Source")["value"], "Your stock file", "the RM-08 has no .BTF file")
+    else:
+        t.check("--ssb-from" in h and "Ferrite Console" in h, "the page names the way to install it", h)
 
 
 @test("SELF-7", pages=("Group", "Info"))

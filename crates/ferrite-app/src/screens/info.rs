@@ -308,7 +308,7 @@ const ADV_SQUELCH: [InfoRow; 3] = [
 const SSB_PATCH: [InfoRow; 3] = [
     ("State", |Ctx { dev: d, .. }, b| if d.selftest.ssb_patch { fixed(b, "Verified", GREEN) } else { fixed(b, "Not installed", AMBER) }),
     ("Loads", |_, b| fixed(b, "Entering HF mode", TEXT)),
-    ("Source", |_, b| fixed(b, "Your stock .BTF", TEXT)),
+    ("Source", |_, b| fixed(b, by_radio!("Your stock .BTF", rm08 = "Your stock file"), TEXT)),
 ];
 
 const MAILBOX: [InfoRow; 4] = [

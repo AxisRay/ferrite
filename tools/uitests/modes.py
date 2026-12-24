@@ -50,6 +50,13 @@ def hf_loaded(t):
     return t.wait(hf_ready, timeout=20, what="HF loaded (the SSB patch streamed in)")
 
 
+def need_patch(t):
+    """The tests that go to a sideband need the SSB patch in the radio (without it: no_patch_no_ssb_modes)."""
+    patch = t.keys("OK 0 9 8").row("SSB patch")["value"]
+    t.home()
+    t.need(patch == "Installed", f"no SSB patch in the radio ({patch!r}): AM only")
+
+
 def hf_mode(t, want, tries=6):
     """SIDE2 until HF mode's mode is `want` (or it never comes: None; HF-12, decision 349), each change waited out
     past the patch's load."""
@@ -147,6 +154,7 @@ def hf_no_ssb_from_18_mhz(t):
     """From 18 MHz chip 1 receives AM and FM, AM on 6 m included (HF-10, decision 322: chip 1 has no SSB; as
     stock). USB stays on the SI4732 up to 30 MHz, marked as an experiment, and isn't offered from 30 MHz (HF-10.1,
     decision 446)."""
+    need_patch(t)
     vfo = HfVfo(t)
     try:
         hf_type(t, 50.4)
@@ -182,6 +190,7 @@ def hf_keys(t):
     """HF mode's keys (decision 349): knob and ▲▼ tune by the step, SIDE2 + knob by 1 MHz, ◀▶ the step, SIDE1 the
     next band, SIDE2 the mode, * # the filter, digits a frequency (* point, OK enters), hold 7 the recent list, hold
     MENU the options (0 there the full menu); hold # stays key lock."""
+    need_patch(t)
     vfo = HfVfo(t)
 
     def key(seq):  # a key, then the screen once loaded: a band or mode change may stream the SSB patch in (HF-19)
@@ -569,6 +578,8 @@ def scope_by_the_link(t):
                 _, p = link.events.pop(0)
                 if p[0] == fl.EV_SCOPE:
                     h = fl.parse_scope(p[1:])
+                    if h["centre"] != h0["centre"]:
+                        continue  # a sweep of the centre before, on its way when it moved
                     whole = h["sweep"] and join.add(h)
                     if whole:
                         t.eq((h["centre"], h["bars"]), (h0["centre"], h0["bars"]), what)
