@@ -775,4 +775,196 @@ mod tests {
         }
         assert!(lost.is_empty(), "slipped bursts not mended (noise, bit, frames): {lost:?}");
     }
+
+    // ---- edge study (not tests: `cargo test -p ferrite-core edge_study -- --ignored --nocapture`) ----
+
+    /// White Gaussian noise added to `audio`'s clean burst at `ebn0` dB (Eb/N0 over the whole band).
+    /// The voice band as `tools/acars_synth.py` has it: two first-order high-passes at 300 Hz, two low-passes at 3000.
+    fn voice_band(x: &[i16], rate: u32) -> Vec<i16> {
+        let ah = (-2.0 * core::f64::consts::PI * 300.0 / rate as f64).exp();
+        let al = (-2.0 * core::f64::consts::PI * 3000.0 / rate as f64).exp();
+        let mut st = [0.0f64; 6];
+        x.iter().map(|&v| {
+            let mut y = v as f64;
+            let m = std::env::var("BAND").unwrap_or_default();
+            for k in [0, 2] {
+                if m == "lp" { break; }
+                let hp = ah * (st[k] + y - st[k + 1]);
+                (st[k + 1], st[k]) = (y, hp);
+                y = hp;
+            }
+            for k in [4, 5] {
+                if m == "hp" { break; }
+                st[k] += (1.0 - al) * (y - st[k]);
+                y = st[k];
+            }
+            y as i16
+        }).collect()
+    }
+
+    fn gauss_audio(t: &[bool], rate: u32, amp: f64, ebn0: f64, seed: u64) -> Vec<i16> {
+        let mut clean = audio(t, rate, amp, 0.0);
+        if std::env::var("BAND").is_ok() {
+            clean = voice_band(&clean, rate);
+        }
+        let sigma = amp * (rate as f64 / (9600.0 * 10f64.powf(ebn0 / 10.0))).sqrt();
+        let mut st = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let mut u = || {
+            st = st.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((st >> 11) as f64 + 0.5) / (1u64 << 53) as f64
+        };
+        clean.iter().map(|&x| {
+            let g = (-2.0 * u().ln()).sqrt() * (2.0 * core::f64::consts::PI * u()).cos();
+            (x as f64 + sigma * g).clamp(-32767.0, 32767.0) as i16
+        }).collect()
+    }
+
+    /// Each chain's decided bits for `x` (Demod::push's front end, the readers left out).
+    fn tap(x: &[i16]) -> Vec<Vec<bool>> {
+        let mut d = Demod::new(24_000);
+        let mut out = std::vec![Vec::new(); CHAINS];
+        let mut prev = 0i32;
+        if let Some(lp) = std::env::var("LP").ok().and_then(|v| v.parse::<u32>().ok()) {
+            d.lp = [Boxcar::new(samples(24_000, lp)); 2];
+        }
+        for &xs in x {
+            let (c, s) = cos_sin((d.nco >> 20) as usize);
+            d.nco = d.nco.wrapping_add(d.nco_step);
+            // PRE: a first-order treble boost, y = x - PRE/10 x[n-1] (undoing the voice band's tilt)
+            let pre: i32 = std::env::var("PRE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+            let xi = xs as i32 - pre * prev / 10;
+            prev = xs as i32;
+            let z = (d.lp[0].push((xi * c) >> 15), d.lp[1].push(-((xi * s) >> 15)));
+            let dd = ((z.1 as i64 * d.last.0 as i64 - z.0 as i64 * d.last.1 as i64) >> 16) as i32;
+            d.last = z;
+            d.at = (d.at + 1) % HIST as u8;
+            d.hist[d.at as usize] = z;
+            for k in 0..CHAINS {
+                if !d.chains[k].push(dd, d.bit_step) {
+                    continue;
+                }
+                let dx: isize = std::env::var("DX").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+                let dl = (d.chains[k].delay as isize + dx).clamp(0, HIST as isize - 1) as usize;
+                let back = (d.at as usize + HIST - dl) % HIST;
+                let b = d.chains[k].decide(d.hist[back]);
+                out[k].push(b);
+            }
+        }
+        out
+    }
+
+    /// The burst's data bits (as `tones` sends them, least significant first).
+    fn data_bits(frame: &[u8], prekey: usize) -> Vec<bool> {
+        let mut bytes: Vec<u8> = std::vec![0xFF; prekey];
+        bytes.extend([with_parity(b'+'), with_parity(b'*'), SYN, SYN, SOH]);
+        bytes.extend_from_slice(frame);
+        bytes.push(DEL);
+        bytes.iter().flat_map(|b| (0..8).map(move |i| b >> i & 1 != 0)).collect()
+    }
+
+    #[derive(Default, Debug, Clone, Copy)]
+    struct Tally {
+        bursts: u32,
+        synced: u32,
+        clean: u32,
+        errs: u32,
+        bits: u32,
+        pol_slips: u32,
+        clk_slips: u32,
+    }
+
+    /// Lines decided bits `d` up with sent bits `t` from the sync on: isolated errors, polarity slips (the rest
+    /// inverted) and clock slips (a bit gained or lost: the rest shifted).
+    fn classify(d: &[bool], t: &[bool], prekey: usize, tl: &mut Tally) {
+        tl.bursts += 1;
+        let s0 = 8 * prekey;
+        let sync = &t[s0..s0 + 40];
+        let mut best = (usize::MAX, 0usize, false);
+        for o in 0..d.len().saturating_sub(40) {
+            for pol in [false, true] {
+                let e = (0..40).filter(|&i| (d[o + i] ^ pol) != sync[i]).count();
+                if e < best.0 {
+                    best = (e, o, pol);
+                }
+            }
+        }
+        if best.0 > 2 {
+            return;
+        }
+        tl.synced += 1;
+        let (_, o, mut pol) = best;
+        let mut off = o as isize - s0 as isize; // d index = t index + off
+        let (end, mut i) = (t.len() - 8, s0 + 40);
+        let (mut errs, mut slips) = (0, 0);
+        const W: usize = 24;
+        while i + W < end {
+            let at = |j: usize, off: isize, pol: bool| {
+                let k = j as isize + off;
+                k >= 0 && (k as usize) < d.len() && (d[k as usize] ^ pol) == t[j]
+            };
+            if at(i, off, pol) {
+                i += 1;
+                continue;
+            }
+            let bad = |off: isize, pol: bool| (i..i + W).filter(|&j| !at(j, off, pol)).count();
+            let here = bad(off, pol);
+            if here >= W / 4 {
+                let mut cand = (here, off, pol);
+                for doff in -2isize..=2 {
+                    for p in [false, true] {
+                        let b = bad(off + doff, p);
+                        if b < cand.0 {
+                            cand = (b, off + doff, p);
+                        }
+                    }
+                }
+                if cand.1 != off {
+                    tl.clk_slips += 1;
+                    slips += 1;
+                } else if cand.2 != pol {
+                    tl.pol_slips += 1;
+                    slips += 1;
+                }
+                (off, pol) = (cand.1, cand.2);
+                if at(i, off, pol) {
+                    i += 1;
+                    continue;
+                }
+            }
+            errs += 1;
+            i += 1;
+        }
+        tl.errs += errs;
+        tl.bits += (end - s0 - 40) as u32;
+        if errs == 0 && slips == 0 {
+            tl.clean += 1;
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn edge_study() {
+        let mut b = [0u8; FRAME_MAX + 1];
+        let n = sample(b"POS N49123W123456,FUEL 123,ETA 1234 SAMPLE TEXT OF SOME LENGTH 0123456789", &mut b);
+        let f = &b[..n];
+        let t = tones(f, 16);
+        let truth = data_bits(f, 16);
+        std::eprintln!("EbN0  chain  synced clean   BER      pol/burst clk/burst  frames-good(of runs)");
+        let ebs: Vec<f64> = std::env::var("EB").map(|v| v.split(',').map(|x| x.parse().unwrap()).collect()).unwrap_or(std::vec![6.0, 8.0, 10.0, 12.0, 14.0]);
+        for ebn0 in ebs {
+            let runs = 60;
+            let mut tl = [Tally::default(); CHAINS];
+            let mut good = 0;
+            for r in 0..runs {
+                let x = gauss_audio(&t, 24_000, 8000.0, ebn0, r as u64 * 7919 + ebn0 as u64);
+                for (k, d) in tap(&x).iter().enumerate() {
+                    classify(d, &truth, 16, &mut tl[k]);
+                }
+                good += decode(&x, 24_000).iter().any(|g| g[..] == f[..n - 1]) as u32;
+            }
+            for (k, tl) in tl.iter().enumerate() {
+                std::eprintln!("{ebn0:>4} {k:>5} {:>7} {:>5} {:>9.2e} {:>9.2} {:>9.2}  {}", tl.synced, tl.clean, tl.errs as f64 / tl.bits.max(1) as f64, tl.pol_slips as f64 / tl.synced.max(1) as f64, tl.clk_slips as f64 / tl.synced.max(1) as f64, if k == 0 { std::format!("{good}/{runs}") } else { std::string::String::new() });
+            }
+        }
+    }
 }
