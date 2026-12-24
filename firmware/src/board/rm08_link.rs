@@ -65,7 +65,7 @@
 //! endpoints, none here), 42 (USB wake-up, EXINT 18: not enabled) and 72 (the ACC: its interrupts left off) stay
 //! disabled and on the fault path, as every line Ferrite doesn't use.
 
-use crate::chan::{BT_OUT, LINK_BAUD, TERM_IN, TERM_OUT, TERM_WAKE};
+use crate::chan::{LINK_BAUD, TERM_IN, TERM_OUT, TERM_WAKE};
 use crate::ring::Ring;
 use at32_usbd::{at32, AudioHooks, Pipe, Usbd};
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering::Relaxed};
@@ -586,7 +586,6 @@ pub async fn task() {
         }
         // No rate on USB: `BAUD`'s agreement is taken and nothing changes (the host's side doesn't either).
         let _ = LINK_BAUD.try_take();
-        while BT_OUT.get().is_some() {}
         if let Some(gone) = t.boot {
             let at = *boot_at.get_or_insert_with(Instant::now);
             if gone || at.elapsed() >= ACK_WAIT {

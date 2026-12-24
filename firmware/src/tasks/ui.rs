@@ -1044,7 +1044,8 @@ pub async fn task() {
             #[cfg(feature = "bt-audio")]
             {
                 let s = super::bt08::status();
-                (dev.bt08, dev.bt) = (s.phase, s.audio);
+                super::bt08::LINK.store(dev.bt, Relaxed);
+                (dev.bt08, dev.bt) = (s.phase, dev.bt || s.audio);
                 super::bt08::ui_turn(app);
             }
             dev.link = ferrite_core::msg::LinkLive {

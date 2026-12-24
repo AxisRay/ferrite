@@ -238,6 +238,86 @@ pub enum Msg<'a> {
     Other,
 }
 
+/// The module's own words in the data pipe ([`Bt::data`]): a line that starts `+IM_` (as it reports a connection) is
+/// taken out, or a terminal would read it as typed. Everything else passes. Bytes that may still turn into one wait
+/// at most [`PIPE_HOLD_MS`].
+pub struct Pipe {
+    /// Bytes of [`PIPE_TAG`] seen and held.
+    held: u8,
+    since: u32,
+    /// In one of the module's lines: dropped to its LF.
+    skip: bool,
+    /// The last byte passed ended a line, or none came for a while.
+    fresh: bool,
+    last: u32,
+}
+
+const PIPE_TAG: &[u8] = b"+IM_";
+/// The module sends a line's bytes back to back (87 us each): a held start older than this isn't its.
+pub const PIPE_HOLD_MS: u32 = 30;
+/// A module's line is at most this long in time: past it the rest passes again.
+const PIPE_SKIP_MS: u32 = 100;
+
+impl Default for Pipe {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Pipe {
+    pub const fn new() -> Self {
+        Pipe { held: 0, since: 0, skip: false, fresh: true, last: 0 }
+    }
+
+    /// One byte at `now`; `out` gets what passes, at most [`PIPE_TAG`]'s length of it.
+    pub fn push(&mut self, b: u8, now: u32, out: &mut impl FnMut(u8)) {
+        self.idle(now, out);
+        if now.wrapping_sub(self.last) >= PIPE_HOLD_MS {
+            self.fresh = true;
+        }
+        self.last = now;
+        if self.skip {
+            if b == b'\n' {
+                (self.skip, self.fresh) = (false, true);
+            }
+            return;
+        }
+        if (self.held > 0 || self.fresh) && b == PIPE_TAG[self.held as usize] {
+            if self.held == 0 {
+                self.since = now;
+            }
+            self.held += 1;
+            if self.held as usize == PIPE_TAG.len() {
+                (self.held, self.skip, self.since) = (0, true, now);
+            }
+            return;
+        }
+        self.let_go(out);
+        self.fresh = b == b'\n';
+        out(b);
+    }
+
+    /// No byte now: a start held too long passes.
+    pub fn idle(&mut self, now: u32, out: &mut impl FnMut(u8)) {
+        let old = now.wrapping_sub(self.since);
+        if self.held > 0 && old >= PIPE_HOLD_MS {
+            self.let_go(out);
+        }
+        if self.skip && old >= PIPE_SKIP_MS {
+            self.skip = false;
+        }
+    }
+
+    fn let_go(&mut self, out: &mut impl FnMut(u8)) {
+        for &b in &PIPE_TAG[..self.held as usize] {
+            out(b);
+        }
+        if self.held > 0 {
+            (self.held, self.fresh) = (0, false);
+        }
+    }
+}
+
 /// What a line says. Stock skips to the first `+`; its event words sit 4 characters in (after `+IM_`, it seems,
 /// unconfirmed) and must fill the rest of the line.
 pub fn parse(line: &[u8]) -> Msg<'_> {
@@ -342,6 +422,9 @@ pub struct Status {
     pub ble: Option<BleRole>,
     /// Classic audio connected (`BT_CONN`): the audio route is the module's.
     pub audio: bool,
+    /// A link, terminal or KISS session runs over the module's BLE data pipe ([`Bt::data`]): no command goes to the
+    /// module meanwhile (it would go to the other end as data).
+    pub link: bool,
     /// A BLE PTT button connected (`BLEPTT_CONN`). Its presses never key the radio.
     pub ble_ptt: bool,
     /// A search runs.
@@ -372,6 +455,7 @@ impl Status {
         role: None,
         ble: None,
         audio: false,
+        link: false,
         ble_ptt: false,
         searching: false,
         found: 0,
@@ -419,6 +503,9 @@ pub enum Req {
 pub fn refused(st: &Status, r: Req) -> Option<&'static str> {
     if st.phase != Phase::Ready {
         return Some("the module isn't on (0 9 2 1), or isn't answering");
+    }
+    if st.link {
+        return Some("a Bluetooth link is using the module");
     }
     match r {
         Req::Connect(i) if i >= st.found => Some("no such device: bt search, then bt list"),
@@ -554,6 +641,22 @@ impl Bt {
         self.connecting = Some(a);
     }
 
+    /// The roles stock's data mode needs: classic receiver, BLE slave (it advertises and takes one connection).
+    fn pipe_roles(&self) -> bool {
+        self.st.role == Some(Role::Receiver) && self.st.ble == Some(BleRole::Slave)
+    }
+
+    /// The module is a plain pipe now, as in stock's data mode (state 1): what the BLE end writes to FFE1 comes in on
+    /// USART1, and what goes out there is notified to it. Never with a command out or waiting, a search, or audio.
+    pub fn data(&self) -> bool {
+        self.st.phase == Phase::Ready && self.pipe_roles() && self.out.is_none() && self.queue[0].is_none() && self.pause_until.is_none() && !self.st.searching && !self.st.audio
+    }
+
+    /// Whether a session runs over the pipe (the UI task knows): [`Status::link`].
+    pub fn set_link(&mut self, on: bool) {
+        self.st.link = on && self.st.phase == Phase::Ready;
+    }
+
     /// The gains to send at each connect (`AT+MICGAIN=`, `AT+DACGAIN=` values); while connected, sent now when
     /// they change (the menu's BT volume and mic gain).
     pub fn set_gains(&mut self, mic: u8, dac: u8) {
@@ -636,6 +739,11 @@ impl Bt {
             }
             // Nothing in TRIES: the module isn't answering (stock: power cycled).
             self.st.refused = self.st.refused.wrapping_add(1);
+            if c == Cmd::Version && self.pipe_roles() {
+                // It gave its boot lines, and a phone that connected at once has the pipe: the query went to it.
+                self.done();
+                return o;
+            }
             self.restart(now, &mut o);
             return o;
         }
@@ -850,6 +958,9 @@ pub fn status_line(st: &Status, devs: &[Dev], list: bool, i: u8, out: &mut [u8; 
                 }
             } else {
                 put(b"not connected");
+            }
+            if st.link {
+                put(b", link in use");
             }
             if st.searching {
                 put(b", searching");

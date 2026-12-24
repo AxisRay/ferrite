@@ -417,3 +417,64 @@ fn saved_device_connect_counts_and_gains() {
     b.run(10);
     assert_eq!(b.take(), vec![b"AT+DISCN\r\n".to_vec(), b"AT+CONN=001122334455\r\n".to_vec()]);
 }
+
+/// The module as a data pipe (stock's data mode): only as classic receiver and BLE slave, with nothing asked of it;
+/// no request while a link uses it.
+#[test]
+fn data_pipe_only_as_receiver_and_slave() {
+    assert!(!Bench::started().bt.data(), "emitter and master: headsets");
+    let mut bt = Bt::new();
+    bt.poll(0, true, None);
+    assert!(!bt.data(), "starting");
+    bt.poll(10, true, Some(b"+IM_BT_RECEIVER"));
+    let o = bt.poll(20, true, Some(b"+IM_BLE_SLAVE"));
+    assert_eq!(o.send, Some(Cmd::Version));
+    assert!(!bt.data(), "the version query is out");
+    bt.poll(30, true, Some(b"+VERSION:X"));
+    assert!(bt.data());
+    bt.set_link(true);
+    assert!(refused(bt.status(), Req::Version).is_some() && refused(bt.status(), Req::Search).is_some());
+    bt.set_link(false);
+    bt.ask(Req::Version, 40).unwrap();
+    assert!(!bt.data(), "a command waits");
+}
+
+/// A phone that connects at once has the pipe before the version query: no answer, and the module isn't restarted.
+#[test]
+fn unanswered_version_leaves_the_pipe_on() {
+    let mut bt = Bt::new();
+    bt.poll(0, true, None);
+    bt.poll(10, true, Some(b"+IM_BT_RECEIVER"));
+    bt.poll(20, true, Some(b"+IM_BLE_SLAVE"));
+    let mut sent = 1;
+    for t in (30..4000).step_by(10) {
+        let o = bt.poll(t, true, None);
+        assert_eq!(o.power, None);
+        sent += o.send.is_some() as u32;
+    }
+    assert_eq!((sent, bt.status().restarts, bt.data()), (TRIES as u32, 0, true));
+}
+
+/// The pipe takes out the module's own lines and nothing else.
+#[test]
+fn pipe_drops_only_the_modules_lines() {
+    let run = |parts: &[(u32, &[u8])]| {
+        let (mut p, mut got) = (Pipe::new(), Vec::new());
+        let mut end = 0;
+        for &(t, bytes) in parts {
+            for &b in bytes {
+                p.push(b, t, &mut |b| got.push(b));
+            }
+            end = t;
+        }
+        p.idle(end + PIPE_HOLD_MS, &mut |b| got.push(b));
+        got
+    };
+    assert_eq!(run(&[(0, b"+IM_BLE_CONN\r\nhello")]), b"hello");
+    assert_eq!(run(&[(0, b"abc+IM_x\r\n")]), b"abc+IM_x\r\n", "in the middle of data: not the module's");
+    assert_eq!(run(&[(0, b"+5\r+I")]), b"+5\r+I");
+    assert_eq!(run(&[(0, b"+IM"), (50, b"_x")]), b"+IM_x", "typed slowly");
+    assert_eq!(run(&[(0, b"+IM_BLE"), (200, b"data")]), b"data", "a cut line doesn't swallow what follows");
+    let all: Vec<u8> = (0..=255).collect();
+    assert_eq!(run(&[(0, &all)]), all);
+}
