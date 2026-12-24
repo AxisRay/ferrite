@@ -755,6 +755,8 @@ pub async fn task() {
     // panel for a viewer that stopped reading)
     #[cfg(feature = "screen-mirror")]
     let mut mirror_hold_at: Option<u32> = None;
+    #[cfg(feature = "screen-mirror")]
+    let mut mirror_first = false; // LINK-80.1: Bluetooth's next event is the stream's first
     let mut house_at = 0u32; // PWR-26.15
     // SAFE-8.4 (#559): when a redraw at 24 MHz was last slow (the governor's slow reason), and the switches put off
     // by a port still sending, last seen.
@@ -972,6 +974,15 @@ pub async fn task() {
             // PWR-26.15: an idle link (no bytes, no session, nothing waiting) once a second
             if fed || house || ports.busy() || ports.live(app, now_ms()) {
                 ports.poll(app, store, &dev, &live, now_ms(), &mut Out(&TERM_OUT, cable_free), &mut Out(&BT_OUT, true));
+            }
+            // LINK-80.1: the RM-08's screen to a viewer on Bluetooth: what the last draw left in the mirror's ring
+            #[cfg(feature = "screen-mirror")]
+            {
+                let (want, start) = ports.screen_wanted();
+                mirror_first |= crate::tasks::link::mirror_bt(want, start);
+                if ports.screen(mirror_first, &mut crate::tasks::link::mirror_bt_get, &mut Out(&BT_OUT, true)) {
+                    mirror_first = false;
+                }
             }
             if cable_free {
                 crate::hal::uart::tx_ring(crate::report::UART_CPS, &TERM_OUT); // decision 290: the interrupt sends it

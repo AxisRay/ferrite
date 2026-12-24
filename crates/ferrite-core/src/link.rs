@@ -425,6 +425,12 @@ pub mod event {
     /// The band scope (LINK-84.2), to the session that started it (`msg::SCOPE`, no mask bit): [`super::scope::Head`]
     /// alone when something about it changed, or the head and a sweep's levels ([`super::scope::levels`]).
     pub const SCOPE: u8 = 10;
+    /// The RM-08's screen over Bluetooth (LINK-80.1), in place of [`UI`]: flags (bit 0, [`SCREEN_START`]), then the
+    /// next bytes of the screen mirror's stream, as its USB reports carry it (`at32_usbd::screen`). An op can go on
+    /// in the next event. A lost event: subscribe again without [`RENEW`], and the whole screen comes.
+    pub const SCREEN: u8 = 11;
+    /// [`SCREEN`]'s flag: the stream starts over here, from a SYNC; what was left of an op before it is void.
+    pub const SCREEN_START: u8 = 1;
     /// The UI's least gap by default: Bluetooth 500 ms, the cable 200 ms; at least 100 ms.
     pub const UI_GAP_BT_MS: u32 = 500;
     pub const UI_GAP_CABLE_MS: u32 = 200;

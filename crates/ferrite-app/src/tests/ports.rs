@@ -918,3 +918,56 @@ fn hybrid_mode_ends_with_its_session() {
     }
     assert!(!r.app.frames_on(), "the session went quiet: Hybrid mode ended");
 }
+
+/// LINK-80.1: the RM-08's screen over Bluetooth: once its session subscribes to the Live View, the mirror's bytes come
+/// in order as `SCREEN` events, the first marked as the start; none before, none without room for an answer beside
+/// them, none after the subscription ends. A new subscription starts over, a renewed one doesn't.
+#[test]
+fn the_screens_pixels_come_as_events() {
+    use ferrite_core::link::event as ev;
+    struct Full(Out, usize);
+    impl Sink for Full {
+        fn room(&self) -> usize {
+            self.1
+        }
+        fn put(&mut self, b: &[u8]) {
+            self.0.put(b);
+        }
+    }
+    let mut r = Rig::new();
+    let src: Vec<u8> = (0..600u32).map(|i| i as u8).collect();
+    let mut at = 0;
+    let mut get = || {
+        at += 1;
+        src.get(at - 1).copied()
+    };
+    let mut out = Full(Out::default(), 2 * MAX_WIRE);
+    assert!(!r.p.screen(true, &mut get, &mut out), "nobody asked");
+    assert_eq!(r.ask_any(Port::Bt, msg::SUBSCRIBE, &[ev::SUB_UI]).0, 0);
+    assert_eq!(r.p.screen_wanted(), (true, false), "the rig's polls built the text one, which took the start");
+    out.1 -= 1;
+    assert!(!r.p.screen(true, &mut get, &mut out), "no room for an answer beside it");
+    out.1 += 1;
+    let mut n = 0;
+    while r.p.screen(n == 0, &mut get, &mut out) {
+        n += 1;
+    }
+    let mut got = Vec::new();
+    let mut flags = Vec::new();
+    for f in out.0 .0.split(|&b| b == 0).filter(|f| !f.is_empty()) {
+        let mut b = f.to_vec();
+        let f = wire::parse(&mut b).unwrap();
+        assert_eq!((f.ty, f.payload[0]), (msg::EVENT, ev::SCREEN));
+        flags.push(f.payload[1]);
+        got.extend_from_slice(&f.payload[2..]);
+    }
+    assert_eq!((n, flags), (3, std::vec![ev::SCREEN_START, 0, 0]));
+    assert!(got == src, "every byte, in order");
+    assert_eq!(r.ask_any(Port::Bt, msg::SUBSCRIBE, &[0]).0, 0);
+    at = 0;
+    let mut get = || {
+        at += 1;
+        src.get(at - 1).copied()
+    };
+    assert!(!r.p.screen(true, &mut get, &mut out) && !r.p.screen_wanted().0, "unsubscribed");
+}

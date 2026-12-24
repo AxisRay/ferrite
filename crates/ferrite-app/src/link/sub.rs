@@ -159,9 +159,10 @@ impl Session {
     pub(super) fn subscribe<S: ChannelStore>(&mut self, app: &mut App, st: &S, now: u32, p: &[u8], o: &mut Out) -> Status {
         // every bit of the mask is used (Hybrid mode's 128 the last, LINK-83): any byte is a mask
         let Some(&mask) = p.first() else { return Status::BadArg };
-        // LINK-80: no Live View where the screen is mirrored as pixels over USB: the answer's mask says it isn't given
+        // LINK-80: where the screen is mirrored as pixels, USB has its own reports for them (the answer's mask says
+        // the events aren't given); over Bluetooth the pixels are the events (LINK-80.1, `screen_event`)
         #[cfg(all(feature = "pixel-mirror", not(feature = "screen-readback")))]
-        let mask = mask & !ev::SUB_UI;
+        let mask = if self.by == crate::remote::BY_CABLE { mask & !ev::SUB_UI } else { mask };
         // LINK-83, KISS-10: one engine. KISS already carries the app's frames, so Hybrid mode waits for it to go off,
         // and one app at a time, whichever port it is on: the other session's subscription has to end first.
         if mask & ev::SUB_FRAMES != 0 {
@@ -297,7 +298,7 @@ impl Session {
             self.scope_event(app, live, now, out); // LINK-84.2
         }
         #[cfg(all(feature = "pixel-mirror", not(feature = "screen-readback")))]
-        let _ = ui; // LINK-80: never subscribed (see `subscribe`)
+        let _ = ui; // LINK-80: the pixels instead (`screen_event`)
         #[cfg(any(not(feature = "pixel-mirror"), feature = "screen-readback"))]
         if let Some(t) = ui.filter(|_| self.sub.mask & ev::SUB_UI != 0) {
             let since = now.wrapping_sub(self.sub.ui_at);
@@ -325,6 +326,38 @@ impl Session {
                 self.emit(&p[..1 + n], out); // room was checked: it goes
             }
         }
+    }
+
+    /// LINK-80.1: a (re)subscription wants the screen from its start, once.
+    #[cfg(any(feature = "pixel-mirror", test))]
+    pub fn screen_start(&mut self) -> bool {
+        core::mem::take(&mut self.sub.ui_start)
+    }
+
+    /// LINK-80.1: the mirror stream's next bytes (`get`) as one [`ev::SCREEN`] event, when some wait, no request does
+    /// and `out` keeps room for an answer. `start`: they are the stream's first. True once sent. Outside the events'
+    /// byte rate: that is the RT-950 Pro's module's, and the room kept is what the answers need.
+    #[cfg(any(feature = "pixel-mirror", test))]
+    #[inline(never)]
+    pub fn screen_event(&mut self, start: bool, get: &mut dyn FnMut() -> Option<u8>, out: &mut dyn Sink) -> bool {
+        if !self.ui_wanted() || self.have || out.room() < 2 * MAX_WIRE {
+            return false;
+        }
+        let mut p = [0u8; MAX_PAYLOAD];
+        (p[0], p[1]) = (ev::SCREEN, if start { ev::SCREEN_START } else { 0 });
+        let mut n = 2;
+        while n < p.len() {
+            let Some(b) = get() else { break };
+            p[n] = b;
+            n += 1;
+        }
+        if n == 2 {
+            return false;
+        }
+        let budget = self.sub.budget;
+        let sent = self.emit(&p[..n], out); // room was checked: it goes
+        self.sub.budget = budget;
+        sent
     }
 
     /// LINK-83: the next part of the next frame heard: `FRAME`, total (u16), offset (u16), then the bytes. One part
