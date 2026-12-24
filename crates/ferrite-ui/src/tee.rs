@@ -624,9 +624,11 @@ mod tests {
 
     /// The guide's example (SCREEN-STREAM.md) is a stream this viewer takes, and draws what the guide says: after a
     /// change to [`VERSION`] or [`LOOK`], its bytes need the new one too.
-    #[cfg(feature = "radio-rm08")]
     #[test]
     fn the_guides_example() {
+        if (W, H) != (320, 240) {
+            return; // the guide's stream is a 320 x 240 screen's
+        }
         let g = include_str!("../SCREEN-STREAM.md");
         let hex = g.split("```hex").nth(1).unwrap().split("```").next().unwrap();
         let s: Vec<u8> = hex.split_whitespace().map(|b| u8::from_str_radix(b, 16).unwrap()).collect();
