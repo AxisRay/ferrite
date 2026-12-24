@@ -183,6 +183,8 @@ static MIRROR_BULK: AtomicBool = AtomicBool::new(false);
 /// LINK-80.1: the viewer is on Bluetooth: the UI task empties [`MIRROR`] itself, into the link's events, and the USB
 /// interrupt leaves it alone. A USB viewer comes first: its start takes the mirror, and Bluetooth's comes back after.
 static MIRROR_BT: AtomicBool = AtomicBool::new(false);
+/// LINK-80.2: Bluetooth's viewer asked for pixels.
+static MIRROR_PX: AtomicBool = AtomicBool::new(false);
 /// A start: the UI task sends the whole screen again, from a SYNC ([`mirror_take_repaint`]).
 static MIRROR_REPAINT: AtomicBool = AtomicBool::new(false);
 /// The UI task waits for [`MIRROR`] to empty (a round of strips, `at32_usbd::screen::Strips`): the interrupt wakes
@@ -201,7 +203,7 @@ pub fn mirror_take_repaint() -> bool {
 
 /// LINK-80.1, each UI pass: `want`, Bluetooth's session wants the screen; `start`, from its start. True when the
 /// stream (re)starts here: its next event says so.
-pub fn mirror_bt(want: bool, start: bool) -> bool {
+pub fn mirror_bt(want: bool, start: bool, pixels: bool) -> bool {
     critical_section::with(|_| {
         let (on, bt) = (MIRROR_ON.load(Relaxed), MIRROR_BT.load(Relaxed));
         if !want {
@@ -218,15 +220,16 @@ pub fn mirror_bt(want: bool, start: bool) -> bool {
         MIRROR.clear();
         MIRROR_BULK.store(false, Relaxed);
         MIRROR_BT.store(true, Relaxed);
+        MIRROR_PX.store(pixels, Relaxed);
         MIRROR_ON.store(true, Relaxed);
         MIRROR_REPAINT.store(true, Relaxed);
         true
     })
 }
 
-/// LINK-80.1: the viewer is on Bluetooth: its stream is drawing commands.
-pub fn mirror_is_bt() -> bool {
-    MIRROR_BT.load(Relaxed)
+/// LINK-80.1: the stream is drawing commands: the viewer is on Bluetooth and didn't ask for pixels.
+pub fn mirror_cmds() -> bool {
+    MIRROR_BT.load(Relaxed) && !MIRROR_PX.load(Relaxed)
 }
 
 /// LINK-80.1: the stream's next byte for Bluetooth's event; None when none waits or the stream isn't Bluetooth's.

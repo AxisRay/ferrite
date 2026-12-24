@@ -238,3 +238,38 @@ fn walk(link: usize) {
     assert!(bad.is_empty(), "{} pictures differ:\n{}", bad.len(), bad[..bad.len().min(25)].join("\n"));
 }
 
+
+/// LINK-80.2: whatever comes, the viewer neither panics nor hangs, and the next SYNC's picture is right.
+#[test]
+fn fuzz_screen_viewer() {
+    use ferrite_fuzzkit::{mutate, Fuzz};
+    let sync = [0xC2, b'S', b'Y', b'N'];
+    let look = ferrite_ui::tee::LOOK.to_le_bytes();
+    let (w, h) = ((W as u16).to_le_bytes(), (H as u16).to_le_bytes());
+    let mut head = sync.to_vec();
+    head.extend([0xC3, ferrite_ui::tee::VERSION, w[0], w[1], h[0], h[1], look[0], look[1]]);
+    let mut fill = head.clone();
+    fill.extend([0xC4, 0, 0, 0, 0, w[0], w[1], h[0], h[1], 0x34, 0x12]);
+    Fuzz::new("screen_viewer", 0x5C4EE4, 1500).slow_ms(2000).run(
+        |r| {
+            let mut v = head.clone();
+            for _ in 0..r.range(1, 40) {
+                let op = r.range(0xC4, 0xFF) as u8;
+                v.push(op);
+                let n = if op == 0xCB { 136 } else { r.range(0, 16) };
+                v.extend(r.bytes(n));
+            }
+            if r.one_in(2) {
+                mutate(r, &mut v, 4096, &[]);
+            }
+            v
+        },
+        |b| {
+            let mut v = View::new();
+            v.feed(b);
+            v.resync();
+            v.feed(&fill);
+            assert!(v.px().iter().all(|&c| c == 0x1234), "the next picture is wrong");
+        },
+    );
+}

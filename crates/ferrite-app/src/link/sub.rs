@@ -98,11 +98,13 @@ pub struct Sub {
     seen: u8,
     #[cfg_attr(not(any(feature = "pixel-mirror", test)), allow(dead_code))]
     screen_at: u32,
+    /// LINK-80.2: the screen as pixels, not commands.
+    pixels: bool,
 }
 
 impl Sub {
     pub const fn new() -> Self {
-        Sub { mask: 0, gap_ms: 0, budget: 0, at: 0, seq: 0, ver: 0, dirty: false, heard: 0, msgs: [(0, 0); WATCHED], msgs_n: 0, log: 0, ui_at: 0, ui_frames: 0, ui_input: 0, ui_more: false, ui_start: false, texts: false, symbols: false, state: [0; 4], state_at: 0, state_all: false, lists: [0; 3], lists_seen: [0; 3], lists_at: 0, fid: 1, foff: 0, acars: 0, seen: 0, screen_at: 0 }
+        Sub { mask: 0, gap_ms: 0, budget: 0, at: 0, seq: 0, ver: 0, dirty: false, heard: 0, msgs: [(0, 0); WATCHED], msgs_n: 0, log: 0, ui_at: 0, ui_frames: 0, ui_input: 0, ui_more: false, ui_start: false, texts: false, symbols: false, state: [0; 4], state_at: 0, state_all: false, lists: [0; 3], lists_seen: [0; 3], lists_at: 0, fid: 1, foff: 0, acars: 0, seen: 0, screen_at: 0, pixels: false }
     }
 
     /// LINK-83: this session subscribed to frames, so the app is the APRS engine.
@@ -186,7 +188,8 @@ impl Session {
         }
         let texts = p.get(2).is_some_and(|f| f & ev::TEXTS != 0);
         let symbols = p.get(2).is_some_and(|f| f & ev::SYMBOLS != 0);
-        let renew = p.get(2).is_some_and(|f| f & ev::RENEW != 0) && mask == self.sub.mask && texts == self.sub.texts;
+        let pixels = p.get(2).is_some_and(|f| f & ev::PIXELS != 0);
+        let renew = p.get(2).is_some_and(|f| f & ev::RENEW != 0) && mask == self.sub.mask && texts == self.sub.texts && pixels == self.sub.pixels;
         let gap = match p.get(1) {
             Some(&g) if g > 0 => g as u32 * 100,
             _ if self.trusted => ev::UI_GAP_CABLE_MS,
@@ -196,7 +199,7 @@ impl Session {
             let d = st.data();
             let (msgs, msgs_n) = watched(d);
             let ui_start = mask & ev::SUB_UI != 0;
-            self.sub = Sub { mask, gap_ms: gap, at: now, seq: self.sub.seq, ver: d.version(), heard: heard_sig(d), msgs, msgs_n, log: log_top(d), ui_at: now, ui_start, texts, state_all: mask & ev::SUB_STATE != 0, lists: st.lists_versions(), lists_seen: st.lists_versions(), fid: self.sub.fid, foff: self.sub.foff, seen: self.sub.seq, ..Sub::new() };
+            self.sub = Sub { mask, gap_ms: gap, at: now, seq: self.sub.seq, ver: d.version(), heard: heard_sig(d), msgs, msgs_n, log: log_top(d), ui_at: now, ui_start, texts, pixels, state_all: mask & ev::SUB_STATE != 0, lists: st.lists_versions(), lists_seen: st.lists_versions(), fid: self.sub.fid, foff: self.sub.foff, seen: self.sub.seq, ..Sub::new() };
         } else if let Some(&s) = p.get(3) {
             self.sub.seen = s.wrapping_add(1);
         }
@@ -215,6 +218,12 @@ impl Session {
     /// Whether this session still wants the Live View.
     pub fn ui_wanted(&self) -> bool {
         self.sub.mask & ev::SUB_UI != 0
+    }
+
+    /// LINK-80.2: it wants the screen as pixels.
+    #[cfg(any(feature = "pixel-mirror", test))]
+    pub fn screen_pixels(&self) -> bool {
+        self.sub.pixels
     }
 
     /// The other port's session took the Live View: this one's ends.

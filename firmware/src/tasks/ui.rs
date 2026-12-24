@@ -979,7 +979,7 @@ pub async fn task() {
             #[cfg(feature = "screen-mirror")]
             {
                 let (want, start) = ports.screen_wanted();
-                mirror_first |= crate::tasks::link::mirror_bt(want, start);
+                mirror_first |= crate::tasks::link::mirror_bt(want, start, ports.screen_pixels());
                 if ports.screen(now_ms(), mirror_first, &mut crate::tasks::link::mirror_bt_get, &mut Out(&BT_OUT, true)) {
                     mirror_first = false;
                 }

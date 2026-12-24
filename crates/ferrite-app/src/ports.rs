@@ -322,6 +322,12 @@ impl Ports {
         (self.links[1].ui_wanted(), self.links[1].screen_start())
     }
 
+    /// LINK-80.2: Bluetooth's session wants it as pixels, not commands.
+    #[cfg(any(feature = "pixel-mirror", test))]
+    pub fn screen_pixels(&self) -> bool {
+        self.links[1].screen_pixels()
+    }
+
     /// LINK-80.1: the mirror stream's next bytes to Bluetooth's session (`Session::screen_event`), through its
     /// compression when it has it (LINK-51). True once an event went.
     #[cfg(any(feature = "pixel-mirror", test))]

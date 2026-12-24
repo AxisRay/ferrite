@@ -59,7 +59,7 @@ impl Mirror {
             self.cmds = false;
             return MirrorPass { live: false, strip: false, hold: false };
         }
-        self.cmds = link::mirror_is_bt();
+        self.cmds = link::mirror_cmds();
         if start {
             // the ring was emptied under the coder: the whole screen again, from a SYNC
             self.coder.drop_all();

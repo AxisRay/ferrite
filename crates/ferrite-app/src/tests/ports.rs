@@ -971,6 +971,13 @@ fn the_screens_pixels_come_as_events() {
     let last = r.p.links[1].event_seq().wrapping_sub(1);
     assert_eq!(r.ask_any(Port::Bt, msg::SUBSCRIBE, &[ev::SUB_UI, 0, ev::RENEW, last.wrapping_sub(2)]).0, 0);
     assert_eq!(more(&mut r, 2001), 2, "it has all but two");
+    // LINK-80.2: as pixels, on asking: a start of its own, kept by the renewals that ask the same
+    assert!(!r.p.screen_pixels());
+    assert_eq!(r.ask_any(Port::Bt, msg::SUBSCRIBE, &[ev::SUB_UI, 0, ev::RENEW | ev::PIXELS]).0, 0);
+    assert!(r.p.screen_pixels());
+    let seen = r.p.links[1].event_seq();
+    assert_eq!(r.ask_any(Port::Bt, msg::SUBSCRIBE, &[ev::SUB_UI, 0, ev::RENEW | ev::PIXELS, seen]).0, 0);
+    assert!(r.p.screen_pixels() && !r.p.screen_wanted().1);
     assert_eq!(r.ask_any(Port::Bt, msg::SUBSCRIBE, &[0]).0, 0);
     at = 0;
     let mut get = || {

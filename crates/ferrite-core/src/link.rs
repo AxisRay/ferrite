@@ -395,6 +395,9 @@ pub mod event {
     pub const TEXTS: u8 = 2;
     /// `SUBSCRIBE`'s flags bit (LINK-44.1, 0.9.15): heard events carry each station's APRS symbol ([`HEARD_SYMBOL`]).
     pub const SYMBOLS: u8 = 4;
+    /// `SUBSCRIBE`'s flags bit (LINK-80.2): the RM-08's screen as pixels ([`SCREEN`]), for a viewer that can't draw
+    /// this radio's commands.
+    pub const PIXELS: u8 = 8;
     /// Kinds: a station heard (the count, then the station as `HEARD` gives it).
     pub const HEARD: u8 = 1;
     /// A new message, in or out (the count, then the message as `MSGS` gives it).

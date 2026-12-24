@@ -8,6 +8,7 @@
 //!
 //! | Byte | Op |
 //! | --- | --- |
+//! | `C3` ver(u8) w h look | the head: [`VERSION`], the screen's size and [`LOOK`]; before the first command after a SYNC |
 //! | `C4` x y w h c | fill; with [`PLAIN`] in w never as an outline (DISP-18) |
 //! | `C5` / `C6` x y w h r c | rounded fill / rounded frame |
 //! | `C7` x baseline y0 y1 fg bg font(u8) n(u8) text | text, of which the rows y0..y1 |
@@ -21,8 +22,14 @@
 //! | `E0`-`FF` | a fill near the last one: only what changed, by the byte's bits: 1 its step in x from the last fill's x (i8), 2 y, 4 w, 8 h (u8 each), 16 the colour. A graph's bars take 2 to 4 bytes |
 //! | `CF` x y w h | a region drawn over what is there: as `C9` without the fill |
 //!
-//! A SYNC ends every region and gives all rows back. Both ends are the same release: the fonts are numbered by
-//! [`FONTS`].
+//! A SYNC ends every region and gives all rows back.
+//!
+//! The two ends may be different releases. The head says what the radio draws with, and a viewer that draws anything
+//! else reads no commands ([`View::unfit`]): it asks for the pixels (`SUBSCRIBE`'s flag `PIXELS`), right on every
+//! release, only slower. So a wrong picture is never shown for a right one. What to raise when:
+//! - an op added or changed: [`VERSION`];
+//! - a font, an icon, the theme or how a shape is drawn: [`LOOK`] (the test `the_look_is_pinned` says when);
+//! - [`FONTS`] and [`MASKS`] only grow at the end: a number is never given to another font.
 
 use crate::assets::*;
 use crate::canvas::Record;
@@ -30,6 +37,12 @@ use crate::font4::{Font4, Mask4};
 
 /// The first command's byte: a recording's op, added to it.
 pub const BASE: u8 = 0xC4;
+const HEAD: u8 = 0xC3;
+/// The ops' version.
+pub const VERSION: u8 = 1;
+/// What the same ops look like: a hash of a picture with every font's every character, the icons, the shapes and the
+/// themes in it (`the_look_is_pinned`).
+pub const LOOK: u16 = 0xF486;
 const BAND: u8 = BASE + 5;
 const END: u8 = BASE + 6;
 #[cfg(feature = "std")]
@@ -43,9 +56,35 @@ const PLAIN: u16 = 0x4000;
 /// The longest op kept: an icon (139), a text of 100 bytes (a line is at most 53 characters).
 const MAX: usize = 144;
 
-/// The fonts in a stream, by number: those the RM-08's screens use (the table links them all).
-pub static FONTS: [&Font4; 13] =
-    [&UI_16, &UI_16B, &UI_18B, &UI_20B, &UI_12B, &DIG_17, &DIG_26, &DIG_28, &DIG_46, &DIG_58, &NAME_22, &NAME_26, &WORD_40];
+/// The RT-950 Pro's small fonts: not in the RM-08's image, which draws none of them (naming one here links it).
+const SMALL: bool = cfg!(not(target_os = "none")) || !crate::fonts::LARGE;
+const fn small(f: &'static Font4) -> Option<&'static Font4> {
+    if SMALL {
+        Some(f)
+    } else {
+        None
+    }
+}
+
+/// The fonts in a stream, by number, the same on every radio.
+pub static FONTS: [Option<&Font4>; 16] = [
+    Some(&UI_16),
+    Some(&UI_16B),
+    Some(&UI_18B),
+    Some(&UI_20B),
+    Some(&UI_12B),
+    Some(&DIG_17),
+    Some(&DIG_26),
+    Some(&DIG_28),
+    Some(&DIG_46),
+    Some(&DIG_58),
+    Some(&NAME_22),
+    Some(&NAME_26),
+    Some(&WORD_40),
+    small(&UI_12),
+    small(&UI_14),
+    small(&UI_15B),
+];
 pub static MASKS: [&Mask4; 3] = [&ICON_LOCK, &ICON_GPS, &ICON_BT];
 
 /// The radio's end: one op at a time put together here, then into the ring whole.
@@ -191,7 +230,11 @@ impl Tee {
             } else {
                 held = self.release(out);
             }
-            if self.theme != Some(theme) {
+            if self.theme.is_none() {
+                let ([a, b], [c, d], [e, f]) = ((crate::panel::W as u16).to_le_bytes(), (crate::panel::H as u16).to_le_bytes(), LOOK.to_le_bytes());
+                go = out(&[HEAD, VERSION, a, b, c, d, e, f]);
+            }
+            if go && self.theme != Some(theme) {
                 go = out(&[THEME, theme.0, theme.1]);
                 self.theme = Some(theme);
             }
@@ -268,7 +311,7 @@ fn join(a: Option<(i32, i32)>, b: Option<(i32, i32)>) -> Option<(i32, i32)> {
 
 /// A font's or a mask's number in the stream; 255 when it has none (nothing is drawn for it).
 pub fn font_id(f: &Font4) -> u8 {
-    FONTS.iter().position(|&x| core::ptr::eq(x, f)).map_or(255, |i| i as u8)
+    FONTS.iter().position(|&x| x.is_some_and(|x| core::ptr::eq(x, f))).map_or(255, |i| i as u8)
 }
 pub fn mask_id(m: &Mask4) -> u8 {
     MASKS.iter().position(|&x| core::ptr::eq(x, m)).map_or(255, |i| i as u8)
@@ -320,6 +363,9 @@ mod view {
         regions: Vec<(i32, i32, i32, i32)>,
         /// SYNCs seen.
         pub syncs: u32,
+        /// The stream's head came and is ours: its commands can be drawn.
+        fit: bool,
+        unfit: bool,
     }
 
     /// The picture, drawn into inside a box.
@@ -376,7 +422,7 @@ mod view {
     impl View {
         pub fn new() -> Self {
             let cut = Cut { px: std::vec![0; (W * H) as usize], win: (0, 0, W - 1, H - 1), at: (0, 0), clip: ALL, rows: (0, H), dirty: None };
-            View { cut, cache: [0; 64], last: 0, op: Vec::new(), synced: false, hunt: 0, theme: (0, 0), near: Near::default(), regions: Vec::new(), syncs: 0 }
+            View { cut, cache: [0; 64], last: 0, op: Vec::new(), synced: false, hunt: 0, theme: (0, 0), near: Near::default(), regions: Vec::new(), syncs: 0, fit: false, unfit: false }
         }
 
         pub fn px(&self) -> &[u16] {
@@ -394,6 +440,12 @@ mod view {
             self.op.clear();
         }
 
+        /// The radio's commands aren't this viewer's (another version, screen or look): nothing of them was drawn.
+        /// Ask for the pixels.
+        pub fn unfit(&self) -> bool {
+            self.unfit
+        }
+
         pub fn feed(&mut self, bytes: &[u8]) {
             let was = (crate::theme::get(), crate::theme::color());
             crate::theme::set(self.theme.0);
@@ -405,12 +457,19 @@ mod view {
             crate::theme::set_color(was.1);
         }
 
+        /// Commands that can't be read.
+        fn lost(&mut self) {
+            self.unfit = true;
+            self.resync();
+        }
+
         fn sync(&mut self) {
             (self.cache, self.last) = ([0; 64], 0);
             (self.cut.clip, self.cut.rows) = (ALL, (0, H));
             self.near = Near::default();
             self.regions.clear();
             self.syncs += 1;
+            self.fit = false;
         }
 
         fn byte(&mut self, b: u8) {
@@ -428,7 +487,8 @@ mod view {
                 0x80..=0xBF => 2,
                 0xC0 | THEME => 3,
                 0xC1 | OVER | 0xCC => 9,
-                0xC2 | 0xC3 => 4,
+                0xC2 => 4,
+                HEAD => 8,
                 0xC4 | BAND => 11,
                 0xC5 | 0xC6 => 13,
                 0xC7 => 15 + self.op.get(14).map_or(0, |&n| n as usize),
@@ -448,8 +508,16 @@ mod view {
         fn run(&mut self, o: &[u8]) {
             let u = |at: usize| u16::from_le_bytes([o[at], o[at + 1]]);
             let i = |at: usize| u(at) as i16 as i32;
+            if o[0] == HEAD {
+                self.fit = o[1] == VERSION && (i(2), i(4)) == (W, H) && u(6) == LOOK;
+            }
+            if o[0] >= HEAD && !self.fit {
+                // not ours, or no head came: to the next SYNC, since the ops' lengths may differ too
+                return self.lost();
+            }
             let p = &mut self.cut;
             match o[0] {
+                HEAD => {}
                 b @ 0..=0x3F => {
                     self.last = self.cache[b as usize];
                     p.raw(self.last, 1);
@@ -497,7 +565,7 @@ mod view {
                 0xC5 => p.fill_r(i(1), i(3), i(5), i(7), i(9), u(11)),
                 0xC6 => p.frame_r(i(1), i(3), i(5), i(7), i(9), u(11)),
                 0xC7 => {
-                    if let Some(f) = FONTS.get(o[13] as usize) {
+                    if let Some(&Some(f)) = FONTS.get(o[13] as usize) {
                         p.text4_rows(i(1), i(3), &o[15..], f, u(9), u(11), i(5), i(7));
                     }
                 }
@@ -508,6 +576,9 @@ mod view {
                 }
                 BAND | OVER => {
                     let (x, y, w, h) = (i(1), i(3), i(5), i(7));
+                    if self.regions.len() == 32 {
+                        return self.lost(); // the radio counts 32 deep at most: garbage
+                    }
                     self.regions.push(p.clip);
                     let c = p.clip;
                     p.clip = (c.0.max(x), c.1.max(y), c.2.min(x + w), c.3.min(y + h));
@@ -528,8 +599,106 @@ mod view {
                     crate::theme::set(o[1]);
                     crate::theme::set_color(o[2]);
                 }
-                _ => self.resync(), // not an op: lost
+                _ => self.lost(), // not an op
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use super::*;
+    use crate::panel::{H, W};
+    use std::vec::Vec;
+
+    fn head(ver: u8, w: i32, look: u16) -> Vec<u8> {
+        let mut v = std::vec![0xC2, b'S', b'Y', b'N', HEAD, ver];
+        [w as u16, H as u16, look].iter().for_each(|a| v.extend(a.to_le_bytes()));
+        v
+    }
+
+    fn op(v: &mut Vec<u8>, op: u8, a: &[i32]) {
+        v.push(op);
+        a.iter().for_each(|&a| v.extend((a as i16).to_le_bytes()));
+    }
+
+    /// LINK-80.2: [`LOOK`] is what this code draws: every font's every character, the icons, the shapes, in every theme.
+    /// It fails after a change to any of them: put the number it says in [`LOOK`], so an older viewer asks for pixels
+    /// and draws no wrong picture. (All inside 240 x 240: the same on every radio's screen.)
+    #[test]
+    fn the_look_is_pinned() {
+        let mut hash = 0x811C_9DC5u32;
+        for theme in [(0u8, 0u8), (1, 0), (2, 0), (2, 1)] {
+            for page in 0..=FONTS.len() as u8 {
+                let mut s = head(VERSION, W, LOOK);
+                s.extend([THEME, theme.0, theme.1]);
+                op(&mut s, BASE, &[0, 0, 240, 240, 0x18E3]);
+                if let Some(Some(f)) = FONTS.get(page as usize) {
+                    let all: Vec<char> = f.codes.chunks(2).flat_map(|c| (c[0]..=c[0] + c[1]).filter_map(|c| char::from_u32(c as u32))).collect();
+                    let mut pictures = |s: &[u8]| add(&mut hash, s);
+                    for (i, c) in all.chunks(3).enumerate() {
+                        let t: std::string::String = c.iter().collect();
+                        op(&mut s, 0xC7, &[(i % 2) as i32 * 120, 80, 0, 240, 0xFFFF, 0x18E3]);
+                        s.extend([page, t.len() as u8]);
+                        s.extend(t.bytes());
+                        pictures(&s);
+                    }
+                } else {
+                    for (k, r) in [0, 3, 8, 40].into_iter().enumerate() {
+                        op(&mut s, 0xC5, &[4, 4 + 30 * k as i32, 90, 26, r, 0x07E0]);
+                        op(&mut s, 0xC6, &[100, 4 + 30 * k as i32, 90, 26, r, 0xFD20]);
+                        op(&mut s, 0xCC, &[60 + 40 * k as i32, 170, 4 + 6 * k as i32, 0xF800]);
+                    }
+                    for m in 0..MASKS.len() as u8 {
+                        op(&mut s, 0xC8, &[200, 4 + 20 * m as i32]);
+                        s.extend([m, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0]);
+                    }
+                    op(&mut s, 0xCB, &[200, 100, 0xFFFFu16 as i16 as i32, 0]);
+                    s.extend((0..128u32).map(|i| (i * 37) as u8));
+                    add(&mut hash, &s);
+                }
+            }
+        }
+        let look = (hash ^ hash >> 16) as u16;
+        assert!(look == LOOK, "the picture changed: LOOK is now {look:#06X}");
+    }
+
+    fn add(hash: &mut u32, s: &[u8]) {
+        let mut v = View::new();
+        v.feed(s);
+        assert!(!v.unfit());
+        for y in 0..240 {
+            for x in 0..240 {
+                for b in v.px()[(y * W + x) as usize].to_le_bytes() {
+                    *hash = (*hash ^ b as u32).wrapping_mul(0x0100_0193);
+                }
+            }
+        }
+    }
+
+    /// LINK-80.2: commands from a radio that draws otherwise aren't drawn at all, and the viewer says so; pixels,
+    /// which it then asks for, always are.
+    #[test]
+    fn another_releases_commands_are_not_drawn() {
+        let mut fill = Vec::new();
+        op(&mut fill, BASE, &[0, 0, 9, 9, 0x1234]);
+        let bare = head(VERSION, W, LOOK)[..4].to_vec();
+        for (h, ok) in [(head(VERSION, W, LOOK), true), (head(VERSION + 1, W, LOOK), false), (head(VERSION, W + 1, LOOK), false), (head(VERSION, W, LOOK ^ 1), false), (bare.clone(), false)] {
+            let mut v = View::new();
+            v.feed(&[&h[..], &fill].concat());
+            assert_eq!((v.unfit(), v.px()[0]), (!ok, if ok { 0x1234 } else { 0 }), "{h:02X?}");
+            let mut px = bare.clone();
+            op(&mut px, 0xC1, &[0, 0, 1, 1]);
+            px.extend([0xC0, 0x78, 0x56]);
+            v.feed(&px);
+            assert_eq!(v.px()[0], 0x5678);
+        }
+    }
+
+    /// The numbers never move: an older viewer's font 7 is this one's.
+    #[test]
+    fn the_fonts_keep_their_numbers() {
+        let line: Vec<u8> = FONTS.iter().map(|f| f.unwrap().line_h).collect();
+        assert_eq!(line, [22, 22, 25, 27, 17, 24, 35, 38, 61, 78, 30, 35, 48, 17, 20, 21]);
     }
 }
