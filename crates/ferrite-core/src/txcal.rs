@@ -205,6 +205,14 @@ impl TxCal {
                 row.copy_from_slice(&b[at..at + 16]);
             }
         }
+        // CAL-6.2: the RM-08's bands, the points its rows have (a point past them stays refused)
+        if OWN_GAIN {
+            for (r, n) in [(UHF, Self::UHF_POINTS), (VHF, 16)] {
+                let high = &mut c.pa[0][r][..n];
+                let top = Self::high_top(high);
+                high.iter_mut().filter(|v| **v == 0xFF).for_each(|v| *v = top);
+            }
+        }
         for (l, row) in c.hf.iter_mut().enumerate() {
             let at = 0x190 + 0x10 * l;
             row.copy_from_slice(&b[at..at + 16]);
@@ -230,11 +238,25 @@ impl TxCal {
     const UHF_POINTS: usize = if crate::model::MODEL.id == 2 { 9 } else { 13 };
     const ROWS: [(u8, usize, usize, usize); 4] = [(0, 0x10 * UHF, 0x40, Self::UHF_POINTS), (1, 0x10 * VHF, 0x40, 16), (2, 0x10 * R200, 0x40, 12), (3, 0x190, 0x10, 12)];
 
+    /// CAL-6.2: what an 0xFF in the RM-08's High row stands for: the row's highest real entry, or 0xFF (a fault) with
+    /// none. An RM-08's factory UHF High row read FF FF E9 EB EB EE FF FF FF with good Mid and Low rows (Dec
+    /// 23, 2026): the tuning ran out of drive there. Its stock sends the 0xFF to the DAC as it is (0x0801F640 has no
+    /// check); Ferrite stops at the highest value the factory did measure (CAL-9). The RT-950 Pro: 0xFF stays a fault.
+    fn high_top(high: &[u8]) -> u8 {
+        if !OWN_GAIN {
+            return 0xFF;
+        }
+        high.iter().copied().filter(|&v| v != 0 && v != 0xFF).max().unwrap_or(0xFF)
+    }
+
     /// CAL-6.1, CAL-20.4: each row's first curve fault: the fault ([`Fault::PaCurve`], an erased or unprogrammed
     /// byte; [`Fault::LevelOrder`], Low not below High), the entry and the level (0 Low, 1 Mid, 2 High; 0 for the
     /// order).
     fn row_fault(b: &[u8; READ_LEN], base: usize, step: usize, n: usize) -> Option<(Fault, u8, u8)> {
-        let at = |lvl: usize, i: usize| b[base + step * (2 - lvl) + i];
+        let at = |lvl: usize, i: usize| match b[base + step * (2 - lvl) + i] {
+            0xFF if lvl == 2 => Self::high_top(&b[base..base + n]),
+            v => v,
+        };
         for i in 0..n {
             for lvl in 0..3 {
                 let v = at(lvl, i);
@@ -565,6 +587,39 @@ mod tests {
         for p in 0..=2 {
             assert_eq!(c.keyed_retune(mhz(436), Region::Us, false, p), Ok(()), "level {p}");
         }
+    }
+
+    /// CAL-6.2: an RM-08's own factory rows (Dec 23, 2026): UHF High 0xFF at 400-419 and 460-489 MHz, where the tuning
+    /// ran out of drive. The whole band was locked at every level; now High takes the row's highest real entry there.
+    /// On the RT-950 Pro an 0xFF still locks the band, as does a High row of nothing else, or an 0xFF in Mid or Low.
+    #[test]
+    fn full_drive_in_the_high_row() {
+        let mut b = sector(GAUGE_DEFAULT);
+        b[0x10 * UHF..][..16].copy_from_slice(&[0xFF, 0xFF, 0xE9, 0xEB, 0xEB, 0xEE, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0]);
+        b[0x40 + 0x10 * UHF..][..16].copy_from_slice(&[0xC8, 0xC8, 0xC8, 0xC8, 0xC8, 0xC8, 0xC8, 0xC8, 0xC8, 0, 0, 0, 0, 0, 0, 0]);
+        b[0x80 + 0x10 * UHF..][..16].copy_from_slice(&[0x4B, 0x4B, 0x4B, 0x4B, 0x4B, 0x4B, 0x4B, 0x4B, 0x4B, 0, 0, 0, 0, 0, 0, 0]);
+        let c = TxCal::read(&b).expect("valid");
+        if !OWN_GAIN {
+            assert_eq!(c.locked_rows(), 1, "the RT-950 Pro: as before");
+            return;
+        }
+        assert_eq!((c.locked_rows(), TxCal::curve_fault_at(&b)), (0, None));
+        let high = |f| c.pa(mhz(f), 2);
+        assert_eq!([401, 425, 435, 445, 455, 465, 485].map(high), [0xEE, 0xE9, 0xEB, 0xEB, 0xEE, 0xEE, 0xEE].map(Ok));
+        assert_eq!((c.pa(mhz(465), 1), c.pa(mhz(465), 0)), (Ok(0xC8), Ok(0x4B)));
+        assert_eq!(c.pa(mhz(495), 2), Err(crate::txplan::Refusal::NotCalibrated), "past the row's points");
+        let mut e = b;
+        e[0x10 * UHF..][..9].fill(0xFF);
+        assert_eq!(TxCal::read(&e).map(|c| c.locked_rows()), Ok(1), "an erased High row");
+        assert_eq!(TxCal::curve_fault_at(&e), Some((Fault::PaCurve, [0, 0, 2])));
+        for (at, lvl) in [(0x40, 1), (0x80, 0)] {
+            let mut e = b;
+            e[at + 0x10 * UHF + 4] = 0xFF;
+            assert_eq!(TxCal::curve_fault_at(&e), Some((Fault::PaCurve, [0, 4, lvl])), "0xFF below High");
+        }
+        let mut e = b;
+        e[0x10 * UHF + 3] = 0;
+        assert_eq!(TxCal::read(&e).map(|c| c.locked_rows()), Ok(1), "a 0 is still a hole");
     }
 
     /// SAT-8.1: Doppler moves the uplink a few kHz either way over a pass: every step inside the band goes.
