@@ -427,8 +427,7 @@ impl Demod {
             if !self.chains[k].push(d, self.bit_step) {
                 continue;
             }
-            let back = (self.at as usize + HIST - self.chains[k].delay as usize) % HIST;
-            let bit = self.chains[k].decide(self.hist[back]);
+            let bit = self.chains[k].decide(self.edge(k));
             if k == 0 {
                 self.bits = self.bits.wrapping_add(1);
             }
@@ -452,7 +451,22 @@ impl Demod {
         }
     }
 
-/// Several samples.
+    /// Chain `k`'s edge sample, its clock having just passed the edge (ACARS-11): the mixed-down sample its
+    /// smoothing's delay back, and as far again as the clock is past the edge, between two of [`HIST`]'s by its
+    /// fraction (ferrite#853's study: at 24 kHz a sample is a tenth of a bit, and the nearest one cost errors: 121
+    /// clean bursts in 198 against 105 at 8 dB, and with a 3 kHz low-pass 82 in 195 against 54 at 12 dB).
+    #[inline(always)]
+    fn edge(&self, k: usize) -> (i32, i32) {
+        let c = &self.chains[k];
+        let past = (((c.clock as u64) << 8) / self.bit_step as u64).min(255) as u32; // 1/256 samples
+        let t = c.delay as u32 * 256 + past;
+        let (i, fr) = ((t >> 8) as usize, (t & 255) as i64);
+        let a = self.hist[(self.at as usize + HIST - i) % HIST];
+        let b = self.hist[(self.at as usize + 2 * HIST - i - 1) % HIST];
+        (a.0 + (((b.0 - a.0) as i64 * fr) >> 8) as i32, a.1 + (((b.1 - a.1) as i64 * fr) >> 8) as i32)
+    }
+
+    /// Several samples.
     pub fn feed(&mut self, xs: &[i16], mut found: impl FnMut(&[u8])) {
         for &x in xs {
             self.push(x, &mut found);
@@ -843,10 +857,24 @@ mod tests {
                 if !d.chains[k].push(dd, d.bit_step) {
                     continue;
                 }
-                let dx: isize = std::env::var("DX").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-                let dl = (d.chains[k].delay as isize + dx).clamp(0, HIST as isize - 1) as usize;
-                let back = (d.at as usize + HIST - dl) % HIST;
-                let b = d.chains[k].decide(d.hist[back]);
+                let b = if std::env::var("DX").is_err() && std::env::var("FRAC").is_err() {
+                    let z = d.edge(k);
+                    d.chains[k].decide(z)
+                } else if let Some(off) = std::env::var("FRAC").ok().and_then(|v| v.parse::<f64>().ok()) {
+                    // the edge was clock/step samples ago; the sample `delay` + that + `off` back, interpolated
+                    let past = d.chains[k].clock as f64 / d.bit_step as f64;
+                    let t = (d.chains[k].delay as f64 + past + off).clamp(0.0, HIST as f64 - 2.0);
+                    let (i, fr) = (t as usize, t.fract());
+                    let a = d.hist[(d.at as usize + HIST - i) % HIST];
+                    let c = d.hist[(d.at as usize + HIST - i - 1) % HIST];
+                    let z = (a.0 + ((c.0 - a.0) as f64 * fr) as i32, a.1 + ((c.1 - a.1) as f64 * fr) as i32);
+                    d.chains[k].decide(z)
+                } else {
+                    let dx: isize = std::env::var("DX").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+                    let dl = (d.chains[k].delay as isize + dx).clamp(0, HIST as isize - 1) as usize;
+                    let back = (d.at as usize + HIST - dl) % HIST;
+                    d.chains[k].decide(d.hist[back])
+                };
                 out[k].push(b);
             }
         }
@@ -952,7 +980,7 @@ mod tests {
         std::eprintln!("EbN0  chain  synced clean   BER      pol/burst clk/burst  frames-good(of runs)");
         let ebs: Vec<f64> = std::env::var("EB").map(|v| v.split(',').map(|x| x.parse().unwrap()).collect()).unwrap_or(std::vec![6.0, 8.0, 10.0, 12.0, 14.0]);
         for ebn0 in ebs {
-            let runs = 60;
+            let runs: u32 = std::env::var("RUNS").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
             let mut tl = [Tally::default(); CHAINS];
             let mut good = 0;
             for r in 0..runs {
