@@ -322,7 +322,7 @@ pub(crate) const SUBS: [((u8, u8), Items); 24 + cfg!(feature = "bt-audio") as us
         "TX delay|300 ms|", txtc!("Carrier before data."),
         "Deviation|Mid|", txtc!("How wide your packets swing; power is 0 5 6 3."),
         "FX.25 on TX|16 bytes|", txtc!("Error correction on what you send."),
-        "Mute speaker|On|", txtc!("Mute packets on the speaker."),
+        "Mute speaker|On|", txtc!("Mute packets and pages on the speaker."),
         "Shared VHF|APRS first|", txtc!("Who gets more time when A or B shares C's VHF chip."),
         "Decode log|Off|", txtc!("Logs packets that failed to decode, with a likely sender."),
         "Auto reply|Off|", txtc!("Replies while you're away. OK opens it: who, when and what.", rm08 = "Replies while you're away. Push opens it: who, when and what."),
