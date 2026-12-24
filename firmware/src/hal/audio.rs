@@ -116,6 +116,7 @@ fn reload(hz: u32) -> u32 {
 /// been through [`super::adc::init`].
 pub fn capture_start() {
     CAPTURING.store(true, Relaxed);
+    crate::board::capture_gate(); // the RM-08's audio gate (nothing on the RT-950)
     pin(GPIOA, 2).config(Mode::Analog);
     critical_section::with(|_| modify(CRM_AHBEN, 0, CRM_AHB_DMA1)); // beside DMA2's users (`dma2_use`)
     super::modify_shared(CRM_APB1EN, 0, CRM_APB1_TMR4);
@@ -149,6 +150,7 @@ pub fn capture_start() {
 /// Capture off: the timer stopped, ADC1 back to software triggers, DMA off.
 pub fn capture_stop() {
     CAPTURING.store(false, Relaxed);
+    crate::board::capture_gate();
     wr(TMR4 + TMR_CTRL1, 0);
     irq::disable(IRQ_ADC_DMA);
     modify(ch(DMA1, 1) + CH_CTRL, DMA_EN, 0);
