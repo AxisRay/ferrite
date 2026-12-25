@@ -108,10 +108,11 @@ impl NearCache {
 /// The Nearby view's rows (CHAN-15): the numbers of the nearest [`NEAR_MAX`] listed channels with a position,
 /// nearest first, and what they were found for ([`near_key`]). Found in one pass when the key changes, never per
 /// draw: the view read its rows again on every redraw, a pass over the channels each, and a full radio (4000
-/// channels with positions) spent seconds a frame (sim/tests/limits.rs). 72 bytes.
+/// channels with positions) spent seconds a frame (sim/tests/limits.rs). The browser's
+/// band views and HF memories keep their few rows' indexes in it the same way (`browse::count`). 72 bytes.
 #[derive(Clone, Copy, Debug)]
 pub struct NearList {
-    key: u32,
+    pub(crate) key: u32,
     pub n: u8,
     pub nums: [u16; NEAR_MAX],
 }

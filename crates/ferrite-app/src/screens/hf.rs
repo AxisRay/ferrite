@@ -9,8 +9,8 @@
 //! 1 MHz), ◀▶ the step (the tuned digit underlined), SIDE2 the mode (its row shown a moment), SIDE1 the band (held:
 //! the one before), * # a narrower or wider filter, digits a frequency (kHz, or MHz with a point; OK enters), hold
 //! 3 / 1 seek, hold 4 the AGC, hold 7 the recent list, hold 9 saves a channel (CHAN-26, KEY-23), hold MENU the
-//! options, BACK leaves HF mode, one level back. SLOT and V/M (held too) do nothing here. Every key shows in the
-//! screen's grid (HF-15). PTT transmits on the HF frequency without going home (HF-23), and refuses on the SI4732's
+//! options, V/M the HF memories (HF-37: the channel browser's view of them), BACK leaves HF mode, one level back. SLOT
+//! and hold V/M do nothing here. Every key shows in the screen's grid (HF-15) or the hint bar. PTT transmits on the HF frequency without going home (HF-23), and refuses on the SI4732's
 //! frequencies and modes (HF-24).
 
 use super::activity::Mode;
@@ -500,6 +500,11 @@ impl HfMem {
         }
     }
 
+    /// The mode as a channel holds it and the Radio task takes it: FM through the narrow filter is NFM (VFO-20).
+    pub(crate) fn full_mode(&self) -> u8 {
+        if self.mode == FM && self.chip1() && self.bw % 2 == 1 { NFM } else { self.mode }
+    }
+
     /// Transmit allowed here: chip 1, FM or AM, 18-64 MHz (HF-22, HF-24). Region and Extend TX are the
     /// Radio task's checks (chapter 15).
     fn can_tx(&self) -> bool {
@@ -518,11 +523,19 @@ pub fn channel_mode_ok(f: Freq10, m: u8) -> bool {
 pub fn recall(app: &mut App, c: &crate::chan::Channel) {
     let patch = app.radio.ssb_patch;
     let m = if app.set.hf.allowed(c.cfg.mode, patch) && channel_mode_ok(c.rx, c.cfg.mode) { c.cfg.mode } else { AM };
+    // HF-37: a channel's bandwidth is its mode's (VFO-20), and HF mode's narrow FM is FM with the narrow filter
+    let (m, bw) = match m {
+        FM => (FM, 0),
+        NFM => (FM, 1),
+        m => (m, app.set.hf.bw),
+    };
+    let h = app.set.hf;
     if in_hf(app) {
-        tune_to(app, c.rx, Some(m));
+        app.home_or_hf();
+        tune_vfo(app, c.rx, Some(m), Some((h.step, bw, h.bfo)));
     } else {
         app.set.hf.freq = c.rx.clamp(BOTTOM, TOP - 1);
-        app.set.hf.mode = m;
+        (app.set.hf.mode, app.set.hf.bw) = (m, bw);
         app.go_home();
         app.open(Dest::HfMode);
     }
@@ -623,7 +636,7 @@ pub(crate) fn send(app: &mut App) {
         app.radio.hf_patch_at = 0;
     }
     app.radio.hf_ssb = ssb;
-    app.out.push(RadioCmd::Hf { freq: h.freq, mode: h.mode, on: true });
+    app.out.push(RadioCmd::Hf { freq: h.freq, mode: h.full_mode(), on: true });
 }
 
 fn tune_to(app: &mut App, f: Freq10, mode: Option<u8>) {
@@ -653,7 +666,7 @@ fn ssb_defaults(mode: u8) -> (u8, u8, i16) {
 /// [`tune_to`], with a band's remembered step, bandwidth and fine tune (HF-27).
 fn tune_vfo(app: &mut App, f: Freq10, mode: Option<u8>, rest: Option<(u8, u8, i16)>) {
     let h = &mut app.set.hf;
-    let was_high = h.ssb_high();
+    let (was_high, was_chip1) = (h.ssb_high(), h.chip1());
     h.keep_band(); // HF-27: the band being left keeps this VFO
     if let Some((step, bw, bfo)) = rest {
         (h.step, h.bw, h.bfo) = (step, bw, bfo);
@@ -664,6 +677,10 @@ fn tune_vfo(app: &mut App, f: Freq10, mode: Option<u8>, rest: Option<(u8, u8, i1
     }
     if !h.allowed(h.mode, app.radio.ssb_patch) {
         h.mode = if h.freq >= CHIP1_FROM { FM } else { AM };
+    }
+    // HF-10.3: the SI4732's filters aren't chip 1's: onto chip 1 it is wide until narrowed there
+    if rest.is_none() && h.chip1() && !was_chip1 {
+        h.bw = 0;
     }
     // HF-10.1: going into SSB past 18 MHz says it's an experiment, once each way in
     if h.ssb_high() && !was_high {
@@ -751,7 +768,15 @@ impl Hf {
             2 => h.agc = cyc(h.agc, crate::settings::AGC_MAX as i32 + 1),
             _ => {}
         }
-        app.send_si_opts(); // HF-35: the bandwidth and AGC reach the SI4732
+        send_bw(app);
+    }
+}
+
+/// HF-35: the bandwidth and AGC reach the SI4732; on chip 1 the filter goes with the mode (HF-10.3).
+fn send_bw(app: &mut App) {
+    app.send_si_opts();
+    if app.set.hf.chip1() {
+        send(app);
     }
 }
 
@@ -882,7 +907,7 @@ impl View for Hf {
         b.set(b"HF"); // HF-5
     }
 
-    fn key(self, app: &mut App, e: KeyEvent, _: &impl ChannelStore) {
+    fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
         use Press::*;
         if !self.loaded {
             if (e.key, e.press) == (Key::Exit, Short) {
@@ -964,7 +989,7 @@ impl View for Hf {
                 let n = if h.rx() == 2 { 2 } else { 4 };
                 let bw = app.set.hf.bw as i32 + if e.key == Key::Star { 1 } else { -1 };
                 app.set.hf.bw = bw.clamp(0, n - 1) as u8;
-                app.send_si_opts(); // HF-35
+                send_bw(app);
             }
             (Key::Digit(d), Short) => {
                 app.radio.hf_entry = d as u32;
@@ -983,8 +1008,13 @@ impl View for Hf {
                 app.open(Dest::SaveChannel);
                 app.screen = Screen::Save(super::save::Save::hf());
             }
+            // HF-37: the memories, as V/M's channels on home
+            (Key::VfoMem, Short) => {
+                let b = super::browse::hf_view(store, app);
+                app.open_screen(Screen::Browse(b));
+            }
             // HF-13; hold V/M too (KEY-23: no zones in HF mode)
-            (Key::Slot | Key::VfoMem, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", by_radio!(b"BACK leaves", rm08 = b"EXIT leaves"), false),
+            (Key::Slot, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", by_radio!(b"BACK leaves", rm08 = b"EXIT leaves"), false),
             (Key::Exit, Short) => app.back(), // HF-4: BACK leaves HF mode, one level back
             _ => {}
         }
@@ -1062,7 +1092,7 @@ impl View for Hf {
         } else if self.n > 0 {
             hints!("*" "Point", "OK" "Go", "BACK" "Cancel")
         } else {
-            hints!("Knob" "Tune", LR "Step", "Hold MENU" "More")
+            hints!(LR "Step", "V/M" "Memory", "Hold MENU" "More")
         }
     }
 }

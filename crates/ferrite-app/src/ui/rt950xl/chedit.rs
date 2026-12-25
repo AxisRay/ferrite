@@ -22,13 +22,15 @@ use ufmt::uwrite;
 /// [`ChEdit`]'s drawing.
 pub(super) fn render(this: ChEdit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     let a = app.active;
-    let Some(ch) = app.slots[a as usize].ch else { return };
+    let Some(ch) = this.channel(app, cx.store) else { return };
     let cell = this.cell;
     // Top line: letter, number, the zone box, EDIT.
     let zone = cx.store.zone_label(ch.zone, b"None", b"?");
     let zone = zone.as_bytes();
     if app.dirty(R_TOP, Mix::new().h(&a).h(&ch.num).h(&zone).h(&(cell == ZONE)).get()) {
-        w::badge(lcd, 7, TOP.0 + 2, a, true, BG);
+        if this.num.is_none() {
+            w::badge(lcd, 7, TOP.0 + 2, a, true, BG);
+        }
         let mut l = Buf::<32>::new();
         chan_label(ch.num, &mut l);
         // the zone box starts after the number as wide as it is ("CH 1234" with 4,000 channels), so it never
@@ -59,7 +61,7 @@ pub(super) fn render(this: ChEdit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
             Cell::F(f) => {
                 f.text(&ch, app.set.home_ch, false, &mut v);
                 if let ChField::It(it) = f {
-                    grey = app.greyed(it).is_some();
+                    grey = this.greyed(app, it, &ch).is_some();
                     if it == crate::slot::Item::Offset && ch.cfg.split && w::start_of(v.as_bytes(), &BODY, GPITCH - 15).len() < v.len() {
                         v.set(b"Split"); // (over 1 GHz, "TX 1303.725": wider than the cell; the slot's editor has it whole)
                     }
@@ -85,10 +87,10 @@ pub(super) fn render(this: ChEdit, app: &mut App, lcd: &mut impl Panel, cx: &Cx<
         (ZONE, _) => note.set(b"Knob: move it to another zone"),
         (NAME, _) => note.set(b"OK: type the name, 16 at most"),
         (FREQ, _) => note.set("Knob: step \u{b7} OK: type it".as_bytes()),
-        (_, Some(Cell::F(ChField::It(it)))) if app.greyed(it).is_some() => {
+        (_, Some(Cell::F(ChField::It(it)))) if this.greyed(app, it, &ch).is_some() => {
             note.set(it.label().as_bytes());
             note.push(b": ");
-            note.push(app.greyed(it).unwrap_or("").as_bytes());
+            note.push(this.greyed(app, it, &ch).unwrap_or("").as_bytes());
             col = AMBER;
         }
         (_, Some(Cell::Number)) => note.set(b"Knob: to the next free number"),

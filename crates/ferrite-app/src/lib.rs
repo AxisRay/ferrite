@@ -581,6 +581,8 @@ pub struct App {
     /// The channel write for the store's owner ([`App::pop_write`]): one, as every input makes at most one and
     /// the owner drains after every input.
     write: Option<ChanWrite>,
+    /// EDIT-8: `write` is with the store already and stays here only for the editor of a stored channel ([`App::latest`]).
+    write_sent: bool,
     /// The text being typed (A7): a channel name, a callsign; shared by the text entry and the forms that
     /// open it, as only one text is edited at a time.
     text: Buf<16>,
@@ -747,6 +749,7 @@ impl App {
             star_at: 0,
             out: Outbox { q: ferrite_core::cmdq::CmdRing::new(), sync: 0, cur: NO_SLOT, step: 0 },
             write: None,
+            write_sent: false,
             text: Buf::new(),
             contact_call: Buf::new(),
             back: [None; BACK_DEPTH],
@@ -908,28 +911,49 @@ impl App {
     }
 
     /// The next channel write for the store's owner (the store writer; the simulator's store). Drained, like
-    /// [`App::pop_cmd`], after every input.
+    /// [`App::pop_cmd`], after every input. While a stored channel's editor is up, a copy stays: the store writes it a
+    /// moment later, and the knob's next step goes from it (EDIT-8).
     pub fn pop_write(&mut self) -> Option<ChanWrite> {
-        self.write.take()
+        let editing = matches!(self.screen, Screen::ChEdit(e) if e.num.is_some());
+        if self.write_sent {
+            if !editing {
+                (self.write, self.write_sent) = (None, false);
+            }
+            return None;
+        }
+        let w = self.write.take();
+        if let (true, Some(ChanWrite::Put { ch, .. })) = (editing, w) {
+            (self.write, self.write_sent) = (Some(ChanWrite::Put { ch, from: None }), true);
+        }
+        w
+    }
+
+    /// Channel `num` as last written, the store's own copy not caught up yet included (EDIT-8).
+    pub(crate) fn latest(&self, num: u16, store: &impl chan::ChannelStore) -> Option<chan::Channel> {
+        match self.write {
+            Some(ChanWrite::Put { ch, .. }) if ch.num == num => Some(ch),
+            _ => store.get(num),
+        }
     }
 
     /// CHAN-38: a write the store's queue had no room for, back in front to go on the next pass (a later write of the
     /// same channel still replaces it).
     pub fn keep_write(&mut self, w: ChanWrite) {
-        if self.write.is_none() {
-            self.write = Some(w);
+        if self.write.is_none() || self.write_sent {
+            (self.write, self.write_sent) = (Some(w), false);
         }
     }
 
     /// Queues a write; a later write of the same channel replaces it (keeping where it came from).
     pub(crate) fn write(&mut self, w: ChanWrite) {
+        let sent = core::mem::take(&mut self.write_sent);
         if let (Some(ChanWrite::Put { ch: c, from: f }), ChanWrite::Put { ch, from }) = (self.write, w) {
             if c.num == ch.num || Some(c.num) == from {
                 self.write = Some(ChanWrite::Put { ch, from: f.or(from).filter(|&n| n != ch.num) });
                 return;
             }
         }
-        debug_assert!(self.write.is_none(), "one channel write per input: {:?} then {:?}", self.write, w);
+        debug_assert!(self.write.is_none() || sent, "one channel write per input: {:?} then {:?}", self.write, w);
         self.write = Some(w);
     }
 
@@ -961,6 +985,11 @@ impl App {
         }
     }
 
+    /// EDIT-8: [`App::put_channel`] for a channel moved here from number `from`.
+    pub(crate) fn put_channel_from(&mut self, c: chan::Channel, from: Option<u16>) {
+        self.put_channel_as(c, ChanWrite::Put { ch: c, from });
+    }
+
     fn put_channel_as(&mut self, c: chan::Channel, w: ChanWrite) {
         self.write(w);
         self.channel_put(c);
@@ -982,7 +1011,7 @@ impl App {
 
     /// A channel write is waiting for [`App::pop_write`] (the terminal runs its next line only after it).
     pub fn write_pending(&self) -> bool {
-        self.write.is_some()
+        self.write.is_some() && !self.write_sent
     }
 
     /// Deletes a channel (CHAN-13): slots on it go to VFO, and it stops being the home channel (CHAN-18).
@@ -1800,7 +1829,7 @@ impl App {
         // MENU-28: a menu's timeout is 0 7 9's (Off never); other screens keep their own (EDIT-6)
         let timeout = self.screen.timeout().and_then(|t| if t == MENU_TIMEOUT_MS { self.set.menu_timeout_ms() } else { Some(t) });
         if timeout.is_some_and(|t| now.wrapping_sub(self.last_input) >= t) {
-            self.go_home();
+            self.home_or_hf();
         }
         if const { ferrite_ui::panel::W > ferrite_ui::panel::H } {
             self.drive.step(now, store.data().fix().map(|f| f.speed_kmh)); // 0 7 3 5's Auto (a constant: not on the RT-950)
@@ -1969,6 +1998,23 @@ impl App {
         self.back = [None; BACK_DEPTH];
         self.group_rows = [0; screens::groups::MEMO_BYTES]; // MENU-24: remembered for one visit to the menu
         self.reconcile_mode(); // MODE-1: a scope, search or repeater stops with its screen, before what follows
+    }
+
+    /// Home, or in HF mode its screen (HF-4: only BACK and hold BACK leave HF mode): an idle screen's timeout, and a
+    /// channel recalled or copied to a slot.
+    pub(crate) fn home_or_hf(&mut self) {
+        if matches!(self.screen, Screen::Hf(_)) && screens::hf::in_hf(self) {
+            return;
+        }
+        match self.back.iter().rposition(|s| matches!(s, Some(Screen::Hf(_)))) {
+            Some(i) if screens::hf::in_hf(self) => {
+                if let Some(Screen::Hf(h)) = self.back[i] {
+                    self.screen = Screen::Hf(screens::hf::Hf { menu: false, ..h });
+                }
+                self.back[i..].fill(None);
+            }
+            _ => self.go_home(),
+        }
     }
 
     /// Opens a screen by where it is in the manual ([`Dest`]), remembering this one for BACK. Screens not built

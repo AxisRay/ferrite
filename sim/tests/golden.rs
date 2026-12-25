@@ -690,10 +690,11 @@ fn acars_matches_its_goldens() {
 /// list, a mode running. HOME-9 (a toast), KEY-14 (locked), SBAR-9 (the battery or supply low), TX-1.1 (half a minute
 /// into a transmission), SQL-9.2 (monitor), XB-2 and XB-19 (the crossband repeater refused, passing, and an alert's
 /// banner on it), SCAN-1 (a scan on a hit), CHAN-5 (a 16-character name in each layout and the browser), HF-14 and
-/// HF-20 (HF options; no SSB patch), LINK-9 (a write part way), GPS-3 (no fix), APRS-18 (typing a message), SAT-17.1
+/// HF-20 (HF options; no SSB patch), HF-37 (HF mode's memories, one's editor, none), LINK-9 (a write part way), GPS-3 (no fix), APRS-18 (typing a message), SAT-17.1
 /// (a pass, before and while it's up), and empty lists on a radio just installed.
 #[test]
 fn states_match_their_goldens() {
+    use ferrite_app::chan::ChannelStore;
     use ferrite_core::keys::Key;
     let sat = jump_names().position(|n| n.ends_with("Satellites")).unwrap();
     let gps = jump_names().position(|n| n.ends_with("GPS position")).unwrap();
@@ -749,6 +750,24 @@ fn states_match_their_goldens() {
     }
     r.wait(500);
     shot("long-name-browser", &r);
+
+    // HF-37, EDIT-8: HF mode's memories on V/M, one's editor from ABC, and the list with none
+    let mut r = Radio::new();
+    r.run("menu 0 3 3; wait 9s; press VM; wait 500ms; expect screen \"Channel browser\"");
+    for n in (0..r.sim.store().count()).filter_map(|i| r.sim.store().by_number(i)).filter(|c| c.is_hf()).map(|c| c.num).collect::<Vec<_>>() {
+        assert!(r.sim.store().data().request(ferrite_app::data::Op::DeleteChannel(n)));
+    }
+    r.wait(500).expect_text("No HF memories");
+    shot("hf-memories-none", &r);
+    for (num, zone, rx, mode, name) in [(100, 0, 707_400, 3, "FT8 40 m"), (101, 1, 1_000_000, 2, "WWV"), (102, 1, 2_718_500, 1, "CB 19"), (103, 0, 2_960_000, 0, "10 m calling")] {
+        let mut c = ferrite_app::chan::channel(num, zone, rx, name, ferrite_app::slot::DEFAULT_CFG);
+        (c.cfg.mode, c.cfg.narrow) = (mode, mode == 1);
+        assert!(r.sim.store().put_with_position(c, None));
+    }
+    r.run("wait 500ms; press DOWN; press DOWN; wait 500ms");
+    shot("hf-memories", &r);
+    r.run("press SLOT; press OK; wait 500ms; expect screen \"Channel editor\"");
+    shot("hf-memory-editor", &r);
 
     let mut r = Radio::new();
     r.sim.device_mut().selftest.ssb_patch = false;

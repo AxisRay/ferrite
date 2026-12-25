@@ -103,7 +103,7 @@ impl TextFor {
         let s = &app.slots[app.active as usize];
         match self {
             TextFor::ChannelName => s.ch.map_or(Buf::new(), |c| Buf::from(c.name())),
-            TextFor::Channel(n) => store.get(n).map_or(Buf::new(), |c| Buf::from(c.name())),
+            TextFor::Channel(n) => app.latest(n, store).map_or(Buf::new(), |c| Buf::from(c.name())),
             TextFor::SaveName => app.text,
             TextFor::Zone(z) => store.zone_name(z).unwrap_or_default(),
             TextFor::Preset(i) => store.data().preset(i).map_or(Buf::new(), |p| Buf::from(p.name.as_bytes())),

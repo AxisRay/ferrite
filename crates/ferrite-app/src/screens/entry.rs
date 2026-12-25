@@ -562,6 +562,18 @@ fn commit(e: Entry, app: &mut App, store: &impl ChannelStore) {
         return;
     }
     let Some(f) = e.freq() else { return };
+    if let Some(old) = e.stored(app, store) {
+        // EDIT-8: an HF memory, below 18 MHz too; it stays one
+        let c = crate::chan::Channel { rx: f, ..old };
+        if !(crate::chan::CH_LO..crate::chan::HF_TOP).contains(&f) {
+            return app.toast_t(b"HF memory", txt!("0.15 to 64 MHz"));
+        }
+        if let Err(r) = crate::chfield::check_edit(&c) {
+            return app.refusal_toast(r);
+        }
+        super::chedit::put_stored(app, &old, c);
+        return app.back();
+    }
     if let EntryFor::Setting(fs) = e.to {
         // MENU-31: the setting's own range; a refusal leaves the digits on show to fix
         return match fs.set(app, store, f) {
@@ -649,6 +661,12 @@ match self.to {
 }
     }
 
+    /// EDIT-8: the stored channel whose frequency is typed.
+    fn stored(self, app: &App, store: &impl ChannelStore) -> Option<crate::chan::Channel> {
+        let e = super::chedit::open_editor(app).filter(|_| self.to == EntryFor::ChannelFreq)?;
+        app.latest(e.num?, store)
+    }
+
     /// The rows and note for what is typed so far.
     pub fn info(self, app: &App, store: &impl ChannelStore, dev: &ferrite_core::msg::Device) -> Info {
             let mut rows: [(&'static [u8], Buf<40>, u16); 4] = [(b"", Buf::new(), TEXT), (b"", Buf::new(), TEXT), (b"", Buf::new(), TEXT), (b"", Buf::new(), TEXT)];
@@ -679,6 +697,11 @@ match self.to {
                 }
                 rows[1].0 = b"Takes";
                 rows[1].1.set(fs.takes().as_bytes());
+            } else if let Some(c) = self.stored(app, store) {
+                rows[0].0 = b"Now";
+                rows[0].1.set(w::freq3(c.rx).as_bytes());
+                rows[1].0 = b"Takes";
+                rows[1].1.set(b"0.15-64 MHz");
             } else if self.freq_mode() {
                 if let Some(f) = self.freq() {
                     // VFO-12: tuned exactly as typed; the step row says whether it sits on the step's grid.
