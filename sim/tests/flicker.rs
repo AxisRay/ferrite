@@ -319,8 +319,11 @@ const BUDGET: &[(&str, u64)] = &[
 const BUDGET_WIDE: &[(&str, u64)] = &[
     // the same rows as the RT-950's (145,648 px there, a budget with no headroom), between the same 12 px margins:
     // 296 px wide against 216, x 1.37 (200,048 px measured Dec 1, 2026; 202,104 under the bezel's taller bars,
-    // Dec 8, 2026)
-    ("A5 Value editor", 203000),
+    // Dec 8, 2026). Since Dec 24, 2026 the run's ▼ and ▲ step the value too on the RM-08 (MENU-17), two more redraws of
+    // the knob's size: 292,720 px, the second one (power) 141,632, and SSTV's two more pictures 203,896
+    ("A5 Value editor", 296000),
+    ("A5 Value editor #2", 144000),
+    ("B25 SSTV", 207000),
     // the RM-08's 16 px rows (24 px, the preset's seven) and its help column: 79,156 px measured Dec 7, 2026; 81,344
     // under the bezel's taller bars, Dec 8, 2026
     ("A11 Range preset", 82000),

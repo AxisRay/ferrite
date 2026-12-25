@@ -755,6 +755,8 @@ pub async fn task() {
     // panel for a viewer that stopped reading)
     #[cfg(feature = "screen-mirror")]
     let mut mirror_hold_at: Option<u32> = None;
+    #[cfg(feature = "screen-mirror")]
+    let mut mirror_first = false; // LINK-80.1: Bluetooth's next event is the stream's first
     let mut house_at = 0u32; // PWR-26.15
     // SAFE-8.4 (#559): when a redraw at 24 MHz was last slow (the governor's slow reason), and the switches put off
     // by a port still sending, last seen.
@@ -973,6 +975,15 @@ pub async fn task() {
             if fed || house || ports.busy() || ports.live(app, now_ms()) {
                 ports.poll(app, store, &dev, &live, now_ms(), &mut Out(&TERM_OUT, cable_free), &mut Out(&BT_OUT, true));
             }
+            // LINK-80.1: the RM-08's screen to a viewer on Bluetooth: what the last draw left in the mirror's ring
+            #[cfg(feature = "screen-mirror")]
+            {
+                let (want, start) = ports.screen_wanted();
+                mirror_first |= crate::tasks::link::mirror_bt(want, start, ports.screen_pixels());
+                if ports.screen(now_ms(), mirror_first, &mut crate::tasks::link::mirror_bt_get, &mut Out(&BT_OUT, true)) {
+                    mirror_first = false;
+                }
+            }
             if cable_free {
                 crate::hal::uart::tx_ring(crate::report::UART_CPS, &TERM_OUT); // decision 290: the interrupt sends it
             }
@@ -1044,7 +1055,8 @@ pub async fn task() {
             #[cfg(feature = "bt-audio")]
             {
                 let s = super::bt08::status();
-                (dev.bt08, dev.bt) = (s.phase, s.audio);
+                super::bt08::LINK.store(dev.bt, Relaxed);
+                (dev.bt08, dev.bt) = (s.phase, dev.bt || s.audio);
                 super::bt08::ui_turn(app);
             }
             dev.link = ferrite_core::msg::LinkLive {

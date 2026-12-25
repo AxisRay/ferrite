@@ -825,11 +825,9 @@ impl App {
         }
     }
 
-    /// C is held for APRS packets (APRS mode, KISS, the app over the link or Tracker, not Pager): Mute speaker's
-    /// (APRS-2).
+    /// C is held for data (APRS mode, KISS, the app over the link, Tracker or Pager): Mute speaker's (APRS-2).
     pub(crate) fn c_packets(&self) -> bool {
-        let h = self.aprs_st & HELD;
-        h != 0 && h != Holder::bits(Some(Holder::Pager))
+        self.aprs_st & HELD != 0
     }
 
     /// The APRS-slot commands for the Radio task: C kept awake with receive priority (APRS mode, KISS:
@@ -967,8 +965,15 @@ impl App {
             4 => {
                 // DEC-20: what Pager took C from
                 let mut b = Buf::<28>::new();
-                let _ = uwrite!(b, "C on {}", Txt(crate::slot::mhz3(self.set.pocsag_freq).as_bytes()));
-                if was != 0 && was != 4 {
+                let took = was != 0 && was != 4;
+                if took && self.set.aprs_mute {
+                    b.push(b"C muted"); // APRS-2; the frequency has no room beside what it took C from
+                } else {
+                    let on: &[u8] = if self.set.aprs_mute { b"C muted " } else { b"C on " };
+                    b.push(on);
+                    b.push(crate::slot::mhz3(self.set.pocsag_freq).as_bytes());
+                }
+                if took {
                     let _ = uwrite!(b, ", {} off", crate::settings::APRS_WAS[was as usize]);
                 }
                 self.show_toast(b"Pager on", b.as_bytes(), false);

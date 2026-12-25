@@ -395,6 +395,9 @@ pub mod event {
     pub const TEXTS: u8 = 2;
     /// `SUBSCRIBE`'s flags bit (LINK-44.1, 0.9.15): heard events carry each station's APRS symbol ([`HEARD_SYMBOL`]).
     pub const SYMBOLS: u8 = 4;
+    /// `SUBSCRIBE`'s flags bit (LINK-80.2): the RM-08's screen as pixels ([`SCREEN`]), for a viewer that can't draw
+    /// this radio's commands.
+    pub const PIXELS: u8 = 8;
     /// Kinds: a station heard (the count, then the station as `HEARD` gives it).
     pub const HEARD: u8 = 1;
     /// A new message, in or out (the count, then the message as `MSGS` gives it).
@@ -425,6 +428,17 @@ pub mod event {
     /// The band scope (LINK-84.2), to the session that started it (`msg::SCOPE`, no mask bit): [`super::scope::Head`]
     /// alone when something about it changed, or the head and a sweep's levels ([`super::scope::levels`]).
     pub const SCOPE: u8 = 10;
+    /// The RM-08's screen over Bluetooth (LINK-80.1), in place of [`UI`]: flags (bit 0, [`SCREEN_START`]), then the
+    /// next bytes of the screen mirror's stream, as its USB reports carry it (`at32_usbd::screen`). An op can go on
+    /// in the next event. A lost event: subscribe again without [`RENEW`], and the whole screen comes.
+    pub const SCREEN: u8 = 11;
+    /// [`SCREEN`]'s flag: the stream starts over here, from a SYNC; what was left of an op before it is void.
+    pub const SCREEN_START: u8 = 1;
+    /// [`SCREEN`] events on their way at most: more overfill the RM-08's module, which then loses bytes. The viewer
+    /// says what it has with a [`RENEW`] whose fourth byte is the last event's counter, every second event or so;
+    /// unheard for [`SCREEN_WAIT_MS`], the radio goes on.
+    pub const SCREEN_WINDOW: u8 = 4;
+    pub const SCREEN_WAIT_MS: u32 = 1000;
     /// The UI's least gap by default: Bluetooth 500 ms, the cable 200 ms; at least 100 ms.
     pub const UI_GAP_BT_MS: u32 = 500;
     pub const UI_GAP_CABLE_MS: u32 = 200;

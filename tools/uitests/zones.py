@@ -217,8 +217,9 @@ def zones_nearby_row_only_with_a_position(t):
         t.eq(u.id, "Browse", "OK on Nearby: the channel browser's Nearby view")
         t.home()
         f.nowhere()
-        u = t.keys("OK 0 2 3")
-        t.eq(nearby(u), None, "no fix, no fixed position: no Nearby row")
+        t.keys("OK 0 2 3")
+        # on a radio the readback can come a moment before the position is dropped
+        u = t.wait(lambda u: u.id == "Zones" and nearby(u) is None, 1.0, "no fix, no fixed position: no Nearby row")
         t.eq(u.sel["name"], first, "on the first zone")
         u = t.keys("UP")
         t.check(u.sel and u.sel.get("kind") == "local" and u.sel["name"] == "Local", "▲ wraps to the last row: Local (CHAN-34)",

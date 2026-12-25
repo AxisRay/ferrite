@@ -614,7 +614,7 @@ impl Session {
                 Some(b) => {
                     let r = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
                     // LINK-15.1: on Bluetooth, the module's two rates (the host unlocks the module after this answer)
-                    let ok = if self.trusted { wire::RATES.contains(&r) && r <= self.max_baud } else { wire::BT_RATES.contains(&r) };
+                    let ok = if self.trusted { wire::RATES.contains(&r) && r <= self.max_baud } else { !ferrite_core::model::BT_ONE_RATE && wire::BT_RATES.contains(&r) };
                     if ok {
                         self.baud = Some(r);
                         Status::Ok
@@ -708,7 +708,7 @@ impl Session {
             // what=2: the compact one-line status (`ui status`), for a slow link; 4 the radio itself (LINK-19.6).
             msg::UI => match p.first().copied().unwrap_or(0) {
                 // LINK-80: the RM-08 mirrors its screen as pixels over USB; the screen's description isn't built
-                #[cfg(feature = "pixel-mirror")]
+                #[cfg(all(feature = "pixel-mirror", not(feature = "screen-readback")))]
                 0 | 3 => Status::Refused,
                 w @ (0..=4) => {
                     self.run = Run::List(UI_LISTS[w as usize], 0);

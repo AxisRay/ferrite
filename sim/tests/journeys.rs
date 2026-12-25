@@ -417,6 +417,43 @@ fn quick_settings() {
     r.run("type 0; expect screen \"More\"; expect text \"9 System\"");
 }
 
+/// MENU-17, KEY-19 on the RM-08, whose mic has ▲▼ and no ◀▶ (Alex's report on his radio, Dec 24, 2026: the arrows did nothing
+/// in Mode): in a quick setting's editor ▲▼ go up and down its values as the knob does, OK keeps, BACK puts the old value
+/// back (MENU-20); squelch is a level, ▲ is up. In quick settings itself ▲▼ still move between the rows (MENU-16).
+#[test]
+fn rm08_arrows_step_the_value_editor() {
+    if ferrite_core::model::MODEL.id != 2 {
+        return;
+    }
+    let cfg = |r: &Radio| *r.sim.app().slot(0).cfg();
+    // Mode: ▼ is one knob click on, ▲ one back
+    let mut r = Radio::new();
+    r.run("press OK; type 3; press OK; expect screen \"Value editor\"");
+    let was = cfg(&r).mode;
+    r.knob(1);
+    let next = cfg(&r).mode;
+    assert_ne!(next, was);
+    r.knob(-1);
+    assert_eq!(cfg(&r).mode, was);
+    r.run("press DOWN");
+    assert_eq!(cfg(&r).mode, next, "DOWN steps the mode");
+    r.run("press UP");
+    assert_eq!(cfg(&r).mode, was, "UP steps it back");
+    r.run("press DOWN; press BACK; expect screen \"Quick\"");
+    assert_eq!(cfg(&r).mode, was, "BACK puts it back");
+    r.run("press OK; press DOWN; press OK; expect screen \"Quick\"");
+    assert_eq!(cfg(&r).mode, next, "OK keeps it");
+    r.run("press DOWN; press UP; expect screen \"Quick\"");
+    assert_eq!(cfg(&r).mode, next, "in quick settings the arrows move between the rows");
+    // Squelch: a level, ▲ is up, as the knob clockwise
+    r.run("type 1; press OK; expect screen \"Value editor\"; type 3");
+    let l = r.sim.app().sq_level(0);
+    r.run("press UP");
+    assert_eq!(r.sim.app().sq_level(0), l + 1, "UP is a level higher");
+    r.run("press DOWN; press DOWN");
+    assert_eq!(r.sim.app().sq_level(0), l - 1);
+}
+
 /// Hold BACK goes home from any screen (KEY-5).
 #[test]
 fn hold_back_goes_home() {

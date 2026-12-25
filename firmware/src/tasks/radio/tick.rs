@@ -296,6 +296,7 @@ impl Radio {
             // SQL-18.5: this reading counts for the time since the last (10 ms in watch or scan, 50 ms alone)
             let dt = now.wrapping_sub(self.sq_at[n as usize]).min(1000) as u16;
             self.sq_at[n as usize] = now;
+            let close_ms = ferrite_core::softsq::chip_close_ms(self.tuned[n as usize].map_or(u32::MAX, |(_, f)| f)); // SQL-18.11
             let fast = self.scans.get(s as usize).is_some_and(|sc| sc.listening()) || aprs;
             let decided = match soft {
                 Some(regs) => {
@@ -325,7 +326,7 @@ impl Radio {
                 None => {
                     #[cfg(feature = "bench")]
                     let was = self.chip_sq[n as usize].open();
-                    let o = self.chip_sq[n as usize].step(st.squelch_open, fast, dt);
+                    let o = self.chip_sq[n as usize].step(st.squelch_open, fast, dt, close_ms);
                     rise[n as usize] = self.chip_sq[n as usize].rising();
                     #[cfg(feature = "bench")]
                     if st.squelch_open && !self.sq_tuned[n as usize].1 {

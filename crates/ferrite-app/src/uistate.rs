@@ -46,10 +46,10 @@ use ufmt::uwrite;
 
 /// The structured lines of the screens other than home (`row`, `sat`, `setup`, ...) are for the PC's UI tests: bench
 /// builds and the simulator have them. A user build's Live View reads the drawn texts (LINK-19.5), so it leaves them out.
-const SCREEN_LINES: bool = cfg!(any(feature = "bench", not(target_os = "none")));
+const SCREEN_LINES: bool = cfg!(any(feature = "bench", feature = "screen-readback", not(target_os = "none")));
 
 /// Line `i` of the description into `out`; false past the last.
-#[cfg(not(feature = "pixel-mirror"))]
+#[cfg(any(not(feature = "pixel-mirror"), feature = "screen-readback"))]
 pub fn line<S: ChannelStore>(app: &App, st: &S, dev: &Device, live: &LiveAll, i: u16, out: &mut Line) -> bool {
     out.clear();
     let mut d = Desc { want: i, n: 0, out, got: false, bare: false, all: None };
@@ -60,7 +60,7 @@ pub fn line<S: ChannelStore>(app: &App, st: &S, dev: &Device, live: &LiveAll, i:
 /// LINK-19.5: line `i` of the readback with the screen as drawn when `texts`: the description without the screen's
 /// own lines (its rows, values, help: the drawing says them), then `t` lines (see [`Listener`]); as [`line`] without
 /// `texts`, and for home's default layout, which keeps its structured cards (its meters and card shapes aren't text).
-#[cfg(not(feature = "pixel-mirror"))]
+#[cfg(any(not(feature = "pixel-mirror"), feature = "screen-readback"))]
 pub fn line_all<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, live: &LiveAll, texts: bool, i: u16, out: &mut Line) -> bool {
     out.clear();
     let mut d = Desc { want: i, n: 0, out, got: false, bare: false, all: None };
@@ -71,7 +71,7 @@ pub fn line_all<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, live: &Liv
 /// Every line of [`line_all`] in order, to `f`, from one description of the screen (LINK-47): a line at a time
 /// described it all again for each, and a page that searches the channels cost seconds (the Zones page's preview, a
 /// watchdog restart with Live View open on a full radio). `buf` is the line being written.
-#[cfg(not(feature = "pixel-mirror"))]
+#[cfg(any(not(feature = "pixel-mirror"), feature = "screen-readback"))]
 pub fn each_line<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, live: &LiveAll, texts: bool, buf: &mut Line, f: &mut dyn FnMut(&[u8])) {
     buf.clear();
     let mut d = Desc { want: 0, n: 0, out: buf, got: false, bare: false, all: Some(f) };
@@ -79,7 +79,7 @@ pub fn each_line<S: ChannelStore>(app: &mut App, st: &S, dev: &Device, live: &Li
     d.end();
 }
 
-#[cfg(not(feature = "pixel-mirror"))]
+#[cfg(any(not(feature = "pixel-mirror"), feature = "screen-readback"))]
 #[inline(never)]
 fn all_lines<S: ChannelStore>(app: &mut App, cx: &Cx<S>, texts: bool, d: &mut Desc) {
     // Home's default layout keeps its structured cards; its other two (HOME-3) and Low Power Mode's are sent as drawn
@@ -93,13 +93,13 @@ fn all_lines<S: ChannelStore>(app: &mut App, cx: &Cx<S>, texts: bool, d: &mut De
 
 /// The pixel mirror's build (`pixel-mirror`, the RM-08: its USB carries the screen's pixels, LINK-18): no description
 /// of the screen; the readback's screen lines are refused by their callers.
-#[cfg(feature = "pixel-mirror")]
+#[cfg(all(feature = "pixel-mirror", not(feature = "screen-readback")))]
 pub fn line<S: ChannelStore>(_app: &App, _st: &S, _dev: &Device, _live: &LiveAll, _i: u16, out: &mut Line) -> bool {
     out.clear();
     false
 }
 
-#[cfg(feature = "pixel-mirror")]
+#[cfg(all(feature = "pixel-mirror", not(feature = "screen-readback")))]
 pub fn line_all<S: ChannelStore>(_app: &mut App, _st: &S, _dev: &Device, _live: &LiveAll, _texts: bool, _i: u16, out: &mut Line) -> bool {
     out.clear();
     false

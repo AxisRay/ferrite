@@ -171,6 +171,7 @@ impl Radio {
         if self.path.keyed().is_some() {
             AMP_EN[0].write(true); // the audio stage carries the repeat audio (stock: PB8 on)
             AMP_EN[1].write(spk);
+            crate::board::relay_audio(spk); // the RM-08's audio gate open for the pass, its mute by the speaker
         } else {
             speaker(spk);
         }
@@ -194,7 +195,7 @@ impl Radio {
     }
 
     /// A pass: the other side's chip keyed on its own receive frequency (XB-18) with its tone, at the repeater's
-    /// power (XB-3: Low or Mid), through the sequencer's checks; the receiving chip stays in receive (XB-6). The
+    /// power (XB-3: Low, or Mid on the RT-950 Pro), through the sequencer's checks; the receiving chip stays in receive (XB-6). The
     /// engine may key on an open it heard on `from` while the hop has the receive path on the other side (whose
     /// chip transmits): the key-up selects `from`'s receiver first (XB-5, decision 163), and the tick listens
     /// there until the pass ends, then hops again.
@@ -203,7 +204,7 @@ impl Radio {
         let to = x.sides[1 - from as usize];
         let rx = self.slots[x.sides[from as usize] as usize].freq;
         let f = if x.rep.cfg.one_way() { x.tx_freq } else { self.slots[to as usize].freq };
-        let power = x.rep.cfg.power.min(1);
+        let power = x.rep.cfg.level();
         let Some((region, extend)) = self.tx.region else {
             x.rep.refused(now);
             return log(b"xb refused: no region from the UI", 0);

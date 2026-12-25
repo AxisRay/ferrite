@@ -50,6 +50,8 @@ pub mod prof;
 pub mod qr;
 pub mod reader;
 pub mod theme;
+#[cfg(feature = "tee")]
+pub mod tee;
 mod thunk;
 pub mod text;
 pub mod widgets;

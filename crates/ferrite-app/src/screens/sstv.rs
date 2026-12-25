@@ -247,6 +247,7 @@ impl View for Sstv {
             return;
         }
         match (e.key, e.press) {
+            (Key::Up | Key::Down, Short | Repeat) if crate::UD_ONLY => Self::step_view(app, st, if e.key == Key::Up { -1 } else { 1 }), // SSTV-3
             (Key::Left, Short | Repeat) => Self::step_view(app, st, -1),
             (Key::Right, Short | Repeat) => Self::step_view(app, st, 1),
             (Key::Menu, Short) => {

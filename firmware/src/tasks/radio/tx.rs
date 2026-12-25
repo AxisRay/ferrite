@@ -335,6 +335,7 @@ impl Radio {
         self.tx.pa = pa;
         self.tx.fault = false;
         let mic_src = self.mic_route(); // SND-12.7: the PTT pressed picks the mic
+        crate::board::voice_key(!testing && data.is_none()); // the RM-08: a Bluetooth headset's mic, as stock
         self.tx_shows(false, slot, None, mic_src);
         (self.tx.slot, self.tx.dialled) = (slot, false);
         // TONE-21.3: a talk permit for a voice key-up with a PTT held (not VOX or a remote key-up, which hold none),
@@ -617,6 +618,7 @@ impl Radio {
         self.hf_resume = self.hf.is_some(); // HF-23.1: HF's receive back on the next tick
         self.sq_key = [None; 2]; // SQL-18.6: receive after the unkey starts closed, not as before the key-up
         self.tx.chip = None;
+        crate::board::voice_key(false);
         self.tx.dial = None;
         self.live.tx.keyed = false;
         // SND-12.7: the speaker mic's route back to stock's (PE1 follows the detect).
@@ -650,7 +652,11 @@ impl Radio {
 fn ptt_pressed() -> u8 {
     use crate::board::{KEY_PTT, KEY_SIDE1, KEY_SIDE2};
     use ferrite_radio::ptt;
-    (if KEY_PTT.read() { 0 } else { ptt::PTT_A }) | (if KEY_SIDE1.read() { 0 } else { ptt::PTT_B }) | (if KEY_SIDE2.read() { 0 } else { ptt::PTT_EXT })
+    #[cfg(feature = "bt-audio")]
+    let bt = crate::board::BT_PTT.load(core::sync::atomic::Ordering::Relaxed); // LINK-36.4
+    #[cfg(not(feature = "bt-audio"))]
+    let bt = 0;
+    bt | (if KEY_PTT.read() { 0 } else { ptt::PTT_A }) | (if KEY_SIDE1.read() { 0 } else { ptt::PTT_B }) | (if KEY_SIDE2.read() { 0 } else { ptt::PTT_EXT })
 }
 
 /// SND-12: a speaker mic plugged in (the input task's debounced detect).

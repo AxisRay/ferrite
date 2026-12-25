@@ -15,6 +15,8 @@ impl ferrite_radio::Hw for Radio {
             }
             Pin::PaDrive => RF_PINS[6].write(high),
             Pin::Relay => RELAY.write(high),
+            // the RM-08 has the one input pin (PA7); a second write would undo the first
+            Pin::SiIn(1) if ferrite_core::model::MODEL.id == 2 => {}
             Pin::SiIn(i) => SI_IN[i as usize & 1].write(high),
             Pin::RepeatAudio => REPEAT_AUDIO.write(high),
             Pin::Amp(0) => pb8(high),

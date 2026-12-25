@@ -2929,10 +2929,11 @@ fn aprs_mute_follows_the_setting_and_star() {
     assert!(t.app.set.aprs_mute, "the setting untouched without APRS mode");
 }
 
-/// APRS-2, APRS-15.2 (ferrite#832): Mute speaker holds in KISS and Tracker as in APRS mode, going from one to another
-/// too; \* on C there is kept; Pager and Off leave C heard, and a mute made with nothing on C stays.
+/// APRS-2, APRS-15.2 (ferrite#832): Mute speaker holds in KISS, Tracker and Pager as in APRS mode, going from one to
+/// another too; \* on C there is kept; Off leaves C heard. On the RM-08, whose A/B key never makes C active, the
+/// setting is the only way to mute the pager.
 #[test]
-fn mute_speaker_in_kiss_and_tracker() {
+fn mute_speaker_in_kiss_tracker_and_pager() {
     let mut t = ready();
     let c = 1 << crate::aprs::APRS_SLOT;
     t.app.set.bt = true;
@@ -2942,11 +2943,11 @@ fn mute_speaker_in_kiss_and_tracker() {
         assert_eq!(t.app.set.aprs_select(), v);
         t.app.mute & c != 0
     };
-    for (v, muted) in [(3, true), (1, true), (2, true), (3, true), (4, false), (1, true), (0, false)] {
+    for (v, muted) in [(3, true), (1, true), (2, true), (3, true), (4, true), (1, true), (0, false), (4, true), (0, false)] {
         assert_eq!(to(&mut t, v), muted, "0 5 3 at {v}");
     }
     t.app.active = crate::aprs::APRS_SLOT;
-    for v in [3, 1] {
+    for v in [3, 1, 4] {
         to(&mut t, v);
         t.tap(Key::Star);
         assert!(t.app.mute & c == 0 && !t.app.set.aprs_mute, "\\* is the setting at {v}");
@@ -2958,7 +2959,8 @@ fn mute_speaker_in_kiss_and_tracker() {
     to(&mut t, 0);
     t.tap(Key::Star);
     assert!(t.app.mute & c != 0 && t.app.set.aprs_mute);
-    assert!(to(&mut t, 4), "Pager leaves C's own mute");
+    assert!(to(&mut t, 4), "muted in Pager");
+    assert!(!to(&mut t, 0), "heard again after");
 }
 
 /// APRS-15.2 (ferrite#832): the radio comes up with C muted in KISS, before a packet can be heard.
@@ -2970,6 +2972,11 @@ fn powered_up_in_kiss_c_is_muted() {
         let mut app = App::new(set, crate::tests::alert());
         app.c_settled(); // as the kept state's load ends
         assert_eq!(app.mute, want);
+        let set = crate::tests::set();
+        (set.pocsag_on, set.aprs_mute) = (true, mute);
+        let mut app = App::new(set, crate::tests::alert());
+        app.c_settled();
+        assert_eq!(app.mute, want, "Pager too");
     }
 }
 
