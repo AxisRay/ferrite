@@ -135,6 +135,34 @@ fn chip1_filter_is_sent() {
     assert!(t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { mode: 0, on: true, .. })), "wide again");
 }
 
+/// HF-37: the list opens on the memory tuned without scrolling when it fits on one page, and scrolls only as far as that
+/// memory needs on a longer one (it opened with the memory in the top row, those before it out of sight).
+#[test]
+fn opens_scrolled_no_further_than_needed() {
+    let mut t = open();
+    let cur = |t: &T| match t.screen() {
+        Screen::Browse(b) => b.cur,
+        s => panic!("not the list: {}", s.name()),
+    };
+    let at = |t: &mut T, f| {
+        t.app.set.hf.freq = f;
+        t.tap(Key::VfoMem);
+        let c = cur(t);
+        t.tap(Key::VfoMem);
+        (c.sel, c.top)
+    };
+    let last = t.s.get(103).unwrap();
+    assert_eq!(at(&mut t, last.rx), (3, 0), "four memories: all in sight, the last one lit");
+    let vis = crate::screens::lists::ROWS2;
+    let extra = 12;
+    for k in 0..extra {
+        t.s.apply(ChanWrite::Put { ch: Channel { num: 200 + k, rx: 1_800_000 + k as u32 * 100, ..last }, from: None });
+    }
+    for r in [4, vis.max(5) - 1, vis, vis + 1, 3 + extra] {
+        assert_eq!(at(&mut t, 1_800_000 + (r - 4) as u32 * 100), (r, (r + 1).saturating_sub(vis)), "row {r}");
+    }
+}
+
 /// HF-37: with no memories the list says how to save one; every key is safe on it, and it leaves as ever. Hidden channels are left
 /// out as in every list (decision 63).
 #[test]
