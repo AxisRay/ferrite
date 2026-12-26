@@ -7,14 +7,20 @@ use ferrite_core::msg::DspCmd;
 impl Radio {
     pub(super) fn mdc_tick(&mut self, now: u32) {
         let audio = self.mdc_audio.filter(|route| {
-            self.mdc_on && self.aprs_slots == 0 && self.path.keyed().is_none() && !self.live.tx.keyed
+            self.mdc_on && self.path.keyed().is_none() && !self.live.tx.keyed
+                && ferrite_core::mdcaudio::slot_available(route.0, self.aprs_slots)
                 && self.tuned.contains(&Some(*route))
         });
+        let flags = if audio.is_some() && self.aprs_slots != 0 && self.pager.baud == 0 {
+            crate::chan::MDC_WITH_AFSK
+        } else {
+            0
+        };
         let previous = (self.mdc_session, self.mdc_live);
-        let changed = audio != self.mdc_live;
+        let changed = audio != self.mdc_live || self.mdc_session & crate::chan::MDC_WITH_AFSK != flags;
         if changed {
             self.mdc_live = audio;
-            self.mdc_session = ((self.mdc_session & !3).wrapping_add(4)) | audio.map_or(0, |(slot, _)| u32::from(slot) + 1);
+            self.mdc_session = (self.mdc_session & !7).wrapping_add(8) | flags | audio.map_or(0, |(slot, _)| u32::from(slot) + 1);
             crate::chan::MDC_AUDIO.store(self.mdc_session, Relaxed);
         }
         // Publish the new session before draining: the higher-priority DSP can post an old-session

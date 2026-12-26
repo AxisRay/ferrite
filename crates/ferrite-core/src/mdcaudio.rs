@@ -2,6 +2,11 @@
 
 use crate::mdcrx::{decode_tones, Packet, PACKET_BYTES, SYNC_WIRE};
 
+/// A routed slot is available to MDC unless it is reserved for data.
+pub fn slot_available(slot: u8, held_slots: u8) -> bool {
+    held_slots & (1 << slot) == 0
+}
+
 const SYMBOL: usize = 10; // 12 kHz after stepping down the DSP's 24 kHz input
 const SYNC: u32 = u32::from_be_bytes(SYNC_WIRE);
 // In-phase and quadrature weights at 12 kHz, scaled by 128. Each row sums to zero,
@@ -131,6 +136,14 @@ fn high_tone(samples: &[i16; SYMBOL], first: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reserving_c_for_data_leaves_a_and_b_available_for_mdc() {
+        let slots = [0, 1, 2];
+        let c = 1 << 2;
+        assert_eq!(slots.map(|slot| slot_available(slot, 0)), [true; 3]);
+        assert_eq!(slots.map(|slot| slot_available(slot, c)), [true, true, false]);
+    }
 
     // Independent Post-ID tone bytes for ID 1234, including all five sync bytes.
     const POST_ID: [u8; 19] = [

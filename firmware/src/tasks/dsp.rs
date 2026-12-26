@@ -478,12 +478,14 @@ fn feed(slot: &mut Decoder, x: &[i16], level: u16, heard: &mut bool, since_cap: 
 
 /// The radio gates the audio on squelch and carrier and identifies the slot actually routed to the ADC.
 fn mdc_source(aprs: DecoderKind, claim: Claim) -> u32 {
-    if aprs != DecoderKind::Off || claim != Claim::None
+    if claim != Claim::None
         || crate::chan::RF_STATE.load(Relaxed) & crate::chan::RF_BUSY_KEYED != 0
     {
         return 0;
     }
-    crate::chan::MDC_AUDIO.load(Relaxed)
+    let source = crate::chan::MDC_AUDIO.load(Relaxed);
+    let expected = if source & crate::chan::MDC_WITH_AFSK != 0 { DecoderKind::Afsk } else { DecoderKind::Off };
+    if aprs == expected { source } else { 0 }
 }
 
 #[cfg(feature = "bench")]
@@ -573,6 +575,8 @@ pub async fn task() {
     #[cfg(feature = "bench")]
     let mut mdc_samples = 0;
     let mut capturing = false;
+    // An MDC-only capture must neither feed AFSK nor consume its squelch-to-capture timing.
+    let mut mdc_only = false;
     // What each side asks for, and what runs (DEC-18).
     let (mut aprs, mut running) = (DecoderKind::Off, DecoderKind::Off);
     // SSTV-1, ACARS-11: the SSTV or ACARS screen has the slot while it's open
@@ -689,10 +693,15 @@ pub async fn task() {
                     running = kind;
                     slot.set(Claim::None, kind);
                 }
-                // PWR-26.9: AFSK only while the APRS slot's squelch is open, and its tail; the pager decoder always
+                // PWR-26.9: AFSK only while the APRS slot's squelch is open, and its tail, unless audio is being streamed or metered.
                 let want_mdc = mdc_source(aprs, claim) & 3 != 0;
-                let want = want_mdc || claim != Claim::None || kind != DecoderKind::Off && (kind != DecoderKind::Afsk || sq || tail != 0) || listen != 0 || meter_on; #[cfg(feature = "usb-audio")] let want = want || crate::board::rx_tap_on(); // LINK-78: the RM-08's USB sound card
-                if want && !capturing {
+                let want_other = claim != Claim::None || kind != DecoderKind::Off && (kind != DecoderKind::Afsk || sq || tail != 0) || listen != 0 || meter_on; #[cfg(feature = "usb-audio")] let want_other = want_other || crate::board::rx_tap_on(); // LINK-78: the RM-08's USB sound card
+                let want = want_mdc || want_other;
+                if want && (!capturing || mdc_only && want_other && running == DecoderKind::Afsk) {
+                    if capturing {
+                        // Start AFSK's capture as usual when it takes over from MDC-only audio.
+                        audio::capture_stop();
+                    }
                     mdc.reset();
                     // A new capture starts after the squelch opened, so its first half is valid.
                     mdc_block = mdc_source(aprs, claim);
@@ -700,16 +709,18 @@ pub async fn task() {
                     adc::init();
                     dec = decim(listen);
                     audio::capture_start();
-                    if running == DecoderKind::Afsk {
+                    if want_other && running == DecoderKind::Afsk {
                         CAPTURES.fetch_add(1, Relaxed);
                         since_cap = Some(0);
                     }
                     // PWR-26.9.1: how long after the squelch opened the capture started (the readback's `decode` line),
                     // to check it lands well inside a packet's TX delay
-                    if let Some(at) = sq_at.take() {
-                        let ms = at.elapsed().as_millis() as u32;
-                        CAPTURE_MS.store(ms, Relaxed);
-                        CAPTURE_MAX_MS.fetch_max(ms, Relaxed);
+                    if want_other {
+                        if let Some(at) = sq_at.take() {
+                            let ms = at.elapsed().as_millis() as u32;
+                            CAPTURE_MS.store(ms, Relaxed);
+                            CAPTURE_MAX_MS.fetch_max(ms, Relaxed);
+                        }
                     }
                 } else if !want && capturing {
                     #[cfg(feature = "bench")]
@@ -718,6 +729,7 @@ pub async fn task() {
                     mdc_block = 0;
                     audio::capture_stop();
                 }
+                mdc_only = want_mdc && !want_other;
                 capturing = want; #[cfg(feature = "usb-audio")] if crate::tasks::link::head_tx_on() { head_tx(capturing, &mut dec, listen).await } // LINK-13.2: the RM-08's remote head
             }
             Either4::Second(None) => {
@@ -737,13 +749,17 @@ pub async fn task() {
                 // PWR-26.4: a capture that started at 24 MHz (the governor didn't answer in time) gets the build's
                 // speed: stopped, the speed asked for, started again; looked at every 10 s.
                 halves = halves.wrapping_add(1);
+                let source = mdc_source(aprs, slot.claim());
                 // PWR-26.9: the squelch shut and its tail done: AFSK's capture stops (the build's speed may go)
                 if tail != 0 {
                     tail -= 1; #[cfg(feature = "usb-audio")] if tail == 0 && crate::board::rx_tap_on() { tail = 1; } // LINK-78: held while the USB sound card streams
                     if tail == 0 && !sq && running == DecoderKind::Afsk && listen == 0 && !meter_on {
-                        audio::capture_stop();
-                        capturing = false;
-                        continue;
+                        mdc_only = source & 3 != 0;
+                        if !mdc_only {
+                            audio::capture_stop();
+                            capturing = false;
+                            continue;
+                        }
                     }
                 }
                 if halves.is_multiple_of(RECHECK_HALVES) && clock::is_low() && clock::AUDIO_RAISES.load(Relaxed) {
@@ -811,7 +827,9 @@ pub async fn task() {
                     #[cfg(feature = "bench")]
                     Stream::Raw(r) => r.chunk(&out[..n]),
                 } #[cfg(feature = "usb-audio")] if let Some(tap) = crate::board::RX_TAP { tap(&out[..n]) } // LINK-78
-                let source = mdc_source(aprs, slot.claim());
+                if !mdc_only || running != DecoderKind::Afsk {
+                    feed(&mut slot, &out[..n], lvl.0.max(lvl.1), &mut heard, &mut since_cap);
+                }
                 if source != mdc_block {
                     #[cfg(feature = "bench")]
                     mdc_report(&mdc, &mut mdc_samples);
@@ -824,7 +842,6 @@ pub async fn task() {
                         let _ = MDC_RX.try_send((source, packet));
                     });
                 }
-                feed(&mut slot, &out[..n], lvl.0.max(lvl.1), &mut heard, &mut since_cap);
                 #[cfg(feature = "bench")]
                 WORK_MAX_US.fetch_max(crate::hal::time::cycles().wrapping_sub(t0) / mhz, Relaxed);
             }
@@ -870,6 +887,7 @@ pub async fn task() {
                 // clear: the speaker broke squelch on the echo, nothing framed): capture now, whatever the squelch.
                 if running == DecoderKind::Afsk {
                     tail = tail.max(ferrite_core::msg::AFTER_TX_MS / HALF_MS);
+                    mdc_only = false;
                 }
                 let want = capturing || running == DecoderKind::Afsk;
                 if want {
