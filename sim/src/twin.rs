@@ -331,7 +331,7 @@ impl Twin {
             }
         }
         for (i, s) in live.slots.iter_mut().enumerate() {
-            s.dtmf = self.dtmf[i];
+            s.signal = self.dtmf[i].into();
             s.hits = self.hits[i].unwrap_or(s.hits);
             if let Some(f) = self.scan[i].filter(|_| s.scanning) {
                 s.freq = f;
