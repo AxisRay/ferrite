@@ -372,9 +372,16 @@ pub(super) fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &L
     if !app.sat.by_gps {
         lines[3].set(b"time \xc2\xb11 min"); // SAT-5
     }
+    // SAT-14.5: a picture coming in takes the third line, in green
+    let mut b = Buf::<24>::new();
+    let rx = rx_text(app, &mut b);
+    if rx {
+        lines[2] = b;
+        lines[3] = Buf::new();
+    }
     if app.dirty(2, Mix::new().b(head).n(secs).b(lines[0].as_bytes()).b(lines[1].as_bytes()).b(lines[2].as_bytes()).b(lines[3].as_bytes()).get()) {
         if LARGE {
-            pass_column_large(lcd, head, secs, c, &lines, up);
+            pass_column_large(lcd, head, secs, c, &lines, up, rx);
         } else {
             ferrite_ui::canvas::banded(lcd, W - 112, 24, 112, 122, BG, |lcd| {
                 line(lcd, W - 108, 38, head, &BODY, SUB, BG);
@@ -502,7 +509,7 @@ const TL_X: i32 = W - 146;
 /// plot and it (the transponder, duplex, uplink power, the elements' age) is left out: the satellite's options
 /// (hold Push) show them.
 #[inline(always)]
-fn pass_column_large(lcd: &mut impl Panel, head: &[u8], secs: u32, c: u16, lines: &[Buf<24>; 4], up: bool) {
+fn pass_column_large(lcd: &mut impl Panel, head: &[u8], secs: u32, c: u16, lines: &[Buf<24>; 4], up: bool, rx: bool) {
     const X: i32 = W - 176;
     ferrite_ui::canvas::banded(lcd, X - 4, 24, W - X + 4, 122, BG, |lcd| {
         line(lcd, X, 40, head, &BODY, SUB, BG);
@@ -511,7 +518,7 @@ fn pass_column_large(lcd: &mut impl Panel, head: &[u8], secs: u32, c: u16, lines
         }
         let warn = !lines[3].is_empty();
         for i in 0..3 {
-            let (b, col) = if i == 2 && warn { (&lines[3], AMBER) } else { (&lines[i], if up && i < 2 { TEXT } else { SUB }) };
+            let (b, col) = if i == 2 && warn { (&lines[3], AMBER) } else { (&lines[i], if i == 2 && rx { GREEN } else if up && i < 2 { TEXT } else { SUB }) };
             line(lcd, X, 95 + i as i32 * BODY_STEP, w::fit(b.as_bytes(), &BODY, W - 6 - X), &BODY, col, BG);
         }
     });
