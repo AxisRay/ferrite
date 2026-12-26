@@ -427,7 +427,7 @@ pub(super) fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &L
                 lcd.text4(8, 232, info.as_bytes(), &UI_12B, GREEN, BG);
             });
         }
-        return timeline(app, lcd, &p, now, 244);
+        return timeline(app, lcd, &p, now, 240);
     }
     info.set(crate::sat::tp_label(&sat, &pr).as_bytes()); // SAT-14.1: "SSTV" for one carrying SSTV
     if t.arm != 0 && !up {
