@@ -1133,3 +1133,46 @@ fn pass_up_row_unselected_in_every_theme() {
     let edge = |c: u16| (40..ferrite_ui::panel::H).any(|y| fb.at(1, y) == c);
     assert!(edge(ferrite_ui::gfx::GREEN) && edge(ferrite_ui::gfx::BLUE), "a pass up, the selection on another row");
 }
+
+/// SAT-14.5, UI-1: what the pass page redraws while a picture comes in, and after another screen, is what drawing it
+/// whole gives (the XL's timeline wiped the line over the hints; a reporter's page "breaks" back from the SSTV screen).
+#[test]
+fn pass_page_redraws_as_drawn_whole() {
+    use crate::screens::nav::Dest;
+    use ferrite_core::sstv::{self, Event};
+    let dev = ferrite_core::msg::Device { clock_min: Some(14 * 60 + 32), battery_pct: 80, ..Default::default() };
+    for (tp, via, picture) in [(1, Dest::Sstv, false), (5, Dest::Sstv, false), (5, Dest::Sstv, true), (5, Dest::Advanced, true)] {
+        let st = PicStore(Pics { writes: core::cell::RefCell::new(Vec::new()), rows: core::cell::Cell::new(0) });
+        let (mut t, mut fb) = (iss_pass(), FrameBuffer::new());
+        let go = |t: &mut T, fb: &mut FrameBuffer, tenths: u32| {
+            for _ in 0..tenths {
+                t.wait(100);
+                t.app.sstv_sat_tick(&st);
+                t.app.sstv_prepare(&st);
+                t.app.render(fb, &t.live, &dev, &st);
+            }
+        };
+        t.tap(Key::Digit(tp));
+        go(&mut t, &mut fb, 15);
+        if picture {
+            t.app.sstv_event(Event::Start(8), &st);
+            for y in 0..60 {
+                t.app.sstv_event(Event::Line(y, sstv::ROW_RING.put(&[0; sstv::WIDTH]).unwrap()), &st);
+            }
+        }
+        for there in [false, true] {
+            if there {
+                t.app.open(via);
+                go(&mut t, &mut fb, 5);
+                t.tap(Key::Exit);
+            }
+            go(&mut t, &mut fb, 60); // the toast over, the countdown and the timeline moved on
+            assert!(matches!(t.app.screen(), Screen::Sat(_)));
+            let mut whole = FrameBuffer::new();
+            t.app.redraw_all();
+            t.app.render(&mut whole, &t.live, &dev, &st);
+            let row = (0..ferrite_ui::panel::H).find(|&y| (0..ferrite_ui::panel::W).any(|x| fb.at(x, y) != whole.at(x, y)));
+            assert_eq!(row, None, "transponder {tp}, picture {picture}, back from {via:?} {there}: the first row that differs");
+        }
+    }
+}
