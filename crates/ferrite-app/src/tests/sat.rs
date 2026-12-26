@@ -1176,3 +1176,75 @@ fn pass_page_redraws_as_drawn_whole() {
         }
     }
 }
+
+/// Satellites whose records can't be read while the flag is up (the radio's flash busy).
+struct Flaky(crate::sat::SimSats, &'static core::sync::atomic::AtomicBool);
+
+impl ferrite_core::sat::SatSource for Flaky {
+    fn count(&self) -> u8 {
+        self.0.count()
+    }
+    fn get(&self, i: u8) -> Option<ferrite_core::sat::Sat> {
+        if self.1.load(core::sync::atomic::Ordering::Relaxed) { None } else { self.0.get(i) }
+    }
+    fn declination(&self) -> Option<i16> {
+        self.0.declination()
+    }
+    fn prefs(&self, i: u8) -> Option<ferrite_core::sat::data::Prefs> {
+        self.0.prefs(i)
+    }
+    fn set_prefs(&self, i: u8, p: ferrite_core::sat::data::Prefs) {
+        self.0.set_prefs(i, p)
+    }
+}
+
+/// The rows where what is on the glass isn't the page drawn whole: the first one, None when it all matches.
+fn first_stale_row(t: &mut T, fb: &mut FrameBuffer) -> Option<i32> {
+    t.render(fb);
+    let mut whole = FrameBuffer::new();
+    t.app.redraw_all();
+    t.render(&mut whole);
+    (0..ferrite_ui::panel::H).find(|&y| (0..ferrite_ui::panel::W).any(|x| fb.at(x, y) != whole.at(x, y)))
+}
+
+/// A satellite's record that can't be read for a moment (Discord, 0.9.18: back from the SSTV screen, "Pass gone /
+/// BACK for the list" stayed under the pass until the mode was changed): the message and the pass page each clear
+/// the other, on the pass page and the pointing page. And a pass that sets while its page is open gives way to the
+/// satellite's next one with nothing left behind.
+#[test]
+fn a_pass_gone_and_back_leaves_nothing_behind() {
+    static BUSY: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+    let busy = |on: bool| BUSY.store(on, core::sync::atomic::Ordering::Relaxed);
+    for pointing in [false, true] {
+        let p = a_pass(0);
+        let mut t = sat_app(p.los() - 5);
+        t.app.sat_attach(std::boxed::Box::leak(std::boxed::Box::new(Live::new(Flaky(crate::sat::SimSats::new(crate::sat::sample()), &BUSY)))));
+        t.app.sat_clock(Some(p.los() - 5), true, Some(HERE));
+        t.open(crate::screens::nav::Dest::Satellites);
+        t.wait(3000);
+        t.app.sat.cur = Some(p);
+        t.app.screen = Screen::Sat(SatScr::pass_of(&p));
+        t.wait(300);
+        if pointing {
+            t.tap(Key::Digit(0));
+        }
+        t.app.toast = None;
+        let mut fb = FrameBuffer::new();
+        t.render(&mut fb);
+        for on in [true, false, true, false] {
+            busy(on);
+            assert_eq!(t.app.sat_cur().is_none(), on);
+            assert_eq!(first_stale_row(&mut t, &mut fb), None, "pointing {pointing}, unreadable {on}");
+            fb = FrameBuffer::new();
+            t.app.redraw_all();
+            t.render(&mut fb);
+        }
+        for s in 0..60 {
+            t.app.sat_clock(Some(p.los() - 5 + s), true, Some(HERE));
+            t.wait(1000);
+            t.render(&mut fb);
+            assert!(t.app.sat_cur().is_some(), "a pass that has set isn't gone: it is shown, then the next one");
+        }
+        assert_eq!(first_stale_row(&mut t, &mut fb), None, "pointing {pointing}, the pass over");
+    }
+}
