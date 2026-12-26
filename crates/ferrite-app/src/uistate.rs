@@ -1319,6 +1319,11 @@ fn sat_lines(app: &App, s: &screens::sat::SatScr, d: &mut Desc) {
         if let Some(dc) = app.sat_decoder() {
             l.push(if dc == ferrite_core::sat::Decoder::Sstv { b" dec=\"SSTV\"" } else { b" dec=\"APRS\"" });
         }
+        // SAT-14.5: the picture coming in
+        if let Some((mode, n, _)) = screens::sat::receiving(app) {
+            kq(l, "rx", mode.as_bytes());
+            kn(l, "rx_lines", n as u32);
+        }
     }
 }
 

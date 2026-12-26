@@ -417,6 +417,18 @@ pub(super) fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &L
     }
     // the transponder, arming tone, trim, duplex and the elements' age (SAT-9, SAT-10, SAT-11)
     let mut info = Buf::<48>::new();
+    let mut rx = Buf::<24>::new();
+    if rx_text(app, &mut rx) {
+        // SAT-14.5: a picture coming in takes the line, in green
+        info.set(b"Receiving ");
+        info.push(rx.as_bytes());
+        if app.dirty(6, Mix::new().b(info.as_bytes()).get()) {
+            ferrite_ui::canvas::banded(lcd, 0, 219, 240, 18, BG, |lcd| {
+                lcd.text4(8, 232, info.as_bytes(), &UI_12B, GREEN, BG);
+            });
+        }
+        return timeline(app, lcd, &p, now, 244);
+    }
     info.set(crate::sat::tp_label(&sat, &pr).as_bytes()); // SAT-14.1: "SSTV" for one carrying SSTV
     if t.arm != 0 && !up {
         let mut a = Buf::<12>::new();
