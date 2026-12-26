@@ -869,7 +869,8 @@ struct Pics {
 
 impl crate::data::Data for Pics {
     fn data_read(&self, _addr: u32, buf: &mut [u8]) -> bool {
-        buf.fill(0xFF);
+        // a picture's row in one colour, anything else (a header) blank
+        buf.fill(if buf.len() == ferrite_core::sstv::ROW_LEN { 0x5A } else { 0xFF });
         true
     }
     fn picture_write(&self, w: crate::data::DataWrite) -> bool {
@@ -988,6 +989,78 @@ fn sat_sstv_picture_lands_in_the_store() {
     let w = st.0.writes.borrow();
     let head = w.first().expect("its header").0; // (this store reads blank: the same slot again)
     assert!(w.iter().any(|(a, b)| *a == head + 7 && b[0] == 0xFF && b[3] == 20), "saved incomplete, 20 lines: {w:?}");
+}
+
+/// SAT-14.5 (ferrite#866): a picture coming in from a satellite shows: a toast as it starts, the pass page's line
+/// with its mode and lines, and # opens it as it arrives, with where the satellite is under it; the decoder and the
+/// Doppler go on there, and # or BACK goes back to the pass. With none coming in # is the alarm picker as before.
+#[test]
+fn sat_sstv_picture_shows_as_it_comes_in() {
+    use crate::screens::sat::{page_id, receiving};
+    use ferrite_core::sat::Decoder;
+    use ferrite_core::sstv::{self, Event};
+    let id = |t: &T| if let Screen::Sat(s) = t.app.screen() { page_id(&s) } else { "gone" };
+    let mut t = iss_pass();
+    let mut fb = FrameBuffer::new();
+    t.tap(Key::Digit(5));
+    t.wait(200);
+    let st = PicStore(Pics { writes: core::cell::RefCell::new(Vec::new()), rows: core::cell::Cell::new(0) });
+    t.app.sstv_sat_tick(&st);
+    t.tap(Key::Hash);
+    assert_eq!(id(&t), "SatAlarm", "none coming in: the alarm picker");
+    t.tap(Key::Exit);
+    t.app.toast = None;
+    t.render(&mut fb);
+    let px = [0u16; sstv::WIDTH];
+    // the longest mode name, on each page that can be open
+    t.app.sstv_event(Event::Start(60), &st);
+    assert!(t.app.toast.is_some_and(|x| x.head.as_bytes() == b"SSTV picture" && x.body.as_bytes() == b"Scottie S1"), "the toast as it starts");
+    for y in 0..120 {
+        t.app.sstv_event(Event::Line(y, sstv::ROW_RING.put(&px).unwrap()), &st);
+    }
+    assert_eq!(receiving(&t.app), Some(("Scottie S1", 120, 256)));
+    let mut b = ferrite_ui::text::Buf::<24>::new();
+    assert!(crate::screens::sat::rx_text(&t.app, &mut b) && b.as_bytes() == b"Scottie S1, 46%", "{:?}", std::string::String::from_utf8_lossy(b.as_bytes()));
+    if ferrite_ui::fonts::LARGE {
+        // the RM-08's column, 170 px (its text is fitted, so a cut wouldn't show in the drawing's own checks)
+        assert!(ferrite_ui::gfx::text4_width(b"Scottie S1, 100%", &ferrite_ui::fonts::BODY) <= 170);
+    }
+    t.app.toast = None;
+    t.render(&mut fb);
+    let mut l = crate::term::cmd::Line::new();
+    let (dev, live) = (ferrite_core::msg::Device::default(), LiveAll::default());
+    let pass = (0..).map_while(|i| crate::uistate::line(&t.app, &st, &dev, &live, i, &mut l).then(|| std::string::String::from_utf8_lossy(l.as_bytes()).into_owned())).find(|x| x.starts_with("pass ")).expect("the pass line");
+    assert!(pass.ends_with(" rx=\"Scottie S1\" rx_lines=120"), "the readback says so: {pass}");
+    t.tap(Key::Hash);
+    assert_eq!(id(&t), "SatPicture");
+    t.wait(1100);
+    t.app.render(&mut fb, &t.live, &dev, &st);
+    let (x, y) = (ferrite_ui::panel::W / 3, |line: i32| 26 + line / 2);
+    assert!(fb.at(x, y(40)) == 0x5A5A && fb.at(x, y(300)) != 0x5A5A, "the lines so far, and no more");
+    assert_eq!(t.app.sat_decoder(), Some(Decoder::Sstv), "the decoder goes on");
+    assert!(t.cmds().iter().any(|c| matches!(c, RadioCmd::SatRx(_))), "and the Doppler");
+    let mut note = ferrite_ui::text::Buf::<40>::new();
+    crate::screens::sat::track(&t.app, &mut note);
+    assert!(note.as_bytes().starts_with(b"Az "), "where to point: {:?}", std::string::String::from_utf8_lossy(note.as_bytes()));
+    let tp = t.app.sat_cur().unwrap().3;
+    t.tap(Key::Left);
+    t.tap(Key::Digit(1));
+    assert_eq!((id(&t), t.app.sat_cur().unwrap().3), ("SatPicture", tp), "no trim or transponder changed unseen");
+    t.tap(Key::Exit);
+    assert_eq!(id(&t), "SatPass", "BACK: the pass, not the list");
+    t.tap(Key::Digit(0));
+    t.render(&mut fb);
+    t.tap(Key::Hash);
+    assert_eq!(id(&t), "SatPicture", "from the pointing page too");
+    // its end: the picture stays up; back on the pass, # is the alarm's again
+    t.app.sstv_event(Event::End(true), &st);
+    t.app.toast = None;
+    t.render(&mut fb);
+    assert_eq!(id(&t), "SatPicture");
+    t.tap(Key::Hash);
+    assert_eq!(id(&t), "SatPass");
+    t.tap(Key::Hash);
+    assert_eq!(id(&t), "SatAlarm");
 }
 
 /// SAT-14.3: APRS heard through a satellite is read as with no callsign set (APRS-8): the station is heard, a

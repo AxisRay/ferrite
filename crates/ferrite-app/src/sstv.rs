@@ -314,6 +314,10 @@ impl App {
                 }
                 self.sstv.view = slot;
                 self.sstv.ver = self.sstv.ver.wrapping_add(1);
+                // SAT-14.5: from a satellite no SSTV screen is open to show it
+                if self.sstv.sat && !self.sstv.open {
+                    self.show_toast(b"SSTV picture", sstv::mode_name(vis).as_bytes(), false);
+                }
             }
             Event::Line(y, i) => {
                 let ok = (y as usize) < sstv::LINES
