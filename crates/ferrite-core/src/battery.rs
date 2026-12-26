@@ -22,7 +22,9 @@ pub const FULL_MV: u32 = 8150;
 const FULL_RAW: u32 = FULL_MV * 160 / 482;
 /// PWR-22.2: the 65 % knot (t5) sits at least this far below full: some calibrations (both our radios' factory
 /// template, 0xAA: 8.19 V) put stock's full-icon threshold above where a full pack rests, which never read full.
-pub const T5_BELOW_FULL_MV: u32 = 150;
+/// 0.22 V, so 65 % is at 7.93 V there: with 0.15 V (8.0 V) the last 35 points fell in 0.15 V, and a charged pack at
+/// 8.10 V read 88 (ferrite#862). At 0.22 V the template's curve is even from its t4 (45 % at 7.81 V) to full.
+pub const T5_BELOW_FULL_MV: u32 = 220;
 /// A new reading is taken at most this often (the Radio task reads PA1 every 2 s).
 pub const SAMPLE_MS: u32 = 2_000;
 /// Held this long after an unkey: the pack recovers from the transmit sag.
@@ -270,21 +272,33 @@ mod tests {
     }
 
     /// PWR-22.2: a calibration whose full-icon threshold (t5) is above where a full pack rests (both our radios'
-    /// template: 0xAA, 8.19 V) still reads a full pack, 8.15 V, as 100 % and four bars; t5 is capped at 8.0 V, and
+    /// template: 0xAA, 8.19 V) still reads a full pack, 8.15 V, as 100 % and four bars; t5 is capped at 7.93 V, and
     /// the warning and cut-off stay on the calibrated thresholds.
     #[test]
     fn a_high_full_threshold_still_reads_full() {
         let g = Gauge([0x7F, 0x85, 0x91, 0x9A, 0xA2, 0xAA, 0xFF]);
         assert_eq!(percent(&g, raw_mv(8150)), 100);
         assert_eq!(bars(percent(&g, raw_mv(8150))), 4);
-        assert_eq!(percent(&g, raw_mv(8000)), 65, "the capped t5");
-        assert!(percent(&g, raw_mv(7900)) < 65 && percent(&g, raw_mv(7900)) > 45);
+        assert_eq!(percent(&g, raw_mv(7930)), 65, "the capped t5");
+        assert!(percent(&g, raw_mv(7880)) < 65 && percent(&g, raw_mv(7880)) > 45);
         assert_eq!(percent(&g, (0xA2u16) << 4), 45, "t4 as calibrated");
         let mut last = 0;
         for r in 1900..3000u16 {
             let p = percent(&g, r);
             assert!(p >= last, "{r}: {p} < {last}");
             last = p;
+        }
+    }
+
+    /// PWR-22.2 (ferrite#862): the top of that calibration's curve isn't steep: a charged pack resting a little under
+    /// full, 8.10 V, reads in the 90s (it read 88), and from t4 to full no 50 mV is worth more than 10 points.
+    #[test]
+    fn a_charged_pack_reads_in_the_nineties() {
+        let g = Gauge([0x7F, 0x85, 0x91, 0x9A, 0xA2, 0xAA, 0xFF]);
+        assert!((90..100).contains(&percent(&g, raw_mv(8100))), "8.10 V: {}", percent(&g, raw_mv(8100)));
+        for mv in (7820..8150).step_by(10) {
+            let d = percent(&g, raw_mv(mv + 50)) - percent(&g, raw_mv(mv));
+            assert!(d <= 10, "{mv} mV: {d} points in 50 mV");
         }
     }
 
