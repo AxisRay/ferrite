@@ -17,6 +17,10 @@ pub const FULL_MV: u32 = 8150;
 /// 2026). Straight between: the points left out (30, 40, 60, 70, 80 %) are within 3 points of the line, and the cell's
 /// flat stretch from 20 to 50 % would make a load's few millivolts several points.
 const CURVE: [(u32, u8); 6] = [(7070, 5), (7250, 10), (7350, 20), (7510, 50), (8020, 90), (FULL_MV, 100)];
+/// PWR-22.4: a reading this far below the slow average (mV) or further counts as this far: a loud signal's sag through
+/// the speaker's amplifier is a load, not charge gone, and on the curve's flat stretch it showed as points. Not above a
+/// full pack's voltage, so a pack off the charger comes down as fast as before.
+const SAG_MV: u32 = 50;
 /// A new reading is taken at most this often (the Radio task reads PA1 every 2 s).
 pub const SAMPLE_MS: u32 = 2_000;
 /// Held this long after an unkey: the pack recovers from the transmit sag.
@@ -161,7 +165,12 @@ impl Battery {
                 self.step = None;
             } else {
                 let a = a << 4;
-                self.slow = if a >= self.slow { self.slow + (a - self.slow) / SLOW_DIV } else { self.slow - (self.slow - a) / SLOW_DIV };
+                self.slow = if a >= self.slow {
+                    self.slow + (a - self.slow) / SLOW_DIV
+                } else {
+                    let most = if self.slow > (FULL_MV * 160 / 482) << 8 { u32::MAX } else { (SAG_MV * 160 / 482) << 8 };
+                    self.slow - (self.slow - a).min(most) / SLOW_DIV
+                };
                 self.walk(percent(g, ((self.slow + 128) >> 8) as u16), now);
             }
         }
@@ -329,18 +338,18 @@ mod tests {
         }
     }
 
-    /// PWR-22.4: a short dip (10 s, 300 mV: the speaker's amplifier on a loud signal) shows as two points at most, on
-    /// the flattest part of the curve.
+    /// PWR-22.4: a short dip (10 s, 300 mV: the speaker's amplifier on a loud signal) moves the number a point at
+    /// most, on the flattest part of the curve.
     #[test]
     fn a_short_dip_barely_shows() {
         let g = Gauge::defaults();
         let (mut b, mut t) = settled(&g, 7500);
         let p0 = b.update(&g, raw_mv(7500), t, false).unwrap().pct;
-        for i in 0..60 {
+        for i in 0..150 {
             t += SAMPLE_MS;
             let mv = if (1..=5).contains(&i) { 7200 } else { 7500 };
-            let p = b.update(&g, raw_mv(mv), t, false).unwrap().pct;
-            assert!(p <= p0 && p + 2 >= p0, "{p} from {p0} at {i}");
+            let last = b.update(&g, raw_mv(mv), t, false).unwrap().pct;
+            assert!(last <= p0 && last + 1 >= p0, "{last} from {p0} at {i}");
         }
     }
 
