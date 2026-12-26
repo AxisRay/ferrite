@@ -618,7 +618,7 @@ impl App {
             gps: self.gps_shown(dev), // SBAR-7: follows 0 6 1 at once
             bt_on: self.bt_on(), // SBAR-8 (never in Low Power Mode, PWR-24)
             bt: dev.bt,
-            // SBAR-9: stock's bars, at the thresholds; a fixed supply's volts in tenths (the RM-08)
+            // SBAR-9: the icon's fill; a fixed supply's volts in tenths (the RM-08)
             battery: if const { ferrite_core::model::FIXED_SUPPLY } { ferrite_core::model::decivolts(dev.battery_mv) } else { ferrite_core::battery::bars(dev.battery_pct) },
             battery_pct: dev.battery_pct, // SBAR-9.2: the number over the icon
             battery_settling: dev.battery_settling, // SBAR-9.3: -- until the reading settles
