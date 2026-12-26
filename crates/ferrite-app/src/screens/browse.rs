@@ -183,11 +183,13 @@ pub(crate) fn hf_view(store: &impl ChannelStore, app: &mut App) -> Browse {
     opened(store, V_HF, app)
 }
 
-/// A band's view, or the HF memories, on the channel HF mode is tuned to (HF-37), else the first.
+/// A band's view, or the HF memories, on the channel HF mode is tuned to (HF-37), else the first. It scrolls only when that
+/// one is past the first page.
 fn opened(store: &impl ChannelStore, view: u8, app: &mut App) -> Browse {
     let b = Browse { view, ..Browse::new() };
-    let sel = count(app, &plain_view(store, &b, app.set.show_hidden));
-    Browse { cur: Cursor { sel, top: sel }, ..b }
+    let cur = count(app, &plain_view(store, &b, app.set.show_hidden));
+    let v = view_of(store, &b, app);
+    Browse { cur: cur.shown(v.n(), ROWS2, &|i| v.keep(i)), ..b }
 }
 
 /// The view `b` shows; Nearby's rows found again first when the fix or the records changed.
@@ -471,9 +473,9 @@ fn count_key<S: ChannelStore>(v: &ViewOf<'_, S>) -> u32 {
 }
 
 /// The one pass over a view's records: their count and the first [`NEAR_MAX`] numbers, kept for [`shown`] and [`view_of`]. Returns
-/// the row of the channel HF mode is tuned to, else of the first (HF-37).
+/// the row of the channel HF mode is tuned to, else of the first (HF-37), with the page still at the first.
 #[inline(never)]
-fn count<S: ChannelStore>(app: &mut App, v: &ViewOf<'_, S>) -> u16 {
+fn count<S: ChannelStore>(app: &mut App, v: &ViewOf<'_, S>) -> Cursor {
     let key = count_key(v);
     let mut l = NearList { key, ..NearList::NONE };
     let (mut n, mut first, mut tuned) = (0, None, None); // (row, index)
@@ -491,8 +493,9 @@ fn count<S: ChannelStore>(app: &mut App, v: &ViewOf<'_, S>) -> u16 {
     if v.band().is_some() {
         app.near_list = l;
     }
-    let (row, i) = tuned.or(first).unwrap_or((0, 0));
-    if n as usize <= NEAR_MAX && v.band().is_some() { row } else { i }
+    let first = first.unwrap_or((0, 0));
+    let ((row, i), (_, i0)) = (tuned.unwrap_or(first), first);
+    if n as usize <= NEAR_MAX && v.band().is_some() { Cursor { sel: row, top: 0 } } else { Cursor { sel: i, top: i0 } }
 }
 
 /// The band views' channel counts (hidden ones too), in one pass over the records, kept until they change: the
@@ -543,7 +546,7 @@ mod nearby_cost {
     use core::cell::Cell;
     use std::boxed::Box;
 
-    /// 400 channels, each with a position, and a count of the position lookups.
+    /// 400 channels, every fifth an HF one, each with a position, and a count of the position lookups.
     struct Many {
         fix: Option<Fix>,
         looks: Cell<u32>,
@@ -571,7 +574,7 @@ mod nearby_cost {
             N
         }
         fn get(&self, num: u16) -> Option<Channel> {
-            (num < N).then_some(Channel { num, zone: 0, rx: 14_500_000, name: [b'x'; 16], cfg: crate::slot::DEFAULT_CFG, flags: 0, tones: 0 })
+            (num < N).then_some(Channel { num, zone: 0, rx: if num % 5 == 0 { 2_900_000 + num as u32 } else { 14_500_000 }, name: [b'x'; 16], cfg: crate::slot::DEFAULT_CFG, flags: 0, tones: 0 })
         }
         fn by_number(&self, i: u16) -> Option<Channel> {
             self.get(i)
@@ -583,6 +586,18 @@ mod nearby_cost {
         }
         fn data(&self) -> &dyn Data {
             self
+        }
+    }
+
+    /// HF-37: with more HF memories than a view's list keeps, it opens scrolled only as far as the one tuned needs too.
+    #[test]
+    fn many_hf_memories_open_on_a_full_page() {
+        let s = Many { fix: None, looks: Cell::new(0) };
+        let set = Box::leak(Box::new(crate::settings::Settings::DEFAULT));
+        let mut app = App::new(set, Box::leak(Box::new(crate::screens::alert::AlertInfo::NONE)));
+        for r in [0, 2, ROWS2 - 1, ROWS2, 79] {
+            app.set.hf.freq = 2_900_000 + r as u32 * 5;
+            assert_eq!(hf_view(&s, &mut app).cur, Cursor { sel: r * 5, top: (r + 1).saturating_sub(ROWS2) * 5 }, "memory {r}");
         }
     }
 
