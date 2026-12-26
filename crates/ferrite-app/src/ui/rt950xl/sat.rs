@@ -310,9 +310,7 @@ fn plot(app: &mut App, lcd: &mut impl Panel, p: &Pass, now: u32, g: (i32, i32, i
 
 #[inline(never)]
 pub(super) fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveAll) {
-    let Some((p, sat, t, pr)) = app.sat_cur() else {
-        return pass_gone(app, lcd);
-    };
+    let Some((p, sat, t, pr)) = pass_shown(app, lcd) else { return };
     let now = app.sat_now().unwrap_or(0);
     let l = app.sat_data().look(p.sat, now).unwrap_or_default();
     let keyed = s.page & TX != 0;
@@ -460,13 +458,6 @@ pub(super) fn pass_page(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &L
         });
     }
     timeline(app, lcd, &p, now, 240);
-}
-
-#[inline(never)]
-fn pass_gone(app: &mut App, lcd: &mut impl Panel) {
-    if app.dirty(15, 1) {
-        app.empty(lcd, b"Pass gone", b"BACK for the list");
-    }
 }
 
 fn lcd_rule(app: &mut App, lcd: &mut impl Panel, y: i32) {
@@ -631,9 +622,7 @@ pub(super) fn point(app: &mut App, lcd: &mut impl Panel, s: SatScr, live: &LiveA
     if s.page & TX != 0 {
         return pass_page(app, lcd, s, live);
     }
-    let Some((p, _, t, pr)) = app.sat_cur() else {
-        return pass_gone(app, lcd);
-    };
+    let Some((p, _, t, pr)) = pass_shown(app, lcd) else { return };
     let now = app.sat_now().unwrap_or(0);
     // before the rise: where it rises
     let at = if now < p.aos { p.aos } else { now };

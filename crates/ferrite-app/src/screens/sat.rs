@@ -575,6 +575,23 @@ impl View for SatScr {
     }
 }
 
+/// The open pass for the pass and pointing pages, or None with "Pass gone" drawn. The record can go and come back (its
+/// flash read fails while the flash is busy, as just after the SSTV screen), so the page is cleared each way: the
+/// message stayed under the pass, and the pass under the message.
+#[inline(never)]
+pub(crate) fn pass_shown(app: &mut App, lcd: &mut impl Panel) -> Option<(Pass, ferrite_core::sat::Sat, ferrite_core::sat::Transponder, ferrite_core::sat::data::Prefs)> {
+    const R_GONE: usize = 15;
+    let cur = app.sat_cur();
+    if cur.is_none() != (app.drawn.hash[R_GONE] != 0) {
+        let key = core::mem::take(&mut app.drawn.hash[R_PAGE]);
+        app.new_page(lcd, key);
+    }
+    if cur.is_none() && app.dirty(R_GONE, 1) {
+        app.empty(lcd, b"Pass gone", b"BACK for the list");
+    }
+    cur
+}
+
 // ---- the satellite's options (SAT-22) ----
 
 /// The rows: Doppler, the uplink's power, duplex, the transponder, the trim; 1 + the row in `SatScr::opt`.
